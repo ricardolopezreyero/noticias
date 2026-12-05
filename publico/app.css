@@ -206,7 +206,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 .hoja h2{font:700 24px/1.15 var(--titulos);letter-spacing:-.02em;margin:0;padding-right:44px}
 .cerrar.plano,.hoja .cerrar{background:var(--carta2);color:var(--su)}
 .hoja .cerrar:hover{color:var(--tx);background:var(--borde)}
-.a-pestanas{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;background:var(--bg);border:1px solid var(--borde);border-radius:14px;padding:3px}
+.a-pestanas{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;background:var(--bg);border:1px solid var(--borde);border-radius:14px;padding:3px}
 .a-pestanas button{height:36px;border:0;border-radius:11px;background:none;color:var(--su);font-weight:600;font-size:14px}
 .a-pestanas button:hover{color:var(--tx)}
 .a-pestanas button.on{background:var(--carta2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--borde2)}
@@ -422,3 +422,57 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 /* RLR · uso: la liga al tablero (solo la ve el dueño) y la nota de lo que se guarda */
 .a-tablero{justify-self:start;text-decoration:none}
 .a-privado{margin:6px 0 0;color:var(--te);font-size:13px;line-height:1.5}
+
+/* RLR · Tu ritmo: malas por día (un ecualizador de la semana), noches tranquilas, nunca quiero ver y tu dosis */
+.r-intro{margin:0;padding:14px 16px;border-radius:16px;background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--ac) 13%,var(--bg)) 0%,var(--bg) 70%);border:1px solid var(--borde);color:var(--su);font-size:15px;line-height:1.5;text-wrap:pretty}
+.r-semana{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.r-dia{display:grid;grid-template-rows:auto 1fr auto;justify-items:center;gap:8px;height:138px;padding:10px 0 9px;border-radius:14px;background:var(--bg);border:1px solid var(--borde);transition:border-color .25s,background .25s,transform .12s}
+.r-dia:active{transform:scale(.96)}
+.r-dia .v{font:600 13.5px/1 var(--titulos);font-variant-numeric:tabular-nums;color:var(--te);transition:color .25s}
+.r-dia .tubo{position:relative;width:12px;border-radius:999px;background:var(--carta2);overflow:hidden;box-shadow:inset 0 0 0 1px var(--borde)}
+.r-dia .nivel{position:absolute;left:0;right:0;bottom:0;height:0;border-radius:999px;background:linear-gradient(180deg,color-mix(in srgb,var(--mala) 75%,#fff 10%),var(--mala));transition:height .45s cubic-bezier(.22,.8,.24,1)}
+.r-dia .d{font-size:13px;font-weight:600;color:var(--su)}
+.r-dia.on{border-color:color-mix(in srgb,var(--mala) 40%,var(--borde));background:color-mix(in srgb,var(--mala) 6%,var(--bg))}
+.r-dia.on .v{color:var(--tx)}
+.r-dia.hoy .d{color:var(--ac-suave)}
+.r-dia.hoy .d::after{content:"";display:block;width:5px;height:5px;margin:3px auto 0;border-radius:50%;background:var(--ac)}
+.r-dia.hoy{padding-bottom:3px}
+.r-hoy{margin:-4px 0 0;color:var(--su);font-size:14.5px;min-height:1.4em}
+.r-hoy b{color:var(--tx);font-weight:600}
+.r-select{flex:none;height:42px;padding:0 34px 0 14px;border-radius:999px;border:1px solid var(--borde2);background:var(--carta) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858b98' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center/16px;color:var(--tx);font:600 15px var(--cuerpo);appearance:none;-webkit-appearance:none}
+.r-grupos{display:flex;flex-wrap:wrap;gap:8px}
+.r-grupos button{display:flex;align-items:center;gap:7px;height:40px;padding:0 15px;border-radius:999px;border:1px solid var(--borde);background:none;color:var(--su);font-weight:500;font-size:14.5px;transition:background .2s,border-color .2s,color .2s}
+.r-grupos button svg{width:15px;height:15px;display:none}
+.r-grupos button[aria-pressed=true]{background:color-mix(in srgb,var(--mala) 13%,transparent);border-color:color-mix(in srgb,var(--mala) 70%,transparent);color:var(--tx)}
+.r-grupos button[aria-pressed=true] svg{display:block;color:var(--mala)}
+.r-palabras{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.r-palabras:empty{display:none}
+.r-palabras li{display:flex;align-items:center;gap:4px;height:40px;padding:0 4px 0 14px;border-radius:999px;background:var(--bg);border:1px solid var(--borde);font-size:14.5px;font-weight:500;animation:entra .3s ease both}
+.r-palabras button{width:32px;height:32px;border:0;border-radius:50%;background:none;color:var(--te);display:grid;place-items:center}
+.r-palabras button:hover{background:var(--carta2);color:var(--mala)}
+.r-palabras button svg{width:15px;height:15px}
+.r-dosis{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;background:var(--bg);border:1px solid var(--borde);border-radius:14px;padding:3px}
+.r-dosis button{height:42px;border:0;border-radius:11px;background:none;color:var(--su);font-weight:600;font-size:14.5px;font-variant-numeric:tabular-nums;transition:background .2s,color .2s}
+.r-dosis button[aria-checked=true]{background:var(--tx);color:var(--bg)}
+
+/* RLR · el saludo de arriba y «Ya estás al día» */
+.saludo{max-width:1320px;margin:0 auto;padding:20px 18px 0;color:var(--su);font-size:14.5px;line-height:1.45;animation:entra .45s ease both}
+.saludo b{color:var(--tx);font:600 17px/1.3 var(--titulos);letter-spacing:-.01em;margin-right:4px}
+.saludo+.feed{padding-top:14px}
+.aldia{grid-column:1/-1;display:grid;justify-items:center;text-align:center;gap:8px;padding:32px 22px 28px;border-radius:var(--r);background:radial-gradient(120% 120% at 50% 0%,color-mix(in srgb,var(--buena) 15%,var(--carta)) 0%,var(--carta) 72%);border:1px solid var(--borde);box-shadow:0 10px 30px var(--sombra);animation:entra .5s ease both}
+.aldia-ic{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--buena);color:#fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--buena) 16%,transparent)}
+.aldia-ic svg{width:28px;height:28px;stroke-width:2.6}
+.aldia b{font:700 22px/1.2 var(--titulos);letter-spacing:-.015em;margin-top:8px}
+.aldia p{margin:0;color:var(--su);font-size:15px;max-width:430px;text-wrap:balance}
+.aldia .aldia-sig{color:var(--te);font-size:14px}
+.aldia .boton{margin-top:10px}
+.aldia.seguir{display:flex;align-items:center;gap:12px;padding:4px 0;background:none;border:0;box-shadow:none;color:var(--te);font-size:13.5px;font-weight:500}
+.aldia.seguir::before,.aldia.seguir::after{content:"";flex:1;height:1px;background:var(--borde2)}
+.feed.cerrado .aldia~*{display:none}
+@media (max-width:699px){
+  .saludo{padding:16px 14px 0;font-size:14px}
+  .saludo+.feed{padding-top:12px}
+  .r-dia{height:126px}
+  .r-semana{gap:4px}
+  .a-pestanas button{font-size:13px;padding:0 2px}
+}

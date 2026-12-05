@@ -43,6 +43,18 @@ El orden es puntaje por frescura (una nota pierde la mitad de su empuje en unas 
 
 Tocar una tarjeta abre la nota en su medio, sin pasos intermedios; «Lo importante» sigue en el pie de la tarjeta para quien quiera el resumen.
 
+## Tu ritmo (Ajustes → Tu ritmo)
+
+| Qué | Cómo |
+|---|---|
+| **Malas noticias por día** | Un ecualizador de lunes a domingo: 0, 10, 20, 30 o 50 %. Solo aplica en «Buenas»: ese día entra hasta ese porcentaje de noticias malas, y solo las importantes (cobertura de varios medios, impacto mundial o de su ciudad), repartidas a lo largo de la lista. Medido en local con 20 %: 19 de 96 tarjetas, una de cada cinco. El resumen diario respeta el día. |
+| **Noches tranquilas** | De la hora elegida (20 a 23 h) hasta las 6:00, cero malas aunque ese día acepte algunas. Se calcula con la zona horaria de la persona. |
+| **Nunca quiero ver** | Seis temas de un toque (política, crimen, guerras, fútbol, farándula, tragedias) y hasta 30 palabras propias. Se quitan del feed y del resumen (palabra completa, sin importar acentos) y se le pasan al editor para que no las busque ni las califique alto. |
+| **Tu dosis diaria** | 10, 20, 30 o 50 noticias al día. Al llegar, la lista se detiene con «Ya estás al día» y la hora del próximo resumen; «Seguir viendo de todos modos» la reanuda por ese día. Se cuenta en el equipo. |
+| **Saludo** | Arriba de «Para ti»: buenos días o buenas tardes con su nombre y lo que hoy le toca. |
+
+Se guarda en la tabla `capas` (`src/capa.js`), una fila por persona; con cuenta la sigue a todos sus equipos.
+
 ## Avisos y personas
 
 | Qué | Cómo |

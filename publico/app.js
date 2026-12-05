@@ -80,7 +80,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v10", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v11", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -176,7 +176,7 @@
   // Tocar una tarjeta lleva directo a la nota en su medio, y eso enseña qué le interesa
   function anotarClic(f) {
     if (!E.vistos.has(f.id)) E.vistos.add(f.id);
-    f.visto = 1; feed.querySelector('[data-id="' + f.id + '"]')?.classList.add("vista");
+    contarHoy(f.id); f.visto = 1; feed.querySelector('[data-id="' + f.id + '"]')?.classList.add("vista");
     if (!f.abierta) { f.abierta = 1; contar("abiertas", 1); }
     USO.s.abiertas++; USO.ev("abrir", f.t, f.id, E.fichas.indexOf(f), { f: f.f, pts: f.pts, mundo: f.mundo || 0, cerca: f.cerca || 0, ver: ajustes.ver || "para-ti" });
     guardarMemoria();
@@ -234,7 +234,7 @@
 
   // RLR · traer el feed: desde arriba o la página que sigue
   async function cargar(deNuevo) {
-    if (!deNuevo && (E.cargando || !E.sigue)) return;
+    if (!deNuevo && (E.cargando || !E.sigue || feed.classList.contains("cerrado"))) return;
     const serie = deNuevo ? ++E.serie : E.serie;
     if (deNuevo) { E.desde = 0; E.t0 = Date.now(); E.sigue = true; E.fichas = []; E.porId.clear(); fin.hidden = true; feed.replaceChildren(esqueletos(6)); }
     E.cargando = true;
@@ -248,7 +248,7 @@
       E.desde += 12; E.sigue = r.sigue;
       if (ajustes.ver === "guardadas") guarda.pon(FAVORITAS, E.fichas.slice(0, 200));
       if (!E.fichas.length) vacio();
-      pintarFin();
+      ponerAlDia(); pintarFin();
       guardarMemoria();
       // Si toda la página ya estaba en pantalla, se pide la que sigue
       if (!deNuevo && !nuevas.length && E.sigue) setTimeout(() => cargar(false), 0);
@@ -265,7 +265,7 @@
     finally { if (serie === E.serie) E.cargando = false; }
   }
   function pintarFin() {
-    fin.hidden = E.sigue || !E.fichas.length;
+    fin.hidden = E.sigue || !E.fichas.length || feed.classList.contains("cerrado");
     if (!fin.hidden) fin.textContent = ajustes.ver === "guardadas" ? "Eso es todo lo de tus favoritas." : ajustes.ver === "personas" ? "Eso es todo lo que ha salido de ellas." : "Llegaste al final. Toca Recargar y salgo a buscar más.";
   }
 
@@ -289,7 +289,7 @@
     E.fichas = m.fichas; E.porId = new Map(m.fichas.map((f) => [f.id, f])); E.desde = m.desde; E.sigue = m.sigue; E.t0 = m.t0;
     const fr = document.createDocumentFragment();
     E.fichas.forEach((f, i) => fr.append(tarjeta(f, i, false)));
-    feed.replaceChildren(fr); pintarFin();
+    feed.replaceChildren(fr); ponerAlDia(); pintarFin();
     const y = m.y || 0;
     requestAnimationFrame(() => { scrollTo(0, y); requestAnimationFrame(() => scrollTo(0, y)); });
     return true;
@@ -334,7 +334,7 @@
   const ojo = new IntersectionObserver((entradas) => {
     for (const en of entradas) {
       const id = en.target.dataset.id;
-      if (en.isIntersecting && en.intersectionRatio >= 0.6) { if (!E.vistos.has(id)) en.target._t = setTimeout(() => { E.vistos.add(id); E.cola.push(id); ojo.unobserve(en.target); }, 1300); }
+      if (en.isIntersecting && en.intersectionRatio >= 0.6) { if (!E.vistos.has(id)) en.target._t = setTimeout(() => { E.vistos.add(id); E.cola.push(id); contarHoy(id); ojo.unobserve(en.target); }, 1300); }
       else clearTimeout(en.target._t);
     }
   }, { threshold: [0, 0.6] });
@@ -364,7 +364,7 @@
       contar("quitadas", 1);
       if (E.abierta === f.id) cerrarLector();
       const k = E.fichas.indexOf(f), sig = carta?.nextElementSibling;
-      if (carta) { carta.classList.add("sale"); setTimeout(() => carta.remove(), 280); }
+      if (carta) { carta.classList.add("sale"); setTimeout(() => { carta.remove(); ponerAlDia(); }, 280); }
       E.fichas = E.fichas.filter((x) => x.id !== f.id); guardarMemoria();
       aviso("Quitada. Aprendo de esto.", "Deshacer", () => {
         f.voto = antes; contar("quitadas", -1); api("voto", { id: f.id, voto: antes }).catch(() => {});
@@ -405,6 +405,7 @@
     if (!lector.open) { lector.showModal(); if (!sinHistoria) history.pushState({ lector: 1 }, ""); }
     lector.querySelector("article").scrollTop = 0;
     if (!E.vistos.has(id)) { E.vistos.add(id); E.cola.push(id); }
+    contarHoy(id);
     feed.querySelector('[data-id="' + id + '"]')?.classList.add("vista");
     try {
       const n = f.nota || (f.nota = await api("nota/" + id));
@@ -499,14 +500,14 @@
     pintarCuentaPersonas(); altoCabeza();
   }
   // Al volver a «Para ti» (o a un filtro que ya tenía), la lista regresa tal como estaba
-  function aplicar() { USO.ev("filtro", [ajustes.ver || "para-ti", ajustes.tono || "todas", ajustes.temas.join("+") || "todo"].join(" · ")); E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
+  function aplicar() { setTimeout(pintarSaludo, 0); USO.ev("filtro", [ajustes.ver || "para-ti", ajustes.tono || "todas", ajustes.temas.join("+") || "todo"].join(" · ")); E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
   document.querySelectorAll(".tonos button").forEach((b) => { b.onclick = () => { if (ajustes.tono === b.dataset.tono) return; ajustes.tono = b.dataset.tono; aplicar(); }; });
   document.querySelectorAll("#secciones [data-ver]").forEach((b) => { b.onclick = () => { if (ajustes.ver === b.dataset.ver) { scrollTo({ top: 0, behavior: "smooth" }); return; } if (!ajustes.ver) guardarMemoria(); ajustes.ver = b.dataset.ver; aplicar(); }; });
 
   // RLR · ajustes: Gustos · Personas · Avisos · App, en una sola hoja que recuerda dónde se quedó
   const hoja = $("#ajustes"), texto = $("#g-texto");
   function panel(p) {
-    if (!["gustos", "personas", "avisos", "app"].includes(p)) p = "gustos";
+    if (!["gustos", "ritmo", "personas", "avisos", "app"].includes(p)) p = "gustos";
     hoja.querySelectorAll(".a-pestanas button").forEach((b) => { const on = b.dataset.p === p; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     hoja.querySelectorAll(".a-panel").forEach((x) => { x.hidden = x.dataset.panel !== p; });
     ajustes.panel = p; ponAjustes(); USO.ev("ajustes", p);
@@ -514,7 +515,136 @@
     if (p === "gustos") { pintarMedios(); pintarAprende(); }
     if (p === "avisos") pintarAvisos();
     if (p === "app") pintarApp();
+    if (p === "ritmo") pintarRitmo();
   }
+  // RLR · Tu ritmo: malas por día, noches tranquilas, lo que nunca quiere ver y su dosis diaria
+  const DIA_C = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], DIA_L = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"], NIVELES = [0, 10, 20, 30, 50];
+  const capa = () => Object.assign({ malas: [0, 0, 0, 0, 0, 0, 0], noche: 0, nunca: [], dosis: 0, propia: false }, (E.yo && E.yo.capa) || {});
+  const ICONO_VETO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>';
+  // Lo que toca ahora, con el reloj de este equipo
+  function malasAhora(c) { const d = new Date(), h = d.getHours(), noche = !!c.noche && (h >= c.noche || h < 6); return { pct: noche ? 0 : c.malas[d.getDay()] || 0, dia: d.getDay(), noche }; }
+  const unoDe = (p) => ({ 10: "1 de cada 10", 20: "1 de cada 5", 30: "3 de cada 10", 50: "la mitad" }[p] || "");
+  let relojCapa = 0, capaCambio = false;
+  function ponCapa(parte, tipo, que) {
+    if (!E.yo) return;
+    E.yo.capa = Object.assign(capa(), parte, { propia: true }); guarda.pon(PERFIL, E.yo);
+    capaCambio = true; pintarRitmo(); pintarSaludo();
+    USO.ev(tipo, que);
+    clearTimeout(relojCapa);
+    relojCapa = setTimeout(() => api("capa", Object.assign({ zona: zona() }, E.yo.capa)).then((r) => { E.yo.capa = r.capa; guarda.pon(PERFIL, E.yo); }).catch(() => aviso("No se pudo guardar. Revisa tu conexión.")), 450);
+  }
+  function pintarRitmo() {
+    const c = capa(), hoy = new Date().getDay(), ahora = malasAhora(c);
+    // La semana empieza en lunes
+    const sem = $("#r-semana");
+    if (!sem.children.length) [1, 2, 3, 4, 5, 6, 0].forEach((d) => {
+      const b = crea("button", "r-dia"); b.type = "button"; b.dataset.d = d;
+      const tubo = crea("span", "tubo"); tubo.append(crea("i", "nivel"));
+      b.append(crea("span", "v"), tubo, crea("span", "d", DIA_C[d]));
+      b.onclick = () => { const m = capa().malas.slice(), k = NIVELES.indexOf(m[d]); m[d] = NIVELES[(k + 1) % NIVELES.length]; ponCapa({ malas: m }, "ritmo", DIA_L[d] + " " + m[d] + " %"); };
+      sem.append(b);
+    });
+    sem.querySelectorAll(".r-dia").forEach((b) => {
+      const d = Number(b.dataset.d), p = c.malas[d] || 0;
+      b.classList.toggle("on", p > 0); b.classList.toggle("hoy", d === hoy);
+      b.querySelector(".v").textContent = p + " %"; b.querySelector(".nivel").style.height = (p / 50) * 100 + "%";
+      b.setAttribute("aria-label", DIA_L[d] + (d === hoy ? " (hoy)" : "") + ": " + (p ? "hasta " + p + " % de malas noticias" : "solo buenas") + ". Toca para cambiar.");
+    });
+    const linea = $("#r-hoy"); linea.textContent = "";
+    if (ahora.noche) linea.append(crea("b", "", "Ahora es noche tranquila:"), " solo buenas hasta las 6:00.");
+    else if (ahora.pct) linea.append(crea("b", "", "Hoy " + DIA_L[hoy] + ":"), " hasta " + unoDe(ahora.pct) + " puede ser mala, y solo si es importante.");
+    else linea.append(crea("b", "", "Hoy " + DIA_L[hoy] + ":"), " solo buenas noticias.");
+    $("#r-noche").value = String(c.noche || 0);
+    // Nunca quiero ver: temas de un toque y palabras sueltas
+    const grupos = (E.yo && E.yo.grupos) || {}, caja = $("#r-grupos");
+    caja.replaceChildren(...Object.entries(grupos).map(([k, n]) => {
+      const b = crea("button"), on = c.nunca.includes("@" + k); b.type = "button"; b.innerHTML = ICONO_VETO; b.append(n); b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.onclick = () => { const l = capa().nunca.filter((x) => x !== "@" + k); if (!on) l.push("@" + k); ponCapa({ nunca: l }, "nunca", (on ? "quitó " : "agregó ") + n); };
+      return b;
+    }));
+    $("#r-palabras").replaceChildren(...c.nunca.filter((x) => !x.startsWith("@")).map((t) => {
+      const li = crea("li"), x = crea("button"); li.append(t); x.type = "button"; x.innerHTML = SVG.tacha; x.setAttribute("aria-label", "Volver a ver «" + t + "»");
+      x.onclick = () => ponCapa({ nunca: capa().nunca.filter((y) => y !== t) }, "nunca", "quitó " + t); li.append(x); return li;
+    }));
+    const dosis = $("#r-dosis");
+    dosis.replaceChildren(...[0, 10, 20, 30, 50].map((n) => {
+      const b = crea("button", "", n ? String(n) : "Sin límite"); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", c.dosis === n ? "true" : "false");
+      if (n) b.setAttribute("aria-label", n + " noticias al día");
+      b.onclick = () => { if (capa().dosis !== n) ponCapa({ dosis: n }, "dosis", n ? n + " al día" : "sin límite"); };
+      return b;
+    }));
+  }
+  $("#r-noche").onchange = (ev) => ponCapa({ noche: Number(ev.target.value) }, "ritmo", "noches tranquilas " + (ev.target.value === "0" ? "no" : ev.target.value + ":00"));
+  $("#r-forma").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const campo = $("#r-palabra"), t = campo.value.replace(/\s+/g, " ").trim(), c = capa();
+    if (t.length < 2) return;
+    const tope = (E.yo && E.yo.topeNunca) || 30;
+    if (c.nunca.length >= tope) { aviso("Ya tienes " + tope + ". Quita alguna para agregar otra."); return; }
+    if (c.nunca.some((x) => x.toLowerCase() === t.toLowerCase())) { campo.value = ""; return; }
+    campo.value = ""; ponCapa({ nunca: c.nunca.concat(t) }, "nunca", "agregó " + t);
+  });
+
+  // RLR · el saludo de arriba: su nombre y lo que hoy le toca, sin más
+  function pintarSaludo() {
+    const el = $("#saludo");
+    if (ajustes.ver || !E.yo) { el.hidden = true; return; }
+    const q = window.LoginCT && LoginCT.quien && LoginCT.quien();
+    const nombre = q && q.name ? (q.name.split(" ").find((w) => w && !/^(ing|lic|dr|dra|mtro|mtra|arq|sr|sra)\.?$/i.test(w)) || "") : "";
+    const c = capa(), h = new Date().getHours(), ahora = malasAhora(c);
+    const partes = [];
+    if (c.propia && ajustes.tono === "buena") { if (ahora.noche) partes.push("noche tranquila: solo buenas"); else if (ahora.pct) partes.push("hoy " + DIA_L[ahora.dia] + " aceptas hasta " + ahora.pct + " % de malas"); }
+    if (c.propia && c.dosis) partes.push("tu dosis: " + c.dosis);
+    if (!nombre && !partes.length) { el.hidden = true; return; }
+    el.textContent = "";
+    el.append(crea("b", "", (h >= 5 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches") + (nombre ? ", " + nombre : "") + "."));
+    if (partes.length) { const t = partes.join(" · "); el.append(t.charAt(0).toUpperCase() + t.slice(1) + "."); }
+    el.hidden = false;
+  }
+
+  // RLR · «Ya estás al día»: al completar su dosis la lista se detiene (y si quiere, sigue)
+  const HOY_K = "noticias_hoy";
+  const diaLocal = () => { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
+  function hoyLeido() { const h = guarda.lee(HOY_K, null); return h && h.dia === diaLocal() ? h : { dia: diaLocal(), ids: [], seguir: false }; }
+  function contarHoy(id) { const h = hoyLeido(); if (h.ids.includes(id)) return; h.ids.push(id); if (h.ids.length > 500) h.ids = h.ids.slice(-500); guarda.pon(HOY_K, h); }
+  let corteDia = null;
+  function proximoResumen() {
+    const a = E.yo && E.yo.avisos; if (!a || !a.resumen) return "";
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), hs = [a.hora1, a.hora2].filter((x) => x != null).sort((x, y) => x - y);
+    const sig = hs.find((x) => x > m); return sig != null ? aHora(sig) : hs.length ? "mañana a las " + aHora(hs[0]) : "";
+  }
+  function ponerAlDia(intento) {
+    const viejo = feed.querySelector(".aldia"), d = capa().dosis, h = hoyLeido();
+    if (ajustes.ver || !d || !E.fichas.length) { if (viejo) viejo.remove(); feed.classList.remove("cerrado"); return; }
+    if (!corteDia || corteDia.serie !== E.serie || corteDia.dosis !== d) corteDia = { serie: E.serie, dosis: d, base: new Set(h.ids), id: undefined };
+    if (corteDia.id === undefined) {
+      let n = corteDia.base.size, id;
+      if (n >= d) id = null;
+      else for (const f of E.fichas) if (!corteDia.base.has(f.id) && ++n >= d) { id = f.id; break; }
+      if (id === undefined) { if (viejo) viejo.remove(); feed.classList.remove("cerrado"); return; }   // aún no llega a su dosis
+      corteDia.id = id;
+    }
+    const tras = corteDia.id && feed.querySelector('.ficha[data-id="' + corteDia.id + '"]');
+    if (corteDia.id && !tras) { if (!intento) { corteDia.id = undefined; ponerAlDia(true); } return; }
+    if (!viejo || viejo.dataset.tras !== String(corteDia.id) || viejo.classList.contains("seguir") !== !!h.seguir) {
+      if (viejo) viejo.remove();
+      const el = crea("section", "aldia" + (h.seguir ? " seguir" : "")); el.dataset.tras = String(corteDia.id);
+      if (h.seguir) el.textContent = "Aquí completaste tus " + d + " de hoy";
+      else {
+        const ic = crea("span", "aldia-ic"); ic.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+        const sig = proximoResumen(), b = crea("button", "boton", "Seguir viendo de todos modos"); b.type = "button";
+        b.onclick = () => { const x = hoyLeido(); x.seguir = true; guarda.pon(HOY_K, x); USO.ev("aldia", "siguió viendo", null, d); ponerAlDia(); };
+        el.append(ic, crea("b", "", "Ya estás al día"), crea("p", "", "Estas eran tus " + d + " noticias de hoy. Lo demás puede esperar."));
+        if (sig) el.append(crea("p", "aldia-sig", "Tu próximo resumen llega " + (/^mañana/.test(sig) ? sig : "a las " + sig) + "."));
+        el.append(b);
+        if (!h.vioAlDia) { h.vioAlDia = true; guarda.pon(HOY_K, h); USO.ev("aldia", "se mostró", null, d); }
+      }
+      if (tras) tras.after(el); else feed.prepend(el);
+    }
+    feed.classList.toggle("cerrado", !h.seguir);
+    pintarFin();
+  }
+
   // RLR · dónde vive: país y ciudad (lo que trae la conexión solo se propone)
   const lugarActual = () => (E.yo && (E.yo.lugar || E.yo.sugerido)) || { pais: "MX", ciudad: "" };
   const lugarEn = (c) => ({ pais: c.querySelector("[data-pais]").value, ciudad: c.querySelector("[data-ciudad]").value.replace(/\s+/g, " ").trim() });
@@ -557,6 +687,11 @@
   hoja.querySelectorAll(".a-pestanas button").forEach((b) => { b.onclick = () => panel(b.dataset.p); });
   hoja.querySelector("[data-cerrar]").onclick = () => hoja.close();
   hoja.addEventListener("click", (ev) => { if (ev.target === hoja) hoja.close(); });
+  // Al cerrar Ajustes, si cambió su ritmo, la lista se rehace a su medida
+  hoja.addEventListener("close", () => {
+    if (!capaCambio) return; capaCambio = false;
+    setTimeout(() => { if (ajustes.ver) return; scrollTo({ top: 0 }); cargar(true); aviso("Listo: tu feed ya va a tu ritmo."); }, relojCapa ? 600 : 0);
+  });
   function ideasEn(caja, campo) { caja.replaceChildren(...IDEAS.map((t) => { const b = crea("button", "", t); b.type = "button"; b.onclick = () => { const v = campo.value.trim(); campo.value = v ? v.replace(/[.,;\s]+$/, "") + ", " + t.toLowerCase() : t; b.remove(); }; return b; })); }
   ideasEn($("#g-ideas"), texto);
   async function guardarGustos(valor) {
@@ -1056,7 +1191,7 @@
     const guardado = guarda.lee(PERFIL, null);
     try { E.yo = await api("yo", undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); }
     catch { E.yo = E.yo || guardado || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
-    pintarFiltros(); altoCabeza();
+    pintarFiltros(); altoCabeza(); pintarSaludo();
     // Al abrir no se rehace nada: la lista de la última vez, a la misma altura (salvo que venga del aviso de la recarga)
     const hoy = E.hoy.slice();
     if (alEntrar || DE_RECARGA || ajustes.ver || !restaurar()) await cargar(true);

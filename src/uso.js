@@ -8,7 +8,7 @@ const corta = (t, n) => (t == null ? null : String(t).replace(/[\u0000-\u001f]+/
 const num = (x, min = -1e12, max = 1e12) => (Number.isFinite(Number(x)) ? Math.min(max, Math.max(min, Math.round(Number(x)))) : null);
 const real = (x) => (Number.isFinite(Number(x)) ? Number(x) : null);
 const esVisita = (x) => typeof x === "string" && /^[a-z0-9]{12,40}$/i.test(x);
-const TIPOS = new Set(["clic", "abrir", "lector", "favorita", "quitar", "compartir", "recargar", "detener", "filtro", "seccion", "ajustes", "bienvenida", "vio", "error", "gustos", "lugar", "medio", "persona", "avisos", "app", "tema", "sinred", "entrar", "salir", "buscar", "mas"]);
+const TIPOS = new Set(["clic", "abrir", "lector", "favorita", "quitar", "compartir", "recargar", "detener", "filtro", "seccion", "ajustes", "bienvenida", "vio", "error", "gustos", "lugar", "medio", "persona", "avisos", "app", "tema", "sinred", "entrar", "salir", "buscar", "mas", "ritmo", "nunca", "dosis", "aldia"]);
 
 export async function huella(correo) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(correo || "").trim().toLowerCase()));

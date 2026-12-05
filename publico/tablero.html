@@ -127,7 +127,8 @@ addEventListener("DOMContentLoaded", () => {
   function hace(t) { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return "ahora"; if (m < 60) return "hace " + m + " min"; const h = Math.round(m / 60); if (h < 24) return "hace " + h + " h"; return "hace " + Math.round(h / 24) + " d"; }
   const EVENTOS = { clic: "Toques", vio: "Tarjetas vistas (≥ 1 s)", abrir: "Abrió la nota en su medio", lector: "Leyó «Lo importante»", favorita: "Favorita", quitar: "Quitó (tachita)", compartir: "Compartió",
     recargar: "Recargó", detener: "Detuvo la búsqueda", filtro: "Cambió filtro o sección", ajustes: "Abrió ajustes", bienvenida: "Bienvenida", gustos: "Cambió sus gustos", lugar: "Cambió dónde vive",
-    medio: "Agregó un medio", persona: "Siguió a una persona", error: "Error", sinred: "Se quedó sin señal", entrar: "Volvió a la app", salir: "Salió a segundo plano" };
+    medio: "Agregó un medio", persona: "Siguió a una persona", error: "Error", sinred: "Se quedó sin señal", entrar: "Volvió a la app", salir: "Salió a segundo plano",
+    ritmo: "Cambió su ritmo", nunca: "Nunca quiero ver", dosis: "Cambió su dosis", aldia: "Ya estás al día" };
   const ORIGEN = { directo: "Directo", app: "Desde el ícono (app)", liga: "Liga de otro sitio", "liga-interna": "Liga interna", "aviso-resumen": "Aviso del resumen", "aviso-recarga": "Aviso de la recarga", "aviso-personas": "Aviso de personas" };
   const TIPO = { telefono: "Teléfono", tableta: "Tableta", computadora: "Computadora" };
   let dias = 30, datos = null, metrica = "personas";

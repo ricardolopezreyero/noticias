@@ -44,7 +44,7 @@ const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // RLR · las tres de este momento: lo que mejor puntaje tiene para la persona, que no ha visto ni se le ha avisado
 export async function tresDe(env, fila, armarFeed, ahora) {
   let perfil = null; try { perfil = JSON.parse(fila.perfil || "null"); } catch {}
-  const r = await armarFeed(env, { id: fila.quien, cuenta: true }, !!fila.gustos, perfil, { tono: "", temas: [], t0: ahora, desde: 0, n: 40, guardadas: false });
+  const r = await armarFeed(env, { id: fila.quien, cuenta: true }, !!fila.gustos, perfil, { tono: "", temas: [], t0: ahora, desde: 0, n: 40, guardadas: false, porDia: true });
   const ya = new Set((await env.DB.prepare("SELECT art FROM avisadas WHERE quien = ? AND creado > ?").bind(fila.quien, ahora - 96 * HORA).all()).results.map((x) => x.art));
   const libres = r.fichas.filter((f) => !f.visto && !ya.has(f.id));
   const frescas = libres.filter((f) => f.p > ahora - 30 * HORA).sort((a, b) => b.pts - a.pts || b.p - a.p);

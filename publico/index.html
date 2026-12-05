@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=10">
+<link rel="stylesheet" href="/app.css?v=11">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
@@ -85,6 +85,7 @@
   </div>
 </header>
 
+<p class="saludo" id="saludo" hidden></p>
 <main class="feed" id="feed"></main>
 <p class="fin" id="fin" hidden></p>
 <div id="centinela" aria-hidden="true"></div>
@@ -122,6 +123,7 @@
     <h2 id="a-titulo">Ajustes</h2>
     <div class="a-pestanas" role="tablist" aria-label="Ajustes">
       <button type="button" role="tab" data-p="gustos">Gustos</button>
+      <button type="button" role="tab" data-p="ritmo">Tu ritmo</button>
       <button type="button" role="tab" data-p="personas">Personas</button>
       <button type="button" role="tab" data-p="avisos">Avisos</button>
       <button type="button" role="tab" data-p="app">App</button>
@@ -183,6 +185,35 @@
         <span class="esp"></span>
         <button class="boton" type="button" id="p-ver">Ver sus noticias</button>
       </div>
+    </div>
+
+    <!-- RLR · Tu ritmo: lo que ninguna otra app de noticias te deja decidir -->
+    <div class="a-panel" data-panel="ritmo" hidden>
+      <p class="r-intro">Tú decides cuánto de lo malo entra, qué nunca quieres ver y cuándo ya fue suficiente por hoy.</p>
+
+      <div class="a-rotulo" id="r-t-semana">Malas noticias por día</div>
+      <p class="a-nota">En «Buenas» solo ves lo bueno. Los días en que te sientes con más energía, deja entrar lo importante aunque sea malo. Toca un día para subirlo.</p>
+      <div class="r-semana" id="r-semana" role="group" aria-labelledby="r-t-semana"></div>
+      <p class="r-hoy" id="r-hoy" aria-live="polite"></p>
+      <div class="a-fila">
+        <div class="a-texto"><b>Noches tranquilas</b><span>Desde esa hora y hasta las 6:00, solo buenas, aunque ese día aceptes malas</span></div>
+        <select class="r-select" id="r-noche" aria-label="Noches tranquilas desde">
+          <option value="0">No</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option>
+        </select>
+      </div>
+
+      <label class="a-rotulo" for="r-palabra">Nunca quiero ver</label>
+      <p class="a-nota">No salen en tu feed ni en tus resúmenes, y ya no te las busco.</p>
+      <div class="r-grupos" id="r-grupos" role="group" aria-label="Temas que nunca quieres ver"></div>
+      <form class="p-forma" id="r-forma">
+        <input id="r-palabra" type="text" maxlength="40" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Una palabra, persona o empresa">
+        <button class="boton principal" type="submit">Agregar</button>
+      </form>
+      <ul class="r-palabras" id="r-palabras" aria-label="Palabras que nunca quieres ver"></ul>
+
+      <div class="a-rotulo" id="r-t-dosis">Tu dosis diaria</div>
+      <p class="a-nota">Cuando la completes te digo «Ya estás al día» y la lista se detiene. Si quieres, sigues.</p>
+      <div class="r-dosis" id="r-dosis" role="radiogroup" aria-labelledby="r-t-dosis"></div>
     </div>
 
     <div class="a-panel" data-panel="avisos" hidden>
@@ -317,7 +348,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=10" defer></script>
+<script src="/app.js?v=11" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>
