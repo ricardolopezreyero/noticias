@@ -52,8 +52,9 @@
   function metaDe(f, cont) {
     cont.textContent = "";
     cont.append(crea("b", "", f.f), crea("i", "", "·"), crea("span", "", hace(f.p)));
-    const tema = E.yo && E.yo.temas[f.tema];
-    if (tema && f.tema !== "otros") cont.append(crea("i", "", "·"), crea("span", "", tema));
+    const tema = f.por || (f.tema !== "otros" && E.yo && E.yo.temas[f.tema]);
+    if (tema) cont.append(crea("i", "", "·"), crea("span", f.por ? "por" : "", tema));
+    if (f.medios > 1) cont.append(crea("i", "", "·"), crea("span", "", f.medios + " medios"));
   }
 
   function fotoDe(f, perezosa) {
@@ -65,25 +66,35 @@
       img.onerror = sinFoto; img.src = "/foto/" + f.id; caja.append(img);
     } else sinFoto();
     if (SELLOS[f.tono]) { const s = crea("span", "sello"); s.append(crea("i", "punto " + f.tono), SELLOS[f.tono]); caja.append(s); }
+    if (f.pts) { const p = crea("span", "pts" + (f.pts >= 85 ? " alto" : "")); p.title = "Puntaje para ti: " + f.pts + " de 100"; p.append(crea("b", "", String(f.pts)), " pts"); caja.append(p); }
     return caja;
   }
 
   // RLR · una tarjeta
+  // Tocar una tarjeta lleva directo a la nota en su medio, y eso enseña qué le interesa
+  function anotarClic(f) {
+    if (!E.vistos.has(f.id)) E.vistos.add(f.id);
+    f.visto = 1; feed.querySelector('[data-id="' + f.id + '"]')?.classList.add("vista");
+    api("clic", { id: f.id }, true).catch(() => {});
+  }
+
   function tarjeta(f, k, entra) {
     const a = crea("article", "ficha" + (f.visto ? " vista" : "") + (entra ? " entra" : ""));
-    a.dataset.id = f.id; a.tabIndex = 0; a.setAttribute("role", "button"); a.setAttribute("aria-label", f.t);
+    a.dataset.id = f.id;
     if (f.foto && k % 7 === 0) a.classList.add("grande");
     if (entra) a.style.animationDelay = Math.min(k, 8) * 45 + "ms";
     const cuerpo = crea("div", "cuerpo"), meta = crea("div", "meta"); metaDe(f, meta);
     const pie = crea("div", "pie");
-    const leer = crea("button", "leer"); leer.type = "button"; leer.innerHTML = "Lo importante" + SVG.flecha;
     const boton = (clase, svg, titulo, fn) => { const b = crea("button", "icono " + clase); b.type = "button"; b.innerHTML = svg; b.title = titulo; b.setAttribute("aria-label", titulo); b.onclick = (ev) => { ev.stopPropagation(); fn(b); }; return b; };
+    const leer = crea("button", "leer"); leer.type = "button"; leer.textContent = "Lo importante"; leer.title = "Leer lo importante aquí mismo"; leer.onclick = (ev) => { ev.stopPropagation(); abrir(f.id); };
     const gusta = boton("gusta" + (f.voto > 0 ? " on" : ""), SVG.corazon, "Guardar", () => votar(f, f.voto > 0 ? 0 : 1));
     pie.append(leer, crea("span", "esp"), gusta, boton("", SVG.menos, "Menos así", () => votar(f, -1)), boton("", SVG.compartir, "Compartir", () => compartir(f)));
-    cuerpo.append(meta, crea("h2", "", f.t)); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
+    const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
+    liga.onclick = (ev) => { ev.stopPropagation(); anotarClic(f); };
+    const h = crea("h2"); h.append(liga);
+    cuerpo.append(meta, h); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
     a.append(fotoDe(f, k > 2), cuerpo);
-    a.onclick = () => abrir(f.id);
-    a.onkeydown = (ev) => { if (ev.target === a && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); abrir(f.id); } };
+    a.onclick = (ev) => { if (ev.target.closest("a,button")) return; liga.click(); };
     ojo.observe(a);
     return a;
   }
@@ -190,7 +201,7 @@
     metaDe(f, $("#l-meta"));
     $("#l-titulo").textContent = f.t; $("#l-resumen").textContent = f.r || "";
     $("#l-dato").hidden = true; $("#l-porque").hidden = true;
-    const liga = $("#l-liga"); liga.href = f.u; liga.firstChild.textContent = "Leer la nota completa en " + f.f;
+    const liga = $("#l-liga"); liga.href = f.u; liga.firstChild.textContent = "Leer la nota completa en " + f.f; liga.onclick = () => anotarClic(f);
     pintarVotoLector(f);
     const puntos = $("#l-puntos"); puntos.replaceChildren(...[92, 100, 84, 96].map((w) => { const li = crea("li", "hueso-l"); li.style.width = w + "%"; return li; }));
     const k = E.fichas.findIndex((x) => x.id === id); $("#l-sig").hidden = k < 0 || k >= E.fichas.length - 1;

@@ -14,6 +14,7 @@ export const PERFIL_DE_CASA = {
     { q: "robotics milestone", i: "en" }, { q: "space mission success", i: "en" }, { q: "medical breakthrough trial", i: "en" }, { q: "startup lanza tecnología México", i: "es" },
   ],
   resumen: "Buenas noticias de tecnología, ciencia e inteligencia artificial",
+  intereses: ["Inteligencia artificial", "Inventos y robots", "Ciencia", "Espacio", "Salud", "Energía limpia", "Empresas que construyen"],
 };
 
 const secreto = async (x) => (typeof x === "string" ? x : x && typeof x.get === "function" ? await x.get().catch(() => "") : "");
@@ -69,8 +70,10 @@ export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 600
 const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
 const entero = (x, a, b, d) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.max(a, Math.min(b, n)) : d; };
 
-function contexto(gustos, votos) {
+function contexto(gustos, votos, intereses) {
   let t = "GUSTOS DE LA PERSONA:\n" + recorta(gustos || GUSTOS_DE_CASA, 900);
+  if (intereses?.length) t += "\n\nINTERESES:\n" + intereses.slice(0, 8).map((x, i) => i + ". " + recorta(x, 40)).join("\n");
+  if (votos?.abrio?.length) t += "\n\nABRIÓ PARA LEER:\n" + votos.abrio.slice(0, 10).map((x) => "- " + recorta(x, 110)).join("\n");
   if (votos?.si?.length) t += "\n\nLE GUSTARON:\n" + votos.si.slice(0, 12).map((x) => "- " + recorta(x, 110)).join("\n");
   if (votos?.no?.length) t += "\n\nPIDIÓ MENOS DE ESTO:\n" + votos.no.slice(0, 12).map((x) => "- " + recorta(x, 110)).join("\n");
   return t;
@@ -78,52 +81,84 @@ function contexto(gustos, votos) {
 
 const REGLA_AFINIDAD = 'afinidad de 0 a 100: qué tanto querría leerla ESTA persona. Guíate solo por lo que dijo en sus gustos: de 85 a 100 si trata justo de algo que pidió; de 60 a 84 si es de un tema que pidió pero no lo central; de 30 a 55 si se relaciona de lejos; de 0 a 25 si no trata de nada de lo que pidió o es de lo que evita. Que una noticia sea interesante, importante o positiva NO sube la afinidad si no es de sus temas. Califica el tema, no si la noticia es buena o mala.';
 
-const SISTEMA_COMPLETO = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas (medio, titular y descripción). Devuelve SOLO un objeto JSON con esta forma: {"n":[{"i":0,"t":"","r":"","tema":"","tono":"","a":0,"c":0}]}, un elemento por noticia y en el mismo orden.
+const SISTEMA_COMPLETO = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas (medio, titular y descripción). Devuelve SOLO un objeto JSON con esta forma: {"n":[{"i":0,"t":"","r":"","tema":"","tono":"","a":0,"g":-1,"c":0}]}, un elemento por noticia y en el mismo orden.
 - i: el número de la noticia.
 - t: titular en español de México: una oración completa, con sujeto y verbo, que diga quién hizo qué; de 55 a 95 caracteres, clara y sin sensacionalismo. Traduce si viene en otro idioma. Sin el nombre del medio. Ejemplo: "Una empresa de Texas perfora un metro de basalto con láser para llegar a la energía geotérmica".
 - r: una o dos frases en español, de 90 a 170 caracteres, que agreguen lo que el titular no dice: el dato, la cifra con su unidad, el contexto o lo que sigue. No repitas el titular.
 - tema: uno solo de esta lista: ${LISTA_TEMAS}.
 - tono: "buena" (avance, logro, descubrimiento, solución, lanzamiento útil, récord positivo, rescate), "mala" (tragedia, crimen, guerra, crisis, despidos, fraude, escándalo, amenaza, accidente) o "neutra".
 - a: ${REGLA_AFINIDAD}
+- g: el número del interés de la lista INTERESES que toca la noticia, o -1 si no toca ninguno.
 - c: calidad de 0 a 10 por sustancia e importancia. De 0 a 2 para ofertas, descuentos, rebajas, publirreportajes, promociones, guías de compra, horóscopos, sorteos y contenido patrocinado. De 3 a 4 para notas menores o repetidas. De 7 a 10 para hechos importantes y bien sustentados.`;
 
-const SISTEMA_AFINIDAD = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas. Devuelve SOLO un objeto JSON con esta forma: {"a":[0,0,0]}: un número por noticia, en el mismo orden.
-Cada número es la ${REGLA_AFINIDAD}`;
+const SISTEMA_AFINIDAD = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas. Devuelve SOLO un objeto JSON con esta forma: {"n":[[0,0,-1],[1,0,-1]]}: una terna [i, a, g] por cada noticia, sin saltarte ninguna.
+- i: el número de la noticia.
+- a: la ${REGLA_AFINIDAD}
+- g: el número del interés de la lista INTERESES que toca la noticia, o -1 si no toca ninguno.`;
+
+const SISTEMA_FINO = `Eres el editor en jefe de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS candidatas que ya pasaron un primer filtro. Tu trabajo es separar las que de verdad le van a encantar de las que solo se parecen a lo que pidió. Devuelve SOLO un objeto JSON con esta forma: {"p":[[0,0],[1,0]]}: un par [i, puntaje] por cada noticia, sin saltarte ninguna; i es el número de la noticia y el puntaje final va de 0 a 100.
+- de 90 a 100: es justo lo que pidió y trae un hecho concreto, nuevo e importante.
+- de 75 a 89: es de lo que pidió y vale la pena leerla.
+- de 55 a 74: toca su tema pero es menor, vaga, de opinión, o lo toca de lado.
+- de 0 a 54: no es de lo que pidió, es de lo que evita, es promoción o no dice nada nuevo.
+Compáralas entre sí para desempatar y no repitas el mismo número en más de tres noticias. Baja las que cuentan lo mismo que otra de la lista (deja arriba la más completa), las especulativas (predicciones de precio, rumores, lo que «podría» pasar), las que no traen un hecho y las que llevan varios días. Si pidió buenas noticias, una mala noticia no pasa de 50. Lo que le gustó y lo que abrió dicen más que cualquier regla: lo parecido sube; lo parecido a lo que pidió ver menos, baja.`;
 
 // RLR · noticias nuevas: titular, descripción, tema, tono, afinidad y calidad
-export async function calificar(env, gustos, votos, fichas) {
+export async function calificar(env, gustos, votos, fichas, intereses) {
   const lista = fichas.map((f, i) => `${i}. [${recorta(f.fuente || f.dominio, 30)}] ${recorta(f.titulo_orig, 200)}${f.desc_orig ? " — " + recorta(f.desc_orig, 260) : ""}`).join("\n");
-  const o = await pedirJSON(env, SISTEMA_COMPLETO, contexto(gustos, votos) + "\n\nNOTICIAS:\n" + lista, { tokens: 260 + fichas.length * 130 });
+  const o = await pedirJSON(env, SISTEMA_COMPLETO, contexto(gustos, votos, intereses) + "\n\nNOTICIAS:\n" + lista, { tokens: 260 + fichas.length * 135 });
   const filas = Array.isArray(o?.n) ? o.n : null; if (!filas) return null;
   const porI = new Map(filas.map((x, k) => [Number.isInteger(x?.i) ? x.i : k, x]));
   return fichas.map((f, i) => {
     const x = porI.get(i); if (!x || !x.t) return null;
     const tema = TEMAS[x.tema] ? x.tema : f.tema_medio && TEMAS[f.tema_medio] ? f.tema_medio : "otros";
     const tono = x.tono === "buena" || x.tono === "mala" ? x.tono : "neutra";
-    return { titulo: recorta(x.t, 120), resumen: recorta(x.r, 200), tema, tono, afinidad: entero(x.a, 0, 100, 40), calidad: entero(x.c, 0, 10, 5) };
+    return { titulo: recorta(x.t, 120), resumen: recorta(x.r, 200), tema, tono, afinidad: entero(x.a, 0, 100, 40), calidad: entero(x.c, 0, 10, 5), interes: interesDe(x.g, intereses) };
   });
 }
 
 // Noticias que ya tienen su ficha: solo falta saber qué tanto le gustan a esta persona
-export async function soloAfinidad(env, gustos, votos, fichas) {
+const interesDe = (g, intereses) => { const n = Number(g); return Number.isInteger(n) && n >= 0 && n < (intereses?.length || 0) ? n : null; };
+
+export async function soloAfinidad(env, gustos, votos, fichas, intereses) {
   const lista = fichas.map((f, i) => `${i}. [${TEMAS[f.tema] || "Otros"}] ${recorta(f.titulo, 120)}${f.resumen ? " — " + recorta(f.resumen, 150) : ""}`).join("\n");
-  const o = await pedirJSON(env, SISTEMA_AFINIDAD, contexto(gustos, votos) + "\n\nNOTICIAS:\n" + lista, { tokens: 120 + fichas.length * 8, ms: 40000 });
-  const a = Array.isArray(o?.a) ? o.a : null; if (!a || a.length < fichas.length) return null;
-  return fichas.map((_, i) => entero(a[i], 0, 100, 40));
+  const o = await pedirJSON(env, SISTEMA_AFINIDAD, contexto(gustos, votos, intereses) + "\n\nNOTICIAS:\n" + lista, { tokens: 200 + fichas.length * 14, ms: 40000 });
+  const porI = paresDe(o?.n);
+  if (porI.size < fichas.length * 0.8) { console.warn("afinidad: sin forma", fichas.length, JSON.stringify(o ?? null).slice(0, 300)); return null; }
+  return fichas.map((_, i) => { const x = porI.get(i); return x ? { afinidad: entero(x[1], 0, 100, 40), interes: interesDe(x[2], intereses) } : null; });
+}
+
+// Lee respuestas del tipo [[i, valor, …], …] sin depender de que vengan completas ni en orden
+function paresDe(lista) {
+  const m = new Map();
+  for (const x of Array.isArray(lista) ? lista : []) if (Array.isArray(x) && Number.isInteger(x[0]) && Number.isFinite(Number(x[1]))) m.set(x[0], x);
+  return m;
+}
+
+// RLR · la segunda vuelta: las candidatas se comparan entre sí y sale el puntaje fino de cada una
+export async function afinar(env, gustos, votos, fichas, ahora = Date.now()) {
+  const hace = (t) => { const h = Math.max(0, Math.round((ahora - t) / 36e5)); return h < 24 ? "hace " + h + " h" : "hace " + Math.round(h / 24) + " d"; };
+  const lista = fichas.map((f, i) => `${i}. [${recorta(f.fuente || f.dominio, 28)} · ${hace(f.publicado)}] ${recorta(f.titulo, 120)}${f.resumen ? " — " + recorta(f.resumen, 170) : ""}`).join("\n");
+  const o = await pedirJSON(env, SISTEMA_FINO, contexto(gustos, votos) + "\n\nNOTICIAS:\n" + lista, { tokens: 200 + fichas.length * 10, ms: 40000, temp: 0.1 });
+  const porI = paresDe(o?.p);
+  if (porI.size < fichas.length * 0.8) { console.warn("fino: sin forma", fichas.length, JSON.stringify(o ?? null).slice(0, 300)); return null; }
+  return fichas.map((_, i) => (porI.has(i) ? entero(porI.get(i)[1], 0, 100, 60) : null));
 }
 
 // RLR · de «lo que me gusta» a un plan: temas, frases para buscar y una línea que lo resume
 export async function perfilDe(env, gustos) {
-  const sistema = `Conviertes lo que una persona dice que le gusta leer en un plan para buscarle noticias. Devuelve SOLO un objeto JSON con esta forma: {"temas":[],"consultas":[{"q":"","i":"es"}],"resumen":""}.
+  const sistema = `Conviertes lo que una persona dice que le gusta leer en un plan para buscarle noticias. Devuelve SOLO un objeto JSON con esta forma: {"temas":[],"intereses":[],"consultas":[{"q":"","i":"es"}],"resumen":""}.
 - temas: de 2 a 7 de esta lista, del más al menos importante para la persona: ${LISTA_TEMAS}.
+- intereses: de 2 a 7 etiquetas de una a tres palabras, una por cada cosa que pidió, con sus palabras y de la más a la menos importante (ejemplo: ["Ping pong", "Bitcoin", "Robots"]). Lo que pidió evitar no va aquí.
 - consultas: de 10 a 12 frases cortas (de 2 a 5 palabras) para encontrar noticias de esta semana sobre lo que le gusta. Variadas y concretas; cubre cada interés que mencionó. La mitad en español con "i":"es" y la mitad en inglés con "i":"en".
 - resumen: una frase de máximo 80 caracteres que diga qué va a encontrar, sin punto final.`;
-  const o = await pedirJSON(env, sistema, "LO QUE LE GUSTA:\n" + recorta(gustos, 900), { tokens: 700, ms: 30000, temp: 0.4 });
+  const o = await pedirJSON(env, sistema, "LO QUE LE GUSTA:\n" + recorta(gustos, 900), { tokens: 800, ms: 30000, temp: 0.4 });
   if (!o) return null;
+  const intereses = [...new Set((Array.isArray(o.intereses) ? o.intereses : []).map((x) => recorta(x, 32)).filter((x) => x.length >= 2))].slice(0, 7);
   const temas = (Array.isArray(o.temas) ? o.temas : []).filter((t) => TEMAS[t] && t !== "otros").slice(0, 7);
   const consultas = limpiarConsultas(o.consultas).slice(0, 12);
   if (!temas.length && !consultas.length) return null;
-  return { temas: temas.length ? temas : PERFIL_DE_CASA.temas, consultas, resumen: recorta(o.resumen || "", 90) };
+  return { temas: temas.length ? temas : PERFIL_DE_CASA.temas, consultas, resumen: recorta(o.resumen || "", 90), intereses };
 }
 
 function limpiarConsultas(c) {

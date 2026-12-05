@@ -1,7 +1,8 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon · noticias.capitaltorreon.com
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
-import { Buscador, importanteDe, UMBRAL, PORTADA } from "./buscador.js";
+import { Buscador, importanteDe } from "./buscador.js";
+import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprender, aprendido, agrupar } from "./puntaje.js";
 import { TEMAS } from "./fuentes.js";
 import { perfilDe, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 
@@ -33,60 +34,67 @@ const personaDe = (env, id) => (id ? env.DB.prepare("SELECT gustos, perfil FROM 
 const buscadorDe = (env, id) => env.BUSCADOR.get(env.BUSCADOR.idFromName(id));
 function perfilGuardado(p) { try { const o = JSON.parse(p?.perfil || "null"); return o && (o.temas?.length || o.consultas?.length) ? o : null; } catch { return null; } }
 
-// RLR · el feed: lo que mejor le queda a la persona, fresco, variado y con lo ya visto hasta abajo
-// RLR · dos titulares cuentan lo mismo si comparten sus palabras de peso
-const HUECAS = new Set("para como esta este estos estas desde hasta entre sobre tras ante pero porque cuando donde quien cual cuyo tiene tienen sera seran podria podrian puede pueden hace hacen hizo logra logran lanza lanzan anuncia anuncian presenta presentan nuevo nueva nuevos nuevas primer primera gran mayor menor mejor mundo empresa empresas millones dolares años tecnologia segun tambien solo cada todo toda todos todas otro otra otros otras ahora antes despues durante contra hacia unos unas ellos ellas".split(" "));
-function clavesDe(t) {
-  const s = new Set();
-  for (const p of String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/)) if ((p.length >= 4 || /^\d{2,}$/.test(p)) && !HUECAS.has(p)) s.add(p);
-  return s;
-}
-function parecidas(a, b) {
-  if (!a || !b || a.size < 3 || b.size < 3) return false;
-  let n = 0; for (const p of a) if (b.has(p)) n++;
-  return n >= 3 && n / Math.min(a.size, b.size) >= 0.4;
-}
-
-async function armarFeed(env, quien, propio, o) {
-  const db = env.DB;
-  const cond = ["a.titulo IS NOT NULL", "a.calidad >= 3", "COALESCE(u.voto, 0) >= 0"], args = [quien.id || "nadie"];
+// RLR · el feed: cada noticia recibe su puntaje para ESTA persona; solo entra lo que pasa el corte,
+// y sale ordenado por puntaje y frescura, variado y con lo ya visto hasta abajo
+async function armarFeed(env, quien, propio, perfil, o) {
+  const db = env.DB, yo = quien.id || "nadie";
+  const cond = ["a.titulo IS NOT NULL", "COALESCE(u.voto, 0) >= 0"], args = [yo];
   if (o.guardadas) cond.push("u.voto = 1");
-  else { cond.push("a.publicado > ?", "(u.puntaje IS NOT NULL OR p.puntaje IS NOT NULL)"); args.push(o.t0 - 4 * DIA); }
+  else { cond.push("a.calidad >= 3", "a.publicado > ?", propio ? "u.puntaje IS NOT NULL" : "(p.puntaje IS NOT NULL OR u.puntaje IS NOT NULL)"); args.push(o.t0 - 4 * DIA); }
   if (o.tono) { cond.push("a.tono = ?"); args.push(o.tono); }
   if (o.temas.length) { cond.push(`a.tema IN (${marcas(o.temas.length)})`); args.push(...o.temas); }
-  const peso = propio ? 0.55 : 1;
   const r = await db.prepare(`SELECT a.id, a.titulo, a.tema, a.publicado, a.dominio, a.calidad, a.tono, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto,
-      u.puntaje AS pu, p.puntaje AS pp, COALESCE(u.visto, 0) AS visto, COALESCE(u.voto, 0) AS voto
+      u.puntaje AS pu, u.fino AS fu, u.interes AS iu, p.puntaje AS pp, p.fino AS fp, p.interes AS ip,
+      COALESCE(u.visto, 0) AS visto, COALESCE(u.voto, 0) AS voto, COALESCE(u.clic, 0) AS clic
     FROM articulos a
     LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ?
     LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
     WHERE ${cond.join(" AND ")}
-    ORDER BY COALESCE(u.puntaje, p.puntaje * ${peso}, 0) DESC, a.publicado DESC LIMIT 700`).bind(...args).all();
+    ORDER BY ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 800`).bind(...args).all();
 
-  const corte = o.guardadas ? 0 : o.tono === "mala" ? 0 : UMBRAL - 8;
-  const lista = [];
-  for (const x of r.results) {
-    let base = x.pu ?? (x.pp ?? 0) * peso;
-    if (o.tono === "mala") base = 30 + x.calidad * 5 + base * 0.3;
-    if (base < corte) continue;
-    const horas = Math.max(0, (o.t0 - x.publicado) / HORA);
-    let s = base * (0.4 + 0.6 * Math.exp(-horas / 28)) + (x.foto ? 6 : -9) + x.calidad * 1.2;
-    if (!o.tono) s *= x.tono === "buena" ? 1 : x.tono === "mala" ? 0.72 : 0.9;
-    if (o.guardadas) s = x.publicado / DIA;
-    else if (x.visto || x.voto > 0) s *= 0.35;
-    lista.push({ id: x.id, s, d: x.dominio, tm: x.tema, k: clavesDe(x.titulo), visto: x.visto, voto: x.voto });
+  // Lo aprendido de lo que abre, guarda, descarta y deja pasar
+  const modelo = o.guardadas || !quien.id ? null : aprender((await db.prepare("SELECT a.tema, a.dominio, a.titulo, u.voto, u.clic FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND (u.visto = 1 OR u.voto <> 0 OR u.clic = 1) ORDER BY u.creado DESC LIMIT 400").bind(yo).all()).results);
+  const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
+
+  const filas = r.results.map((x) => {
+    const suya = propio || x.pp == null, interes = suya ? x.iu : x.ip;
+    const gusto = gustoDe(suya ? x.pu : x.pp, suya ? x.fu : x.fp);
+    return { id: x.id, d: x.dominio, tm: x.tema, k: clavesDe(x.titulo), pub: x.publicado, gusto, cal: x.calidad ?? 5, tono: x.tono, foto: x.foto, visto: x.visto, voto: x.voto, clic: x.clic,
+      eje: interes != null && intereses[interes] ? "i" + interes : x.tema, interes: interes != null ? intereses[interes] || "" : "", pre: puntajeBase(gusto, x.calidad) - (x.foto ? 0 : 6) };
+  });
+
+  let lista;
+  if (o.guardadas) lista = filas.map((x) => ({ ...x, pts: tope(Math.round(puntajeBase(x.gusto, x.cal)), 0, 100), s: x.pub }));
+  else {
+    filas.sort((a, b) => b.pre - a.pre);
+    agrupar(filas);
+    for (const x of filas) {
+      let pts = o.tono === "mala" ? 35 + 4.5 * x.cal + 0.25 * x.gusto - (x.foto ? 0 : 6) : x.pre;
+      pts += aprendido(modelo, x);
+      pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
+      if (!o.tono && x.tono === "mala") pts -= 6;                                              // en «Todas», lo malo necesita más mérito
+      x.pts = tope(Math.round(pts), 0, 100);
+      x.yaVista = x.visto || x.clic || x.voto > 0 || (x.lugar > 0 && x.grupo.visto);
+    }
+    const corte = filas.filter((x) => x.pts >= CORTE && !x.yaVista).length >= 12 ? CORTE : CORTE_SUAVE;
+    lista = filas.filter((x) => x.pts >= corte);
+    for (const x of lista) {
+      const horas = Math.max(0, (o.t0 - x.pub) / HORA);
+      x.s = x.pts * (0.5 + 0.5 * Math.exp(-horas / 26)) * (x.yaVista ? 0.3 : 1);
+    }
   }
   lista.sort((a, b) => b.s - a.s);
-  // Que no salgan tres seguidas del mismo medio ni del mismo tema, ni la misma noticia contada dos veces de corrido
+
+  // Que no salgan tres seguidas del mismo medio, ni un solo interés acapare, ni la misma noticia dos veces de corrido
   const orden = [], resto = lista.slice();
   while (resto.length && orden.length < o.desde + o.n + 1) {
     let k = 0;
     if (!o.guardadas) {
       const ultimos = orden.slice(-3).map((x) => x.d), cerca = orden.slice(-14);
-      const repite = (x) => cerca.some((y) => parecidas(x.k, y.k));
+      const repite = (x) => cerca.some((y) => y.grupo === x.grupo || parecidas(x.k, y.k));
       const mira = resto.slice(0, 24);
-      const cuenta = {}; if (o.temas.length !== 1) for (const y of orden.slice(-3)) cuenta[y.tm] = (cuenta[y.tm] || 0) + 1;
-      k = mira.findIndex((x) => !ultimos.includes(x.d) && (cuenta[x.tm] || 0) < 2 && !repite(x));
+      const cuenta = {}; if (o.temas.length !== 1) for (const y of orden.slice(-3)) cuenta[y.eje] = (cuenta[y.eje] || 0) + 1;
+      k = mira.findIndex((x) => !ultimos.includes(x.d) && (cuenta[x.eje] || 0) < 2 && !repite(x));
       if (k < 0) k = mira.findIndex((x) => !ultimos.includes(x.d) && !repite(x));
       if (k < 0) k = mira.findIndex((x) => !repite(x));
       if (k < 0) k = 0;
@@ -99,7 +107,7 @@ async function armarFeed(env, quien, propio, o) {
   const porId = new Map(det.results.map((x) => [x.id, x]));
   const fichas = pagina.map((x) => {
     const a = porId.get(x.id); if (!a) return null;
-    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: x.voto, visto: x.visto ? 1 : 0 };
+    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: x.voto, visto: x.visto || x.clic ? 1 : 0, pts: x.pts, por: x.interes || "", medios: x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1 };
   }).filter(Boolean);
   return { fichas, sigue: orden.length > o.desde + o.n };
 }
@@ -112,12 +120,15 @@ async function gastarBusqueda(env, quien) {
   return true;
 }
 
+// RLR · quien no ha dicho sus gustos comparte la búsqueda de la casa; quien sí, tiene la suya
 async function lanzar(env, quien, forzar = false) {
-  const stub = buscadorDe(env, quien.id);
-  if (!forzar) { const e = await stub.estado(); if (e.activa) return e; }
+  const persona = await personaDe(env, quien.id), propio = !!persona?.gustos;
+  const stub = buscadorDe(env, propio ? quien.id : PORTADA);
+  const e = await stub.estado();
+  if (e.activa && (propio ? !forzar : e.restante > 150)) return e;
   if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
-  const persona = await personaDe(env, quien.id);
-  return stub.iniciar({ quien: quien.id, gustos: persona?.gustos || GUSTOS_DE_CASA, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar });
+  if (!propio) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
+  return stub.iniciar({ quien: quien.id, gustos: persona.gustos, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar });
 }
 
 async function limpiar(env) {
@@ -168,13 +179,14 @@ async function api(req, env, ctx, url) {
     const temas = (q.get("temas") || "").split(",").filter((t) => TEMAS[t]).slice(0, 16);
     const t0 = Math.min(Date.now(), Number(q.get("t0")) || Date.now());
     const persona = await personaDe(env, quien.id);
-    const r = await armarFeed(env, quien, !!persona?.gustos, { tono, temas, t0, desde: Math.max(0, Math.min(600, Number(q.get("desde")) || 0)), n: 12, guardadas: q.get("guardadas") === "1" });
+    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde: Math.max(0, Math.min(600, Number(q.get("desde")) || 0)), n: 12, guardadas: q.get("guardadas") === "1" });
     return json({ ...r, t0 });
   }
 
   if (ruta === "busqueda" && metodo === "GET") {
     if (!quien.id) return json({ activa: false });
-    return json(await buscadorDe(env, quien.id).estado());
+    const persona = await personaDe(env, quien.id);
+    return json(await buscadorDe(env, persona?.gustos ? quien.id : PORTADA).estado());
   }
 
   if (ruta.startsWith("nota/") && metodo === "GET") {
@@ -193,7 +205,22 @@ async function api(req, env, ctx, url) {
   if (!quien.id) return json({ error: "sin-equipo" }, 400);
 
   if (ruta === "recargar") return json(await lanzar(env, quien));
-  if (ruta === "detener") return json(await buscadorDe(env, quien.id).detener());
+  if (ruta === "detener") {
+    const persona = await personaDe(env, quien.id);
+    if (!persona?.gustos) return json({ activa: false, restante: 0 }); // la de la casa es de todos: sigue su curso
+    return json(await buscadorDe(env, quien.id).detener());
+  }
+
+  // Abrió la nota: es la señal más clara de que le interesó
+  if (ruta === "clic") {
+    const id = cuerpo.id, ahora = Date.now();
+    if (!esId(id)) return json({ error: "no" }, 400);
+    await db.batch([
+      db.prepare(`INSERT OR IGNORE INTO afinidad (quien, art, puntaje, fino, interes, creado, visto) SELECT ?, id, COALESCE((SELECT puntaje FROM afinidad WHERE quien = '${PORTADA}' AND art = articulos.id), 60), (SELECT fino FROM afinidad WHERE quien = '${PORTADA}' AND art = articulos.id), NULL, ?, 1 FROM articulos WHERE id = ?`).bind(quien.id, ahora, id),
+      db.prepare("UPDATE afinidad SET clic = 1, visto = 1, creado = ? WHERE quien = ? AND art = ?").bind(ahora, quien.id, id),
+    ]);
+    return json({ ok: true });
+  }
 
   if (ruta === "gustos") {
     const texto = String(cuerpo.gustos || "").replace(/\s+/g, " ").trim().slice(0, 900), ahora = Date.now();
@@ -205,7 +232,7 @@ async function api(req, env, ctx, url) {
     // Los gustos cambiaron: lo calificado con los de antes ya no vale (lo visto y lo votado se queda)
     await db.batch([
       db.prepare("DELETE FROM afinidad WHERE quien = ? AND voto = 0 AND visto = 0").bind(quien.id),
-      db.prepare("UPDATE afinidad SET puntaje = 0 WHERE quien = ? AND voto = 0 AND visto = 1").bind(quien.id),
+      db.prepare("UPDATE afinidad SET puntaje = 0, fino = NULL, interes = NULL WHERE quien = ? AND voto = 0 AND visto = 1").bind(quien.id),
     ]);
     const busqueda = await lanzar(env, quien, true);
     const persona = await personaDe(env, quien.id);
@@ -236,7 +263,7 @@ async function api(req, env, ctx, url) {
     const equipo = String(cuerpo.equipo || "").toLowerCase();
     if (!quien.cuenta || !/^[a-z0-9-]{16,40}$/.test(equipo)) return json({ ok: false });
     const de = "e:" + equipo, ya = await personaDe(env, quien.id), ahora = Date.now();
-    const ordenes = [db.prepare("INSERT OR IGNORE INTO afinidad (quien, art, puntaje, creado, visto, voto) SELECT ?, art, puntaje, creado, visto, voto FROM afinidad WHERE quien = ?").bind(quien.id, de)];
+    const ordenes = [db.prepare("INSERT OR IGNORE INTO afinidad (quien, art, puntaje, fino, interes, creado, visto, voto, clic) SELECT ?, art, puntaje, fino, interes, creado, visto, voto, clic FROM afinidad WHERE quien = ?").bind(quien.id, de)];
     if (!ya?.gustos) ordenes.push(db.prepare("INSERT OR IGNORE INTO personas (quien, gustos, perfil, creado, cambiado) SELECT ?, gustos, perfil, ?, ? FROM personas WHERE quien = ?").bind(quien.id, ahora, ahora, de));
     await db.batch(ordenes);
     return json({ ok: true });
