@@ -106,7 +106,7 @@ const SISTEMA_COMPLETO = `Eres el editor de un lector personal de noticias. Reci
 - tono: "buena" (avance, logro, descubrimiento, solución, lanzamiento útil, récord positivo, rescate), "mala" (tragedia, crimen, guerra, crisis, despidos, fraude, escándalo, amenaza, accidente) o "neutra".
 - a: ${REGLA_AFINIDAD}
 - g: el número del interés de la lista INTERESES que toca la noticia, o -1 si no toca ninguno.
-- c: calidad de 0 a 10 por sustancia e importancia. De 0 a 2 para ofertas, descuentos, rebajas, publirreportajes, promociones, guías de compra, horóscopos, sorteos y contenido patrocinado. De 3 a 4 para notas menores o repetidas. De 7 a 10 para hechos importantes y bien sustentados.`;
+- c: calidad de 0 a 10 por sustancia e importancia. De 0 a 2 para ofertas, descuentos, rebajas, publirreportajes, promociones, guías de compra, horóscopos, sorteos y contenido patrocinado. De 3 a 4 para notas menores o repetidas. De 7 a 8 para hechos importantes y bien sustentados. 9 solo para lo que hoy está en la portada de los grandes diarios del mundo o de México (guerras y acuerdos de paz, elecciones, decisiones de gobiernos y bancos centrales, desastres, descubrimientos de primer nivel, movimientos que cambian una industria). 10 solo para lo histórico, lo que todo el mundo va a comentar hoy.`;
 
 const SISTEMA_AFINIDAD = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas. Devuelve SOLO un objeto JSON con esta forma: {"n":[[0,0,-1],[1,0,-1]]}: una terna [i, a, g] por cada noticia, sin saltarte ninguna.
 - i: el número de la noticia.
@@ -212,17 +212,20 @@ Las favoritas pesan más que lo abierto. No inventes intereses que no se vean en
 
 // RLR · lo importante de una noticia, para leerla en medio minuto
 export async function loImportante(env, ficha, texto) {
-  const sistema = `Eres un editor que le ahorra tiempo al lector. Con el texto de una noticia devuelve SOLO un objeto JSON con esta forma: {"puntos":[""],"porque":"","dato":""}.
+  const sistema = `Eres un editor que le ahorra tiempo al lector. Con el texto de una noticia devuelve SOLO un objeto JSON con esta forma: {"titulo":"","ficha":"","puntos":[""],"porque":"","dato":""}.
+- titulo: el título exacto de la noticia en español de México, como lo escribiría un buen periódico: una oración con sujeto y verbo que diga quién hizo qué, con el dato concreto si cabe; de 55 a 100 caracteres. Informativo, nunca llamativo: sin preguntas, sin exclamaciones, sin «esto es lo que» ni intriga. Sin el nombre del medio.
+- ficha: una o dos oraciones (de 110 a 200 caracteres) con lo que la persona necesita saber además del título: la cifra con su unidad, el cuándo, quién lo dijo o qué sigue. Que con el título y la ficha ya no tenga que abrir la nota. No repitas el título.
 - puntos: de 3 a 5 oraciones completas en español de México (de 80 a 160 caracteres cada una) con lo esencial: qué pasó, quién, cuánto, cuándo y qué sigue. Cada una se entiende sola. Sin relleno ni opinión. Con tus propias palabras: no copies frases del texto.
 - porque: una frase (máximo 150 caracteres) que diga por qué le importa a quien lo lee.
 - dato: la cifra más llamativa junto con lo que mide, en máximo 60 caracteres (ejemplo: "1 metro de basalto perforado con láser"), o "" si no hay.
 Las cifras llevan siempre su unidad; convierte pies, millas, libras y grados Fahrenheit al sistema métrico, y el dinero dilo con su moneda (USD, MXN, EUR).
 Usa solo lo que dice el texto. Si el texto es corto, resume lo que haya sin inventar nada.`;
   const usuario = `TITULAR: ${recorta(ficha.titulo_orig || ficha.titulo, 220)}\nMEDIO: ${ficha.fuente || ficha.dominio}\n\nTEXTO:\n${String(texto || "").slice(0, 7000)}`;
-  const o = await pedirJSON(env, sistema, usuario, { tokens: 650, ms: 45000, temp: 0.3 });
+  const o = await pedirJSON(env, sistema, usuario, { tokens: 850, ms: 45000, temp: 0.2 });
   const puntos = (Array.isArray(o?.puntos) ? o.puntos : []).map((p) => recorta(p, 190)).filter((p) => p.length > 12).slice(0, 5);
   if (!puntos.length) return null;
-  return { puntos, porque: recorta(o.porque || "", 170), dato: recorta(o.dato || "", 70) };
+  const titulo = recorta(String(o.titulo || "").replace(/[¡!¿?]+/g, "").trim(), 120), corta = recorta(o.ficha || "", 220);
+  return { puntos, porque: recorta(o.porque || "", 170), dato: recorta(o.dato || "", 70), ...(titulo.length > 20 && corta.length > 40 ? { titulo, ficha: corta } : {}) };
 }
 
 // RLR · lo que la persona dictó, puesto en limpio: con sus palabras, bien escrito y sin muletillas

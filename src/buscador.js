@@ -2,7 +2,7 @@
 // El buscador de una persona: sale por noticias durante cinco minutos, en rondas, y va dejando
 // en la base lo que encuentra ya leído, traducido y calificado contra sus gustos.
 import { DurableObject } from "cloudflare:workers";
-import { MEDIOS, busqueda, bajar } from "./fuentes.js";
+import { MEDIOS, LO_DEL_MUNDO, busqueda, bajar } from "./fuentes.js";
 import { leerFeed, claveTitulo, idDe } from "./rss.js";
 import { calificar, soloAfinidad, afinar, masConsultas, loImportante, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 import { PORTADA, CORTE, CANDIDATA, gustoDe, puntajeBase } from "./puntaje.js";
@@ -13,8 +13,9 @@ const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de aut
 
 export { PORTADA };
 const DIAS = 4;
-const POR_RONDA = 5;             // medios y búsquedas que se revisan por ronda
-const LOTE = 12, LOTE_CONOCIDAS = 30, EDITORES = 3, LOTE_FINO = 30;
+const POR_RONDA = 8;             // medios y búsquedas que se revisan por ronda
+const LOTE = 12, LOTE_CONOCIDAS = 30, EDITORES = 4, LOTE_FINO = 30;
+const REDACTA = 4, TOPE_EXACTAS = 70; // fichas que se redactan desde la nota completa por ronda y por búsqueda
 const NO_SIRVEN = /(^|\.)(msn\.com|youtube\.com|facebook\.com|x\.com|twitter\.com|instagram\.com|tiktok\.com)$/i;
 const FOTO_CHICA = /(^|\.)bing\.(com|net)\/th/i;
 
@@ -30,7 +31,10 @@ function armarCola(perfil, esPortada, vuelta, larga = false, propios = [], apren
   else if (medios.length > 8) { const g = (vuelta * 7) % medios.length; medios = medios.slice(g).concat(medios.slice(0, g)); }
   let frases = (perfil.consultas || []).map((c) => busqueda(c.q, c.i));
   if (esPortada) { const g = (vuelta * 2) % Math.max(1, frases.length); frases = frases.slice(g).concat(frases.slice(0, g)).slice(0, 3); }
-  const cola = [];
+  // Lo más importante del mundo, primero para todos; cada vuelta empieza por otra portada
+  const g0 = (vuelta * 3) % LO_DEL_MUNDO.length;
+  const cola = LO_DEL_MUNDO.slice(g0).concat(LO_DEL_MUNDO.slice(0, g0));
+  medios = medios.filter((x) => !cola.some((m) => m.u === x.u));
   // Sus medios favoritos van primero, y dentro de ellos se busca lo que le gusta
   if (!esPortada && propios.length) {
     const intereses = (perfil.intereses?.length ? perfil.intereses : (perfil.consultas || []).map((c) => c.q)).slice(0, 3);
@@ -59,8 +63,12 @@ export async function importanteDe(env, id) {
   if (!r) return null;
   r.breve = !completo;
   const foto = !f.imagen && html ? fotoDe(html, f.url) : "";
-  await db.prepare("UPDATE articulos SET importante = ?, imagen = COALESCE(NULLIF(imagen, ''), NULLIF(?, '')) WHERE id = ?").bind(JSON.stringify(r), foto, id).run();
-  return r;
+  // RLR · con la nota completa, la tarjeta queda con su título y su ficha exactos (con un resumen corto, se deja la del feed)
+  const exacta = completo && r.titulo && r.ficha;
+  const { titulo, ficha, ...guardar } = r;
+  await db.prepare(`UPDATE articulos SET importante = ?, imagen = COALESCE(NULLIF(imagen, ''), NULLIF(?, ''))${exacta ? ", titulo = ?, resumen = ?" : ""} WHERE id = ?`)
+    .bind(JSON.stringify(guardar), foto, ...(exacta ? [titulo, ficha] : []), id).run();
+  return exacta ? { ...guardar, titulo, ficha } : guardar;
 }
 
 export class Buscador extends DurableObject {
@@ -174,7 +182,7 @@ export class Buscador extends DurableObject {
 
     if (st.pend.length && queda > 12_000) {
       st.fase = "leyendo";
-      await Promise.all([this.calificarLote(st), queda > 20_000 ? this.afinar(st, 18) : 0]);
+      await Promise.all([this.calificarLote(st), queda > 20_000 ? this.afinar(st, 18) : 0, queda > 30_000 ? this.redactar(st) : 0]);
       return true;
     }
     if (st.cola.length && queda > 25_000) return true;
@@ -182,15 +190,32 @@ export class Buscador extends DurableObject {
 
     // Ya se leyó todo lo que había: la segunda vuelta deja en su lugar a las candidatas…
     st.fase = "puliendo";
-    if (await this.afinar(st, 1)) return true;
+    const [afinadas, redactadas] = await Promise.all([this.afinar(st, 1), queda > 30_000 ? this.redactar(st) : 0]);
+    if (afinadas || redactadas) return true;
     // …y si queda tiempo, se abren ángulos nuevos
-    if (queda > 45_000 && (st.quien !== PORTADA || st.larga) && st.mas < 6) {
+    if (queda > 45_000 && (st.quien !== PORTADA || st.larga) && st.mas < 10) {
       st.fase = "ampliando"; st.mas++;
       const top = await db.prepare("SELECT a.titulo FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND COALESCE(u.fino, u.puntaje) >= 75 ORDER BY (u.clic + u.voto) DESC, COALESCE(u.fino, u.puntaje) DESC, u.creado DESC LIMIT 10").bind(st.quien).all();
       const nuevas = await masConsultas(env, st.gustos, st.usadas, top.results.map((x) => x.titulo));
       if (nuevas.length) { st.usadas.push(...nuevas.map((c) => c.q)); st.cola.push(...nuevas.map((c) => busqueda(c.q, c.i))); return true; }
     }
     return false;
+  }
+
+  // RLR · las que sí van a salir se leen completas y se redacta su ficha exacta: título correcto y lo esencial,
+  // para que la persona se entere sin abrirla (y para el lector «Lo importante», que queda listo y sin internet)
+  async redactar(st) {
+    if ((st.exactas || 0) >= TOPE_EXACTAS) return 0;
+    const env = this.conGasto(st), ahora = Date.now(), ya = new Set(st.intentos || []);
+    const r = await env.DB.prepare(`SELECT a.id FROM afinidad u JOIN articulos a ON a.id = u.art
+      WHERE u.quien = ? AND (COALESCE(u.fino, u.puntaje) >= 72 OR a.calidad >= 9) AND u.voto >= 0 AND a.importante IS NULL AND a.titulo IS NOT NULL AND a.calidad >= 3 AND a.publicado > ?
+      ORDER BY COALESCE(u.fino, u.puntaje) + a.calidad * 2 DESC, a.publicado DESC LIMIT 16`).bind(st.quien, ahora - DIAS * 864e5).all();
+    const ids = r.results.map((x) => x.id).filter((id) => !ya.has(id)).slice(0, REDACTA);
+    if (!ids.length) return 0;
+    (st.intentos ||= []).push(...ids); if (st.intentos.length > 300) st.intentos = st.intentos.slice(-300);
+    const hechas = await Promise.all(ids.map((id) => importanteDe(env, id).catch(() => null)));
+    const n = hechas.filter(Boolean).length; st.exactas = (st.exactas || 0) + n;
+    return n;
   }
 
   // RLR · la segunda vuelta: las candidatas de la persona se comparan entre sí y cada una recibe su puntaje fino
@@ -225,7 +250,7 @@ export class Buscador extends DurableObject {
   async sembrar(st) {
     if (st.quien === PORTADA) return;
     const temas = st.temas?.length ? st.temas : PERFIL_DE_CASA.temas;
-    const r = await this.env.DB.prepare(`SELECT a.id FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.titulo IS NOT NULL AND a.publicado > ? AND a.calidad >= 4 AND u.art IS NULL AND a.tema IN (${marcas(temas.length)}) ORDER BY a.publicado DESC LIMIT 180`).bind(st.quien, Date.now() - 3 * 864e5, ...temas).all();
+    const r = await this.env.DB.prepare(`SELECT a.id FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.titulo IS NOT NULL AND a.publicado > ? AND a.calidad >= 4 AND u.art IS NULL AND a.tema IN (${marcas(temas.length)}) ORDER BY a.publicado DESC LIMIT 260`).bind(st.quien, Date.now() - 3 * 864e5, ...temas).all();
     st.pend.push(...r.results.map((x) => x.id));
   }
 
@@ -264,7 +289,7 @@ export class Buscador extends DurableObject {
 
   async calificarLote(st) {
     const env = this.conGasto(st), db = env.DB, ahora = Date.now();
-    const ids = st.pend.splice(0, 90);
+    const ids = st.pend.splice(0, 2 * LOTE_CONOCIDAS + EDITORES * LOTE);
     const filas = [];
     for (const g of trozos(ids, 90)) {
       const r = await db.prepare(`SELECT id, url, titulo_orig, desc_orig, fuente, dominio, tema_medio, titulo, resumen, tema, calidad, imagen, foto_intento FROM articulos WHERE id IN (${marcas(g.length)})`).bind(...g).all();
@@ -274,7 +299,7 @@ export class Buscador extends DurableObject {
     const conocidas = filas.filter((f) => f.titulo), nuevas = filas.filter((f) => !f.titulo);
     const grupos = [];
     for (const g of trozos(conocidas, LOTE_CONOCIDAS)) { if (grupos.length >= 2) break; grupos.push({ tipo: "a", g }); }
-    for (const g of trozos(nuevas, LOTE)) { if (grupos.length >= EDITORES) break; grupos.push({ tipo: "n", g }); }
+    for (const g of trozos(nuevas, LOTE).slice(0, EDITORES)) grupos.push({ tipo: "n", g });
     const tomadas = new Set(grupos.flatMap((x) => x.g.map((f) => f.id)));
     st.pend = filas.filter((f) => !tomadas.has(f.id)).map((f) => f.id).concat(st.pend);
 
@@ -294,6 +319,7 @@ export class Buscador extends DurableObject {
         ordenes.push(punto.bind(st.quien, f.id, puntaje, c.interes, ahora));
         st.calificadas++;
         if (calidad >= 3 && puntajeBase(gustoDe(puntaje, null), calidad) >= CORTE) { st.paraTi++; buenas.push(f); }
+        else if (calidad >= 9) buenas.push(f); // lo más importante del mundo también lleva foto
       });
     });
     for (const g of trozos(ordenes, 60)) await db.batch(g);

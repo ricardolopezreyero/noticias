@@ -41,11 +41,12 @@
   const feed = $("#feed"), fin = $("#fin");
 
   // RLR · hablar con la casa
-  async function api(ruta, datos, vivo) {
+  async function api(ruta, datos, vivo, ms) {
     const h = { "x-equipo": EQUIPO };
     const pase = window.LoginCT && LoginCT.pase && LoginCT.pase();
     if (pase) h.authorization = "Bearer " + pase;
     const o = datos === undefined ? { headers: h } : { method: "POST", headers: Object.assign(h, { "content-type": "application/json" }), body: JSON.stringify(datos), keepalive: !!vivo };
+    if (ms && window.AbortSignal && AbortSignal.timeout) o.signal = AbortSignal.timeout(ms);
     const r = await fetch("/api/" + ruta, o);
     if (!r.ok) throw new Error("api " + r.status);
     return r.json();
@@ -79,6 +80,7 @@
 
   function metaDe(f, cont) {
     cont.textContent = "";
+    if (f.mundo) cont.append(crea("span", "mundo", "Lo más importante"));
     if (f.hoy) cont.append(crea("span", "hoy", "En tu resumen"));
     cont.append(crea("b", "", f.f), crea("i", "", "·"), crea("span", "", hace(f.p)));
     const tema = (f.persona && !f.foto ? "" : f.por) || (!f.persona && f.tema !== "otros" && E.yo && E.yo.temas[f.tema]);
@@ -124,7 +126,7 @@
     // La tachita: la quita del feed y enseña qué no le interesa
     if (ajustes.ver !== "guardadas") { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(f, -1); }; a.append(x); }
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
-    liga.onclick = (ev) => { ev.stopPropagation(); anotarClic(f); };
+    liga.onclick = (ev) => { ev.stopPropagation(); if (!navigator.onLine) { ev.preventDefault(); abrir(f.id); return; } anotarClic(f); };
     const h = crea("h2"); h.append(liga);
     cuerpo.append(meta, h); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
     a.append(fotoDe(f, k > 2), cuerpo);
@@ -172,6 +174,7 @@
       const base = E.fichas.length;
       nuevas.forEach((f, i) => { E.porId.set(f.id, f); E.fichas.push(f); feed.append(tarjeta(f, base + i, true)); });
       E.desde += 12; E.sigue = r.sigue;
+      if (ajustes.ver === "guardadas") guarda.pon(FAVORITAS, E.fichas.slice(0, 200));
       if (!E.fichas.length) vacio();
       pintarFin();
       guardarMemoria();
@@ -179,7 +182,14 @@
       if (!deNuevo && !nuevas.length && E.sigue) setTimeout(() => cargar(false), 0);
       if (deNuevo && !E.fichas.length && !ajustes.ver && !E.buscando && !E.autoBusca && !ajustes.temas.length) { E.autoBusca = true; recargar(); }
       if (deNuevo && ajustes.ver === "personas" && E.yo && E.yo.nuevasPersonas) { E.yo.nuevasPersonas = 0; pintarCuentaPersonas(); }
-    } catch { if (serie === E.serie && deNuevo) { vacio(); aviso("No pude traer las noticias. Revisa tu conexión."); } }
+    } catch {
+      if (serie === E.serie && deNuevo) {
+        E.cargando = false;
+        if (!ajustes.ver && restaurar()) aviso("Sin conexión: te dejo lo que ya tenías descargado.");
+        else if (ajustes.ver === "guardadas" && pintarFavoritasGuardadas()) aviso("Sin conexión: tus favoritas descargadas.");
+        else { vacio(); aviso(navigator.onLine ? "No pude traer las noticias. Revisa tu conexión." : "Sin conexión. Cuando vuelva la señal, aquí estarán."); }
+      }
+    }
     finally { if (serie === E.serie) E.cargando = false; }
   }
   function pintarFin() {
@@ -188,7 +198,13 @@
   }
 
   // RLR · la lista se queda como la dejó: al volver, las mismas noticias y a la misma altura. Solo cambia con Recargar.
-  const MEMORIA = "noticias_lista";
+  const MEMORIA = "noticias_lista", FAVORITAS = "noticias_favoritas", PERFIL = "noticias_yo", DESCARGADAS = "noticias_descargadas";
+  function pintarFavoritasGuardadas() {
+    const l = guarda.lee(FAVORITAS, []); if (!l.length) return false;
+    E.serie++; E.fichas = l.slice(); E.porId = new Map(l.map((f) => [f.id, f])); E.sigue = false;
+    const fr = document.createDocumentFragment(); E.fichas.forEach((f, i) => fr.append(tarjeta(f, i, false)));
+    feed.replaceChildren(fr); pintarFin(); return true;
+  }
   const claveFiltro = () => [ajustes.tono || "", ajustes.temas.join(".")].join("|");
   function guardarMemoria() {
     if (ajustes.ver || !E.fichas.length || !E.yo) return;
@@ -324,7 +340,7 @@
       if (n.porque) { $("#l-porque").querySelector("span").textContent = n.porque; $("#l-porque").hidden = false; }
     } catch {
       if (E.abierta !== id) return;
-      puntos.replaceChildren(crea("li", "nota", "No pude sacar lo importante de esta nota. Ábrela completa con el botón de abajo."));
+      puntos.replaceChildren(crea("li", "nota", navigator.onLine ? "No pude sacar lo importante de esta nota. Ábrela completa con el botón de abajo." : "Esta no alcanzó a descargarse. Con señal, la abres completa con el botón de abajo."));
     }
   }
   function cerrarLector() { if (!lector.open) return; if (history.state && history.state.lector) history.back(); else lector.close(); }
@@ -357,6 +373,7 @@
     } else if (antes) {
       const n = Math.max(0, e.paraTi || 0);
       aviso(n ? "Listo: encontré " + n.toLocaleString("es-MX") + " noticias para ti." : "Listo. Por ahora no hay nada nuevo.");
+      setTimeout(() => precargar(), 4000);
       if (arriba()) traerNuevas(); else if (n) pildora.hidden = false;
     }
     if (antes !== E.buscando) { altoCabeza(); if (feed.querySelector(".vacio")) vacio(); }
@@ -370,7 +387,7 @@
   // Solo se pregunta mientras la app está a la vista: si se sale, la casa sabe que tiene que avisarle al terminar
   async function sondear() {
     clearTimeout(relojSondeo);
-    if (document.hidden) return;
+    if (document.hidden || !navigator.onLine) return;
     try { const e = await api("busqueda?mira=1"); pintarBusca(e); if (e.activa) relojSondeo = setTimeout(sondear, 2500); }
     catch { relojSondeo = setTimeout(sondear, 6000); }
   }
@@ -378,6 +395,7 @@
   async function recargar() {
     if (ajustes.ver) { ajustes.ver = ""; aplicar(); }
     if (E.buscando) { aviso("Ya estoy buscando. Las noticias van llegando solas."); return; }
+    if (!navigator.onLine) { aviso("Sin conexión. Cuando vuelva la señal, toca Recargar y salgo a buscar."); return; }
     btnRecargar.classList.add("gira");
     try {
       const e = await api("recargar", {});
@@ -854,16 +872,60 @@
   addEventListener("scroll", () => { const y = scrollY; if (Math.abs(y - yAntes) > 12) { document.body.classList.toggle("baja", y > yAntes && y > 320); yAntes = y; } }, { passive: true });
   addEventListener("resize", altoCabeza);
 
+  // RLR · sin internet (en el avión): las noticias, sus fotos y «Lo importante» quedan descargadas en el teléfono
+  const LEER_FUERA = 150;
+  let descargando = false;
+  function descargadas() { return guarda.lee(DESCARGADAS, []); }
+  function pintarRed() {
+    const sin = !navigator.onLine, n = descargadas().length;
+    $("#sinred").hidden = !sin;
+    $("#sinred-texto").textContent = sin ? (n ? "Sin conexión · " + n.toLocaleString("es-MX") + " noticias descargadas para leer" : "Sin conexión") : "";
+    btnRecargar.classList.toggle("apagado", sin);
+    altoCabeza();
+  }
+  addEventListener("offline", pintarRed);
+  addEventListener("online", () => { pintarRed(); sondear(); setTimeout(() => precargar(), 1500); });
+  async function precargar() {
+    if (descargando || !navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
+    descargando = true;
+    try {
+      // Primero se completa la lista (las que siguen al bajar), hasta tener de sobra para un vuelo
+      for (let i = 0; i < 14 && !ajustes.ver && E.sigue && E.fichas.length < LEER_FUERA && navigator.onLine; i++) {
+        if (E.cargando) { await new Promise((ok) => setTimeout(ok, 500)); continue; }
+        await cargar(false);
+      }
+      const ya = new Set(descargadas()), lista = E.fichas.slice(0, LEER_FUERA).concat(guarda.lee(FAVORITAS, []).slice(0, 40));
+      const faltan = lista.filter((f, k) => !ya.has(f.id) && lista.findIndex((x) => x.id === f.id) === k);
+      const una = async (f) => {
+        const [nota] = await Promise.all([
+          api("nota/" + f.id).then((n) => { f.nota = n; return true; }).catch(() => false),
+          f.foto ? fetch("/foto/" + f.id).catch(() => null) : null,
+        ]);
+        if (nota) ya.add(f.id);
+      };
+      // De tres en tres, sin estorbar a lo que la persona está haciendo
+      for (let k = 0; k < faltan.length && navigator.onLine; k += 3) {
+        await Promise.all(faltan.slice(k, k + 3).map(una));
+        if (k % 12 === 0) guarda.pon(DESCARGADAS, [...ya].slice(-420));
+      }
+      const vivas = new Set(lista.map((f) => f.id));
+      guarda.pon(DESCARGADAS, [...ya].filter((id) => vivas.has(id)).slice(-420));
+      if (!ajustes.ver) guardarMemoria();
+    } finally { descargando = false; pintarRed(); }
+  }
+
   // RLR · arranque
   async function arrancar(alEntrar) {
-    try { E.yo = await api("yo"); } catch { E.yo = E.yo || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
+    const guardado = guarda.lee(PERFIL, null);
+    try { E.yo = await api("yo", undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); }
+    catch { E.yo = E.yo || guardado || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
     pintarFiltros(); altoCabeza();
     // Al abrir no se rehace nada: la lista de la última vez, a la misma altura (salvo que venga del aviso de la recarga)
     const hoy = E.hoy.slice();
     if (alEntrar || DE_RECARGA || ajustes.ver || !restaurar()) await cargar(true);
     else if (hoy.length) { E.hoy = []; ponerArriba(hoy); }
     if (DE_RECARGA && !alEntrar) scrollTo(0, 0);
-    sondear(); cuidarAvisos();
+    sondear(); cuidarAvisos(); pintarRed(); setTimeout(() => precargar(), 2500);
     if (hoja.open) panel(ajustes.panel);
     if (!ajustes.bienvenida && !lector.open) { if (hoja.open) hoja.close(); abrirBienvenida(); return; }
     if (ajustes._abrir) { const p = ajustes._abrir; delete ajustes._abrir; ponAjustes(); abrirAjustes(p); return; }

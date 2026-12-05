@@ -1,25 +1,42 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-5";
-const BASE = ["/", "/app.css?v=5", "/app.js?v=5", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
+const VERSION = "noticias-6";
+const BASE = ["/", "/app.css?v=6", "/app.js?v=6", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
+// Lo descargado para leer sin internet sobrevive a las versiones nuevas de la app
+const FOTOS = "noticias-fotos", NOTAS = "noticias-notas", FUERA = "noticias-fuera", QUEDAN = [VERSION, FOTOS, NOTAS, FUERA, "noticias-equipo"];
+const TOPE = { [FOTOS]: 420, [NOTAS]: 420 };
+const DE_FUERA = /^(fonts\.googleapis\.com|fonts\.gstatic\.com|login\.capitaltorreon\.com)$/;
+
+function recortar(nombre) { caches.open(nombre).then((x) => x.keys().then((ks) => { const n = TOPE[nombre]; if (ks.length > n) ks.slice(0, ks.length - n).forEach((k) => x.delete(k)); })); }
+// Red primero, pero sin esperar de más: en el avión o con mala señal, a los pocos segundos sale lo guardado
+function redOGuardada(r, nombre, ms, clave) {
+  return caches.open(nombre).then(async (x) => {
+    const guardada = await x.match(clave || r);
+    const red = fetch(r).then((res) => { if (res.ok) { x.put(clave || r, res.clone()); if (TOPE[nombre]) recortar(nombre); } return res; });
+    if (!guardada) return red;
+    return Promise.race([red.catch(() => guardada), new Promise((ok) => setTimeout(() => ok(guardada), ms))]);
+  });
+}
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => !QUEDAN.includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 // La página: red primero (siempre lo más nuevo) y, sin señal, la última guardada.
 self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
-  if (r.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;
-  if (r.mode === "navigate") {
-    e.respondWith(fetch(r).then((res) => { const c = res.clone(); caches.open(VERSION).then((x) => x.put("/", c)); return res; }).catch(() => caches.match("/")));
-    return;
-  }
+  if (r.method !== "GET") return;
+  // Letras y acceso: se guardan para que la app se vea igual sin internet
+  if (u.origin !== location.origin) { if (DE_FUERA.test(u.hostname)) e.respondWith(redOGuardada(r, FUERA, 2500)); return; }
+  // Lo importante de cada nota: se guarda al leerla o al descargarla, y sin señal sale de aquí
+  if (u.pathname.startsWith("/api/nota/")) { e.respondWith(redOGuardada(r, NOTAS, 6000, u.pathname)); return; }
+  if (u.pathname.startsWith("/api/")) return;
+  if (r.mode === "navigate") { e.respondWith(redOGuardada(r, VERSION, 3500, "/").then((res) => res || caches.match("/"))); return; }
   if (u.pathname.startsWith("/foto/")) {
-    e.respondWith(caches.open(VERSION + "-fotos").then(async (x) => {
-      const ya = await x.match(r); if (ya) return ya;
+    e.respondWith(caches.open(FOTOS).then(async (x) => {
+      const ya = await x.match(u.pathname); if (ya) return ya;
       const res = await fetch(r);
-      if (res.ok) { x.put(r, res.clone()); x.keys().then((ks) => { if (ks.length > 160) ks.slice(0, ks.length - 160).forEach((k) => x.delete(k)); }); }
+      if (res.ok) { x.put(u.pathname, res.clone()); recortar(FOTOS); }
       return res;
     }));
     return;

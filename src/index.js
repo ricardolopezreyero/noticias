@@ -62,7 +62,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ?
     LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
     WHERE ${cond.join(" AND ")}
-    ORDER BY ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 800`).bind(...args).all();
+    ORDER BY (a.calidad >= 9) DESC, ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 800`).bind(...args).all();
 
   // Lo aprendido de lo que abre, guarda, quita y deja pasar (de siempre, con lo reciente pesando más)
   const [modelo, quitadas, suyos] = o.guardadas || !quien.id ? [null, [], []]
@@ -87,6 +87,10 @@ async function armarFeed(env, quien, propio, perfil, o) {
       if (esDeSusMedios(suyos, x.d)) pts += 8;                                                  // de sus medios favoritos
       pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
       if (!o.tono && x.tono === "mala") pts -= 6;                                              // en «Todas», lo malo necesita más mérito
+      // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: muy alta calidad y contada por varios medios
+      const cobertura = x.grupo ? x.grupo.medios.size : 1, quitoParecida = aprendido(modelo, x) < -10;
+      x.mundo = x.lugar === 0 && !quitoParecida && o.tono !== "buena" && ((x.cal >= 9 && cobertura >= 3) || (x.cal >= 10 && cobertura >= 2)) ? 1 : 0;
+      if (x.mundo) pts = Math.max(pts, x.cal >= 10 ? 82 : 76);
       x.pts = tope(Math.round(pts), 0, 100);
       x.yaVista = x.visto || x.clic || x.voto > 0 || (x.lugar > 0 && x.grupo.visto);
     }
@@ -115,7 +119,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     }
     orden.push(resto.splice(k, 1)[0]);
   }
-  const resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1]);
+  const resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1, x.mundo ? 1 : 0]);
   if (hasta === 300 && orden.length) {
     await db.batch([
       db.prepare("INSERT INTO cortes (quien, clave, ids, creado) VALUES (?, ?, ?, ?) ON CONFLICT (quien, clave) DO UPDATE SET ids = excluded.ids, creado = excluded.creado").bind(yo, clave, JSON.stringify(resumen), Date.now()),
@@ -134,9 +138,9 @@ async function fichasDeCorte(env, yo, pagina) {
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
   const porId = new Map(det.results.map((x) => [x.id, x]));
-  return pagina.map(([id, pts, por, medios]) => {
+  return pagina.map(([id, pts, por, medios, mundo]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios };
+    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0 };
   }).filter(Boolean);
 }
 

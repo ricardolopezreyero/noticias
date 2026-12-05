@@ -96,6 +96,23 @@ export const MEDIOS = [
   { n: "Vida Extra", u: "https://www.vidaextra.com/feedburner.xml", t: "juegos", i: "es" },
 ];
 
+// RLR · las portadas de los grandes medios del mundo: lo más importante del día entra primero en cada búsqueda,
+// sea cual sea el gusto de la persona (luego el puntaje decide qué tan arriba sale)
+export const LO_DEL_MUNDO = [
+  { n: "El País", u: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada", t: "mundo", i: "es", mundo: true },
+  { n: "BBC News", u: "https://feeds.bbci.co.uk/news/rss.xml", t: "mundo", i: "en", mundo: true },
+  { n: "The New York Times", u: "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml", t: "mundo", i: "en", mundo: true },
+  { n: "France 24", u: "https://www.france24.com/es/rss", t: "mundo", i: "es", mundo: true },
+  { n: "Al Jazeera", u: "https://www.aljazeera.com/xml/rss/all.xml", t: "mundo", i: "en", mundo: true },
+  { n: "NPR", u: "https://feeds.npr.org/1001/rss.xml", t: "mundo", i: "en", mundo: true },
+  { n: "Infobae", u: "https://www.infobae.com/arc/outboundfeeds/rss/?outputType=xml", t: "mundo", i: "es", mundo: true },
+  { n: "The New York Times · Mundo", u: "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", t: "mundo", i: "en", mundo: true },
+  { n: "France 24 English", u: "https://www.france24.com/en/rss", t: "mundo", i: "en", mundo: true },
+  { n: "CBS News · World", u: "https://www.cbsnews.com/latest/rss/world", t: "mundo", i: "en", mundo: true },
+  { n: "ABC News · International", u: "https://abcnews.go.com/abcnews/internationalheadlines", t: "mundo", i: "en", mundo: true },
+  { n: "Le Monde in English", u: "https://www.lemonde.fr/en/international/rss_full.xml", t: "mundo", i: "en", mundo: true },
+];
+
 // Una búsqueda por frase, en español de México o en inglés
 export function busqueda(frase, idioma = "es") {
   const q = encodeURIComponent(frase);
