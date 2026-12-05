@@ -8,6 +8,13 @@
 <meta name="build" content="eye">
 <meta name="rev" content="181218">
 <meta name="theme-color" content="#0b0c10">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Noticias">
+<meta name="application-name" content="Noticias">
+<meta name="format-detection" content="telephone=no">
 <title>Noticias · CapitalTorreon</title>
 <meta name="description" content="Tus noticias en tarjetas: solo lo que te gusta, lo importante en medio minuto y sin publicidad.">
 <meta property="og:type" content="website">
@@ -25,24 +32,30 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://noticias.capitaltorreon.com/og.jpg?v=1">
 <link rel="icon" type="image/svg+xml" href="/marca.svg">
-<link rel="apple-touch-icon" href="/icono-180.png">
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/icono-180.png?v=3">
+<link rel="manifest" href="/manifest.webmanifest?v=3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=2">
+<link rel="stylesheet" href="/app.css?v=3">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
 <header class="cabeza" id="cabeza">
   <div class="barra">
     <a class="marca" href="/" aria-label="Noticias, inicio"><img src="/marca.svg" alt="" width="30" height="30"><b>Noticias</b></a>
+    <nav class="secciones" id="secciones" aria-label="Secciones">
+      <button type="button" data-ver=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></svg><span>Para ti</span></button>
+      <button type="button" data-ver="personas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.5 14.9c1.7.8 2.7 2.5 3 5.1"/></svg><span>Personas</span><i class="cuenta-n" id="n-personas" hidden></i></button>
+      <button type="button" data-ver="guardadas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Guardadas</span></button>
+      <button type="button" data-ajustes class="solo-movil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span></button>
+    </nav>
     <span class="esp"></span>
     <button class="boton principal" id="recargar" type="button" title="Buscar noticias nuevas (R)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Recargar</span>
     </button>
-    <button class="boton" id="abrir-gustos" type="button" title="Lo que me gusta (G)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>Mis gustos</span>
+    <button class="boton solo-escritorio" id="abrir-ajustes" type="button" title="Ajustes (G)" data-ajustes>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span>
     </button>
     <div class="cuenta" data-login-ct></div>
   </div>
@@ -98,24 +111,87 @@
   </article>
 </dialog>
 
-<dialog class="hoja" id="gustos" aria-labelledby="g-titulo">
-  <form method="dialog" id="g-forma">
+<dialog class="hoja" id="ajustes" aria-labelledby="a-titulo">
+  <div class="a-caja">
     <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <h2 id="g-titulo">¿Qué te gusta leer?</h2>
-    <textarea id="g-texto" rows="5" maxlength="900" placeholder="Escríbelo como se lo dirías a un amigo: «Buenas noticias de tecnología e inteligencia artificial, robots, espacio y Bitcoin. Nada de política ni farándula.»"></textarea>
-    <div class="g-ideas" id="g-ideas" aria-label="Ideas para agregar"></div>
-    <div class="g-pie">
-      <button class="boton" type="button" id="g-casa">Volver a lo de la casa</button>
-      <span class="esp"></span>
-      <button class="boton principal" type="submit" id="g-guardar">Guardar y buscar</button>
+    <h2 id="a-titulo">Ajustes</h2>
+    <div class="a-pestanas" role="tablist" aria-label="Ajustes">
+      <button type="button" role="tab" data-p="gustos">Gustos</button>
+      <button type="button" role="tab" data-p="personas">Personas</button>
+      <button type="button" role="tab" data-p="avisos">Avisos</button>
+      <button type="button" role="tab" data-p="app">App</button>
     </div>
-  </form>
+
+    <form class="a-panel" data-panel="gustos" id="g-forma">
+      <label class="a-rotulo" for="g-texto">¿Qué te gusta leer?</label>
+      <textarea id="g-texto" rows="5" maxlength="900" placeholder="Escríbelo como se lo dirías a un amigo: «Buenas noticias de tecnología e inteligencia artificial, robots, espacio y Bitcoin. Nada de política ni farándula.»"></textarea>
+      <div class="g-ideas" id="g-ideas" aria-label="Ideas para agregar"></div>
+      <div class="a-pie">
+        <button class="boton" type="button" id="g-casa">Volver a lo de la casa</button>
+        <span class="esp"></span>
+        <button class="boton principal" type="submit" id="g-guardar">Guardar y buscar</button>
+      </div>
+    </form>
+
+    <div class="a-panel" data-panel="personas" hidden>
+      <label class="a-rotulo" for="p-nombre">Sigue a quien te importa</label>
+      <p class="a-nota">Te llega todo lo que se publique de ellas, en cuanto sale.</p>
+      <form class="p-forma" id="p-forma">
+        <input id="p-nombre" type="text" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Nombre y apellidos">
+        <button class="boton principal" type="submit" id="p-seguir">Seguir</button>
+      </form>
+      <ul class="p-lista" id="p-lista"></ul>
+      <div class="a-pie" id="p-pie" hidden>
+        <span class="a-cuenta" id="p-cuenta"></span>
+        <span class="esp"></span>
+        <button class="boton" type="button" id="p-ver">Ver sus noticias</button>
+      </div>
+    </div>
+
+    <div class="a-panel" data-panel="avisos" hidden>
+      <div class="a-hero" id="av-hero">
+        <span class="a-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span>
+        <b>Tus 3 noticias, dos veces al día</b>
+        <p id="av-nota">A las 8:00 y a las 19:00. Y al instante si sale algo de las personas que sigues.</p>
+        <button class="boton principal" type="button" id="av-activar">Activar avisos</button>
+      </div>
+      <div class="a-filas" id="av-filas" hidden>
+        <div class="a-fila">
+          <div class="a-texto"><b>Resumen</b><span>Las 3 más importantes para ti</span></div>
+          <label class="palanca"><input type="checkbox" id="av-resumen"><i></i><span class="oculto">Recibir el resumen</span></label>
+        </div>
+        <div class="a-horas" id="av-horas">
+          <label>Mañana<input type="time" id="av-h1" step="300" value="08:00"></label>
+          <label>Tarde<input type="time" id="av-h2" step="300" value="19:00"></label>
+        </div>
+        <div class="a-fila">
+          <div class="a-texto"><b>Personas que sigo</b><span>Al instante, en cuanto sale algo</span></div>
+          <label class="palanca"><input type="checkbox" id="av-personas"><i></i><span class="oculto">Recibir avisos de personas</span></label>
+        </div>
+        <div class="a-pie">
+          <button class="boton" type="button" id="av-apagar">Apagar en este equipo</button>
+          <span class="esp"></span>
+          <button class="boton" type="button" id="av-probar">Enviar uno de prueba</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="a-panel" data-panel="app" hidden>
+      <div class="a-hero">
+        <span class="a-icono marca-app"><img src="/icono-192.png?v=3" alt="" width="56" height="56"></span>
+        <b id="app-titulo">Noticias en tu pantalla de inicio</b>
+        <p id="app-nota">Se abre como cualquier app, a pantalla completa.</p>
+        <button class="boton principal" type="button" id="app-instalar" hidden>Instalar la app</button>
+      </div>
+      <ol class="a-pasos" id="app-pasos" hidden></ol>
+    </div>
+  </div>
 </dialog>
 
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=2" defer></script>
+<script src="/app.js?v=3" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

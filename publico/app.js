@@ -17,10 +17,24 @@
 
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
   const EQUIPO = (() => { let e = guarda.lee("noticias_equipo", ""); if (!/^[a-z0-9-]{16,40}$/i.test(e)) { e = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 36); guarda.pon("noticias_equipo", e); } return e; })();
-  let ajustes = Object.assign({ tono: "buena", temas: [], guardadas: false, saludo: false }, guarda.lee("noticias_ajustes", {}));
+  let ajustes = Object.assign({ tono: "buena", temas: [], ver: "", saludo: false, visitas: 0, invitoApp: false, invitoAvisos: false }, guarda.lee("noticias_ajustes", {}));
+  if (ajustes.guardadas) { ajustes.ver = "guardadas"; delete ajustes.guardadas; }
+  if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = "";
   const ponAjustes = () => guarda.pon("noticias_ajustes", ajustes);
 
-  const E = { fichas: [], porId: new Map(), desde: 0, sigue: true, cargando: false, serie: 0, t0: 0, yo: null, vistos: new Set(), cola: [], paraTiVisto: 0, buscando: false, finLocal: 0, total: 300, abierta: null, autoBusca: false };
+  // RLR · lo que trae la dirección: de un aviso (sus tres noticias, o la sección Personas) o de abrir la app
+  const PIDE = new URLSearchParams(location.search);
+  const HOY = (PIDE.get("hoy") || "").split(".").filter((x) => /^[0-9a-f]{18}$/.test(x)).slice(0, 3);
+  if (HOY.length) ajustes.ver = "";
+  if (["personas", "guardadas"].includes(PIDE.get("ver"))) ajustes.ver = PIDE.get("ver");
+  if (PIDE.get("ajustes")) ajustes._abrir = PIDE.get("ajustes");
+  if (location.search) history.replaceState(history.state, "", "/");
+  ajustes.visitas = (ajustes.visitas || 0) + 1; ponAjustes();
+  const COMO_APP = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const ANDROID = /Android/i.test(navigator.userAgent);
+  const IOS = !ANDROID && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+  const E = { fichas: [], porId: new Map(), desde: 0, sigue: true, cargando: false, serie: 0, t0: 0, yo: null, vistos: new Set(), cola: [], paraTiVisto: 0, buscando: false, finLocal: 0, total: 300, abierta: null, autoBusca: false, hoy: HOY };
   const feed = $("#feed"), fin = $("#fin");
 
   // RLR · hablar con la casa
@@ -51,15 +65,16 @@
 
   function metaDe(f, cont) {
     cont.textContent = "";
+    if (f.hoy) cont.append(crea("span", "hoy", "En tu resumen"));
     cont.append(crea("b", "", f.f), crea("i", "", "·"), crea("span", "", hace(f.p)));
-    const tema = f.por || (f.tema !== "otros" && E.yo && E.yo.temas[f.tema]);
-    if (tema) cont.append(crea("i", "", "·"), crea("span", f.por ? "por" : "", tema));
+    const tema = (f.persona && !f.foto ? "" : f.por) || (!f.persona && f.tema !== "otros" && E.yo && E.yo.temas[f.tema]);
+    if (tema) cont.append(crea("i", "", "·"), crea("span", tema === f.por ? "por" : "", tema));
     if (f.medios > 1) cont.append(crea("i", "", "·"), crea("span", "", f.medios + " medios"));
   }
 
   function fotoDe(f, perezosa) {
     const caja = crea("div", "foto");
-    const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector("img")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
+    const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector("img")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", f.persona ? f.por.split(" · ")[0] : (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
     if (f.foto) {
       const img = new Image(); img.alt = ""; img.decoding = "async"; if (perezosa) img.loading = "lazy";
       img.onload = () => { if (img.naturalWidth < 80) sinFoto(); else img.classList.add("ya"); };
@@ -79,7 +94,7 @@
   }
 
   function tarjeta(f, k, entra) {
-    const a = crea("article", "ficha" + (f.visto ? " vista" : "") + (entra ? " entra" : ""));
+    const a = crea("article", "ficha" + (f.visto ? " vista" : "") + (f.hoy ? " hoy" : "") + (f.persona ? " persona" : "") + (entra ? " entra" : ""));
     a.dataset.id = f.id;
     if (f.foto && k % 7 === 0) a.classList.add("grande");
     if (entra) a.style.animationDelay = Math.min(k, 8) * 45 + "ms";
@@ -88,6 +103,7 @@
     const boton = (clase, svg, titulo, fn) => { const b = crea("button", "icono " + clase); b.type = "button"; b.innerHTML = svg; b.title = titulo; b.setAttribute("aria-label", titulo); b.onclick = (ev) => { ev.stopPropagation(); fn(b); }; return b; };
     const leer = crea("button", "leer"); leer.type = "button"; leer.textContent = "Lo importante"; leer.title = "Leer lo importante aquí mismo"; leer.onclick = (ev) => { ev.stopPropagation(); abrir(f.id); };
     const gusta = boton("gusta" + (f.voto > 0 ? " on" : ""), SVG.corazon, "Guardar", () => votar(f, f.voto > 0 ? 0 : 1));
+    if (/(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""))) leer.hidden = true;
     pie.append(leer, crea("span", "esp"), gusta, boton("", SVG.menos, "Menos así", () => votar(f, -1)), boton("", SVG.compartir, "Compartir", () => compartir(f)));
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
     liga.onclick = (ev) => { ev.stopPropagation(); anotarClic(f); };
@@ -102,17 +118,25 @@
   function esqueletos(n) { const fr = document.createDocumentFragment(); for (let i = 0; i < n; i++) { const h = crea("div", "hueso"); h.append(crea("i", "h1"), crea("i", "h2"), crea("i", "h3"), crea("i", "h4")); fr.append(h); } return fr; }
 
   function vacio() {
-    const v = crea("div", "vacio");
-    v.append(crea("h2", "", ajustes.guardadas ? "Aún no guardas ninguna" : E.buscando ? "Ya salimos a buscar" : "Nada por aquí todavía"));
-    v.append(crea("p", "", ajustes.guardadas ? "Toca el corazón de una noticia y aquí se queda." : E.buscando ? "En unos segundos empiezan a llegar tus noticias." : "Toca Recargar y salimos a buscar lo mejor para ti."));
-    if (!ajustes.guardadas && !E.buscando) { const b = crea("button", "boton principal", "Recargar"); b.type = "button"; b.onclick = recargar; v.append(b); }
+    const v = crea("div", "vacio"), boton = (t, fn) => { const b = crea("button", "boton principal", t); b.type = "button"; b.onclick = fn; v.append(b); };
+    if (ajustes.ver === "personas") {
+      const hay = !!(E.yo && E.yo.seguidas && E.yo.seguidas.length);
+      v.append(crea("h2", "", hay ? "Todavía no sale nada nuevo" : "Sigue a quien te importa"), crea("p", "", hay ? "En cuanto se publique algo de ellas, aparece aquí y te llega al instante." : "Escribe su nombre y te llega todo lo que se publique de esa persona."));
+      boton(hay ? "Seguir a alguien más" : "Seguir a alguien", () => abrirAjustes("personas"));
+    } else if (ajustes.ver === "guardadas") {
+      v.append(crea("h2", "", "Aún no guardas ninguna"), crea("p", "", "Toca el corazón de una noticia y aquí se queda."));
+    } else {
+      v.append(crea("h2", "", E.buscando ? "Ya salimos a buscar" : "Nada por aquí todavía"), crea("p", "", E.buscando ? "En unos segundos empiezan a llegar tus noticias." : "Toca Recargar y salimos a buscar lo mejor para ti."));
+      if (!E.buscando) boton("Recargar", recargar);
+    }
     feed.replaceChildren(v);
   }
 
   function consulta(desde, t0) {
     const q = new URLSearchParams({ desde, t0 });
-    if (ajustes.guardadas) q.set("guardadas", "1");
-    else { if (ajustes.tono) q.set("tono", ajustes.tono); if (ajustes.temas.length) q.set("temas", ajustes.temas.join(",")); }
+    if (ajustes.ver === "guardadas") q.set("guardadas", "1");
+    else if (ajustes.ver === "personas") q.set("personas", "1");
+    else { if (ajustes.tono) q.set("tono", ajustes.tono); if (ajustes.temas.length) q.set("temas", ajustes.temas.join(",")); if (!desde && E.hoy.length) q.set("hoy", E.hoy.join(".")); }
     return "feed?" + q;
   }
 
@@ -132,15 +156,16 @@
       E.desde += 12; E.sigue = r.sigue;
       if (!E.fichas.length) vacio();
       fin.hidden = E.sigue || !E.fichas.length;
-      if (!fin.hidden) fin.textContent = ajustes.guardadas ? "Eso es todo lo que has guardado." : "Llegaste al final. Toca Recargar y salimos por más.";
-      if (deNuevo && !E.fichas.length && !ajustes.guardadas && !E.buscando && !E.autoBusca && !ajustes.temas.length) { E.autoBusca = true; recargar(); }
+      if (!fin.hidden) fin.textContent = ajustes.ver === "guardadas" ? "Eso es todo lo que has guardado." : ajustes.ver === "personas" ? "Eso es todo lo que ha salido de ellas." : "Llegaste al final. Toca Recargar y salimos por más.";
+      if (deNuevo && !E.fichas.length && !ajustes.ver && !E.buscando && !E.autoBusca && !ajustes.temas.length) { E.autoBusca = true; recargar(); }
+      if (deNuevo && ajustes.ver === "personas" && E.yo && E.yo.nuevasPersonas) { E.yo.nuevasPersonas = 0; pintarCuentaPersonas(); }
     } catch { if (serie === E.serie && deNuevo) { vacio(); aviso("No pude traer las noticias. Revisa tu conexión."); } }
     finally { if (serie === E.serie) E.cargando = false; }
   }
 
   // Lo recién encontrado entra arriba sin mover lo que ya se está leyendo
   async function traerNuevas() {
-    if (ajustes.guardadas || E.cargando) return;
+    if (ajustes.ver || E.cargando) return;
     try {
       const r = await api(consulta(0, Date.now()));
       const nuevas = r.fichas.filter((f) => !E.porId.has(f.id));
@@ -168,6 +193,11 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) mandarVistos(true); });
 
   new IntersectionObserver((en) => { if (en[0].isIntersecting) cargar(false); }, { rootMargin: "1200px 0px" }).observe($("#centinela"));
+
+  function pintarCuentaPersonas() {
+    const n = (E.yo && E.yo.nuevasPersonas) || 0, el = $("#n-personas");
+    el.hidden = !n || ajustes.ver === "personas"; el.textContent = n > 9 ? "9+" : String(n);
+  }
 
   async function votar(f, v) {
     const antes = f.voto; f.voto = v;
@@ -236,7 +266,7 @@
   const busca = $("#busca"), btnRecargar = $("#recargar"), pildora = $("#nuevas");
   let relojSondeo = 0;
   const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-  const arriba = () => scrollY < 140 && !lector.open && !$("#gustos").open;
+  const arriba = () => scrollY < 140 && !lector.open && !$("#ajustes").open && !ajustes.ver;
   function altoCabeza() { document.documentElement.style.setProperty("--alto-cabeza", $("#cabeza").offsetHeight + "px"); }
 
   function pintarBusca(e) {
@@ -266,6 +296,7 @@
     catch { relojSondeo = setTimeout(sondear, 6000); }
   }
   async function recargar() {
+    if (ajustes.ver) { ajustes.ver = ""; aplicar(); }
     if (E.buscando) { aviso("Ya estoy buscando. Las noticias van llegando solas."); return; }
     btnRecargar.classList.add("gira");
     try {
@@ -280,21 +311,39 @@
 
   // RLR · filtros: buenas, todas, malas y temas; se quedan como la persona los dejó
   function pintarFiltros() {
-    document.querySelectorAll(".tonos button").forEach((b) => b.classList.toggle("on", !ajustes.guardadas && b.dataset.tono === ajustes.tono));
+    document.querySelectorAll("#secciones [data-ver]").forEach((b) => { const on = b.dataset.ver === ajustes.ver; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
+    $("#filtros").hidden = !!ajustes.ver;
+    document.querySelectorAll(".tonos button").forEach((b) => b.classList.toggle("on", b.dataset.tono === ajustes.tono));
     const nav = $("#temas"); nav.replaceChildren();
-    const chip = (texto, activo, fn, svg) => { const b = crea("button", activo ? "on" : ""); b.type = "button"; if (svg) b.innerHTML = svg; b.append(texto); b.setAttribute("aria-pressed", activo ? "true" : "false"); b.onclick = fn; nav.append(b); };
-    chip("Guardadas", ajustes.guardadas, () => { ajustes.guardadas = !ajustes.guardadas; aplicar(); }, SVG.corazon);
-    chip("Todo", !ajustes.guardadas && !ajustes.temas.length, () => { ajustes.guardadas = false; ajustes.temas = []; aplicar(); });
+    const chip = (texto, activo, fn) => { const b = crea("button", activo ? "on" : "", texto); b.type = "button"; b.setAttribute("aria-pressed", activo ? "true" : "false"); b.onclick = fn; nav.append(b); };
+    chip("Todo", !ajustes.temas.length, () => { ajustes.temas = []; aplicar(); });
     const temas = (E.yo && E.yo.temas) || {};
-    for (const k of Object.keys(temas)) { if (k === "otros") continue; chip(temas[k], !ajustes.guardadas && ajustes.temas.includes(k), () => { ajustes.guardadas = false; ajustes.temas = ajustes.temas.includes(k) ? ajustes.temas.filter((x) => x !== k) : ajustes.temas.concat(k); aplicar(); }); }
+    for (const k of Object.keys(temas)) { if (k === "otros") continue; chip(temas[k], ajustes.temas.includes(k), () => { ajustes.temas = ajustes.temas.includes(k) ? ajustes.temas.filter((x) => x !== k) : ajustes.temas.concat(k); aplicar(); }); }
+    pintarCuentaPersonas(); altoCabeza();
   }
-  function aplicar() { ponAjustes(); pintarFiltros(); pildora.hidden = true; scrollTo({ top: 0 }); cargar(true); }
-  document.querySelectorAll(".tonos button").forEach((b) => { b.onclick = () => { ajustes.tono = b.dataset.tono; ajustes.guardadas = false; aplicar(); }; });
+  function aplicar() { E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; scrollTo({ top: 0 }); cargar(true); }
+  document.querySelectorAll(".tonos button").forEach((b) => { b.onclick = () => { ajustes.tono = b.dataset.tono; aplicar(); }; });
+  document.querySelectorAll("#secciones [data-ver]").forEach((b) => { b.onclick = () => { if (ajustes.ver === b.dataset.ver) { scrollTo({ top: 0, behavior: "smooth" }); return; } ajustes.ver = b.dataset.ver; aplicar(); }; });
 
-  // RLR · mis gustos
-  const hoja = $("#gustos"), texto = $("#g-texto");
-  function abrirGustos() { texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio); hoja.showModal(); if (matchMedia("(min-width:700px)").matches) texto.focus(); }
-  $("#abrir-gustos").onclick = abrirGustos;
+  // RLR · ajustes: Gustos · Personas · Avisos · App, en una sola hoja que recuerda dónde se quedó
+  const hoja = $("#ajustes"), texto = $("#g-texto");
+  function panel(p) {
+    if (!["gustos", "personas", "avisos", "app"].includes(p)) p = "gustos";
+    hoja.querySelectorAll(".a-pestanas button").forEach((b) => { const on = b.dataset.p === p; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+    hoja.querySelectorAll(".a-panel").forEach((x) => { x.hidden = x.dataset.panel !== p; });
+    ajustes.panel = p; ponAjustes();
+    if (p === "personas") pintarPersonas();
+    if (p === "avisos") pintarAvisos();
+    if (p === "app") pintarApp();
+  }
+  function abrirAjustes(p) {
+    texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio);
+    panel(p || ajustes.panel || "gustos");
+    if (!hoja.open) hoja.showModal();
+    if (matchMedia("(min-width:700px)").matches) { if ((p || ajustes.panel) === "personas") $("#p-nombre").focus(); else if (!p || p === "gustos") texto.focus(); }
+  }
+  document.querySelectorAll("[data-ajustes]").forEach((b) => { b.onclick = () => abrirAjustes(); });
+  hoja.querySelectorAll(".a-pestanas button").forEach((b) => { b.onclick = () => panel(b.dataset.p); });
   hoja.querySelector("[data-cerrar]").onclick = () => hoja.close();
   hoja.addEventListener("click", (ev) => { if (ev.target === hoja) hoja.close(); });
   $("#g-ideas").append(...IDEAS.map((t) => { const b = crea("button", "", t); b.type = "button"; b.onclick = () => { const v = texto.value.trim(); texto.value = v ? v.replace(/[.,;\s]+$/, "") + ", " + t.toLowerCase() : t; b.remove(); }; return b; }));
@@ -303,7 +352,7 @@
     try {
       const r = await api("gustos", { gustos: valor });
       E.yo = Object.assign(E.yo || {}, { propio: r.propio, gustos: r.gustos, resumen: r.resumen });
-      hoja.close(); ajustes.saludo = true; ponAjustes();
+      hoja.close(); ajustes.saludo = true; ajustes.ver = ""; ponAjustes(); pintarFiltros();
       E.paraTiVisto = 0; $("#busca-avance").style.width = "0%";
       if (r.busqueda && r.busqueda.activa) { pintarBusca(r.busqueda); sondear(); aviso("Anotado. Ya salí a buscar lo que te gusta."); } else aviso("Anotado.");
       scrollTo({ top: 0 }); cargar(true);
@@ -313,12 +362,153 @@
   $("#g-forma").addEventListener("submit", (ev) => { ev.preventDefault(); guardarGustos(texto.value.trim()); });
   $("#g-casa").onclick = () => guardarGustos("");
 
+  // RLR · personas que sigue
+  const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function iniciales(n) { const p = n.split(" ").filter(Boolean); return ((p[0] || "")[0] + ((p[1] || "")[0] || "")).toUpperCase(); }
+  function pintarPersonas() {
+    const lista = $("#p-lista"), gente = (E.yo && E.yo.seguidas) || [];
+    lista.replaceChildren(...gente.map((s) => {
+      const li = crea("li"); li.append(crea("span", "ini", iniciales(s.nombre)), crea("b", "", s.nombre));
+      const q = crea("button"); q.type = "button"; q.innerHTML = X; q.title = "Dejar de seguir"; q.setAttribute("aria-label", "Dejar de seguir a " + s.nombre);
+      q.onclick = async () => { li.style.opacity = ".4"; try { const r = await api("personas", { quitar: s.clave }); E.yo.seguidas = r.seguidas; E.yo.nuevasPersonas = r.nuevasPersonas; pintarPersonas(); pintarCuentaPersonas(); if (ajustes.ver === "personas") cargar(true); } catch { li.style.opacity = ""; aviso("No se pudo. Intenta otra vez."); } };
+      li.append(q); return li;
+    }));
+    if (!gente.length) lista.append(crea("li", "vacia", "Aún no sigues a nadie"));
+    $("#p-pie").hidden = !gente.length;
+    $("#p-cuenta").textContent = gente.length + (gente.length === 1 ? " persona" : " personas") + " de " + ((E.yo && E.yo.topeSeguidas) || 25);
+  }
+  $("#p-forma").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const campo = $("#p-nombre"), nombre = campo.value.trim(), b = $("#p-seguir");
+    if (nombre.split(/\s+/).length < 2) { aviso("Escribe nombre y apellido."); campo.focus(); return; }
+    b.disabled = true; b.textContent = "Buscando…";
+    try {
+      const r = await api("personas", { nombre });
+      if (r.error === "nombre") aviso("Escribe nombre y apellido.");
+      else if (r.error === "tope") aviso("Ya sigues al máximo de personas.");
+      else {
+        campo.value = ""; E.yo.seguidas = r.seguidas; E.yo.nuevasPersonas = r.nuevasPersonas; pintarPersonas(); pintarCuentaPersonas();
+        const corto = nombre.split(/\s+/)[0];
+        aviso(r.encontradas ? "Listo. Encontré " + r.encontradas + (r.encontradas === 1 ? " noticia" : " noticias") + " de " + corto + "." : "Listo. En cuanto salga algo de " + corto + ", te llega.");
+        if (ajustes.ver === "personas") cargar(true);
+      }
+    } catch { aviso("No se pudo. Intenta otra vez."); }
+    finally { b.disabled = false; b.textContent = "Seguir"; }
+  });
+  $("#p-ver").onclick = () => { hoja.close(); ajustes.ver = "personas"; aplicar(); };
+
+  // RLR · avisos: el resumen de dos horas y lo de las personas, en este equipo
+  const PUEDE_AVISAR = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const aHora = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  const aMin = (v) => { const [h, m] = String(v || "").split(":").map(Number); return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null; };
+  const zona = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
+  const llaveDe = (b) => { const s = atob(b.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+  let registro = null;
+  async function registrar() {
+    if (!("serviceWorker" in navigator)) return null;
+    try { registro = await navigator.serviceWorker.register("/sw.js", { scope: "/" }); caches.open("noticias-equipo").then((c) => c.put("/equipo", new Response(EQUIPO))).catch(() => {}); } catch { registro = null; }
+    return registro;
+  }
+  async function suscripcion() { if (!PUEDE_AVISAR) return null; const r = registro || (await navigator.serviceWorker.ready); return r.pushManager.getSubscription().catch(() => null); }
+  function horasTexto(a) { return aHora(a.hora1) + " y a las " + aHora(a.hora2); }
+
+  async function pintarAvisos() {
+    const a = (E.yo && E.yo.avisos) || { resumen: 1, personas: 1, hora1: 480, hora2: 1140 };
+    const hero = $("#av-hero"), filas = $("#av-filas"), nota = $("#av-nota"), btn = $("#av-activar");
+    const sub = await suscripcion();
+    btn.hidden = false; btn.disabled = false;
+    if (sub && Notification.permission === "granted") {
+      hero.hidden = true; filas.hidden = false;
+      $("#av-resumen").checked = !!a.resumen; $("#av-personas").checked = !!a.personas;
+      $("#av-h1").value = aHora(a.hora1); $("#av-h2").value = aHora(a.hora2);
+      $("#av-horas").classList.toggle("apagado", !a.resumen);
+      return;
+    }
+    hero.hidden = false; filas.hidden = true;
+    nota.textContent = "A las " + horasTexto(a) + ". Y al instante si sale algo de las personas que sigues.";
+    btn.textContent = "Activar avisos"; btn.onclick = activarAvisos;
+    if (IOS && !COMO_APP) { nota.textContent = "En iPhone los avisos llegan a la app. Instálala primero en tu pantalla de inicio; toma diez segundos."; btn.textContent = "Ver cómo instalarla"; btn.onclick = () => panel("app"); }
+    else if (!PUEDE_AVISAR) { nota.textContent = "Este navegador no recibe avisos. Ábrela en Chrome, Edge o Safari."; btn.hidden = true; }
+    else if (Notification.permission === "denied") { nota.textContent = "Los avisos están bloqueados para esta página. Permítelos en los ajustes del navegador y vuelve aquí."; btn.hidden = true; }
+  }
+
+  async function activarAvisos() {
+    const btn = $("#av-activar"); btn.disabled = true; btn.textContent = "Activando…";
+    try {
+      if (!E.yo || !E.yo.llave) throw new Error("llave");
+      const permiso = await Notification.requestPermission();
+      if (permiso !== "granted") { aviso(permiso === "denied" ? "Quedaron bloqueados. Se pueden permitir en los ajustes del navegador." : "Cuando quieras, aquí los activas."); return; }
+      const r = registro || (await registrar()) || (await navigator.serviceWorker.ready);
+      let sub = await r.pushManager.getSubscription();
+      if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llaveDe(E.yo.llave) });
+      const a = E.yo.avisos || {};
+      const res = await api("avisos", { sub: sub.toJSON(), zona: zona(), hora1: a.hora1 ?? 480, hora2: a.hora2 ?? 1140, resumen: 1, personas: 1 });
+      E.yo.avisos = res.avisos; ajustes.avisos = res.avisos; ponAjustes(); guarda.pon("noticias_avisos_aqui", true);
+      aviso("Listo. Te llegan a las " + horasTexto(res.avisos) + ".");
+    } catch { aviso("No pude activar los avisos en este equipo. Intenta otra vez."); }
+    finally { btn.disabled = false; pintarAvisos(); }
+  }
+
+  let relojAvisos = 0;
+  function guardarAvisos() {
+    const h1 = aMin($("#av-h1").value), h2 = aMin($("#av-h2").value);
+    const c = { resumen: $("#av-resumen").checked ? 1 : 0, personas: $("#av-personas").checked ? 1 : 0, zona: zona() };
+    if (h1 != null) c.hora1 = h1; if (h2 != null) c.hora2 = h2;
+    $("#av-horas").classList.toggle("apagado", !c.resumen);
+    E.yo.avisos = Object.assign(E.yo.avisos || {}, c);
+    clearTimeout(relojAvisos);
+    relojAvisos = setTimeout(async () => { try { const r = await api("avisos", c); E.yo.avisos = r.avisos; ajustes.avisos = r.avisos; ponAjustes(); aviso(c.resumen ? "Guardado. Tus noticias llegan a las " + horasTexto(r.avisos) + "." : "Guardado."); } catch { aviso("No se pudo guardar. Intenta otra vez."); } }, 700);
+  }
+  ["#av-resumen", "#av-personas", "#av-h1", "#av-h2"].forEach((s) => $(s).addEventListener("change", guardarAvisos));
+  $("#av-apagar").onclick = async () => {
+    const sub = await suscripcion();
+    guarda.pon("noticias_avisos_aqui", false);
+    if (sub) { const punto = sub.endpoint; await sub.unsubscribe().catch(() => {}); api("avisos", { baja: punto }).catch(() => {}); }
+    aviso("Listo. Este equipo ya no recibe avisos."); pintarAvisos();
+  };
+  $("#av-probar").onclick = async () => {
+    const b = $("#av-probar"); b.disabled = true;
+    try { const r = await api("avisos/prueba", {}); aviso(r.tope ? "Por hoy ya van muchas pruebas." : r.ok ? "Enviado. Revisa tus avisos." : "No llegó. Apaga y vuelve a activar los avisos."); }
+    catch { aviso("No se pudo enviar. Intenta otra vez."); } finally { b.disabled = false; }
+  };
+  // Si el equipo tiene avisos pero la casa ya no lo tiene anotado (o cambió de zona), se pone al día solo
+  async function cuidarAvisos() {
+    if (!PUEDE_AVISAR || Notification.permission !== "granted" || !E.yo) return;
+    let sub = await suscripcion();
+    const a = E.yo.avisos || {};
+    // Los activó en este equipo y el navegador los perdió: se piden de nuevo (el permiso ya lo dio)
+    if (!sub && guarda.lee("noticias_avisos_aqui", false) && E.yo.llave) { try { sub = await (registro || (await navigator.serviceWorker.ready)).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llaveDe(E.yo.llave) }); a.equipos = 0; } catch { return; } }
+    if (!sub) return;
+    try {
+      // La casa lo dio de baja (el servicio dijo que ya no existía): se pide uno nuevo, sin preguntar otra vez
+      if (!a.equipos && E.yo.llave) { await sub.unsubscribe().catch(() => {}); sub = await (registro || (await navigator.serviceWorker.ready)).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llaveDe(E.yo.llave) }); }
+      if (!a.equipos || (zona() && a.zona !== zona())) { const r = await api("avisos", { sub: sub.toJSON(), zona: zona() }); E.yo.avisos = r.avisos; }
+    } catch {}
+  }
+
+  // RLR · la app: instalarla en la pantalla de inicio
+  let invitacion = null;
+  addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); invitacion = ev; if (hoja.open && ajustes.panel === "app") pintarApp(); });
+  addEventListener("appinstalled", () => { invitacion = null; ajustes.invitoApp = true; ponAjustes(); aviso("Listo. Noticias ya está en tu pantalla de inicio."); if (hoja.open) pintarApp(); });
+  const COMPARTIR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>';
+  function pasos(lista) { const ol = $("#app-pasos"); ol.replaceChildren(...lista.map((h) => { const li = crea("li"); li.innerHTML = "<span>" + h + "</span>"; return li; })); ol.hidden = !lista.length; }
+  function pintarApp() {
+    const t = $("#app-titulo"), n = $("#app-nota"), b = $("#app-instalar");
+    b.hidden = true; pasos([]);
+    if (COMO_APP) { t.textContent = "Ya la tienes instalada"; n.textContent = "Estás usando Noticias como app. Los avisos llegan aquí."; return; }
+    t.textContent = "Noticias en tu pantalla de inicio"; n.textContent = "Se abre como cualquier app, a pantalla completa y sin barra del navegador.";
+    if (invitacion) { b.hidden = false; b.onclick = async () => { invitacion.prompt(); const r = await invitacion.userChoice.catch(() => null); invitacion = null; if (r && r.outcome !== "accepted") pintarApp(); }; return; }
+    if (IOS) pasos(["Toca <b>Compartir</b> " + COMPARTIR + " en la barra del navegador", "Elige <b>Agregar a pantalla de inicio</b>", "Toca <b>Agregar</b>. Listo: ábrela desde su ícono"]);
+    else if (ANDROID) pasos(["Toca el menú <b>⋮</b> del navegador", "Elige <b>Instalar app</b> o <b>Agregar a pantalla principal</b>", "Confirma. Listo: ábrela desde su ícono"]);
+    else pasos(["En Chrome o Edge, toca el ícono de <b>instalar</b> al final de la barra de direcciones", "En Safari de Mac: menú <b>Archivo → Agregar al Dock</b>"]);
+  }
+
   // Atajos y cabecera que se recoge al bajar
   addEventListener("keydown", (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || /^(TEXTAREA|INPUT)$/.test(ev.target.tagName)) return;
     if (lector.open) { if (ev.key === "ArrowRight") vecina(1); else if (ev.key === "ArrowLeft") vecina(-1); return; }
     if (hoja.open) return;
-    if (ev.key === "r" || ev.key === "R") recargar(); else if (ev.key === "g" || ev.key === "G") abrirGustos();
+    if (ev.key === "r" || ev.key === "R") recargar(); else if (ev.key === "g" || ev.key === "G") abrirAjustes("gustos");
   });
   let yAntes = 0;
   addEventListener("scroll", () => { const y = scrollY; if (Math.abs(y - yAntes) > 12) { document.body.classList.toggle("baja", y > yAntes && y > 320); yAntes = y; } }, { passive: true });
@@ -326,15 +516,20 @@
 
   // RLR · arranque
   async function arrancar(alEntrar) {
-    try { E.yo = await api("yo"); } catch { E.yo = E.yo || { temas: {}, gustos: "", propio: false }; }
+    try { E.yo = await api("yo"); } catch { E.yo = E.yo || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
     pintarFiltros(); altoCabeza();
     await cargar(true);
-    sondear();
-    if (!alEntrar && !ajustes.saludo && !E.yo.propio) {
-      ajustes.saludo = true; ponAjustes();
-      setTimeout(() => { if (!hoja.open && !lector.open) aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", abrirGustos); }, 2600);
-    }
+    sondear(); cuidarAvisos();
+    if (hoja.open) panel(ajustes.panel);
+    if (ajustes._abrir) { const p = ajustes._abrir; delete ajustes._abrir; ponAjustes(); abrirAjustes(p); return; }
+    if (alEntrar || hoja.open || lector.open) return;
+    // Una sugerencia a la vez, y cada una una sola vez
+    const suave = (fn) => setTimeout(() => { if (!hoja.open && !lector.open) fn(); }, 2600);
+    if (!ajustes.saludo && !E.yo.propio) { ajustes.saludo = true; ponAjustes(); suave(() => aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", () => abrirAjustes("gustos"))); }
+    else if (!COMO_APP && (IOS || ANDROID) && !ajustes.invitoApp && ajustes.visitas >= 3) { ajustes.invitoApp = true; ponAjustes(); suave(() => aviso("Ten Noticias en tu pantalla de inicio.", "Cómo", () => abrirAjustes("app"))); }
+    else if (COMO_APP && PUEDE_AVISAR && !ajustes.invitoAvisos && Notification.permission === "default") { ajustes.invitoAvisos = true; ponAjustes(); suave(() => aviso("¿Te llegan tus 3 noticias dos veces al día?", "Activar", () => abrirAjustes("avisos"))); }
   }
+  registrar();
   let sesion = !!(window.LoginCT && LoginCT.pase && LoginCT.pase());
   if (window.LoginCT && LoginCT.al) LoginCT.al(async () => {
     const ahora = !!LoginCT.pase();
@@ -342,6 +537,6 @@
     if (ahora) { try { await api("adoptar", { equipo: EQUIPO }); } catch {} }
     arrancar(true);
   });
-  if (window.LoginCT && LoginCT.alPrefs) LoginCT.alPrefs(() => { ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); pintarFiltros(); cargar(true); });
+  if (window.LoginCT && LoginCT.alPrefs) LoginCT.alPrefs(() => { ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = ""; pintarFiltros(); cargar(true); });
   arrancar(false);
 })();

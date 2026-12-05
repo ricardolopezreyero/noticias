@@ -111,7 +111,12 @@ export async function bajar(u, ms = 9000, tope = 2_000_000) {
   try {
     const r = await fetch(u, { signal: corte.signal, redirect: "follow", headers: { "user-agent": AGENTE, accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5", "accept-language": "es-MX,es;q=0.9,en;q=0.7" } });
     if (!r.ok) return "";
-    const texto = await r.text();
+    let texto = await r.text();
+    // El buscador a veces contesta una página vacía en vez de sus resultados: se le pide otra vez, más sencillo
+    if (/(^|\.)bing\.com$/.test(new URL(u).hostname) && /format=rss/.test(u) && !/<rss\b/i.test(texto.slice(0, 600))) {
+      const otra = await fetch(u, { signal: corte.signal, headers: { "user-agent": AGENTE } }).catch(() => null);
+      if (otra?.ok) { const t = await otra.text(); if (/<rss\b/i.test(t.slice(0, 600))) texto = t; }
+    }
     return texto.length > tope ? texto.slice(0, tope) : texto;
   } catch { return ""; } finally { clearTimeout(reloj); }
 }

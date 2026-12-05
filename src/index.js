@@ -5,6 +5,9 @@ import { Buscador, importanteDe } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprender, aprendido, agrupar } from "./puntaje.js";
 import { TEMAS } from "./fuentes.js";
 import { perfilDe, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
+import { llavesDe, subValida, avisarA } from "./empuje.js";
+import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe } from "./avisos.js";
+import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
 
@@ -21,9 +24,9 @@ async function quienEs(req, env, url) {
   const aut = req.headers.get("authorization") || "";
   if (aut.startsWith("Bearer ")) {
     const pase = aut.slice(7);
-    if (env.LOCAL === "1" && pase.startsWith("prueba:")) return { id: "g:" + pase.slice(7, 40), cuenta: true };
+    if (env.LOCAL === "1" && pase.startsWith("prueba:")) return { id: "g:" + pase.slice(7, 40), cuenta: true, correo: pase.slice(7, 40) + "@prueba.local" };
     const c = await verificarPase(pase, url.hostname).catch(() => null);
-    if (c?.sub) return { id: "g:" + c.sub, cuenta: true };
+    if (c?.sub) return { id: "g:" + c.sub, cuenta: true, correo: typeof c.email === "string" ? c.email : "" };
   }
   const equipo = req.headers.get("x-equipo") || "";
   if (/^[a-z0-9-]{16,40}$/i.test(equipo)) return { id: "e:" + equipo.toLowerCase(), cuenta: false };
@@ -53,7 +56,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     ORDER BY ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 800`).bind(...args).all();
 
   // Lo aprendido de lo que abre, guarda, descarta y deja pasar
-  const modelo = o.guardadas || !quien.id ? null : aprender((await db.prepare("SELECT a.tema, a.dominio, a.titulo, u.voto, u.clic FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND (u.visto = 1 OR u.voto <> 0 OR u.clic = 1) ORDER BY u.creado DESC LIMIT 400").bind(yo).all()).results);
+  const modelo = o.guardadas || !quien.id ? null : aprender((await db.prepare("SELECT a.tema, a.dominio, a.titulo, u.voto, u.clic FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND a.titulo IS NOT NULL AND (u.visto = 1 OR u.voto <> 0 OR u.clic = 1) ORDER BY u.creado DESC LIMIT 400").bind(yo).all()).results);
   const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
 
   const filas = r.results.map((x) => {
@@ -112,6 +115,30 @@ async function armarFeed(env, quien, propio, perfil, o) {
   return { fichas, sigue: orden.length > o.desde + o.n };
 }
 
+// RLR · unas cuantas noticias por su id, tal como le quedan a esta persona (las de su resumen)
+async function fichasDe(env, quien, ids) {
+  if (!ids.length) return [];
+  const r = await env.DB.prepare(`SELECT a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS t, COALESCE(a.resumen, a.desc_orig, '') AS r, a.fuente, a.dominio, a.publicado, a.tema, a.tono, a.calidad,
+      (a.imagen IS NOT NULL AND a.imagen <> '') AS foto, (a.importante IS NOT NULL) AS lista, u.puntaje AS pu, u.fino AS fu, p.puntaje AS pp, p.fino AS fp,
+      COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
+    FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
+    WHERE a.id IN (${marcas(ids.length)}) AND COALESCE(u.voto, 0) >= 0`).bind(quien.id || "nadie", ...ids).all();
+  const porId = new Map(r.results.map((x) => [x.id, x]));
+  return ids.map((id) => porId.get(id)).filter(Boolean).map((a) => {
+    const suya = a.pu != null && a.pu > 0, base = suya ? a.pu : a.pp;
+    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
+      pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1 };
+  });
+}
+
+async function gastar(env, llave, tope) {
+  const dia = new Date().toISOString().slice(0, 10);
+  const hoy = await env.DB.prepare("SELECT n FROM cuotas WHERE quien = ? AND dia = ?").bind(llave, dia).first();
+  if ((hoy?.n || 0) >= tope) return false;
+  await env.DB.prepare("INSERT INTO cuotas (quien, dia, n) VALUES (?, ?, 1) ON CONFLICT (quien, dia) DO UPDATE SET n = n + 1").bind(llave, dia).run();
+  return true;
+}
+
 async function gastarBusqueda(env, quien) {
   const dia = new Date().toISOString().slice(0, 10), tope = quien.cuenta ? BUSQUEDAS_AL_DIA.cuenta : BUSQUEDAS_AL_DIA.equipo;
   const hoy = await env.DB.prepare("SELECT n FROM cuotas WHERE quien = ? AND dia = ?").bind(quien.id, dia).first();
@@ -131,12 +158,19 @@ async function lanzar(env, quien, forzar = false) {
   return stub.iniciar({ quien: quien.id, gustos: persona.gustos, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar });
 }
 
+// Media hora antes de su resumen, quien tiene gustos propios recibe una búsqueda corta para que llegue fresco
+const prepararA = (env, f) => buscadorDe(env, f.quien).iniciar({ quien: f.quien, gustos: f.gustos, perfil: perfilGuardado(f) || PERFIL_DE_CASA, segundos: 180 });
+
 async function limpiar(env) {
   const viejo = Date.now() - 10 * DIA;
   await env.DB.batch([
     env.DB.prepare("DELETE FROM afinidad WHERE voto <> 1 AND art IN (SELECT id FROM articulos WHERE publicado < ?)").bind(viejo),
-    env.DB.prepare("DELETE FROM articulos WHERE publicado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1)").bind(viejo),
+    env.DB.prepare("DELETE FROM menciones WHERE (vale = 0 AND creado < ?) OR creado < ?").bind(Date.now() - 60 * DIA, Date.now() - 400 * DIA),
+    env.DB.prepare("DELETE FROM articulos WHERE publicado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(viejo),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
+    env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
+    env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
+    env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas)").bind(),
   ]);
 }
 
@@ -169,8 +203,13 @@ async function api(req, env, ctx, url) {
   const cuerpo = metodo === "POST" ? await req.json().catch(() => ({})) : {};
 
   if (ruta === "yo" && metodo === "GET") {
-    const persona = await personaDe(env, quien.id), perfil = perfilGuardado(persona);
-    return json({ cuenta: quien.cuenta, propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS });
+    // Los nombres que le dejaron listos se le ponen al entrar con su cuenta, y se sale a buscarlos de una vez
+    const recien = await sembrarSeguidas(env, quien).catch(() => []);
+    if (recien.length) ctx.waitUntil((async () => { for (const v of recien.slice(0, 12)) await revisarNombre(env, v, null).catch(() => {}); })());
+    const [persona, avisos, seguidas, nuevas] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id)]);
+    const perfil = perfilGuardado(persona);
+    return json({ cuenta: quien.cuenta, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
+      avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo });
   }
 
   if (ruta === "feed" && metodo === "GET") {
@@ -178,8 +217,13 @@ async function api(req, env, ctx, url) {
     const tono = ["buena", "mala"].includes(q.get("tono")) ? q.get("tono") : "";
     const temas = (q.get("temas") || "").split(",").filter((t) => TEMAS[t]).slice(0, 16);
     const t0 = Math.min(Date.now(), Number(q.get("t0")) || Date.now());
-    const persona = await personaDe(env, quien.id);
-    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde: Math.max(0, Math.min(600, Number(q.get("desde")) || 0)), n: 12, guardadas: q.get("guardadas") === "1" });
+    const desde = Math.max(0, Math.min(600, Number(q.get("desde")) || 0));
+    if (q.get("personas") === "1") return json({ ...(quien.id ? await feedPersonas(env, quien.id, desde, 12) : { fichas: [], sigue: false }), t0 });
+    const persona = await personaDe(env, quien.id), guardadas = q.get("guardadas") === "1";
+    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas });
+    // Si viene de su resumen, esas tres van hasta arriba
+    const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
+    if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
     return json({ ...r, t0 });
   }
 
@@ -201,8 +245,58 @@ async function api(req, env, ctx, url) {
     return json(await calificar(env, "", null, [{ fuente: "Prueba", titulo_orig: "Scientists develop battery that charges in five minutes", desc_orig: "A new lithium-sulfur design keeps 90% capacity after 1,000 cycles." }, { fuente: "Prueba", titulo_orig: "Ofertas Prime: Amazon remata televisores", desc_orig: "" }]));
   }
 
+  if (ruta === "prueba-reloj" && env.LOCAL === "1") {
+    const llaves = await llavesDe(env), q = url.searchParams, ahora = Number(q.get("t")) || Date.now();
+    return json({ personas: await vigilar(env, llaves, Number(q.get("n")) || 3), resumenes: await resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), ahora) });
+  }
+
   if (metodo !== "POST") return json({ error: "no" }, 404);
   if (!quien.id) return json({ error: "sin-equipo" }, 400);
+
+  // RLR · avisos: en qué equipos, a qué horas y de qué
+  if (ruta === "avisos") {
+    // Cuando el navegador renueva el permiso por su cuenta, el equipo nuevo se queda con el mismo dueño
+    const previo = typeof cuerpo.baja === "string" ? await db.prepare("SELECT quien FROM dispositivos WHERE punto = ?").bind(cuerpo.baja.slice(0, 1200)).first() : null;
+    if (typeof cuerpo.baja === "string") await db.prepare("DELETE FROM dispositivos WHERE punto = ?").bind(cuerpo.baja.slice(0, 1200)).run();
+    if (previo && cuerpo.sub) quien.id = previo.quien;
+    if (cuerpo.sub) {
+      if (!subValida(cuerpo.sub)) return json({ error: "equipo" }, 400);
+      const ahora = Date.now();
+      await db.batch([
+        db.prepare("INSERT INTO dispositivos (punto, quien, p256dh, auth, creado, usado) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (punto) DO UPDATE SET quien = excluded.quien, p256dh = excluded.p256dh, auth = excluded.auth, fallos = 0").bind(cuerpo.sub.endpoint, quien.id, cuerpo.sub.keys.p256dh, cuerpo.sub.keys.auth, ahora, ahora),
+        db.prepare("DELETE FROM dispositivos WHERE quien = ? AND punto NOT IN (SELECT punto FROM dispositivos WHERE quien = ? ORDER BY usado DESC, creado DESC LIMIT 8)").bind(quien.id, quien.id),
+      ]);
+    }
+    await guardarAvisos(env, quien.id, cuerpo);
+    return json({ avisos: await avisosDe(env, quien.id) });
+  }
+
+  // Uno de muestra, con sus tres noticias de este momento
+  if (ruta === "avisos/prueba") {
+    if (!(await gastar(env, quien.id + "#p", 10))) return json({ ok: false, tope: true });
+    const llaves = await llavesDe(env), persona = await personaDe(env, quien.id), a = await avisosDe(env, quien.id), ahora = Date.now();
+    let r = await mandarResumen(env, llaves, { quien: quien.id, gustos: persona?.gustos, perfil: persona?.perfil }, armarFeed, ahora, relojDe(a.zona, ahora).min, false);
+    if (!r.noticias) r = await avisarA(env, llaves, quien.id, { t: "Así te van a llegar", b: "Tus tres noticias, dos veces al día.", u: "/", e: "resumen" });
+    return json({ ok: r.enviados > 0, equipos: r.equipos || 0, ...(env.LOCAL === "1" ? { estados: r.estados, error: r.error } : {}) });
+  }
+
+  // RLR · personas que sigue: de ellas llega todo, y en el momento
+  if (ruta === "personas") {
+    let encontradas = null, error = "";
+    if (cuerpo.quitar) await dejarDeSeguir(env, quien.id, cuerpo.quitar);
+    else if (!(await gastar(env, quien.id + "#n", quien.cuenta ? 40 : 10))) error = "tope";
+    else {
+      const s = await seguir(env, quien, cuerpo.nombre);
+      if (s.error) error = s.error;
+      else if (s.nueva) {
+        const tarea = revisarNombre(env, s.nueva, null).catch(() => null);
+        ctx.waitUntil(tarea);
+        const r = await Promise.race([tarea, new Promise((ok) => setTimeout(() => ok(null), 8000))]);
+        if (r && !r.pendiente) encontradas = r.nuevas;
+      }
+    }
+    return json({ error, encontradas, seguidas: await seguidasDe(env, quien.id), nuevasPersonas: await nuevasDePersonas(env, quien.id) });
+  }
 
   if (ruta === "recargar") return json(await lanzar(env, quien));
   if (ruta === "detener") {
@@ -244,6 +338,7 @@ async function api(req, env, ctx, url) {
     if (ids.length) await db.batch(ids.flatMap((id) => [
       db.prepare("UPDATE afinidad SET visto = 1 WHERE quien = ? AND art = ?").bind(quien.id, id),
       db.prepare(`INSERT OR IGNORE INTO afinidad (quien, art, puntaje, creado, visto) SELECT ?, art, puntaje, ?, 1 FROM afinidad WHERE quien = '${PORTADA}' AND art = ?`).bind(quien.id, ahora, id),
+      db.prepare("INSERT OR IGNORE INTO afinidad (quien, art, puntaje, creado, visto) SELECT ?, art, 60, ?, 1 FROM menciones WHERE art = ? AND vale = 1 LIMIT 1").bind(quien.id, ahora, id),
     ]));
     return json({ ok: true });
   }
@@ -265,6 +360,14 @@ async function api(req, env, ctx, url) {
     const de = "e:" + equipo, ya = await personaDe(env, quien.id), ahora = Date.now();
     const ordenes = [db.prepare("INSERT OR IGNORE INTO afinidad (quien, art, puntaje, fino, interes, creado, visto, voto, clic) SELECT ?, art, puntaje, fino, interes, creado, visto, voto, clic FROM afinidad WHERE quien = ?").bind(quien.id, de)];
     if (!ya?.gustos) ordenes.push(db.prepare("INSERT OR IGNORE INTO personas (quien, gustos, perfil, creado, cambiado) SELECT ?, gustos, perfil, ?, ? FROM personas WHERE quien = ?").bind(quien.id, ahora, ahora, de));
+    // Sus avisos, sus equipos y las personas que sigue también se van con la cuenta
+    ordenes.push(
+      db.prepare("UPDATE dispositivos SET quien = ? WHERE quien = ?").bind(quien.id, de),
+      db.prepare("INSERT OR IGNORE INTO seguidas (quien, clave, nombre, creado) SELECT ?, clave, nombre, creado FROM seguidas WHERE quien = ?").bind(quien.id, de),
+      db.prepare("DELETE FROM seguidas WHERE quien = ?").bind(de),
+      db.prepare("INSERT OR IGNORE INTO avisos (quien, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado) SELECT ?, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado FROM avisos WHERE quien = ?").bind(quien.id, de),
+      db.prepare("DELETE FROM avisos WHERE quien = ?").bind(de),
+    );
     await db.batch(ordenes);
     return json({ ok: true });
   }
@@ -285,12 +388,16 @@ export default {
     return env.ASSETS.fetch(req);
   },
 
-  // RLR · la portada de la casa se pone al día sola
+  // RLR · el reloj de la casa, cada cinco minutos: se revisa a las personas que alguien sigue y se manda el resumen
+  // a quien le toca; cada media hora, además, la portada se pone al día sola
   async scheduled(evento, env, ctx) {
     ctx.waitUntil((async () => {
-      await buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 });
-      const d = new Date(evento.scheduledTime);
-      if (d.getUTCHours() === 10 && d.getUTCMinutes() < 30) await limpiar(env);
+      const d = new Date(evento.scheduledTime), m = d.getUTCMinutes();
+      const llaves = await llavesDe(env);
+      const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime)];
+      if (m % 30 === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
+      if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
+      for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },
 };

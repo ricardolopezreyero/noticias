@@ -16,9 +16,15 @@
   "durable_objects": { "bindings": [{ "name": "BUSCADOR", "class_name": "Buscador" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buscador"] }],
   "ai": { "binding": "AI" },
-  // La portada de la casa se refresca sola cada media hora
-  "triggers": { "crons": ["*/30 * * * *"] },
+  // El reloj de la casa: cada cinco minutos revisa a las personas seguidas y manda los resúmenes que tocan;
+  // cada media hora, además, refresca la portada
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // La mitad pública de la llave con la que se firman los avisos (la privada vive en la bóveda)
+  "vars": { "VAPID_PUBLICA": "BDJcPE6dbJ8uhqKwKav0Q-F2239MPLGUvoS8WgePY0P7v5acmHPF6pqD1e6wjxuy9UMoDhQYF415of0ovsu_l70" },
   // Secretos: viven una vez en la bóveda de la cuenta; aquí solo se ligan
-  "secrets_store_secrets": [{ "binding": "DEEPSEEK_API_KEY", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "DEEPSEEK_API_KEY" }],
+  "secrets_store_secrets": [
+    { "binding": "DEEPSEEK_API_KEY", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "DEEPSEEK_API_KEY" },
+    { "binding": "VAPID_PRIVADA", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "NOTICIAS_VAPID_PRIVADA" }
+  ],
   "observability": { "enabled": true }
 }
