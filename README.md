@@ -43,6 +43,10 @@ El orden es puntaje por frescura (una nota pierde la mitad de su empuje en unas 
 
 Tocar una tarjeta abre la nota en su medio, sin pasos intermedios; «Lo importante» sigue en el pie de la tarjeta para quien quiera el resumen.
 
+## El medio, en su lugar
+
+Cada tarjeta y el lector abren con el medio que publicó la nota, en su propio contenedor: su ícono, su nombre y su sitio, con liga a su portada. Cuando varios medios cuentan lo mismo, la tarjeta dice «La cuentan N medios». Los íconos se sirven desde `/medio/<dominio>` y se guardan un mes; si un medio no tiene ícono, sale su inicial.
+
 ## El almacén de la casa
 
 Cada noticia se guarda una sola vez para todos: imagen, título, descripción corta, descripción larga («Lo importante», al primer lector que la abre), liga, fecha, tema y de qué fuente llegó. Se guarda seis meses.

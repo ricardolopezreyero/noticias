@@ -79,7 +79,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v12", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v13", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -147,15 +147,35 @@
     const d = Math.round(h / 24); return d === 1 ? "ayer" : "hace " + d + " días";
   }
 
+  // RLR · el medio que la publica, en su propio lugar: su marca, su nombre y su sitio (gracias a ellos sabemos lo que pasa)
+  const dominioDe = (f) => String(f.d || (() => { try { return new URL(f.u).hostname; } catch { return ""; } })()).toLowerCase().replace(/^www\./, "");
+  function medioDe(f) {
+    const d = dominioDe(f), nombre = (f.f || d || "").trim();
+    const a = crea(d ? "a" : "span", "medio");
+    if (d) { a.href = "https://" + (f.d || d); a.target = "_blank"; a.rel = "noopener"; a.title = "Visitar " + nombre; a.onclick = (ev) => { ev.stopPropagation(); USO.ev("sitio", nombre, f.id); }; }
+    let h = 0; for (const c of d || nombre) h = (h * 31 + c.charCodeAt(0)) % 360;
+    const ic = crea("span", "medio-ic"); ic.dataset.l = nombre.charAt(0).toUpperCase(); ic.style.setProperty("--tono", h);
+    if (d) { const img = new Image(); img.alt = ""; img.decoding = "async"; img.loading = "lazy"; img.onload = () => { if (img.naturalWidth < 12) img.remove(); else ic.classList.add("ya"); }; img.onerror = () => img.remove(); img.src = "/medio/" + encodeURIComponent(d); ic.append(img); }
+    const tx = crea("span", "medio-tx"); tx.append(crea("b", "", nombre));
+    if (d && nombre.toLowerCase().replace(/\s+/g, "") !== d.replace(/\s+/g, "")) tx.append(crea("small", "", d));
+    a.append(ic, tx);
+    return a;
+  }
+  function fuenteDe(f, cont) {
+    cont.textContent = "";
+    const t = crea("time", "", hace(f.p)); t.dateTime = new Date(f.p).toISOString();
+    cont.append(medioDe(f), t);
+  }
   function metaDe(f, cont) {
     cont.textContent = "";
+    const pon = (el) => { if (cont.children.length) cont.append(crea("i", "", "·")); cont.append(el); };
     if (f.mundo) cont.append(crea("span", "mundo", "Lo más importante"));
     if (f.hoy) cont.append(crea("span", "hoy", "En tu resumen"));
-    cont.append(crea("b", "", f.f), crea("i", "", "·"), crea("span", "", hace(f.p)));
     const tema = (f.persona && !f.foto ? "" : f.por) || (!f.persona && f.tema !== "otros" && E.yo && E.yo.temas[f.tema]);
-    if (tema) cont.append(crea("i", "", "·"), crea("span", tema === f.por ? "por" : "", tema));
-    if (f.medios > 1) cont.append(crea("i", "", "·"), crea("span", "", f.medios + " medios"));
-    if (f.cerca && E.yo && E.yo.lugar && E.yo.lugar.ciudad) cont.append(crea("i", "", "·"), crea("span", "cerca", E.yo.lugar.ciudad));
+    if (tema) pon(crea("span", tema === f.por ? "por" : "", tema));
+    if (f.medios > 1) pon(crea("span", "", "La cuentan " + f.medios + " medios"));
+    if (f.cerca && E.yo && E.yo.lugar && E.yo.lugar.ciudad) pon(crea("span", "cerca", E.yo.lugar.ciudad));
+    cont.hidden = !cont.children.length;
   }
 
   function fotoDe(f, perezosa) {
@@ -187,7 +207,7 @@
     a.dataset.id = f.id;
     if (f.foto && k % 7 === 0) a.classList.add("grande");
     if (entra) a.style.animationDelay = Math.min(k, 8) * 45 + "ms";
-    const cuerpo = crea("div", "cuerpo"), meta = crea("div", "meta"); metaDe(f, meta);
+    const cuerpo = crea("div", "cuerpo"), fuente = crea("div", "fuente"), meta = crea("div", "meta"); fuenteDe(f, fuente); metaDe(f, meta);
     const pie = crea("div", "pie");
     const boton = (clase, svg, titulo, fn) => { const b = crea("button", "icono " + clase); b.type = "button"; b.innerHTML = svg; b.title = titulo; b.setAttribute("aria-label", titulo); b.onclick = (ev) => { ev.stopPropagation(); fn(b); }; return b; };
     const leer = crea("button", "leer"); leer.type = "button"; leer.textContent = "Lo importante"; leer.title = "Leer lo importante aquí mismo"; leer.onclick = (ev) => { ev.stopPropagation(); abrir(f.id); };
@@ -199,7 +219,7 @@
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
     liga.onclick = (ev) => { ev.stopPropagation(); if (!navigator.onLine) { ev.preventDefault(); abrir(f.id); return; } anotarClic(f); };
     const h = crea("h2"); h.append(liga);
-    cuerpo.append(meta, h); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
+    cuerpo.append(fuente); if (!meta.hidden) cuerpo.append(meta); cuerpo.append(h); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
     a.append(fotoDe(f, k > 2), cuerpo);
     a.onclick = (ev) => { if (ev.target.closest("a,button")) return; liga.click(); };
     ojo.observe(a); USO.ver(a);
@@ -394,7 +414,7 @@
     E.abierta = id; USO.pausa(); USO.s.lector++; USO.ev("lector", f.t, id, E.fichas.indexOf(f));
     const foto = $("#l-foto"), img = $("#l-img");
     foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { foto.hidden = true; }; img.src = "/foto/" + f.id; }
-    metaDe(f, $("#l-meta"));
+    fuenteDe(f, $("#l-fuente")); metaDe(f, $("#l-meta"));
     $("#l-titulo").textContent = f.t; $("#l-resumen").textContent = f.r || "";
     $("#l-dato").hidden = true; $("#l-porque").hidden = true;
     const liga = $("#l-liga"); liga.href = f.u; liga.firstChild.textContent = "Leer la nota completa en " + f.f; liga.onclick = () => anotarClic(f);

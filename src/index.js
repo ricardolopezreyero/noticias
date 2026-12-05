@@ -167,7 +167,7 @@ async function fichasDeCorte(env, yo, pagina) {
   const porId = new Map(det.results.map((x) => [x.id, x]));
   return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 };
+    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 };
   }).filter(Boolean);
 }
 
@@ -182,7 +182,7 @@ async function fichasDe(env, quien, ids) {
   const porId = new Map(r.results.map((x) => [x.id, x]));
   return ids.map((id) => porId.get(id)).filter(Boolean).map((a) => {
     const suya = a.pu != null && a.pu > 0, base = suya ? a.pu : a.pp;
-    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
+    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
       pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1 };
   });
 }
@@ -265,6 +265,23 @@ async function foto(req, env, ctx, url) {
   const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!r.ok || !/^image\/(jpeg|png|webp|avif|gif)$/.test(tipo) || Number(r.headers.get("content-length") || 0) > 8_000_000) return nada();
   const salida = new Response(r.body, { headers: { "content-type": tipo, "cache-control": "public, max-age=604800, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
+  ctx.waitUntil(cache.put(llave, salida.clone()));
+  return salida;
+}
+
+// RLR · el ícono de cada medio, servido desde aquí y guardado un mes: su marca se ve en cada tarjeta
+async function iconoMedio(req, env, ctx, url) {
+  const dominio = decodeURIComponent(url.pathname.slice(7)).toLowerCase();
+  const nada = () => new Response(null, { status: 404, headers: { "cache-control": "public, max-age=86400" } });
+  if (!/^[a-z0-9.-]{3,80}$/.test(dominio) || !dominio.includes(".")) return nada();
+  const llave = new Request(url.origin + "/medio/" + dominio), cache = caches.default;
+  const guardada = await cache.match(llave);
+  if (guardada) return guardada;
+  let r;
+  try { r = await fetch(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(dominio)}&sz=64`, { cf: { cacheTtl: 2592000, cacheEverything: true } }); } catch { return nada(); }
+  const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!r.ok || !/^image\/(png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon)$/.test(tipo)) return nada();
+  const salida = new Response(r.body, { headers: { "content-type": tipo, "cache-control": "public, max-age=2592000", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
   ctx.waitUntil(cache.put(llave, salida.clone()));
   return salida;
 }
@@ -584,6 +601,7 @@ export default {
     try {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
+      if (url.pathname.startsWith("/medio/")) return await iconoMedio(req, env, ctx, url);
       if (url.pathname === "/" || url.pathname === "/index.html") return await pagina(req, env);
       if (url.pathname === "/manifest.webmanifest") return await manifiesto(req, env, url);
     } catch (e) {
