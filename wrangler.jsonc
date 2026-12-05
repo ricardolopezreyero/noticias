@@ -1,0 +1,24 @@
+// RLR · Noticias en noticias.capitaltorreon.com — Ricardo López Reyero
+// Un Worker: publica la página (publico/), atiende el feed y lleva los buscadores que salen por noticias.
+// Desplegar: npm run desplegar
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "noticias",
+  "account_id": "93695b987a7460c681c06ca4df901ef4",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/api/*", "/foto/*"] },
+  "routes": [{ "pattern": "noticias.capitaltorreon.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "noticias-db", "database_id": "3cbf5d42-37b8-47a7-b8ca-a3c0d18f40d9", "migrations_dir": "migraciones" }],
+  // Un buscador por persona: sale por noticias durante cinco minutos y va dejando lo que encuentra
+  "durable_objects": { "bindings": [{ "name": "BUSCADOR", "class_name": "Buscador" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buscador"] }],
+  "ai": { "binding": "AI" },
+  // La portada de la casa se refresca sola cada media hora
+  "triggers": { "crons": ["*/30 * * * *"] },
+  // Secretos: viven una vez en la bóveda de la cuenta; aquí solo se ligan
+  "secrets_store_secrets": [{ "binding": "DEEPSEEK_API_KEY", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "DEEPSEEK_API_KEY" }],
+  "observability": { "enabled": true }
+}

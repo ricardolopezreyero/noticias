@@ -1,0 +1,16 @@
+{
+  "name": "noticias",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8811 --local-upstream localhost:8811 --persist-to .wrangler/state",
+    "db:local": "wrangler d1 migrations apply noticias-db --local --persist-to .wrangler/state",
+    "db:remota": "env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID wrangler d1 migrations apply noticias-db --remote",
+    "fuentes": "node herramientas/probar-fuentes.mjs",
+    "desplegar": "node --check src/index.js && node --check src/buscador.js && node --check publico/app.js && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID wrangler deploy",
+    "og": "\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=1200,630 --screenshot=/tmp/og-noticias.png herramientas/og.html && sips -s format jpeg -s formatOptions 86 /tmp/og-noticias.png --out publico/og.jpg"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

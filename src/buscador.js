@@ -1,0 +1,248 @@
+// RLR · Ricardo López Reyero · Noticias CapitalTorreon
+// El buscador de una persona: sale por noticias durante cinco minutos, en rondas, y va dejando
+// en la base lo que encuentra ya leído, traducido y calificado contra sus gustos.
+import { DurableObject } from "cloudflare:workers";
+import { MEDIOS, busqueda, bajar } from "./fuentes.js";
+import { leerFeed, claveTitulo, idDe } from "./rss.js";
+import { calificar, soloAfinidad, masConsultas, loImportante, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
+import { fotoDe, descripcionDe, textoDe } from "./articulo.js";
+
+const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
+
+export const UMBRAL = 50;        // de aquí para arriba, la noticia es «para ti»
+export const PORTADA = "portada";
+const DIAS = 4;
+const POR_RONDA = 5;             // medios y búsquedas que se revisan por ronda
+const LOTE = 12, LOTE_CONOCIDAS = 30, EDITORES = 4;
+const NO_SIRVEN = /(^|\.)(msn\.com|youtube\.com|facebook\.com|x\.com|twitter\.com|instagram\.com|tiktok\.com)$/i;
+const FOTO_CHICA = /(^|\.)bing\.(com|net)\/th/i;
+
+const trozos = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; };
+const marcas = (n) => Array(n).fill("?").join(",");
+
+// RLR · el orden en que se revisa: una búsqueda por cada dos medios, y cada vuelta empieza en otro lado
+function armarCola(perfil, esPortada, vuelta) {
+  const temas = perfil.temas?.length ? perfil.temas : PERFIL_DE_CASA.temas;
+  let medios = esPortada ? [...MEDIOS] : MEDIOS.filter((m) => temas.includes(m.t) || m.t === "otros").sort((a, b) => ((temas.indexOf(a.t) + 99) % 99) - ((temas.indexOf(b.t) + 99) % 99));
+  if (esPortada) { const g = (vuelta * 20) % medios.length; medios = medios.slice(g).concat(medios.slice(0, g)).slice(0, 22); }
+  else if (medios.length > 8) { const g = (vuelta * 7) % medios.length; medios = medios.slice(g).concat(medios.slice(0, g)); }
+  let frases = (perfil.consultas || []).map((c) => busqueda(c.q, c.i));
+  if (esPortada) { const g = (vuelta * 2) % Math.max(1, frases.length); frases = frases.slice(g).concat(frases.slice(0, g)).slice(0, 3); }
+  const cola = [];
+  while (medios.length || frases.length) { if (frases.length) cola.push(frases.shift()); cola.push(...medios.splice(0, 2)); }
+  return cola;
+}
+
+export async function importanteDe(env, id) {
+  const db = env.DB;
+  const f = await db.prepare("SELECT id, url, titulo, titulo_orig, desc_orig, fuente, dominio, imagen, importante FROM articulos WHERE id = ?").bind(id).first();
+  if (!f) return null;
+  if (f.importante) { try { return JSON.parse(f.importante); } catch {} }
+  const html = await bajar(f.url, 8000, 1_200_000);
+  let texto = html ? textoDe(html) : "";
+  const completo = texto.length >= 600;
+  if (!completo) texto = [f.desc_orig, html ? descripcionDe(html) : "", texto].filter(Boolean).join("\n");
+  const r = await loImportante(env, f, texto || f.titulo_orig);
+  if (!r) return null;
+  r.breve = !completo;
+  const foto = !f.imagen && html ? fotoDe(html, f.url) : "";
+  await db.prepare("UPDATE articulos SET importante = ?, imagen = COALESCE(NULLIF(imagen, ''), NULLIF(?, '')) WHERE id = ?").bind(JSON.stringify(r), foto, id).run();
+  return r;
+}
+
+export class Buscador extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.st = null; }
+
+  async leer() { if (!this.st) this.st = (await this.ctx.storage.get("st")) || null; return this.st; }
+
+  vista(st) {
+    const ahora = Date.now();
+    if (!st) return { activa: false, restante: 0, total: 0, fase: "", fuentes: 0, revisadas: 0, paraTi: 0, inicio: 0 };
+    const activa = !!st.activa && ahora < st.fin + 90_000;
+    return { activa, restante: activa ? Math.max(0, Math.ceil((st.fin - ahora) / 1000)) : 0, total: st.total, fase: activa ? st.fase : "", fuentes: st.fuentes, revisadas: st.revisadas, paraTi: st.paraTi, inicio: st.inicio };
+  }
+
+  async estado() { return this.vista(await this.leer()); }
+
+  // RLR · arranca una búsqueda (o entrega la que ya va corriendo)
+  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false }) {
+    const previa = await this.leer(), ahora = Date.now();
+    if (previa?.activa && ahora < previa.fin + 90_000 && !forzar) return { ...this.vista(previa), nueva: false };
+    const vuelta = ((await this.ctx.storage.get("vuelta")) || 0) + 1;
+    const esPortada = quien === PORTADA;
+    const p = perfil?.temas?.length || perfil?.consultas?.length ? perfil : PERFIL_DE_CASA;
+    const st = {
+      quien, gustos: gustos || GUSTOS_DE_CASA, temas: p.temas || [], activa: true, inicio: ahora, fin: ahora + segundos * 1000, total: segundos,
+      cola: armarCola(p, esPortada, vuelta), usadas: (p.consultas || []).map((c) => c.q), pend: [], sembrado: false,
+      fuentes: 0, revisadas: 0, calificadas: 0, paraTi: 0, ronda: 0, mas: 0, fallos: 0, fase: "saliendo", votos: null, id: ahora,
+    };
+    this.st = st;
+    await this.ctx.storage.put({ st, vuelta, alto: 0 });
+    await this.ctx.storage.setAlarm(ahora + 50);
+    return { ...this.vista(st), nueva: true };
+  }
+
+  async detener() {
+    const st = await this.leer();
+    if (st?.activa) { st.activa = false; st.fin = Date.now(); st.fase = ""; await this.ctx.storage.put({ st, alto: st.id }); await this.ctx.storage.deleteAlarm(); }
+    return this.vista(st);
+  }
+
+  async cerrar(st) { st.activa = false; st.fase = ""; st.cola = []; st.pend = []; await this.ctx.storage.put("st", st); }
+
+  async alarm() {
+    const st = await this.leer();
+    if (!st || !st.activa) return;
+    const id = st.id;
+    if (Date.now() >= st.fin - 4000) return this.cerrar(st);
+    let sigue = true;
+    try { sigue = await this.ronda(st); } catch (e) { st.fallos++; st.error = String(e?.message || e).slice(0, 200); }
+    st.ronda++;
+    // Si la persona la detuvo o lanzó otra a media ronda, esta ya no escribe nada
+    if ((await this.ctx.storage.get("alto")) === id || this.st?.id !== id) return;
+    if (!sigue || st.fallos > 12 || Date.now() >= st.fin - 4000) return this.cerrar(st);
+    await this.ctx.storage.put("st", st);
+    await this.ctx.storage.setAlarm(Date.now() + (st.calma ? 5000 : 400));
+  }
+
+  // RLR · una ronda: traer, guardar lo nuevo, calificar y ponerle foto a lo mejor
+  async ronda(st) {
+    const env = this.env, db = env.DB, ahora = Date.now();
+    const queda = st.fin - ahora;
+    st.calma = false;
+    if (!st.votos) st.votos = await this.votosDe(st.quien);
+    if (!st.sembrado) { st.sembrado = true; await this.sembrar(st); }
+
+    if (queda > 25_000) {
+      const fuentes = st.cola.splice(0, POR_RONDA);
+      if (fuentes.length) {
+        st.fase = "buscando";
+        const paginas = await Promise.all(fuentes.map((f) => bajar(f.u, 9000)));
+        let fichas = [];
+        paginas.forEach((x, k) => fichas.push(...leerFeed(x, fuentes[k])));
+        st.fuentes += fuentes.length;
+        const desde = ahora - DIAS * 864e5;
+        fichas = fichas.filter((f) => (!f.publicado || f.publicado > desde) && !NO_SIRVEN.test(f.dominio));
+        st.revisadas += fichas.length;
+        await this.guardar(st, fichas);
+      }
+    }
+
+    if (st.pend.length && queda > 12_000) {
+      st.fase = "leyendo";
+      await this.calificarLote(st);
+      return true;
+    }
+    if (st.cola.length && queda > 25_000) return true;
+    if (queda < 30_000) return false;
+
+    // Ya se revisó todo lo planeado: abrir ángulos nuevos, o dejar listo «lo importante» de lo mejor
+    if (st.quien !== PORTADA && st.mas < 6) {
+      st.fase = "ampliando"; st.mas++;
+      const top = await db.prepare("SELECT a.titulo FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND u.puntaje >= ? ORDER BY u.puntaje DESC, u.creado DESC LIMIT 10").bind(st.quien, UMBRAL + 15).all();
+      const nuevas = await masConsultas(env, st.gustos, st.usadas, top.results.map((x) => x.titulo));
+      if (nuevas.length) { st.usadas.push(...nuevas.map((c) => c.q)); st.cola.push(...nuevas.map((c) => busqueda(c.q, c.i))); return true; }
+    }
+    st.fase = "puliendo";
+    const mejores = await db.prepare("SELECT a.id FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND u.puntaje >= ? AND u.visto = 0 AND a.importante IS NULL AND a.publicado > ? ORDER BY u.puntaje DESC, a.publicado DESC LIMIT 3").bind(st.quien, UMBRAL + 10, ahora - 2 * 864e5).all();
+    if (!mejores.results.length) return false;
+    await Promise.all(mejores.results.map((x) => importanteDe(env, x.id).catch(() => null)));
+    st.calma = true;
+    return true;
+  }
+
+  async votosDe(quien) {
+    if (quien === PORTADA) return { si: [], no: [] };
+    const r = await this.env.DB.prepare("SELECT a.titulo, u.voto FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND u.voto <> 0 AND a.titulo IS NOT NULL ORDER BY u.creado DESC LIMIT 40").bind(quien).all();
+    return { si: r.results.filter((x) => x.voto > 0).map((x) => x.titulo), no: r.results.filter((x) => x.voto < 0).map((x) => x.titulo) };
+  }
+
+  // Lo que la casa ya tiene leído de los temas de la persona entra primero: resultados en segundos
+  async sembrar(st) {
+    if (st.quien === PORTADA) return;
+    const temas = st.temas?.length ? st.temas : PERFIL_DE_CASA.temas;
+    const r = await this.env.DB.prepare(`SELECT a.id FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.titulo IS NOT NULL AND a.publicado > ? AND a.calidad >= 4 AND u.art IS NULL AND a.tema IN (${marcas(temas.length)}) ORDER BY a.publicado DESC LIMIT 120`).bind(st.quien, Date.now() - 2 * 864e5, ...temas).all();
+    st.pend.push(...r.results.map((x) => x.id));
+  }
+
+  async guardar(st, fichas) {
+    const db = this.env.DB, ahora = Date.now();
+    const vistos = new Set(), unicas = [];
+    for (const f of fichas) {
+      f.id = await idDe(f.url); f.clave = claveTitulo(f.titulo);
+      if (vistos.has(f.id) || (f.clave.length > 24 && vistos.has("c:" + f.clave))) continue;
+      vistos.add(f.id); vistos.add("c:" + f.clave); unicas.push(f);
+    }
+    const hay = new Set(), porClave = new Map();
+    for (const g of trozos(unicas, 45)) {
+      const r = await db.prepare(`SELECT id, clave FROM articulos WHERE id IN (${marcas(g.length)}) OR clave IN (${marcas(g.length)})`).bind(...g.map((f) => f.id), ...g.map((f) => f.clave)).all();
+      for (const x of r.results) { hay.add(x.id); if (x.clave) porClave.set(x.clave, x.id); }
+    }
+    const nuevas = [], ids = [];
+    for (const f of unicas) {
+      if (hay.has(f.id)) ids.push(f.id);
+      else if (f.clave.length > 24 && porClave.has(f.clave)) ids.push(porClave.get(f.clave));
+      else { nuevas.push(f); ids.push(f.id); }
+    }
+    const alta = db.prepare("INSERT OR IGNORE INTO articulos (id, url, titulo_orig, desc_orig, imagen, fuente, dominio, idioma, tema_medio, publicado, creado, clave) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    for (const g of trozos(nuevas, 40)) await db.batch(g.map((f) => alta.bind(f.id, f.url, f.titulo, f.desc || "", f.imagen || "", f.fuente || f.dominio, f.dominio, f.idioma || "", f.tema || "", f.publicado || ahora, ahora, f.clave)));
+    // ¿Cuáles no ha calificado todavía el editor para esta persona?
+    const faltan = [], enCola = new Set(st.pend);
+    for (const g of trozos([...new Set(ids)], 80)) {
+      const r = await db.prepare(`SELECT art FROM afinidad WHERE quien = ? AND art IN (${marcas(g.length)})`).bind(st.quien, ...g).all();
+      const ya = new Set(r.results.map((x) => x.art));
+      for (const id of g) if (!ya.has(id) && !enCola.has(id)) faltan.push(id);
+    }
+    const fecha = new Map(unicas.map((f) => [f.id, f.publicado || ahora]));
+    faltan.sort((a, b) => (fecha.get(b) || 0) - (fecha.get(a) || 0));
+    st.pend = faltan.concat(st.pend).slice(0, 700);
+  }
+
+  async calificarLote(st) {
+    const env = this.env, db = env.DB, ahora = Date.now();
+    const ids = st.pend.splice(0, 90);
+    const filas = [];
+    for (const g of trozos(ids, 90)) {
+      const r = await db.prepare(`SELECT id, url, titulo_orig, desc_orig, fuente, dominio, tema_medio, titulo, resumen, tema, calidad, imagen, foto_intento FROM articulos WHERE id IN (${marcas(g.length)})`).bind(...g).all();
+      const porId = new Map(r.results.map((x) => [x.id, x]));
+      for (const id of g) if (porId.has(id)) filas.push(porId.get(id));
+    }
+    const conocidas = filas.filter((f) => f.titulo), nuevas = filas.filter((f) => !f.titulo);
+    const grupos = [];
+    for (const g of trozos(conocidas, LOTE_CONOCIDAS)) { if (grupos.length >= 2) break; grupos.push({ tipo: "a", g }); }
+    for (const g of trozos(nuevas, LOTE)) { if (grupos.length >= EDITORES) break; grupos.push({ tipo: "n", g }); }
+    const tomadas = new Set(grupos.flatMap((x) => x.g.map((f) => f.id)));
+    st.pend = filas.filter((f) => !tomadas.has(f.id)).map((f) => f.id).concat(st.pend);
+
+    const respuestas = await Promise.all(grupos.map((x) => (x.tipo === "a" ? soloAfinidad(env, st.gustos, st.votos, x.g) : calificar(env, st.gustos, st.votos, x.g)).catch(() => null)));
+    const ficha = db.prepare("UPDATE articulos SET titulo = ?, resumen = ?, tema = ?, tono = ?, calidad = ? WHERE id = ? AND titulo IS NULL");
+    const punto = db.prepare("INSERT INTO afinidad (quien, art, puntaje, creado) VALUES (?, ?, ?, ?) ON CONFLICT (quien, art) DO UPDATE SET puntaje = excluded.puntaje");
+    const ordenes = [], buenas = [], devueltas = [];
+    grupos.forEach((x, k) => {
+      const r = respuestas[k];
+      if (!r) { st.fallos++; devueltas.push(...x.g.map((f) => f.id)); return; }
+      x.g.forEach((f, i) => {
+        let puntaje, calidad;
+        if (x.tipo === "a") { puntaje = r[i]; calidad = f.calidad ?? 5; }
+        else { const c = r[i]; if (!c) return; ordenes.push(ficha.bind(c.titulo, c.resumen, c.tema, c.tono, c.calidad, f.id)); puntaje = c.afinidad; calidad = c.calidad; }
+        if (calidad <= 2) puntaje = Math.min(puntaje, 12);
+        ordenes.push(punto.bind(st.quien, f.id, puntaje, ahora));
+        st.calificadas++;
+        if (puntaje >= UMBRAL && calidad >= 3) { st.paraTi++; buenas.push(f); }
+      });
+    });
+    for (const g of trozos(ordenes, 60)) await db.batch(g);
+    if (devueltas.length && st.fallos < 8) st.pend.push(...devueltas);
+
+    // Foto de portada para lo que sí va a salir en el feed
+    const sinFoto = buenas.filter((f) => !f.foto_intento && (!f.imagen || FOTO_CHICA.test(f.imagen))).slice(0, 8);
+    if (sinFoto.length && st.fin - Date.now() > 9000) {
+      const pon = db.prepare("UPDATE articulos SET imagen = COALESCE(NULLIF(?, ''), imagen), desc_orig = COALESCE(NULLIF(desc_orig, ''), ?), foto_intento = 1 WHERE id = ?");
+      const hechas = await Promise.all(sinFoto.map(async (f) => {
+        const html = await bajar(f.url, 6500, 450_000);
+        return pon.bind(html ? fotoDe(html, f.url) : "", html ? descripcionDe(html) : "", f.id);
+      }));
+      await db.batch(hechas);
+    }
+  }
+}

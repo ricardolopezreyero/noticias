@@ -1,0 +1,157 @@
+// RLR · Ricardo López Reyero · Noticias CapitalTorreon
+// El editor: lee titulares, los pasa a español, dice si la noticia es buena o mala y qué tanto le va a gustar a la persona.
+import { TEMAS } from "./fuentes.js";
+
+const LISTA_TEMAS = Object.keys(TEMAS).join(", ");
+
+export const GUSTOS_DE_CASA = "Buenas noticias de tecnología: inteligencia artificial, inventos, robots, ciencia, espacio, avances médicos, energía limpia y empresas que construyen cosas nuevas. Me interesa lo que avanza y lo que se logra. Poco de política, crimen, farándula y tragedias.";
+
+export const PERFIL_DE_CASA = {
+  temas: ["tecnologia", "ia", "ciencia", "espacio", "energia", "salud", "negocios"],
+  consultas: [
+    { q: "avance inteligencia artificial", i: "es" }, { q: "descubrimiento científico", i: "es" }, { q: "nueva tecnología logra", i: "es" },
+    { q: "energía limpia récord", i: "es" }, { q: "AI breakthrough", i: "en" }, { q: "scientists develop new", i: "en" },
+    { q: "robotics milestone", i: "en" }, { q: "space mission success", i: "en" }, { q: "medical breakthrough trial", i: "en" }, { q: "startup lanza tecnología México", i: "es" },
+  ],
+  resumen: "Buenas noticias de tecnología, ciencia e inteligencia artificial",
+};
+
+const secreto = async (x) => (typeof x === "string" ? x : x && typeof x.get === "function" ? await x.get().catch(() => "") : "");
+
+function aObjeto(texto) {
+  if (texto && typeof texto === "object") return texto;
+  if (typeof texto !== "string") return null;
+  try { return JSON.parse(texto); } catch {}
+  const a = texto.indexOf("{"), b = texto.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { return JSON.parse(texto.slice(a, b + 1)); } catch {} }
+  return null;
+}
+
+// RLR · una pregunta, una respuesta en JSON; si el primer editor no contesta, entran los suplentes en orden
+let descansaHasta = 0;
+const SUPLENTES = [
+  ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", { reasoning_effort: "none" }],
+  ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", {}],
+];
+
+export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 60000, temp = 0.2 } = {}) {
+  const mensajes = [{ role: "system", content: sistema }, { role: "user", content: usuario }];
+  const llave = Date.now() > descansaHasta ? await secreto(env.DEEPSEEK_API_KEY) : "";
+  if (llave) {
+    const corte = new AbortController(); const reloj = setTimeout(() => corte.abort(), ms);
+    try {
+      const r = await fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST", signal: corte.signal,
+        headers: { "content-type": "application/json", authorization: "Bearer " + llave },
+        body: JSON.stringify({ model: "deepseek-chat", messages: mensajes, response_format: { type: "json_object" }, temperature: temp, max_tokens: tokens }),
+      });
+      if (r.ok) { const j = await r.json(); const o = aObjeto(j?.choices?.[0]?.message?.content); if (o) return o; console.warn("editor: respuesta sin forma"); }
+      else {
+        console.warn("editor: estado", r.status);
+        if (r.status === 401 || r.status === 402 || r.status === 403) descansaHasta = Date.now() + 15 * 60000;
+        else if (r.status === 429) descansaHasta = Date.now() + 60000;
+      }
+    } catch (e) { console.warn("editor:", e?.name || e); } finally { clearTimeout(reloj); }
+  }
+  if (env.AI) {
+    for (const [modelo, extra] of SUPLENTES) {
+      try {
+        const r = await env.AI.run(modelo, { messages: mensajes, max_tokens: tokens, temperature: temp, ...extra });
+        const o = aObjeto(r?.choices?.[0]?.message?.content ?? r?.response ?? r?.result?.response);
+        if (o) return o;
+        console.warn("suplente: respuesta sin forma", modelo, JSON.stringify(r).slice(0, 200));
+      } catch (e) { console.warn("suplente:", modelo, String(e?.message || e).slice(0, 200)); }
+    }
+  }
+  return null;
+}
+
+const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
+const entero = (x, a, b, d) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.max(a, Math.min(b, n)) : d; };
+
+function contexto(gustos, votos) {
+  let t = "GUSTOS DE LA PERSONA:\n" + recorta(gustos || GUSTOS_DE_CASA, 900);
+  if (votos?.si?.length) t += "\n\nLE GUSTARON:\n" + votos.si.slice(0, 12).map((x) => "- " + recorta(x, 110)).join("\n");
+  if (votos?.no?.length) t += "\n\nPIDIÓ MENOS DE ESTO:\n" + votos.no.slice(0, 12).map((x) => "- " + recorta(x, 110)).join("\n");
+  return t;
+}
+
+const REGLA_AFINIDAD = 'afinidad de 0 a 100: qué tanto querría leerla ESTA persona. Guíate solo por lo que dijo en sus gustos: de 85 a 100 si trata justo de algo que pidió; de 60 a 84 si es de un tema que pidió pero no lo central; de 30 a 55 si se relaciona de lejos; de 0 a 25 si no trata de nada de lo que pidió o es de lo que evita. Que una noticia sea interesante, importante o positiva NO sube la afinidad si no es de sus temas. Califica el tema, no si la noticia es buena o mala.';
+
+const SISTEMA_COMPLETO = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas (medio, titular y descripción). Devuelve SOLO un objeto JSON con esta forma: {"n":[{"i":0,"t":"","r":"","tema":"","tono":"","a":0,"c":0}]}, un elemento por noticia y en el mismo orden.
+- i: el número de la noticia.
+- t: titular en español de México: una oración completa, con sujeto y verbo, que diga quién hizo qué; de 55 a 95 caracteres, clara y sin sensacionalismo. Traduce si viene en otro idioma. Sin el nombre del medio. Ejemplo: "Una empresa de Texas perfora un metro de basalto con láser para llegar a la energía geotérmica".
+- r: una o dos frases en español, de 90 a 170 caracteres, que agreguen lo que el titular no dice: el dato, la cifra con su unidad, el contexto o lo que sigue. No repitas el titular.
+- tema: uno solo de esta lista: ${LISTA_TEMAS}.
+- tono: "buena" (avance, logro, descubrimiento, solución, lanzamiento útil, récord positivo, rescate), "mala" (tragedia, crimen, guerra, crisis, despidos, fraude, escándalo, amenaza, accidente) o "neutra".
+- a: ${REGLA_AFINIDAD}
+- c: calidad de 0 a 10 por sustancia e importancia. De 0 a 2 para ofertas, descuentos, rebajas, publirreportajes, promociones, guías de compra, horóscopos, sorteos y contenido patrocinado. De 3 a 4 para notas menores o repetidas. De 7 a 10 para hechos importantes y bien sustentados.`;
+
+const SISTEMA_AFINIDAD = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas. Devuelve SOLO un objeto JSON con esta forma: {"a":[0,0,0]}: un número por noticia, en el mismo orden.
+Cada número es la ${REGLA_AFINIDAD}`;
+
+// RLR · noticias nuevas: titular, descripción, tema, tono, afinidad y calidad
+export async function calificar(env, gustos, votos, fichas) {
+  const lista = fichas.map((f, i) => `${i}. [${recorta(f.fuente || f.dominio, 30)}] ${recorta(f.titulo_orig, 200)}${f.desc_orig ? " — " + recorta(f.desc_orig, 260) : ""}`).join("\n");
+  const o = await pedirJSON(env, SISTEMA_COMPLETO, contexto(gustos, votos) + "\n\nNOTICIAS:\n" + lista, { tokens: 260 + fichas.length * 130 });
+  const filas = Array.isArray(o?.n) ? o.n : null; if (!filas) return null;
+  const porI = new Map(filas.map((x, k) => [Number.isInteger(x?.i) ? x.i : k, x]));
+  return fichas.map((f, i) => {
+    const x = porI.get(i); if (!x || !x.t) return null;
+    const tema = TEMAS[x.tema] ? x.tema : f.tema_medio && TEMAS[f.tema_medio] ? f.tema_medio : "otros";
+    const tono = x.tono === "buena" || x.tono === "mala" ? x.tono : "neutra";
+    return { titulo: recorta(x.t, 120), resumen: recorta(x.r, 200), tema, tono, afinidad: entero(x.a, 0, 100, 40), calidad: entero(x.c, 0, 10, 5) };
+  });
+}
+
+// Noticias que ya tienen su ficha: solo falta saber qué tanto le gustan a esta persona
+export async function soloAfinidad(env, gustos, votos, fichas) {
+  const lista = fichas.map((f, i) => `${i}. [${TEMAS[f.tema] || "Otros"}] ${recorta(f.titulo, 120)}${f.resumen ? " — " + recorta(f.resumen, 150) : ""}`).join("\n");
+  const o = await pedirJSON(env, SISTEMA_AFINIDAD, contexto(gustos, votos) + "\n\nNOTICIAS:\n" + lista, { tokens: 120 + fichas.length * 8, ms: 40000 });
+  const a = Array.isArray(o?.a) ? o.a : null; if (!a || a.length < fichas.length) return null;
+  return fichas.map((_, i) => entero(a[i], 0, 100, 40));
+}
+
+// RLR · de «lo que me gusta» a un plan: temas, frases para buscar y una línea que lo resume
+export async function perfilDe(env, gustos) {
+  const sistema = `Conviertes lo que una persona dice que le gusta leer en un plan para buscarle noticias. Devuelve SOLO un objeto JSON con esta forma: {"temas":[],"consultas":[{"q":"","i":"es"}],"resumen":""}.
+- temas: de 2 a 7 de esta lista, del más al menos importante para la persona: ${LISTA_TEMAS}.
+- consultas: de 10 a 12 frases cortas (de 2 a 5 palabras) para encontrar noticias de esta semana sobre lo que le gusta. Variadas y concretas; cubre cada interés que mencionó. La mitad en español con "i":"es" y la mitad en inglés con "i":"en".
+- resumen: una frase de máximo 80 caracteres que diga qué va a encontrar, sin punto final.`;
+  const o = await pedirJSON(env, sistema, "LO QUE LE GUSTA:\n" + recorta(gustos, 900), { tokens: 700, ms: 30000, temp: 0.4 });
+  if (!o) return null;
+  const temas = (Array.isArray(o.temas) ? o.temas : []).filter((t) => TEMAS[t] && t !== "otros").slice(0, 7);
+  const consultas = limpiarConsultas(o.consultas).slice(0, 12);
+  if (!temas.length && !consultas.length) return null;
+  return { temas: temas.length ? temas : PERFIL_DE_CASA.temas, consultas, resumen: recorta(o.resumen || "", 90) };
+}
+
+function limpiarConsultas(c) {
+  const vistas = new Set();
+  return (Array.isArray(c) ? c : []).map((x) => ({ q: recorta(typeof x === "string" ? x : x?.q, 60).replace(/["“”]/g, ""), i: x?.i === "en" ? "en" : "es" }))
+    .filter((x) => x.q.length >= 3 && !vistas.has(x.q.toLowerCase()) && vistas.add(x.q.toLowerCase()));
+}
+
+// Cuando ya se revisó todo, frases nuevas para seguir buscando por otro lado
+export async function masConsultas(env, gustos, usadas, mejores) {
+  const sistema = `Ayudas a encontrar más noticias para una persona. Con sus GUSTOS, los titulares que mejor le quedaron y las frases que YA se buscaron, propone frases nuevas y distintas. Devuelve SOLO un objeto JSON con esta forma: {"consultas":[{"q":"","i":"es"}]} con 8 frases cortas (de 2 a 5 palabras), concretas, la mitad en español ("i":"es") y la mitad en inglés ("i":"en"). No repitas ninguna frase ya buscada ni sus sinónimos directos; abre ángulos nuevos dentro de lo que le gusta.`;
+  const usuario = contexto(gustos) + "\n\nLO QUE MEJOR LE QUEDÓ:\n" + (mejores || []).slice(0, 10).map((t) => "- " + recorta(t, 100)).join("\n") + "\n\nYA SE BUSCÓ:\n" + (usadas || []).slice(-40).join(" · ");
+  const o = await pedirJSON(env, sistema, usuario, { tokens: 500, ms: 30000, temp: 0.8 });
+  const ya = new Set((usadas || []).map((x) => x.toLowerCase()));
+  return limpiarConsultas(o?.consultas).filter((x) => !ya.has(x.q.toLowerCase())).slice(0, 8);
+}
+
+// RLR · lo importante de una noticia, para leerla en medio minuto
+export async function loImportante(env, ficha, texto) {
+  const sistema = `Eres un editor que le ahorra tiempo al lector. Con el texto de una noticia devuelve SOLO un objeto JSON con esta forma: {"puntos":[""],"porque":"","dato":""}.
+- puntos: de 3 a 5 oraciones completas en español de México (de 80 a 160 caracteres cada una) con lo esencial: qué pasó, quién, cuánto, cuándo y qué sigue. Cada una se entiende sola. Sin relleno ni opinión. Con tus propias palabras: no copies frases del texto.
+- porque: una frase (máximo 150 caracteres) que diga por qué le importa a quien lo lee.
+- dato: la cifra más llamativa junto con lo que mide, en máximo 60 caracteres (ejemplo: "1 metro de basalto perforado con láser"), o "" si no hay.
+Las cifras llevan siempre su unidad; convierte pies, millas, libras y grados Fahrenheit al sistema métrico, y el dinero dilo con su moneda (USD, MXN, EUR).
+Usa solo lo que dice el texto. Si el texto es corto, resume lo que haya sin inventar nada.`;
+  const usuario = `TITULAR: ${recorta(ficha.titulo_orig || ficha.titulo, 220)}\nMEDIO: ${ficha.fuente || ficha.dominio}\n\nTEXTO:\n${String(texto || "").slice(0, 7000)}`;
+  const o = await pedirJSON(env, sistema, usuario, { tokens: 650, ms: 45000, temp: 0.3 });
+  const puntos = (Array.isArray(o?.puntos) ? o.puntos : []).map((p) => recorta(p, 190)).filter((p) => p.length > 12).slice(0, 5);
+  if (!puntos.length) return null;
+  return { puntos, porque: recorta(o.porque || "", 170), dato: recorta(o.dato || "", 70) };
+}

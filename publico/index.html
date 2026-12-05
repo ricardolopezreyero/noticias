@@ -1,0 +1,121 @@
+<!doctype html>
+<!-- RLR · Noticias · CapitalTorreon · Idea y dirección: Ing. Ricardo López Reyero -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="author" content="Ricardo López Reyero">
+<meta name="build" content="eye">
+<meta name="rev" content="181218">
+<meta name="theme-color" content="#0b0c10">
+<title>Noticias · CapitalTorreon</title>
+<meta name="description" content="Tus noticias en tarjetas: solo lo que te gusta, lo importante en medio minuto y sin publicidad.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CapitalTorreon">
+<meta property="og:locale" content="es_MX">
+<meta property="og:title" content="Noticias · solo lo que te gusta">
+<meta property="og:description" content="Dile qué te gusta y recibe un feed de tarjetas con lo importante de cada noticia. Buenas noticias primero, sin publicidad.">
+<meta property="og:url" content="https://noticias.capitaltorreon.com/">
+<meta property="og:image" content="https://noticias.capitaltorreon.com/og.jpg?v=1">
+<meta property="og:image:secure_url" content="https://noticias.capitaltorreon.com/og.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Noticias de CapitalTorreon: un feed de tarjetas con solo lo que te gusta">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://noticias.capitaltorreon.com/og.jpg?v=1">
+<link rel="icon" type="image/svg+xml" href="/marca.svg">
+<link rel="apple-touch-icon" href="/icono-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css?v=1">
+</head>
+<body data-author="RLR" data-k="eye" data-rev="181218">
+
+<header class="cabeza" id="cabeza">
+  <div class="barra">
+    <a class="marca" href="/" aria-label="Noticias, inicio"><img src="/marca.svg" alt="" width="30" height="30"><b>Noticias</b></a>
+    <span class="esp"></span>
+    <button class="boton principal" id="recargar" type="button" title="Buscar noticias nuevas (R)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Recargar</span>
+    </button>
+    <button class="boton" id="abrir-gustos" type="button" title="Lo que me gusta (G)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>Mis gustos</span>
+    </button>
+    <div class="cuenta" data-login-ct></div>
+  </div>
+  <div class="filtros" id="filtros">
+    <div class="tonos" role="group" aria-label="Buenas o malas noticias">
+      <button type="button" data-tono="buena"><i class="punto buena"></i>Buenas</button>
+      <button type="button" data-tono="">Todas</button>
+      <button type="button" data-tono="mala"><i class="punto mala"></i>Malas</button>
+    </div>
+    <nav class="temas" id="temas" aria-label="Temas"></nav>
+  </div>
+  <section class="busca" id="busca" hidden>
+    <div class="busca-linea">
+      <span class="pulso" aria-hidden="true"></span>
+      <b id="busca-fase">Buscando lo mejor para ti</b>
+      <span class="busca-cifras" id="busca-cifras"></span>
+      <span class="esp"></span>
+      <time id="busca-reloj">5:00</time>
+      <button type="button" id="detener">Detener</button>
+    </div>
+    <div class="busca-barra"><i id="busca-avance"></i></div>
+  </section>
+</header>
+
+<main class="feed" id="feed"></main>
+<p class="fin" id="fin" hidden></p>
+<div id="centinela" aria-hidden="true"></div>
+
+<button class="nuevas" id="nuevas" type="button" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>Noticias nuevas
+</button>
+
+<dialog class="lector" id="lector" aria-labelledby="l-titulo">
+  <article>
+    <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="l-foto" id="l-foto"><img id="l-img" alt=""></div>
+    <div class="l-cuerpo">
+      <div class="meta" id="l-meta"></div>
+      <h1 id="l-titulo"></h1>
+      <p class="l-resumen" id="l-resumen"></p>
+      <div class="l-dato" id="l-dato" hidden></div>
+      <h3>Lo importante</h3>
+      <ul class="l-puntos" id="l-puntos"></ul>
+      <div class="l-porque" id="l-porque" hidden><b>Por qué importa</b><span></span></div>
+      <div class="l-pie">
+        <a class="boton principal" id="l-liga" target="_blank" rel="noopener noreferrer">Leer la nota completa<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+        <button class="boton" type="button" id="l-gusta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Guardar</span></button>
+        <button class="boton" type="button" id="l-menos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span>Menos así</span></button>
+        <button class="boton" type="button" id="l-compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg><span>Compartir</span></button>
+      </div>
+      <button class="siguiente" type="button" id="l-sig">Siguiente noticia<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
+    </div>
+  </article>
+</dialog>
+
+<dialog class="hoja" id="gustos" aria-labelledby="g-titulo">
+  <form method="dialog" id="g-forma">
+    <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="g-titulo">¿Qué te gusta leer?</h2>
+    <textarea id="g-texto" rows="5" maxlength="900" placeholder="Escríbelo como se lo dirías a un amigo: «Buenas noticias de tecnología e inteligencia artificial, robots, espacio y Bitcoin. Nada de política ni farándula.»"></textarea>
+    <div class="g-ideas" id="g-ideas" aria-label="Ideas para agregar"></div>
+    <div class="g-pie">
+      <button class="boton" type="button" id="g-casa">Volver a lo de la casa</button>
+      <span class="esp"></span>
+      <button class="boton principal" type="submit" id="g-guardar">Guardar y buscar</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="aviso" id="aviso" role="status" hidden></div>
+
+<script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
+<script src="/app.js?v=1" defer></script>
+<!-- RLR · Ricardo López Reyero -->
+</body>
+</html>
