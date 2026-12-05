@@ -2,7 +2,8 @@
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
 import { Buscador, importanteDe } from "./buscador.js";
-import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprender, aprendido, agrupar } from "./puntaje.js";
+import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
+import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
 import { TEMAS } from "./fuentes.js";
 import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 import { llavesDe, subValida, avisarA } from "./empuje.js";
@@ -43,6 +44,12 @@ function perfilGuardado(p) { try { const o = JSON.parse(p?.perfil || "null"); re
 // y sale ordenado por puntaje y frescura, variado y con lo ya visto hasta abajo
 async function armarFeed(env, quien, propio, perfil, o) {
   const db = env.DB, yo = quien.id || "nadie";
+  // La lista se congela al armarla: las páginas que siguen salen de esa misma lista, aunque ya haya visto algunas
+  const clave = [o.tono || "", o.temas.join("."), o.t0].join("|");
+  if (o.corte && quien.id && o.desde > 0) {
+    const c = await db.prepare("SELECT ids FROM cortes WHERE quien = ? AND clave = ?").bind(yo, clave).first();
+    if (c) { const lista = JSON.parse(c.ids); return { fichas: await fichasDeCorte(env, yo, lista.slice(o.desde, o.desde + o.n)), sigue: lista.length > o.desde + o.n }; }
+  }
   const cond = ["a.titulo IS NOT NULL", "COALESCE(u.voto, 0) >= 0"], args = [yo];
   if (o.guardadas) cond.push("u.voto = 1");
   else { cond.push("a.calidad >= 3", "a.publicado > ?", propio ? "u.puntaje IS NOT NULL" : "(p.puntaje IS NOT NULL OR u.puntaje IS NOT NULL)"); args.push(o.t0 - 4 * DIA); }
@@ -57,12 +64,12 @@ async function armarFeed(env, quien, propio, perfil, o) {
     WHERE ${cond.join(" AND ")}
     ORDER BY ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 800`).bind(...args).all();
 
-  // Lo aprendido de lo que abre, guarda, descarta y deja pasar
-  const modelo = o.guardadas || !quien.id ? null : aprender((await db.prepare("SELECT a.tema, a.dominio, a.titulo, u.voto, u.clic FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND a.titulo IS NOT NULL AND (u.visto = 1 OR u.voto <> 0 OR u.clic = 1) ORDER BY u.creado DESC LIMIT 400").bind(yo).all()).results);
+  // Lo aprendido de lo que abre, guarda, quita y deja pasar (de siempre, con lo reciente pesando más)
+  const [modelo, quitadas, suyos] = o.guardadas || !quien.id ? [null, [], []]
+    : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio))]);
   const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
-  const suyos = o.guardadas || !quien.id ? [] : (await mediosDe(env, quien.id)).map((m) => m.dominio);
 
-  const filas = r.results.map((x) => {
+  const filas = r.results.filter((x) => !quitadas.length || !quitadas.some((k) => parecidas(clavesDe(x.titulo), k))).map((x) => {
     const suya = propio || x.pp == null, interes = suya ? x.iu : x.ip;
     const gusto = gustoDe(suya ? x.pu : x.pp, suya ? x.fu : x.fp);
     return { id: x.id, d: x.dominio, tm: x.tema, k: clavesDe(x.titulo), pub: x.publicado, gusto, cal: x.calidad ?? 5, tono: x.tono, foto: x.foto, visto: x.visto, voto: x.voto, clic: x.clic,
@@ -93,8 +100,8 @@ async function armarFeed(env, quien, propio, perfil, o) {
   lista.sort((a, b) => b.s - a.s);
 
   // Que no salgan tres seguidas del mismo medio, ni un solo interés acapare, ni la misma noticia dos veces de corrido
-  const orden = [], resto = lista.slice();
-  while (resto.length && orden.length < o.desde + o.n + 1) {
+  const orden = [], resto = lista.slice(), hasta = o.corte && quien.id && !o.guardadas ? 300 : o.desde + o.n + 1;
+  while (resto.length && orden.length < hasta) {
     let k = 0;
     if (!o.guardadas) {
       const ultimos = orden.slice(-3).map((x) => x.d), cerca = orden.slice(-14);
@@ -108,15 +115,29 @@ async function armarFeed(env, quien, propio, perfil, o) {
     }
     orden.push(resto.splice(k, 1)[0]);
   }
-  const pagina = orden.slice(o.desde, o.desde + o.n);
+  const resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1]);
+  if (hasta === 300 && orden.length) {
+    await db.batch([
+      db.prepare("INSERT INTO cortes (quien, clave, ids, creado) VALUES (?, ?, ?, ?) ON CONFLICT (quien, clave) DO UPDATE SET ids = excluded.ids, creado = excluded.creado").bind(yo, clave, JSON.stringify(resumen), Date.now()),
+      db.prepare("DELETE FROM cortes WHERE quien = ? AND clave NOT IN (SELECT clave FROM cortes WHERE quien = ? ORDER BY creado DESC LIMIT 8)").bind(yo, yo),
+    ]);
+  }
+  const pagina = resumen.slice(o.desde, o.desde + o.n);
   if (!pagina.length) return { fichas: [], sigue: false };
-  const det = await db.prepare(`SELECT id, url, titulo, resumen, fuente, dominio, publicado, tema, tono, (imagen IS NOT NULL AND imagen <> '') AS foto, (importante IS NOT NULL) AS lista FROM articulos WHERE id IN (${marcas(pagina.length)})`).bind(...pagina.map((x) => x.id)).all();
+  return { fichas: await fichasDeCorte(env, yo, pagina), sigue: orden.length > o.desde + o.n };
+}
+
+// RLR · de [id, puntaje, interés, medios] a la tarjeta, con lo que la persona ya hizo con ella (lo que quitó ya no sale)
+async function fichasDeCorte(env, yo, pagina) {
+  if (!pagina.length) return [];
+  const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto, (a.importante IS NOT NULL) AS lista,
+      COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
+    FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
   const porId = new Map(det.results.map((x) => [x.id, x]));
-  const fichas = pagina.map((x) => {
-    const a = porId.get(x.id); if (!a) return null;
-    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: x.voto, visto: x.visto || x.clic ? 1 : 0, pts: x.pts, por: x.interes || "", medios: x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1 };
+  return pagina.map(([id, pts, por, medios]) => {
+    const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
+    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios };
   }).filter(Boolean);
-  return { fichas, sigue: orden.length > o.desde + o.n };
 }
 
 // RLR · unas cuantas noticias por su id, tal como le quedan a esta persona (las de su resumen)
@@ -152,18 +173,29 @@ async function gastarBusqueda(env, quien) {
 }
 
 // RLR · quien no ha dicho sus gustos comparte la búsqueda de la casa; quien sí, tiene la suya
-async function lanzar(env, quien, forzar = false) {
-  const persona = await personaDe(env, quien.id), propio = !!persona?.gustos;
-  const stub = buscadorDe(env, propio ? quien.id : PORTADA);
-  const e = await stub.estado();
-  if (e.activa && (propio ? !forzar : e.restante > 150)) return e;
+// RLR · qué buscador le toca: el suyo si dijo sus gustos o si ya enseñó lo suficiente con el uso; si no, el de la casa
+async function planDe(env, quien, apr) {
+  const persona = await personaDe(env, quien.id);
+  if (apr === undefined) apr = await aprendizajeDe(env, quien.id);
+  const suyo = !!persona?.gustos || !!apr?.consultas?.length;
+  return { persona, apr, suyo, stub: buscadorDe(env, suyo ? quien.id : PORTADA) };
+}
+
+async function lanzar(env, ctx, quien, forzar = false) {
+  // Lo que enseñó desde la última vez (corazón, clics, tachita) se vuelve a leer antes de salir: si tarda, va con lo de antes
+  const alDia = ponerAlDia(env, quien.id, (await personaDe(env, quien.id))?.gustos || "").catch(() => undefined);
+  ctx.waitUntil(alDia);
+  const apr = await Promise.race([alDia, new Promise((ok) => setTimeout(() => ok(undefined), 6000))]);
+  const { persona, suyo, stub, apr: aprendido } = await planDe(env, quien, apr);
+  const e = await stub.estado(true);
+  if (e.activa && (suyo ? !forzar : e.restante > 150)) return e;
   if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
-  if (!propio) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
-  return stub.iniciar({ quien: quien.id, gustos: persona.gustos, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id) });
+  if (!suyo) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
+  return stub.iniciar({ quien: quien.id, gustos: persona?.gustos || GUSTOS_DE_CASA, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: true });
 }
 
 // Media hora antes de su resumen, quien tiene gustos propios recibe una búsqueda corta para que llegue fresco
-const prepararA = async (env, f) => buscadorDe(env, f.quien).iniciar({ quien: f.quien, gustos: f.gustos, perfil: perfilGuardado(f) || PERFIL_DE_CASA, segundos: 180, medios: await mediosDe(env, f.quien) });
+const prepararA = async (env, f) => buscadorDe(env, f.quien).iniciar({ quien: f.quien, gustos: f.gustos, perfil: perfilGuardado(f) || PERFIL_DE_CASA, segundos: 180, medios: await mediosDe(env, f.quien), aprendido: await aprendizajeDe(env, f.quien) });
 
 async function limpiar(env) {
   const viejo = Date.now() - 10 * DIA;
@@ -175,6 +207,7 @@ async function limpiar(env) {
     env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
     env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas)").bind(),
+    env.DB.prepare("DELETE FROM cortes WHERE creado < ?").bind(Date.now() - 4 * DIA),
   ]);
 }
 
@@ -213,11 +246,12 @@ async function api(req, env, ctx, url) {
     if (recien.length) ctx.waitUntil((async () => { for (const v of recien.slice(0, 12)) await revisarNombre(env, v, null).catch(() => {}); })());
     // La primera vez que entra con su cuenta le llega el correo de bienvenida (el segundo, dos horas después)
     if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre).catch((e) => console.warn("bienvenida", e?.message || e)));
-    const [persona, avisos, seguidas, nuevas, medios] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id)]);
+    const [persona, avisos, seguidas, nuevas, medios, apr, cuentas] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id)]);
     const perfil = perfilGuardado(persona);
     return json({ cuenta: quien.cuenta, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
       avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
-      medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS });
+      medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS,
+      aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] } });
   }
 
   if (ruta === "feed" && metodo === "GET") {
@@ -228,17 +262,22 @@ async function api(req, env, ctx, url) {
     const desde = Math.max(0, Math.min(600, Number(q.get("desde")) || 0));
     if (q.get("personas") === "1") return json({ ...(quien.id ? await feedPersonas(env, quien.id, desde, 12) : { fichas: [], sigue: false }), t0 });
     const persona = await personaDe(env, quien.id), guardadas = q.get("guardadas") === "1";
-    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas });
+    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas, corte: true });
     // Si viene de su resumen, esas tres van hasta arriba
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
     return json({ ...r, t0 });
   }
 
+  // Unas cuantas por su id (las de su ciclo, al tocar el aviso): entran arriba sin rehacer la lista
+  if (ruta === "fichas" && metodo === "GET") {
+    const ids = (url.searchParams.get("ids") || "").split(".").filter(esId).slice(0, 6);
+    return json({ fichas: await fichasDe(env, quien, ids) });
+  }
+
   if (ruta === "busqueda" && metodo === "GET") {
     if (!quien.id) return json({ activa: false });
-    const persona = await personaDe(env, quien.id);
-    return json(await buscadorDe(env, persona?.gustos ? quien.id : PORTADA).estado());
+    return json(await (await planDe(env, quien)).stub.estado(url.searchParams.get("mira") === "1"));
   }
 
   if (ruta.startsWith("nota/") && metodo === "GET") {
@@ -360,11 +399,11 @@ async function api(req, env, ctx, url) {
     return json({ error, encontradas, seguidas: await seguidasDe(env, quien.id), nuevasPersonas: await nuevasDePersonas(env, quien.id) });
   }
 
-  if (ruta === "recargar") return json(await lanzar(env, quien));
+  if (ruta === "recargar") return json(await lanzar(env, ctx, quien));
   if (ruta === "detener") {
-    const persona = await personaDe(env, quien.id);
-    if (!persona?.gustos) return json({ activa: false, restante: 0 }); // la de la casa es de todos: sigue su curso
-    return json(await buscadorDe(env, quien.id).detener());
+    const plan = await planDe(env, quien);
+    if (!plan.suyo) return json({ activa: false, restante: 0 }); // la de la casa es de todos: sigue su curso
+    return json(await plan.stub.detener());
   }
 
   // Abrió la nota: es la señal más clara de que le interesó
@@ -375,6 +414,7 @@ async function api(req, env, ctx, url) {
       db.prepare(`INSERT OR IGNORE INTO afinidad (quien, art, puntaje, fino, interes, creado, visto) SELECT ?, id, COALESCE((SELECT puntaje FROM afinidad WHERE quien = '${PORTADA}' AND art = articulos.id), 60), (SELECT fino FROM afinidad WHERE quien = '${PORTADA}' AND art = articulos.id), NULL, ?, 1 FROM articulos WHERE id = ?`).bind(quien.id, ahora, id),
       db.prepare("UPDATE afinidad SET clic = 1, visto = 1, creado = ? WHERE quien = ? AND art = ?").bind(ahora, quien.id, id),
     ]);
+    await senal(env, quien.id, id, TIPOS.clic);
     return json({ ok: true });
   }
 
@@ -390,7 +430,7 @@ async function api(req, env, ctx, url) {
       db.prepare("DELETE FROM afinidad WHERE quien = ? AND voto = 0 AND visto = 0").bind(quien.id),
       db.prepare("UPDATE afinidad SET puntaje = 0, fino = NULL, interes = NULL WHERE quien = ? AND voto = 0 AND visto = 1").bind(quien.id),
     ]);
-    const busqueda = await lanzar(env, quien, true);
+    const busqueda = await lanzar(env, ctx, quien, true);
     const persona = await personaDe(env, quien.id);
     return json({ propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfilGuardado(persona)?.resumen || PERFIL_DE_CASA.resumen, busqueda });
   }
@@ -412,6 +452,8 @@ async function api(req, env, ctx, url) {
       db.prepare(`INSERT OR IGNORE INTO afinidad (quien, art, puntaje, creado, visto) SELECT ?, id, COALESCE((SELECT puntaje FROM afinidad WHERE quien = '${PORTADA}' AND art = articulos.id), 60), ?, 1 FROM articulos WHERE id = ?`).bind(quien.id, ahora, id),
       db.prepare("UPDATE afinidad SET voto = ?, visto = 1, creado = ? WHERE quien = ? AND art = ?").bind(v, ahora, quien.id, id),
     ]);
+    // Corazón y tachita se guardan para siempre como señales (y se borran si la deshace)
+    await Promise.all([senal(env, quien.id, id, TIPOS.corazon, v === 1), senal(env, quien.id, id, TIPOS.quitada, v === -1)]);
     return json({ ok: true, voto: v });
   }
 
@@ -431,6 +473,10 @@ async function api(req, env, ctx, url) {
       db.prepare("DELETE FROM avisos WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO medios_propios (quien, dominio, nombre, feed, creado) SELECT ?, dominio, nombre, feed, creado FROM medios_propios WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM medios_propios WHERE quien = ?").bind(de),
+      db.prepare("INSERT OR IGNORE INTO senales (quien, art, tipo, titulo, tema, dominio, creado) SELECT ?, art, tipo, titulo, tema, dominio, creado FROM senales WHERE quien = ?").bind(quien.id, de),
+      db.prepare("DELETE FROM senales WHERE quien = ?").bind(de),
+      db.prepare("INSERT OR IGNORE INTO aprendizaje (quien, datos, senales, cambiado) SELECT ?, datos, senales, cambiado FROM aprendizaje WHERE quien = ?").bind(quien.id, de),
+      db.prepare("DELETE FROM aprendizaje WHERE quien = ?").bind(de),
     );
     await db.batch(ordenes);
     return json({ ok: true });
@@ -439,12 +485,42 @@ async function api(req, env, ctx, url) {
   return json({ error: "no" }, 404);
 }
 
+// RLR · el tema claro: la página y el manifest salen en blanco para quien lo eligió (la barra de arriba del iPhone
+// y el ícono de la pantalla de inicio se deciden aquí, antes de que corra la página)
+const esClaro = (req) => /(?:^|;\s*)tema=claro(?:;|$)/.test(req.headers.get("cookie") || "");
+async function pagina(req, env) {
+  const r = await env.ASSETS.fetch(req), claro = esClaro(req);
+  const h = new Headers(r.headers); h.set("vary", "cookie"); h.set("cache-control", "no-cache");
+  if (!claro || !(h.get("content-type") || "").includes("text/html")) return new Response(r.body, { status: r.status, headers: h });
+  const pon = (atributo, valor) => ({ element: (e) => e.setAttribute(atributo, valor) });
+  return new HTMLRewriter()
+    .on("html", pon("data-tema", "claro"))
+    .on('meta[name="theme-color"]', pon("content", "#ffffff"))
+    .on('meta[name="color-scheme"]', pon("content", "light"))
+    .on('meta[name="apple-mobile-web-app-status-bar-style"]', pon("content", "default"))
+    .on('link[rel="apple-touch-icon"]', pon("href", "/icono-claro-180.png?v=1"))
+    .on('link[rel="manifest"]', pon("href", "/manifest.webmanifest?v=4&tema=claro"))
+    .transform(new Response(r.body, { status: r.status, headers: h }));
+}
+async function manifiesto(req, env, url) {
+  const r = await env.ASSETS.fetch(new Request(url.origin + "/manifest.webmanifest"));
+  if (url.searchParams.get("tema") !== "claro" || !r.ok) return r;
+  const m = await r.json();
+  m.background_color = m.theme_color = "#ffffff";
+  const claro = (s) => s.replace(/\/icono-(mascara-)?(\d+)\.png(\?v=\d+)?/, (_, ma, n) => `/icono-claro-${ma || ""}${n}.png?v=1`);
+  m.icons = m.icons.map((i) => ({ ...i, src: claro(i.src) }));
+  m.shortcuts = (m.shortcuts || []).map((s) => ({ ...s, icons: (s.icons || []).map((i) => ({ ...i, src: claro(i.src) })) }));
+  return new Response(JSON.stringify(m), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
+      if (url.pathname === "/" || url.pathname === "/index.html") return await pagina(req, env);
+      if (url.pathname === "/manifest.webmanifest") return await manifiesto(req, env, url);
     } catch (e) {
       console.error("noticias", url.pathname, e?.message || e);
       return json({ error: "fallo" }, 500);

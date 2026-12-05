@@ -35,6 +35,21 @@ const SUPLENTES = [
   ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", {}],
 ];
 
+// RLR · lo que cuesta cada pregunta (dólares por millón de tokens, horario caro; el resto del día va a mitad de precio)
+const MODELO = "deepseek-flash";
+const PRECIO = { entrada: 0.3, cache: 0.006, salida: 1.2 };
+const horaCara = (d = new Date()) => { const h = d.getUTCHours(), s = d.getUTCDay(); return s >= 1 && s <= 5 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)); };
+export function costoDe(u, d = new Date()) {
+  const f = horaCara(d) ? 1 : 0.5;
+  return f * ((u.entrada - u.cache) * PRECIO.entrada + u.cache * PRECIO.cache + u.salida * PRECIO.salida) / 1e6;
+}
+// Quien quiera llevar la cuenta pasa env.gasto = { llamadas, entrada, cache, salida, suplente, usd }
+function anotar(env, j) {
+  const g = env.gasto; if (!g) return;
+  const u = j?.usage || {}, x = { entrada: u.prompt_tokens || 0, cache: u.prompt_cache_hit_tokens || 0, salida: u.completion_tokens || 0 };
+  g.llamadas++; g.entrada += x.entrada; g.cache += x.cache; g.salida += x.salida; g.usd += costoDe(x);
+}
+
 export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 60000, temp = 0.2 } = {}) {
   const mensajes = [{ role: "system", content: sistema }, { role: "user", content: usuario }];
   const llave = Date.now() > descansaHasta ? await secreto(env.DEEPSEEK_API_KEY) : "";
@@ -44,11 +59,11 @@ export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 600
       const r = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST", signal: corte.signal,
         headers: { "content-type": "application/json", authorization: "Bearer " + llave },
-        body: JSON.stringify({ model: "deepseek-chat", messages: mensajes, response_format: { type: "json_object" }, temperature: temp, max_tokens: tokens }),
+        body: JSON.stringify({ model: MODELO, messages: mensajes, response_format: { type: "json_object" }, temperature: temp, max_tokens: tokens }),
       });
-      if (r.ok) { const j = await r.json(); const o = aObjeto(j?.choices?.[0]?.message?.content); if (o) return o; console.warn("editor: respuesta sin forma"); }
+      if (r.ok) { const j = await r.json(); anotar(env, j); const o = aObjeto(j?.choices?.[0]?.message?.content); if (o) return o; console.warn("editor: respuesta sin forma"); }
       else {
-        console.warn("editor: estado", r.status);
+        console.warn("editor: estado", r.status, (await r.text().catch(() => "")).slice(0, 160));
         if (r.status === 401 || r.status === 402 || r.status === 403) descansaHasta = Date.now() + 15 * 60000;
         else if (r.status === 429) descansaHasta = Date.now() + 60000;
       }
@@ -57,6 +72,7 @@ export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 600
   if (env.AI) {
     for (const [modelo, extra] of SUPLENTES) {
       try {
+        if (env.gasto) env.gasto.suplente++;
         const r = await env.AI.run(modelo, { messages: mensajes, max_tokens: tokens, temperature: temp, ...extra });
         const o = aObjeto(r?.choices?.[0]?.message?.content ?? r?.response ?? r?.result?.response);
         if (o) return o;
@@ -174,6 +190,23 @@ export async function masConsultas(env, gustos, usadas, mejores) {
   const o = await pedirJSON(env, sistema, usuario, { tokens: 500, ms: 30000, temp: 0.8 });
   const ya = new Set((usadas || []).map((x) => x.toLowerCase()));
   return limpiarConsultas(o?.consultas).filter((x) => !ya.has(x.q.toLowerCase())).slice(0, 8);
+}
+
+// RLR · lo que la persona enseña sin decirlo: con sus favoritas, lo que abrió y lo que quitó, frases para buscarle
+// más de lo que le gustó y una línea que dice qué se va entendiendo de ella
+export async function aprenderDe(env, gustos, votos) {
+  const sistema = `Eres el editor de un lector personal de noticias y estás aprendiendo de una persona por lo que hace, no por lo que dice. Recibes sus GUSTOS (si los dijo), las noticias que marcó como FAVORITAS, las que ABRIÓ para leer y las que QUITÓ. Devuelve SOLO un objeto JSON con esta forma: {"consultas":[{"q":"","i":"es"}],"mas":[""],"menos":[""],"resumen":""}.
+- consultas: 8 frases cortas (de 2 a 5 palabras) para encontrar esta semana noticias PARECIDAS a sus favoritas y a lo que abre: mismos temas, empresas, personas, lugares o ángulos. Concretas, la mitad en español ("i":"es") y la mitad en inglés ("i":"en"). Nada de lo que quitó.
+- mas: de 2 a 5 etiquetas de una a cuatro palabras con lo que más le interesa según lo que hace (ejemplo: "Robots en fábricas").
+- menos: de 0 a 4 etiquetas con lo que no quiere ver según lo que quitó.
+- resumen: una frase de máximo 140 caracteres, en segunda persona y en español de México, que diga qué estás entendiendo de sus gustos (ejemplo: "Te quedas con lo de robots y energía; lo de criptomonedas casi siempre lo quitas").
+Las favoritas pesan más que lo abierto. No inventes intereses que no se vean en las noticias.`;
+  const o = await pedirJSON(env, sistema, contexto(gustos || "(No los ha dicho: apréndelo solo de lo que hace.)", votos), { tokens: 700, ms: 30000, temp: 0.5 });
+  if (!o) return null;
+  const lista = (x, n) => [...new Set((Array.isArray(x) ? x : []).map((y) => recorta(y, 40)).filter((y) => y.length >= 2))].slice(0, n);
+  const consultas = limpiarConsultas(o.consultas).slice(0, 8);
+  if (!consultas.length) return null;
+  return { consultas, mas: lista(o.mas, 5), menos: lista(o.menos, 4), resumen: recorta(o.resumen || "", 160) };
 }
 
 // RLR · lo importante de una noticia, para leerla en medio minuto

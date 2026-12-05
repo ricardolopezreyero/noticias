@@ -1,6 +1,6 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-4";
-const BASE = ["/", "/app.css?v=4", "/app.js?v=4", "/marca.svg", "/icono-192.png?v=3", "/manifest.webmanifest?v=3"];
+const VERSION = "noticias-5";
+const BASE = ["/", "/app.css?v=5", "/app.js?v=5", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

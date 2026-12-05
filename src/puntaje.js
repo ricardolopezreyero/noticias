@@ -42,24 +42,29 @@ export function parecidas(a, b) {
   return (n >= 3 && n / chico >= 0.4) || (n >= 2 && n === chico) || e >= 2;
 }
 
-// RLR · lo que la persona enseña sin decirlo: corazón +3, abrir la nota +2, «menos así» −4, pasar de largo −0.15
-export function aprender(filas) {
+// RLR · lo que la persona enseña sin decirlo: corazón +3, abrir la nota +2, tachita −4, pasar de largo −0.15.
+// Lo reciente pesa más (lo de hace un mes vale la mitad), y entre más enseña, más se le cree.
+export const PESO = { 1: 3, 2: 2, "-1": -4, 0: -0.15 };
+export function aprender(filas, ahora = Date.now()) {
   const temas = new Map(), medios = new Map(), palabras = new Map();
-  const suma = (m, k, s) => { if (!k) return; const v = m.get(k) || { s: 0, n: 0 }; v.s += s; v.n++; m.set(k, v); };
+  const suma = (m, k, s, w) => { if (!k) return; const v = m.get(k) || { s: 0, n: 0 }; v.s += s; v.n += w; m.set(k, v); };
+  let fuertes = 0;
   for (const f of filas || []) {
-    const s = f.voto > 0 ? 3 : f.voto < 0 ? -4 : f.clic ? 2 : -0.15;
-    suma(temas, f.tema, s); suma(medios, f.dominio, s);
-    if (s >= 2 || s <= -2) for (const p of clavesDe(f.titulo)) palabras.set(p, (palabras.get(p) || 0) + s);
+    const w = Math.pow(0.5, Math.max(0, ahora - (f.creado || ahora)) / (30 * 864e5)), s = (PESO[f.tipo] ?? 0) * w;
+    suma(temas, f.tema, s, w); suma(medios, f.dominio, s, w);
+    if (Math.abs(PESO[f.tipo] ?? 0) >= 2) { fuertes++; for (const p of clavesDe(f.titulo)) palabras.set(p, (palabras.get(p) || 0) + s); }
   }
-  return { temas, medios, palabras, n: (filas || []).length };
+  return { temas, medios, palabras, n: (filas || []).length, fuertes };
 }
 
 // Cuántos puntos suma o resta lo aprendido a una noticia (x.tm tema, x.d medio, x.k palabras de peso)
 export function aprendido(m, x) {
   if (!m || !m.n) return 0;
   const tasa = (v) => (v ? v.s / (v.n + 8) : 0);
+  const confianza = 1 + Math.min(0.5, (m.fuertes || 0) / 300);          // con cientos de señales, lo aprendido pesa hasta 50 % más
   let p = 0; for (const k of x.k) p += m.palabras.get(k) || 0;
-  return tope(tope(tasa(m.temas.get(x.tm)) * 10, -8, 6) + tope(tasa(m.medios.get(x.d)) * 10, -8, 5) + tope(p * 0.8, -8, 6), -18, 14);
+  const t = tope(tasa(m.temas.get(x.tm)) * 10, -8, 6) + tope(tasa(m.medios.get(x.d)) * 10, -8, 5) + tope(p * 0.8, -9, 7);
+  return tope(t * confianza, -24, 18);
 }
 
 // RLR · la misma noticia contada por varios medios: la mejor contada sube, las demás bajan

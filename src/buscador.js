@@ -7,6 +7,7 @@ import { leerFeed, claveTitulo, idDe } from "./rss.js";
 import { calificar, soloAfinidad, afinar, masConsultas, loImportante, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 import { PORTADA, CORTE, CANDIDATA, gustoDe, puntajeBase } from "./puntaje.js";
 import { fotoDe, descripcionDe, textoDe } from "./articulo.js";
+import { llavesDe, avisarA } from "./empuje.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 
@@ -21,7 +22,7 @@ const trozos = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 const marcas = (n) => Array(n).fill("?").join(",");
 
 // RLR · el orden en que se revisa: una búsqueda por cada dos medios, y cada vuelta empieza en otro lado
-function armarCola(perfil, esPortada, vuelta, larga = false, propios = []) {
+function armarCola(perfil, esPortada, vuelta, larga = false, propios = [], aprendidas = []) {
   const temas = perfil.temas?.length ? perfil.temas : PERFIL_DE_CASA.temas;
   if (larga) esPortada = false;
   let medios = esPortada ? [...MEDIOS] : MEDIOS.filter((m) => temas.includes(m.t) || m.t === "otros").sort((a, b) => ((temas.indexOf(a.t) + 99) % 99) - ((temas.indexOf(b.t) + 99) % 99));
@@ -37,6 +38,10 @@ function armarCola(perfil, esPortada, vuelta, larga = false, propios = []) {
     for (const m of propios.slice(0, 6)) for (const q of intereses.slice(0, propios.length > 3 ? 1 : 2)) cola.push(busqueda(`site:${m.dominio} ${q}`, "es"));
     medios = medios.filter((x) => !propios.some((m) => m.feed === x.u));
   }
+  // Lo que aprendió de sus favoritas y de lo que abre: «más como esto», al principio y repartido
+  const mas = esPortada ? [] : aprendidas.map((c) => busqueda(c.q, c.i));
+  cola.push(...mas.splice(0, 4));
+  for (let k = 0; mas.length; k++) frases.splice(Math.min(frases.length, 2 + k * 3), 0, mas.shift());
   while (medios.length || frases.length) { if (frases.length) cola.push(frases.shift()); cola.push(...medios.splice(0, 2)); }
   return cola;
 }
@@ -70,10 +75,17 @@ export class Buscador extends DurableObject {
     return { activa, restante: activa ? Math.max(0, Math.ceil((st.fin - ahora) / 1000)) : 0, total: st.total, fase: activa ? st.fase : "", fuentes: st.fuentes, revisadas: st.revisadas, paraTi: st.paraTi, inicio: st.inicio };
   }
 
-  async estado() { return this.vista(await this.leer()); }
+  // Mientras la persona tiene la app abierta, la página pregunta cada pocos segundos: así se sabe si sigue ahí
+  async estado(mira = false) { if (mira) this.mira = Date.now(); return this.vista(await this.leer()); }
+
+  // El editor lleva la cuenta de lo que gasta esta búsqueda
+  conGasto(st) {
+    st.gasto ||= { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 };
+    const e = Object.create(this.env); e.gasto = st.gasto; return e;
+  }
 
   // RLR · arranca una búsqueda (o entrega la que ya va corriendo)
-  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false, medios = [] }) {
+  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false, medios = [], aprendido = null, avisar = false }) {
     const previa = await this.leer(), ahora = Date.now();
     const vuelta = ((await this.ctx.storage.get("vuelta")) || 0) + 1;
     const esPortada = quien === PORTADA;
@@ -93,10 +105,10 @@ export class Buscador extends DurableObject {
     const larga = esPortada && segundos >= 240;
     const st = {
       quien, gustos: gustos || GUSTOS_DE_CASA, temas: p.temas || [], intereses: p.intereses || [], activa: true, inicio: ahora, fin: ahora + segundos * 1000, total: segundos, larga,
-      cola: armarCola(p, esPortada, vuelta, larga, medios), usadas: (p.consultas || []).map((c) => c.q), pend: [], hechas: [], sembrado: false,
+      cola: armarCola(p, esPortada, vuelta, larga, medios, aprendido?.consultas || []), usadas: (p.consultas || []).concat(aprendido?.consultas || []).map((c) => c.q), avisar, pend: [], hechas: [], sembrado: false,
       fuentes: 0, revisadas: 0, calificadas: 0, afinadas: 0, paraTi: 0, ronda: 0, mas: 0, fallos: 0, fase: "saliendo", votos: null, id: ahora,
     };
-    this.st = st;
+    this.st = st; this.mira = avisar ? Date.now() : 0;
     await this.ctx.storage.put({ st, vuelta, alto: 0 });
     await this.ctx.storage.setAlarm(ahora + 50);
     return { ...this.vista(st), nueva: true };
@@ -108,7 +120,18 @@ export class Buscador extends DurableObject {
     return this.vista(st);
   }
 
-  async cerrar(st) { st.activa = false; st.fase = ""; st.cola = []; st.pend = []; await this.ctx.storage.put("st", st); }
+  async cerrar(st) {
+    st.activa = false; st.fase = ""; st.cola = []; st.pend = []; await this.ctx.storage.put("st", st);
+    const g = st.gasto || {}, db = this.env.DB;
+    await db.prepare("INSERT INTO recargas (quien, inicio, segundos, llamadas, entrada, cache, salida, suplente, fuentes, revisadas, para_ti, usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(st.quien, st.inicio, Math.round((Date.now() - st.inicio) / 1000), g.llamadas || 0, g.entrada || 0, g.cache || 0, g.salida || 0, g.suplente || 0, st.fuentes, st.revisadas, st.paraTi, g.usd || 0).run().catch(() => {});
+    // RLR · si la pidió y ya no está viendo la app, le llega un aviso: sus noticias están listas
+    if (st.avisar && st.paraTi > 0 && Date.now() - (this.mira || 0) > 25_000) {
+      const top = await db.prepare("SELECT a.titulo FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND u.creado >= ? AND u.visto = 0 AND a.titulo IS NOT NULL ORDER BY COALESCE(u.fino, u.puntaje) DESC LIMIT 1").bind(st.quien, st.inicio).first().catch(() => null);
+      const n = st.paraTi;
+      await avisarA(this.env, await llavesDe(this.env), st.quien, { t: n === 1 ? "Tu noticia nueva está lista" : `Tus ${n} noticias nuevas están listas`, b: top?.titulo ? "La primera: " + top.titulo : "Ya están en tu feed, en orden.", u: "/?recarga=1", e: "recarga" }, { vigencia: 6 * 3600 }).catch((e) => console.warn("aviso de recarga", e?.message || e));
+    }
+  }
 
   async alarm() {
     const st = await this.leer();
@@ -128,7 +151,7 @@ export class Buscador extends DurableObject {
 
   // RLR · una ronda: traer, guardar lo nuevo, calificar y ponerle foto a lo mejor
   async ronda(st) {
-    const env = this.env, db = env.DB, ahora = Date.now();
+    const env = this.conGasto(st), db = env.DB, ahora = Date.now();
     const queda = st.fin - ahora;
     st.calma = false;
     if (!st.votos) st.votos = await this.votosDe(st.quien);
@@ -172,7 +195,7 @@ export class Buscador extends DurableObject {
 
   // RLR · la segunda vuelta: las candidatas de la persona se comparan entre sí y cada una recibe su puntaje fino
   async afinar(st, minimo) {
-    const env = this.env, db = env.DB, ahora = Date.now();
+    const env = this.conGasto(st), db = env.DB, ahora = Date.now();
     const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.calidad, u.puntaje FROM afinidad u JOIN articulos a ON a.id = u.art
       WHERE u.quien = ? AND u.fino IS NULL AND u.puntaje >= ? AND u.visto = 0 AND u.voto = 0 AND a.titulo IS NOT NULL AND a.calidad >= 3 AND a.publicado > ?
       ORDER BY u.puntaje DESC, a.publicado DESC LIMIT ${LOTE_FINO}`).bind(st.quien, CANDIDATA, ahora - DIAS * 864e5).all();
@@ -193,8 +216,9 @@ export class Buscador extends DurableObject {
 
   async votosDe(quien) {
     if (quien === PORTADA) return { si: [], no: [], abrio: [] };
-    const r = await this.env.DB.prepare("SELECT a.titulo, u.voto, u.clic FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND (u.voto <> 0 OR u.clic = 1) AND a.titulo IS NOT NULL ORDER BY u.creado DESC LIMIT 60").bind(quien).all();
-    return { si: r.results.filter((x) => x.voto > 0).map((x) => x.titulo), no: r.results.filter((x) => x.voto < 0).map((x) => x.titulo), abrio: r.results.filter((x) => x.voto === 0 && x.clic).map((x) => x.titulo) };
+    // Sus señales de siempre (corazón, lo que abrió, la tachita), las más recientes primero
+    const r = await this.env.DB.prepare("SELECT titulo, tipo FROM senales WHERE quien = ? ORDER BY creado DESC LIMIT 90").bind(quien).all();
+    return { si: r.results.filter((x) => x.tipo === 1).map((x) => x.titulo), no: r.results.filter((x) => x.tipo === -1).map((x) => x.titulo), abrio: r.results.filter((x) => x.tipo === 2).map((x) => x.titulo) };
   }
 
   // Lo que la casa ya tiene leído de los temas de la persona entra primero: resultados en segundos
@@ -239,7 +263,7 @@ export class Buscador extends DurableObject {
   }
 
   async calificarLote(st) {
-    const env = this.env, db = env.DB, ahora = Date.now();
+    const env = this.conGasto(st), db = env.DB, ahora = Date.now();
     const ids = st.pend.splice(0, 90);
     const filas = [];
     for (const g of trozos(ids, 90)) {

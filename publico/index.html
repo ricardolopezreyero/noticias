@@ -37,17 +37,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=4">
+<script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
+<link rel="stylesheet" href="/app.css?v=5">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
 <header class="cabeza" id="cabeza">
   <div class="barra">
-    <a class="marca" href="/" aria-label="Noticias, inicio"><img src="/marca.svg" alt="" width="30" height="30"><b>Noticias</b></a>
+    <a class="marca" href="/" aria-label="Noticias, inicio"><img data-marca src="/marca.svg" alt="" width="30" height="30"><b>Noticias</b></a>
     <nav class="secciones" id="secciones" aria-label="Secciones">
       <button type="button" data-ver=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></svg><span>Para ti</span></button>
       <button type="button" data-ver="personas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.5 14.9c1.7.8 2.7 2.5 3 5.1"/></svg><span>Personas</span><i class="cuenta-n" id="n-personas" hidden></i></button>
-      <button type="button" data-ver="guardadas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Guardadas</span></button>
+      <button type="button" data-ver="guardadas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Favoritas</span></button>
       <button type="button" data-ajustes class="solo-movil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span></button>
     </nav>
     <span class="esp"></span>
@@ -76,8 +77,8 @@
       <time id="busca-reloj">5:00</time>
       <button type="button" id="detener">Detener</button>
     </div>
-    <div class="busca-barra"><i id="busca-avance"></i></div>
   </section>
+  <div class="carga" id="carga" hidden aria-hidden="true"><i id="busca-avance"></i></div>
 </header>
 
 <main class="feed" id="feed"></main>
@@ -102,8 +103,8 @@
       <div class="l-porque" id="l-porque" hidden><b>Por qué importa</b><span></span></div>
       <div class="l-pie">
         <a class="boton principal" id="l-liga" target="_blank" rel="noopener noreferrer">Leer la nota completa<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
-        <button class="boton" type="button" id="l-gusta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Guardar</span></button>
-        <button class="boton" type="button" id="l-menos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span>Menos así</span></button>
+        <button class="boton" type="button" id="l-gusta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Favorita</span></button>
+        <button class="boton" type="button" id="l-menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Quitar</span></button>
         <button class="boton" type="button" id="l-compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg><span>Compartir</span></button>
       </div>
       <button class="siguiente" type="button" id="l-sig">Siguiente noticia<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
@@ -144,6 +145,11 @@
       </form>
       <div class="g-ideas m-sugeridos" data-sugeridos hidden></div>
       <ul class="p-lista m-lista" data-lista-medios></ul>
+      <div class="a-aprende" id="g-aprende" hidden>
+        <b>Lo que voy aprendiendo de ti</b>
+        <p id="g-aprende-texto"></p>
+        <span id="g-aprende-cifras"></span>
+      </div>
       <div class="a-pie">
         <button class="boton" type="button" id="g-casa">Volver a lo de la casa</button>
         <span class="esp"></span>
@@ -195,8 +201,14 @@
     </div>
 
     <div class="a-panel" data-panel="app" hidden>
+      <div class="a-rotulo">Apariencia</div>
+      <div class="a-tema" id="a-tema" role="group" aria-label="Apariencia">
+        <button type="button" data-tema="claro"><span class="muestra claro" aria-hidden="true"><i></i><i></i></span>Claro</button>
+        <button type="button" data-tema="oscuro"><span class="muestra oscuro" aria-hidden="true"><i></i><i></i></span>Oscuro</button>
+      </div>
+      <p class="a-nota a-tema-nota" id="tema-nota" hidden></p>
       <div class="a-hero">
-        <span class="a-icono marca-app"><img src="/icono-192.png?v=3" alt="" width="56" height="56"></span>
+        <span class="a-icono marca-app"><img data-icono src="/icono-192.png?v=3" alt="" width="56" height="56"></span>
         <b id="app-titulo">Noticias en tu pantalla de inicio</b>
         <p id="app-nota">Se abre como cualquier app, a pantalla completa.</p>
         <button class="boton principal" type="button" id="app-instalar" hidden>Instalar la app</button>
@@ -211,7 +223,7 @@
     <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
 
     <section class="b-paso" data-b="1">
-      <img class="b-logo" src="/icono-192.png?v=3" alt="" width="72" height="72">
+      <img class="b-logo" data-icono src="/icono-192.png?v=3" alt="" width="72" height="72">
       <h2 id="b-titulo-1">Tus noticias, sin ruido</h2>
       <p class="b-sub">Un lugar limpio, hecho a tu medida, que te informa en minutos.</p>
       <ul class="b-lista">
@@ -279,7 +291,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=4" defer></script>
+<script src="/app.js?v=5" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

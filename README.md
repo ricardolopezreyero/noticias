@@ -11,12 +11,14 @@ Un lector de noticias personal: le dices qué te gusta y arma un feed de tarjeta
 - **Dictar y subir archivos.** El micrófono escucha (con sus onditas), va mostrando lo que dices y al terminar lo deja bien escrito en tus gustos. Un archivo (PDF, foto, Word, Excel, presentación) se lee, se sacan los temas que te convienen y se descarta: no se guarda.
 - **Medios favoritos.** Por nombre o por sitio («Reforma», «expansion.mx»). Tu búsqueda los revisa primero, busca dentro de ellos lo que te gusta y lo que publican sube 8 puntos en tu feed.
 - **Bienvenida.** Cinco pantallas la primera vez (o al entrar por primera vez con la cuenta): qué es, qué te gusta, tus medios, a quién sigues y tus dos ciclos. Con la cuenta llegan dos correos: para qué sirve (al entrar) y cómo se usa (dos horas después).
-- **Recargar.** Sale a buscar durante cinco minutos: revisa medios y búsquedas en rondas, traduce los titulares al español, separa buenas y malas noticias, descarta ofertas y publirreportajes, y califica cada nota contra tus gustos. Las tarjetas van llegando mientras busca.
-- **Tres secciones.** *Para ti* (el feed con puntaje), *Personas* (todo lo que se publica de quienes sigues) y *Guardadas*. Buenas, todas o malas y los temas filtran *Para ti*; todo se queda como lo dejaste.
+- **Tu lista se queda.** Al abrir la app no se rehace nada: están las mismas noticias y a la misma altura en que te quedaste. La lista solo cambia cuando tú tocas Recargar.
+- **Recargar.** Sale a buscar durante cinco minutos: revisa medios y búsquedas en rondas, traduce los titulares al español, separa buenas y malas noticias, descarta ofertas y publirreportajes, y califica cada nota contra tus gustos. Una barrita arriba va avanzando y las nuevas van saliendo arriba; puedes salirte y, si tienes avisos, te llega uno cuando termina.
+- **Tres secciones.** *Para ti* (el feed con puntaje), *Personas* (todo lo que se publica de quienes sigues) y *Favoritas* (las del corazón). Buenas, todas o malas y los temas filtran *Para ti*; todo se queda como lo dejaste.
 - **Personas.** Escribes el nombre completo de alguien y te llega todo lo que se publique de esa persona: al momento, o juntas en tus ciclos si así lo eliges.
 - **Avisos.** Dos ciclos al día, a las horas que elijas (8:00 y 19:00 de entrada): las tres noticias más importantes para ti, cada una en su propio aviso con el título correcto de la noticia y lo esencial de la nota, para enterarte sin abrirla. Tocarlo abre la nota.
 - **App.** Se instala desde el navegador en iPhone, Android o computadora y se abre a pantalla completa, como cualquier app; sin tienda de apps. En iPhone los avisos llegan a la app instalada.
-- **Aprende.** El corazón pide más de eso; «menos así» lo quita y pide menos. Lo que ya viste baja para que arriba siempre haya algo nuevo.
+- **Aprende de cada quien.** El corazón la guarda en Favoritas y pide más de eso; la tachita la quita (y a la misma noticia contada por otros medios) y pide menos; abrir una nota también cuenta. Todo se guarda para siempre con su titular. En cada recarga, si enseñaste algo nuevo, el editor lo vuelve a leer y saca frases para buscarte «más como esto», sin dejar de traer lo demás importante. En Ajustes → Gustos se ve lo que va entendiendo.
+- **Claro u oscuro.** En Ajustes → App. En tema claro el ícono de la app es blanco (al instalarla) y la barra de arriba del iPhone se pone clara.
 - **Con o sin cuenta.** Funciona sin entrar. Con el [login de CapitalTorreon](https://login.capitaltorreon.com) tus gustos y lo guardado te siguen a cualquier equipo.
 
 ## El puntaje
@@ -27,7 +29,7 @@ Cada noticia recibe un puntaje de 0 a 100 **para cada persona**, y solo entra a 
 |---|---|
 | **Gusto**: qué tanto es de lo que pidió. Dos vueltas: la primera califica rápido todo lo que llega; la segunda toma a las candidatas, las compara entre sí y baja las repetidas, las vagas, las especulativas y las que no son de su tono | hasta 75 pts |
 | **Calidad** de la nota (sustancia e importancia; ofertas y publirreportajes quedan fuera) | hasta 25 pts |
-| **Lo aprendido**: abrir una nota (+2), guardarla (+3), «menos así» (−4) y dejarla pasar (−0.15) mueven su tema, su medio y sus palabras | de −18 a +14 pts |
+| **Lo aprendido**: abrir una nota (+2), el corazón (+3), la tachita (−4) y dejarla pasar (−0.15) mueven su tema, su medio y sus palabras. Lo de hace un mes pesa la mitad; con cientos de señales lo aprendido pesa hasta 50 % más | de −24 a +18 pts |
 | **Cobertura**: varios medios cuentan lo mismo; sube la mejor contada y las repetidas bajan 8 pts cada una | hasta +6 pts |
 | Sin foto | −6 pts |
 
@@ -58,6 +60,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | Lector de RSS y Atom | `src/rss.js` |
 | El editor (titular, descripción, tema, tono, afinidad en dos vueltas, lo importante) | `src/ia.js` |
 | El puntaje, lo aprendido y las notas repetidas | `src/puntaje.js` |
+| Señales de cada persona (corazón, clic, tachita) y lo que se aprende de ellas | `src/aprendizaje.js` |
 | El resumen de dos horas | `src/avisos.js` |
 | Personas que se siguen | `src/personas.js` |
 | Medios favoritos | `src/medios.js` |
@@ -65,7 +68,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | Los dos correos de bienvenida | `src/correos.js` |
 | Envío de avisos (cifrado y firma) | `src/empuje.js` |
 | Foto y texto de cada nota | `src/articulo.js` |
-| La base (D1): `articulos`, `afinidad`, `personas`, `cuotas`, `dispositivos`, `avisos`, `seguidas`, `vigiladas`, `menciones`, `avisadas`, `siembras`, `medios_propios`, `correos` | `migraciones/` |
+| La base (D1): `articulos`, `afinidad`, `personas`, `cuotas`, `dispositivos`, `avisos`, `seguidas`, `vigiladas`, `menciones`, `avisadas`, `siembras`, `medios_propios`, `correos`, `senales`, `aprendizaje`, `cortes` (la lista congelada de cada quien), `recargas` (lo que costó cada búsqueda) | `migraciones/` |
 
 La portada de la casa (lo que ve quien todavía no dice qué le gusta) se refresca sola cada media hora; quien no ha escrito sus gustos comparte esa búsqueda, y lo que abre y guarda la va afinando a su medida.
 
