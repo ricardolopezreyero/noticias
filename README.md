@@ -12,7 +12,7 @@ Un lector de noticias personal: le dices qué te gusta y arma un feed de tarjeta
 - **Medios favoritos.** Por nombre o por sitio («Reforma», «expansion.mx»). Tu búsqueda los revisa primero, busca dentro de ellos lo que te gusta y lo que publican sube 8 puntos en tu feed.
 - **Bienvenida.** Seis pantallas la primera vez (o al entrar por primera vez con la cuenta): qué es, qué te gusta, dónde vives, tus medios, a quién sigues y tus dos ciclos. Con la cuenta llegan dos correos: para qué sirve (al entrar) y cómo se usa (dos horas después).
 - **Tu lista se queda.** Al abrir la app no se rehace nada: están las mismas noticias y a la misma altura en que te quedaste. La lista solo cambia cuando tú tocas Recargar.
-- **Recargar.** Sale a buscar durante cinco minutos: revisa medios y búsquedas en rondas, traduce los titulares al español, separa buenas y malas noticias, descarta ofertas y publirreportajes, y califica cada nota contra tus gustos. Una barrita arriba va avanzando y las nuevas van saliendo arriba; puedes salirte y, si tienes avisos, te llega uno cuando termina.
+- **Recargar.** Dura siempre cinco minutos, en ocho pasos que se van palomeando a la vista: el mundo, Estados Unidos, tu país, tu ciudad, tus intereses (y las personas que sigues), acomodar tu feed, revisar por última vez y publicar. Cada paso dice cuántas fuentes y notas revisó y cuántas eran nuevas. Las nuevas van saliendo arriba; puedes salirte y, si tienes avisos, te llega uno cuando termina.
 - **Dónde vives.** País y ciudad (en la bienvenida y en Ajustes → Gustos; se propone lo que trae la conexión y la persona lo confirma). Cada búsqueda revisa los medios de su país y de su ciudad y busca sus intereses ahí («inteligencia artificial Torreón», «energía México»); el editor sabe dónde vive y sube lo de cerca. En el feed, lo de su país suma 4 puntos y lo de su ciudad 8, con el nombre de la ciudad en la tarjeta; y si en las últimas seis no salió nada de su ciudad, entra la mejor que haya.
 - **La bienvenida recuerda.** Si se agrega una pregunta, quien ya la había hecho entra directo a la nueva, con todas sus respuestas anteriores puestas; cerrar no borra ni cambia nada.
 - **Lo más importante del mundo.** Cada búsqueda empieza por las portadas de los grandes medios (El País, BBC, The New York Times, France 24, Al Jazeera, NPR, Infobae y otros). Lo que el editor califica como noticia de portada y cuentan varios medios a la vez sale en tu feed aunque no sea de tus temas, con la etiqueta «Lo más importante».
@@ -42,6 +42,16 @@ Cada noticia recibe un puntaje de 0 a 100 **para cada persona**, y solo entra a 
 El orden es puntaje por frescura (una nota pierde la mitad de su empuje en unas 18 horas), con lo ya visto hasta abajo, sin tres seguidas del mismo medio y sin que un solo interés acapare. El puntaje se ve en la esquina de cada tarjeta. Todo vive en `src/puntaje.js`.
 
 Tocar una tarjeta abre la nota en su medio, sin pasos intermedios; «Lo importante» sigue en el pie de la tarjeta para quien quiera el resumen.
+
+## El almacén de la casa
+
+Cada noticia se guarda una sola vez para todos: imagen, título, descripción corta, descripción larga («Lo importante», al primer lector que la abre), liga, fecha, tema y de qué fuente llegó. Se guarda seis meses.
+
+| Qué | Cómo |
+|---|---|
+| **Solo lo nuevo** | Una recarga escribe solo lo que la casa no tenía; lo que ya estaba no se vuelve a redactar ni a traducir. Una fuente que alguien revisó hace menos de 15 minutos no se vuelve a bajar: lo suyo se toma del almacén (`fuentes_vistas`). |
+| **A cada quien lo suyo** | De lo que la casa ya tiene, un filtro sin editor (sus temas, sus intereses en el titular, lo que la casa ya calificó, la calidad y la frescura) escoge sus 90 mejores candidatas; solo esas pasan por el editor contra sus gustos. |
+| **Los pasos** | Cada paso tiene su parte fija del tiempo (`ETAPAS` en `src/buscador.js`); si termina antes, espera al siguiente. La tabla `recargas` lleva por recarga lo que costó, cuántas notas ya estaban (`ya`), cuántas no hizo falta calificar (`ahorro`) y cuántas fuentes se tomaron del almacén (`saltadas`). |
 
 ## Tu ritmo (Ajustes → Tu ritmo)
 
@@ -82,7 +92,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 |---|---|
 | La página (tarjetas, lector, ajustes) y la app (`sw.js`, `manifest.webmanifest`) | `publico/` |
 | La puerta: feed, gustos, votos, fotos | `src/index.js` |
-| El buscador de cada persona (un Durable Object con alarmas: una ronda tras otra durante cinco minutos) | `src/buscador.js` |
+| El buscador de cada persona (un Durable Object con alarmas: ocho pasos en cinco minutos exactos) | `src/buscador.js` |
 | El catálogo de medios y las búsquedas por frase | `src/fuentes.js` |
 | Lector de RSS y Atom | `src/rss.js` |
 | El editor (titular, descripción, tema, tono, afinidad en dos vueltas, lo importante) | `src/ia.js` |

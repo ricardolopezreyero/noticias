@@ -71,19 +71,21 @@ export function fuentesDe(l, intereses = []) {
   if (!l?.pais || !PAISES[l.pais]) return [];
   const [nombre, idioma] = PAISES[l.pais], cc = l.pais;
   const medios = [...(DEL_PAIS[l.pais] || []), ...(l.pais === "MX" ? MEDIOS.filter((m) => m.t === "mexico") : [])];
-  for (const u of DE_LA_CIUDAD[plano(l.ciudad)] || []) if (!medios.some((m) => m.u === u)) medios.unshift({ n: l.ciudad, u, t: "mexico", i: "es" });
+  // RLR · cada fuente dice en qué paso de la recarga va: su país o su ciudad
+  const deCiudad = (f) => ({ ...f, e: "ciudad" });
+  for (const u of DE_LA_CIUDAD[plano(l.ciudad)] || []) if (!medios.some((m) => m.u === u)) medios.unshift({ n: l.ciudad, u, t: "mexico", i: "es", e: "ciudad" });
   const frases = [], temas = intereses.slice(0, 4);
   if (l.ciudad) {
-    frases.push(busqueda(`${l.ciudad} noticias`, idioma, cc));
-    if (l.region) frases.push(busqueda(`${l.region} ${l.ciudad}`, idioma, cc));
-    for (const q of temas.slice(0, 3)) frases.push(busqueda(`${q} ${l.ciudad}`, idioma, cc));
+    frases.push(deCiudad(busqueda(`${l.ciudad} noticias`, idioma, cc)));
+    if (l.region) frases.push(deCiudad(busqueda(`${l.region} ${l.ciudad}`, idioma, cc)));
+    for (const q of temas.slice(0, 3)) frases.push(deCiudad(busqueda(`${q} ${l.ciudad}`, idioma, cc)));
   }
   for (const q of temas) frases.push(busqueda(`${q} ${nombre}`, idioma, cc));
   frases.push(busqueda(`${nombre} hoy`, idioma, cc));
   // Una búsqueda por cada medio: lo de cerca entra pronto en la búsqueda, sin tapar lo demás
   const cola = [];
   while (medios.length || frases.length) { if (frases.length) cola.push(frases.shift()); if (medios.length) cola.push(medios.shift()); }
-  return cola;
+  return cola.map((f) => (f.e ? f : { ...f, e: "pais" }));
 }
 
 // ¿La noticia es de su ciudad? (el nombre de la ciudad en el título o la ficha)

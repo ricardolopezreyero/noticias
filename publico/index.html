@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=11">
+<link rel="stylesheet" href="/app.css?v=12">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
@@ -86,6 +86,12 @@
 </header>
 
 <p class="saludo" id="saludo" hidden></p>
+<section class="recarga" id="recarga" hidden aria-label="Tu recarga">
+  <div class="rc-cabeza"><b id="rc-titulo">Preparando tu feed</b><time id="rc-reloj">5:00</time></div>
+  <div class="rc-barra" aria-hidden="true"><i id="rc-avance"></i></div>
+  <ol class="rc-pasos" id="rc-pasos"></ol>
+  <p class="rc-pie" id="rc-pie"></p>
+</section>
 <main class="feed" id="feed"></main>
 <p class="fin" id="fin" hidden></p>
 <div id="centinela" aria-hidden="true"></div>
@@ -348,7 +354,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=11" defer></script>
+<script src="/app.js?v=12" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

@@ -476,3 +476,35 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
   .r-semana{gap:4px}
   .a-pestanas button{font-size:13px;padding:0 2px}
 }
+
+/* RLR · la recarga a la vista: ocho pasos que se van palomeando en sus cinco minutos */
+.recarga{max-width:640px;margin:16px auto 4px;padding:18px 20px 16px;border-radius:var(--r);background:var(--carta);border:1px solid var(--borde);box-shadow:0 10px 30px var(--sombra);animation:entra .45s ease both}
+.recarga.lista{background:radial-gradient(120% 120% at 50% 0%,color-mix(in srgb,var(--buena) 13%,var(--carta)) 0%,var(--carta) 72%)}
+.recarga.sale{animation:rc-sale .5s ease forwards}
+@keyframes rc-sale{to{opacity:0;transform:translateY(-8px)}}
+.rc-cabeza{display:flex;align-items:baseline;gap:12px}
+.rc-cabeza b{flex:1;font:700 18px/1.25 var(--titulos);letter-spacing:-.01em}
+.rc-cabeza time{font:600 15px/1 var(--titulos);font-variant-numeric:tabular-nums;color:var(--ac)}
+.recarga.lista .rc-cabeza time{color:var(--buena)}
+.rc-barra{height:4px;border-radius:4px;background:var(--borde2);overflow:hidden;margin:12px 0 6px}
+.rc-barra i{display:block;height:100%;width:0;border-radius:4px;background:var(--ac);transition:width .5s linear}
+.recarga.lista .rc-barra i{background:var(--buena)}
+.rc-pasos{list-style:none;margin:0;padding:0;display:grid}
+.rc-pasos li{display:grid;grid-template-columns:24px 1fr;column-gap:12px;align-items:start;padding:8px 0;color:var(--te);transition:color .3s}
+.rc-pasos li+li{border-top:1px solid var(--borde2)}
+.rc-pasos .ic{width:22px;height:22px;border-radius:50%;border:2px solid var(--borde);display:grid;place-items:center;margin-top:1px;transition:background .3s,border-color .3s}
+.rc-pasos .ic svg{width:13px;height:13px;stroke-width:3;opacity:0;transform:scale(.4);transition:opacity .3s,transform .35s cubic-bezier(.3,1.6,.5,1)}
+.rc-pasos .t{font-weight:600;font-size:15px;line-height:1.35}
+.rc-pasos .d{grid-column:2;font-size:13.5px;line-height:1.4;color:var(--te);min-height:0}
+.rc-pasos li.ok{color:var(--tx)}
+.rc-pasos li.ok .ic{background:var(--buena);border-color:var(--buena);color:#fff}
+.rc-pasos li.ok .ic svg{opacity:1;transform:none}
+.rc-pasos li.va{color:var(--tx)}
+.rc-pasos li.va .ic{border-color:color-mix(in srgb,var(--ac) 30%,transparent);border-top-color:var(--ac);animation:rc-gira .9s linear infinite}
+.rc-pasos li.va .t::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:rc-puntos 1.4s steps(4) infinite}
+@keyframes rc-gira{to{transform:rotate(360deg)}}
+@keyframes rc-puntos{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.rc-pie{margin:10px 0 0;color:var(--su);font-size:14px;line-height:1.45}
+.rc-pie:empty{display:none}
+.recarga:not([hidden])+.feed,.saludo:not([hidden])+.recarga[hidden]+.feed{padding-top:14px}
+@media (max-width:699px){.recarga{margin:12px 12px 2px;padding:16px 16px 14px}.rc-cabeza b{font-size:17px}}

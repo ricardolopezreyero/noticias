@@ -113,6 +113,14 @@ export const LO_DEL_MUNDO = [
   { n: "Le Monde in English", u: "https://www.lemonde.fr/en/international/rss_full.xml", t: "mundo", i: "en", mundo: true },
 ];
 
+// RLR · lo de Estados Unidos: el vecino que más pesa en lo que pasa aquí (y una búsqueda en español para la comunidad latina)
+export const DE_ESTADOS_UNIDOS = [
+  { n: "The New York Times · EE. UU.", u: "https://rss.nytimes.com/services/xml/rss/nyt/US.xml", t: "mundo", i: "en" },
+  { n: "NPR · Nacional", u: "https://feeds.npr.org/1003/rss.xml", t: "mundo", i: "en" },
+  { n: "CBS News · EE. UU.", u: "https://www.cbsnews.com/latest/rss/us", t: "mundo", i: "en" },
+  { n: "ABC News · EE. UU.", u: "https://abcnews.go.com/abcnews/usheadlines", t: "mundo", i: "en" },
+];
+
 // Una búsqueda por frase, en español de México o en inglés (o en el país que se pida)
 export function busqueda(frase, idioma = "es", pais = "") {
   const q = encodeURIComponent(frase);

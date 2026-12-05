@@ -223,7 +223,7 @@ async function lanzar(env, ctx, quien, forzar = false) {
   if (e.activa && (suyo ? !forzar : e.restante > 150)) return e;
   if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
   if (!suyo) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
-  return stub.iniciar({ quien: quien.id, gustos: conCapa(conLugar(persona?.gustos || GUSTOS_DE_CASA, lugar), await capaDe(env, quien.id)), perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: true, lugar });
+  return stub.iniciar({ quien: quien.id, gustos: conCapa(conLugar(persona?.gustos || GUSTOS_DE_CASA, lugar), await capaDe(env, quien.id)), perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: true, lugar, seguidas: (await seguidasDe(env, quien.id).catch(() => [])).map((x) => x.nombre) });
 }
 
 // Media hora antes de su resumen, quien tiene gustos propios recibe una búsqueda corta para que llegue fresco
@@ -234,7 +234,9 @@ async function limpiar(env) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM afinidad WHERE voto <> 1 AND art IN (SELECT id FROM articulos WHERE publicado < ?)").bind(viejo),
     env.DB.prepare("DELETE FROM menciones WHERE (vale = 0 AND creado < ?) OR creado < ?").bind(Date.now() - 60 * DIA, Date.now() - 400 * DIA),
-    env.DB.prepare("DELETE FROM articulos WHERE publicado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(viejo),
+    // RLR · el almacén guarda cada noticia seis meses: lo que ya se trajo y se redactó no se vuelve a hacer
+    env.DB.prepare("DELETE FROM articulos WHERE publicado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(Date.now() - 180 * DIA),
+    env.DB.prepare("DELETE FROM fuentes_vistas WHERE t < ?").bind(Date.now() - DIA),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
     env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),

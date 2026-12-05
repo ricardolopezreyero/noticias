@@ -12,7 +12,6 @@
   };
   const TINTES = { tecnologia: "#27406b", ia: "#4a2f73", ciencia: "#1f5a52", espacio: "#2b2f6e", negocios: "#5a4a1f", bitcoin: "#6b4413", mexico: "#1f5a35", mundo: "#234a63", salud: "#5a2440", energia: "#3d5a1f", educacion: "#23506b", deportes: "#6b2a22", cultura: "#5a2a5f", autos: "#3a4150", juegos: "#3a2a6b", otros: "#2f3440" };
   const SELLOS = { buena: "Buena noticia", mala: "Mala noticia" };
-  const FASES = { saliendo: "Saliendo a buscar", buscando: "Buscando lo mejor para ti", leyendo: "Leyendo y escogiendo", ampliando: "Buscando por más lados", puliendo: "Dejando listo lo importante" };
   const IDEAS = ["Inteligencia artificial", "Robots", "Espacio", "Bitcoin", "Energía limpia", "Autos eléctricos", "Salud y longevidad", "Startups", "Educación", "Ping pong", "Torreón y La Laguna", "Videojuegos", "Cine y series", "Solo buenas noticias", "Nada de política"];
 
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -80,7 +79,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v11", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v12", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -437,16 +436,62 @@
   const arriba = () => scrollY < 140 && !lector.open && !$("#ajustes").open && !ajustes.ver;
   function altoCabeza() { const r = document.documentElement.style; r.setProperty("--alto-cabeza", $("#cabeza").offsetHeight + "px"); r.setProperty("--alto-filtros", $("#filtros").offsetHeight + "px"); }
 
+  // RLR · la recarga a la vista: ocho pasos, cada uno en su parte de los cinco minutos, con lo que va encontrando
+  const PASOS = [["mundo", 0.12], ["eu", 0.22], ["pais", 0.34], ["ciudad", 0.44], ["perfil", 0.66], ["ranking", 0.83], ["revision", 0.95], ["publicar", 1]];
+  const PALOMA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const cifra = (n) => Number(n || 0).toLocaleString("es-MX");
+  function nombrePaso(k, e) {
+    const d = (e && e.donde) || {};
+    return ["Revisando el mundo", "Revisando Estados Unidos", "Revisando " + (d.pais || "México"), d.ciudad ? "Revisando " + d.ciudad : "Revisando tu ciudad", "Revisando tus intereses", "Acomodando tu feed", "Revisando por última vez", "Publicando"][k];
+  }
+  function detallePaso(k, e, hecho) {
+    const p = (e && e.pasos) || {}, c = p[PASOS[k][0]] || {};
+    if (k < 5) {
+      if (k === 3 && !(e.donde && e.donde.ciudad)) return hecho ? "Dinos tu ciudad en Ajustes y también la revisamos." : "";
+      if (!c.f) return hecho ? "Sin novedades." : "";
+      return cifra(c.f) + (c.f === 1 ? " fuente · " : " fuentes · ") + cifra(c.n) + " notas" + (c.nuevas ? " · " + cifra(c.nuevas) + " nuevas" : "");
+    }
+    if (k === 5) return e.paraTi ? cifra(e.paraTi) + (e.paraTi === 1 ? " noticia elegida para ti" : " noticias elegidas para ti") : (hecho ? "Tu feed quedó en orden." : "");
+    if (k === 6) { const r = p.revision || {}; const t = [r.red ? cifra(r.red) + " resúmenes listos" : "", r.fotos ? cifra(r.fotos) + " fotos" : ""].filter(Boolean).join(" · "); return t || (hecho ? "Todo en orden." : ""); }
+    return hecho ? (e.paraTi ? cifra(e.paraTi) + (e.paraTi === 1 ? " noticia nueva en tu feed" : " noticias nuevas en tu feed") : "Tu feed ya estaba al día.") : "";
+  }
+  let rcCierre = 0;
+  function pintarRecarga(e, listo) {
+    const caja = $("#recarga"); if (!e) return;
+    if (ajustes.ver && !listo) { caja.hidden = true; return; }
+    clearTimeout(rcCierre); caja.classList.remove("sale");
+    const lista = $("#rc-pasos");
+    if (lista.children.length !== PASOS.length) lista.replaceChildren(...PASOS.map(() => { const li = crea("li"), ic = crea("span", "ic"); ic.innerHTML = PALOMA; li.append(ic, crea("span", "t"), crea("span", "d")); return li; }));
+    const total = E.total || 300, falta = Math.max(0, (E.finLocal - Date.now()) / 1000), x = listo ? 1 : 1 - falta / total;
+    const k = listo ? PASOS.length : Math.max(0, PASOS.findIndex((p) => x < p[1]));
+    [...lista.children].forEach((li, i) => {
+      li.className = i < k ? "ok" : i === k ? "va" : "";
+      li.querySelector(".t").textContent = nombrePaso(i, e);
+      li.querySelector(".d").textContent = i <= k ? detallePaso(i, e, i < k) : "";
+      li.setAttribute("aria-label", nombrePaso(i, e) + (i < k ? ": listo" : i === k ? ": en curso" : ": pendiente"));
+    });
+    caja.classList.toggle("lista", !!listo);
+    $("#rc-titulo").textContent = listo ? "Listo: tu feed está al día" : "Preparando tu feed";
+    $("#rc-reloj").textContent = listo ? "5:00" : mmss(falta);
+    $("#rc-avance").style.width = Math.min(100, x * 100) + "%";
+    $("#rc-pie").textContent = listo ? "" : k < 5 ? "Puedes seguir leyendo: lo nuevo va saliendo arriba." : "";
+    caja.hidden = false;
+    if (listo) rcCierre = setTimeout(() => { caja.classList.add("sale"); setTimeout(() => { caja.hidden = true; caja.classList.remove("sale"); }, 500); }, 9000);
+  }
+
   function pintarBusca(e) {
     const antes = E.buscando; E.buscando = !!e.activa;
     busca.hidden = !e.activa; $("#carga").hidden = !e.activa; btnRecargar.classList.toggle("gira", !!e.activa);
     if (e.activa) {
-      E.finLocal = Date.now() + e.restante * 1000; E.total = e.total || 300;
-      $("#busca-fase").textContent = FASES[e.fase] || FASES.buscando;
+      E.finLocal = Date.now() + e.restante * 1000; E.total = e.total || 300; E.rc = e;
+      const k = Math.max(0, PASOS.findIndex((p) => 1 - e.restante / E.total < p[1]));
+      $("#busca-fase").textContent = nombrePaso(k, e);
+      pintarRecarga(e);
       $("#busca-cifras").textContent = e.revisadas ? e.revisadas.toLocaleString("es-MX") + " revisadas · " + e.paraTi.toLocaleString("es-MX") + " para ti" : "";
       if (e.paraTi > E.paraTiVisto) { E.paraTiVisto = e.paraTi; if (arriba()) traerNuevas(); else pildora.hidden = false; }
     } else if (antes) {
       const n = Math.max(0, e.paraTi || 0);
+      if (E.rc) pintarRecarga(Object.assign({}, E.rc, e, { donde: e.donde || E.rc.donde }), true);
       aviso(n ? "Listo: encontré " + n.toLocaleString("es-MX") + " noticias para ti." : "Listo. Por ahora no hay nada nuevo.");
       setTimeout(() => precargar(), 4000);
       if (arriba()) traerNuevas(); else if (n) pildora.hidden = false;
@@ -458,6 +503,7 @@
     const s = Math.max(0, (E.finLocal - Date.now()) / 1000);
     $("#busca-reloj").textContent = s > 0.5 ? mmss(s) : "0:00";
     $("#busca-avance").style.width = Math.min(100, 100 - (s / E.total) * 100) + "%";
+    if (E.rc) { const x = 1 - s / E.total, k = Math.max(0, PASOS.findIndex((p) => x < p[1])); $("#busca-fase").textContent = nombrePaso(k, E.rc); pintarRecarga(E.rc); }
   }, 500);
   // Solo se pregunta mientras la app está a la vista: si se sale, la casa sabe que tiene que avisarle al terminar
   async function sondear() {
@@ -480,11 +526,11 @@
       // No hay que esperar: las nuevas van saliendo arriba y, si se sale, le aviso al terminar
       scrollTo({ top: 0, behavior: "smooth" });
       const avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
-      aviso(avisa ? "Tardo unos 5 minutos y las nuevas van saliendo arriba. Puedes salirte: te aviso cuando termine." : "Tardo unos 5 minutos y las nuevas van saliendo arriba. Puedes salirte: al volver, aquí estarán.", null, null, 7000);
+      aviso(avisa ? "Son 5 minutos. Puedes salirte: te aviso cuando termine." : "Son 5 minutos. Puedes salirte: al volver, aquí estará todo.", null, null, 6000);
     } catch { btnRecargar.classList.remove("gira"); aviso("No pude salir a buscar. Intenta otra vez."); }
   }
   btnRecargar.onclick = recargar;
-  $("#detener").onclick = async () => { USO.ev("detener"); try { await api("detener", {}); } catch {} E.buscando = false; busca.hidden = true; $("#carga").hidden = true; btnRecargar.classList.remove("gira"); clearTimeout(relojSondeo); altoCabeza(); traerNuevas(); };
+  $("#detener").onclick = async () => { USO.ev("detener"); try { await api("detener", {}); } catch {} E.buscando = false; E.rc = null; $("#recarga").hidden = true; busca.hidden = true; $("#carga").hidden = true; btnRecargar.classList.remove("gira"); clearTimeout(relojSondeo); altoCabeza(); traerNuevas(); };
   pildora.onclick = () => { pildora.hidden = true; scrollTo({ top: 0, behavior: "smooth" }); cargar(true); };
 
   // RLR · filtros: buenas, todas, malas y temas; se quedan como la persona los dejó
