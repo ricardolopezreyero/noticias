@@ -16,6 +16,7 @@
   "durable_objects": { "bindings": [{ "name": "BUSCADOR", "class_name": "Buscador" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buscador"] }],
   "ai": { "binding": "AI" },
+  "services": [{ "binding": "COBRO", "service": "cobro-superleads", "entrypoint": "Cobro" }],
   // El reloj de la casa: cada cinco minutos revisa a las personas seguidas y manda los resúmenes que tocan;
   // cada media hora, además, refresca la portada
   "triggers": { "crons": ["*/5 * * * *"] },

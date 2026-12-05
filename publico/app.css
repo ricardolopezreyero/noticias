@@ -528,3 +528,27 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 #l-fuente{margin-bottom:10px}
 .ct-texto-grande .medio-tx b{font-size:15.5px}.ct-texto-grande .medio-tx small{font-size:13px}
 @media (max-width:699px){.medio{min-height:40px}}
+
+/* RLR · comprar recargas: un solo precio, en juegos de 33 */
+.compra{width:min(460px,100vw)}
+.c-nota{margin:-6px 0 0;color:var(--su);font-size:15px;line-height:1.45}
+.c-precio{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:16px;background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--ac) 16%,var(--carta2)) 0%,var(--carta2) 70%);border:1px solid var(--borde)}
+.c-precio b{font:800 40px/1 var(--titulos);letter-spacing:-.03em;color:var(--tx)}
+.c-precio span{color:var(--su);font-size:13.5px;line-height:1.4}
+.c-rotulo{font:600 15px/1.3 var(--titulos);margin-bottom:-6px}
+.c-juegos{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.c-juegos button{display:grid;justify-items:center;gap:2px;padding:10px 0 9px;border-radius:14px;border:1px solid var(--borde2);background:var(--carta);color:var(--tx);transition:border-color .15s,background .15s,transform .1s}
+.c-juegos button:hover{border-color:var(--su)}
+.c-juegos button:active{transform:scale(.97)}
+.c-juegos b{font:700 17px/1.1 var(--titulos)}
+.c-juegos small{font-size:11.5px;color:var(--te);font-variant-numeric:tabular-nums}
+.c-juegos button[aria-checked=true]{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 12%,var(--carta));box-shadow:inset 0 0 0 1px var(--ac)}
+.c-juegos button[aria-checked=true] small{color:var(--su)}
+.c-total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 2px 0;border-top:1px solid var(--borde2)}
+.c-total span{color:var(--su);font-size:15px}
+.c-total b{font:700 22px/1.1 var(--titulos);font-variant-numeric:tabular-nums}
+.c-pagar{height:50px;font-size:16px}
+.c-pagar:disabled{opacity:.7}
+.c-pie{margin:-4px 0 0;color:var(--te);font-size:12.5px;line-height:1.45;text-align:center}
+.a-recargas{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--borde);background:var(--carta2);font-weight:600;margin-top:-6px}
+@media (max-width:699px){.c-juegos{grid-template-columns:repeat(3,1fr)}.c-juegos button{min-height:54px}}

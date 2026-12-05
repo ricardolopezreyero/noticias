@@ -57,6 +57,17 @@ Cada noticia se guarda una sola vez para todos: imagen, título, descripción co
 | **A cada quien lo suyo** | De lo que la casa ya tiene, un filtro sin editor (sus temas, sus intereses en el titular, lo que la casa ya calificó, la calidad y la frescura) escoge sus 90 mejores candidatas; solo esas pasan por el editor contra sus gustos. |
 | **Los pasos** | Cada paso tiene su parte fija del tiempo (`ETAPAS` en `src/buscador.js`); si termina antes, espera al siguiente. La tabla `recargas` lleva por recarga lo que costó, cuántas notas ya estaban (`ya`), cuántas no hizo falta calificar (`ahorro`) y cuántas fuentes se tomaron del almacén (`saltadas`). |
 
+## Recargas
+
+Cada persona tiene 33 recargas gratis. Después, las recargas se compran en juegos de 33 por **$99 MXN**: un solo precio, en múltiplos de 1, 2, 3, 4, 5 o 10 juegos. No caducan.
+
+| Qué | Cómo |
+|---|---|
+| **El saldo** | `saldos` (usadas y compradas). Se gasta una al lanzar la recarga, en una sola operación que no deja pasar de su saldo. Si la recarga no arranca, se devuelve. El tope diario sigue aparte. |
+| **Comprar** | Hay que entrar con Google. El pago va por Cobro SuperLeads (binding `COBRO`, `src/recargas.js`), con referencia `noticias:<id>`, y regresa a `/?compra=<id>`. |
+| **Confirmar** | Al volver se pregunta a Cobro cómo quedó. Su aviso a `/api/webhooks/cobro` y el cron hacen lo mismo. La compra se suma una sola vez (`compras.estado = 'pagada'`). |
+| **Al entrar** | Lo usado y lo comprado en el equipo pasa a la cuenta. |
+
 ## Tu ritmo (Ajustes → Tu ritmo)
 
 | Qué | Cómo |

@@ -79,7 +79,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v13", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v14", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -541,12 +541,15 @@
     btnRecargar.classList.add("gira");
     try {
       const e = await api("recargar", {});
+      if (e.recargas && E.yo) { E.yo.recargas = e.recargas; guarda.pon(PERFIL, E.yo); }
+      if (e.sinSaldo) { btnRecargar.classList.remove("gira"); USO.ev("compra", "sin recargas"); abrirCompra("sin"); return; }
       if (e.tope) { btnRecargar.classList.remove("gira"); aviso("Hoy ya buscamos muchas veces. Mañana salimos por más."); return; }
       E.paraTiVisto = 0; $("#busca-avance").style.width = "0%"; pintarBusca(e); sondear();
       // No hay que esperar: las nuevas van saliendo arriba y, si se sale, le aviso al terminar
       scrollTo({ top: 0, behavior: "smooth" });
       const avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
-      aviso(avisa ? "Son 5 minutos. Puedes salirte: te aviso cuando termine." : "Son 5 minutos. Puedes salirte: al volver, aquí estará todo.", null, null, 6000);
+      const q = e.recargas ? e.recargas.quedan : null, resta = q == null ? "" : q === 0 ? " Era tu última recarga." : q <= 5 ? " Te quedan " + q + (q === 1 ? " recarga." : " recargas.") : "";
+      aviso((avisa ? "Son 5 minutos. Puedes salirte: te aviso cuando termine." : "Son 5 minutos. Puedes salirte: al volver, aquí estará todo.") + resta, q === 0 ? "Comprar más" : null, q === 0 ? () => abrirCompra() : null, 7000);
     } catch { btnRecargar.classList.remove("gira"); aviso("No pude salir a buscar. Intenta otra vez."); }
   }
   btnRecargar.onclick = recargar;
@@ -1081,6 +1084,7 @@
   function pasos(lista) { const ol = $("#app-pasos"); ol.replaceChildren(...lista.map((h) => { const li = crea("li"); li.innerHTML = "<span>" + h + "</span>"; return li; })); ol.hidden = !lista.length; }
   function pintarApp() {
     pintarTema();
+    const s = saldo(); $("#app-recargas").textContent = s.quedan === 1 ? "Te queda 1 recarga" : "Te quedan " + cifra(s.quedan) + " recargas";
     $("#app-tablero").hidden = !(E.yo && E.yo.dueno);
     const t = $("#app-titulo"), n = $("#app-nota"), b = $("#app-instalar");
     b.hidden = true; pasos([]);
@@ -1252,12 +1256,77 @@
     } finally { descargando = false; pintarRed(); }
   }
 
+  // RLR · las recargas: 33 gratis y luego juegos de 33 por $99 MXN (un solo precio; se compran 1, 2, 3, 4, 5 o 10)
+  const compra = $("#compra");
+  let juegos = 1, motivoCompra = "";
+  const pesos = (n) => "$" + Number(n).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const saldo = () => Object.assign({ quedan: 33, gratis: 33, porJuego: 33, precio: 99, juegos: [1, 2, 3, 4, 5, 10], compradas: 0 }, (E.yo && E.yo.recargas) || {});
+  const conSesion = () => !!(window.LoginCT && LoginCT.pase && LoginCT.pase());
+  function pintarCompra() {
+    const s = saldo(), n = s.juegos.includes(juegos) ? juegos : 1;
+    $("#c-nota").textContent = motivoCompra === "sin" ? (s.compradas ? "Se acabaron tus recargas. Sigue con otro juego de 33." : "Ya usaste tus " + s.gratis + " recargas gratis. Sigue con un juego de 33.") : s.quedan === 1 ? "Te queda 1 recarga." : "Te quedan " + cifra(s.quedan) + " recargas.";
+    $("#c-juegos").replaceChildren(...s.juegos.map((k) => {
+      const b = crea("button"); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", k === n ? "true" : "false");
+      b.setAttribute("aria-label", k + (k === 1 ? " juego" : " juegos") + ": " + cifra(k * s.porJuego) + " recargas por " + pesos(k * s.precio) + " pesos");
+      b.append(crea("b", "", "×" + k), crea("small", "", cifra(k * s.porJuego)));
+      b.onclick = () => { juegos = k; pintarCompra(); };
+      return b;
+    }));
+    $("#c-cuantas").textContent = cifra(n * s.porJuego) + " recargas";
+    $("#c-monto").textContent = pesos(n * s.precio) + " MXN";
+    const p = $("#c-pagar"); if (!p.disabled) p.textContent = conSesion() ? "Pagar " + pesos(n * s.precio) : "Entra con Google para pagar";
+  }
+  function abrirCompra(motivo) { motivoCompra = motivo || ""; juegos = 1; pintarCompra(); if (!compra.open) compra.showModal(); USO.ev("compra", "abrió" + (motivo ? " · " + motivo : "")); }
+  compra.querySelector("[data-cerrar]").onclick = () => compra.close();
+  compra.addEventListener("click", (ev) => { if (ev.target === compra) compra.close(); });
+  $("#app-comprar").onclick = () => { hoja.close(); abrirCompra(); };
+  $("#c-pagar").onclick = async () => {
+    const p = $("#c-pagar");
+    if (!conSesion()) { guarda.pon("noticias_compra", { juegos, t: Date.now() }); USO.ev("compra", "entrar"); if (window.LoginCT && LoginCT.entrar) LoginCT.entrar(); return; }
+    p.disabled = true; p.textContent = "Abriendo el pago…";
+    try {
+      const r = await api("comprar", { juegos });
+      if (r.entrar) { guarda.pon("noticias_compra", { juegos, t: Date.now() }); LoginCT.entrar(); return; }
+      if (!r.ok) { aviso(r.error || "No se pudo abrir el pago. Intenta otra vez."); return; }
+      USO.ev("compra", "fue a pagar", null, r.monto);
+      location.href = r.url; return;
+    } catch { aviso("No se pudo abrir el pago. Revisa tu conexión."); }
+    finally { setTimeout(() => { p.disabled = false; pintarCompra(); }, 1200); }
+  };
+  // Al volver de pagar: se pregunta cómo quedó (Cobro ya avisó a la casa) y se suma sin recargar la página
+  async function alVolverDeCompra() {
+    const id = PIDE.get("compra");
+    if (!id || !/^[0-9a-f]{18}$/.test(id)) return;
+    for (let i = 0; i < 8; i++) {
+      try {
+        const r = await api("compra?id=" + id);
+        if (r.estado === "pagada") {
+          if (E.yo) { E.yo.recargas = r.saldo; guarda.pon(PERFIL, E.yo); }
+          aviso("Listo: se sumaron " + cifra(r.recargas) + " recargas. Te quedan " + cifra(r.saldo.quedan) + ".", null, null, 8000);
+          if (r.recienSumada) USO.ev("compra", "pagada", null, r.monto);
+          return;
+        }
+        if (r.estado !== "pendiente") { aviso("El pago no se completó. Puedes intentarlo otra vez.", "Comprar", () => abrirCompra(), 8000); return; }
+      } catch (e) { if (/ 40[134]$/.test(e.message)) return; }
+      await new Promise((ok) => setTimeout(ok, i < 3 ? 1500 : 3000));
+    }
+    aviso("Estamos confirmando tu pago. Tus recargas se suman solas en unos minutos.", null, null, 8000);
+  }
+  // Si fue a entrar para comprar, al volver con su cuenta la compra sigue donde la dejó
+  function retomarCompra() {
+    const c = guarda.lee("noticias_compra", null);
+    if (!c || !conSesion() || Date.now() - c.t > 30 * 60_000) return;
+    guarda.pon("noticias_compra", null); juegos = c.juegos || 1;
+    setTimeout(() => { motivoCompra = ""; pintarCompra(); compra.showModal(); }, 600);
+  }
+
   // RLR · arranque
   async function arrancar(alEntrar) {
     const guardado = guarda.lee(PERFIL, null);
     try { E.yo = await api("yo", undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); }
     catch { E.yo = E.yo || guardado || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
-    pintarFiltros(); altoCabeza(); pintarSaludo();
+    pintarFiltros(); altoCabeza(); pintarSaludo(); retomarCompra();
+    if (!alEntrar) alVolverDeCompra();
     // Al abrir no se rehace nada: la lista de la última vez, a la misma altura (salvo que venga del aviso de la recarga)
     const hoy = E.hoy.slice();
     if (alEntrar || DE_RECARGA || ajustes.ver || !restaurar()) await cargar(true);

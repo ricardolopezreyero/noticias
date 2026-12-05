@@ -13,6 +13,7 @@ import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from 
 import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
+import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo } from "./recargas.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
@@ -220,8 +221,21 @@ async function lanzar(env, ctx, quien, forzar = false) {
   const apr = await Promise.race([alDia, new Promise((ok) => setTimeout(() => ok(undefined), 6000))]);
   const { persona, lugar, suyo, stub, apr: aprendido } = await planDe(env, quien, apr);
   const e = await stub.estado(true);
-  if (e.activa && (suyo ? !forzar : e.restante > 150)) return e;
+  if (e.activa && (suyo ? !forzar : e.restante > 150)) return { ...e, recargas: await saldoDe(env, quien.id) };
+  // RLR · cada recarga nueva gasta una de su saldo (33 gratis; luego, juegos de 33 por $99). Unirse a una que ya va no gasta.
+  if (!quien.id) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, "") };
+  if ((await saldoDe(env, quien.id)).quedan <= 0) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
   if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
+  if (!(await gastarRecarga(env, quien.id))) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
+  try {
+    const r = await iniciarRecarga(env, quien, suyo, stub, persona, lugar, forzar, aprendido);
+    if (r && r.nueva === false) await devolverRecarga(env, quien.id);   // se unió a una que ya iba: no cuenta
+    return { ...r, recargas: await saldoDe(env, quien.id) };
+  }
+  catch (err) { await devolverRecarga(env, quien.id); throw err; }
+}
+
+async function iniciarRecarga(env, quien, suyo, stub, persona, lugar, forzar, aprendido) {
   if (!suyo) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
   return stub.iniciar({ quien: quien.id, gustos: conCapa(conLugar(persona?.gustos || GUSTOS_DE_CASA, lugar), await capaDe(env, quien.id)), perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: true, lugar, seguidas: (await seguidasDe(env, quien.id).catch(() => [])).map((x) => x.nombre) });
 }
@@ -299,11 +313,11 @@ async function api(req, env, ctx, url) {
     // La primera vez que entra con su cuenta le llega el correo de bienvenida (el segundo, dos horas después)
     if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre).catch((e) => console.warn("bienvenida", e?.message || e)));
     const [persona, avisos, seguidas, nuevas, medios, apr, cuentas, lugar] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id), lugarDe(env, quien.id)]);
-    const perfil = perfilGuardado(persona), [dueno, capa] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id)]);
+    const perfil = perfilGuardado(persona), [dueno, capa, recargas] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id), saldoDe(env, quien.id)]);
     return json({ cuenta: quien.cuenta, dueno, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
       avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS,
-      capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
+      recargas, capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
       lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
       aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] } });
   }
@@ -366,6 +380,13 @@ async function api(req, env, ctx, url) {
   if (ruta === "prueba-reloj" && env.LOCAL === "1") {
     const llaves = await llavesDe(env), q = url.searchParams, ahora = Number(q.get("t")) || Date.now();
     return json({ personas: await vigilar(env, llaves, Number(q.get("n")) || 3), resumenes: await resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), ahora) });
+  }
+
+  // RLR · cómo quedó una compra: solo la ve quien la hizo (su equipo o su cuenta)
+  if (ruta === "compra" && metodo === "GET" && quien.id) {
+    const c = await confirmarCompra(env, url.searchParams.get("id"));
+    if (!c || (c.quien !== quien.id && !(quien.cuenta && c.correo === quien.correo))) return json({ ok: false }, 404);
+    return json({ ok: true, estado: c.estado, recargas: c.recargas, monto: c.monto, recienSumada: !!c.recienSumada, saldo: await saldoDe(env, c.quien) });
   }
 
   if (metodo !== "POST") return json({ error: "no" }, 404);
@@ -469,6 +490,15 @@ async function api(req, env, ctx, url) {
   if (ruta === "uso") return json(await anotar(env, req, quien, cuerpo));
 
   if (ruta === "recargar") return json(await lanzar(env, ctx, quien));
+
+  // RLR · comprar recargas: juegos de 33 por $99 MXN; el pago va por Cobro SuperLeads y regresa aquí
+  if (ruta === "comprar" && metodo === "POST") return json(await comprar(env, quien, cuerpo.juegos));
+  // Cobro avisa que se pagó (sin secreto, a propósito): aquí no se le cree, se le vuelve a preguntar
+  if (ruta === "webhooks/cobro" && metodo === "POST") {
+    const ref = String(cuerpo.referencia || "");
+    if (/^noticias:[0-9a-f]{18}$/.test(ref)) ctx.waitUntil(confirmarCompra(env, ref.slice(9)).catch(() => {}));
+    return json({ ok: true });
+  }
   if (ruta === "detener") {
     const plan = await planDe(env, quien);
     if (!plan.suyo) return json({ activa: false, restante: 0 }); // la de la casa es de todos: sigue su curso
@@ -559,6 +589,7 @@ async function api(req, env, ctx, url) {
       db.prepare("DELETE FROM capas WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO aprendizaje (quien, datos, senales, cambiado) SELECT ?, datos, senales, cambiado FROM aprendizaje WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM aprendizaje WHERE quien = ?").bind(de),
+      ...adoptarSaldo(db, quien.id, de),
     );
     await db.batch(ordenes);
     return json({ ok: true });
@@ -620,6 +651,7 @@ export default {
       const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];
       if (m % 30 === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
+      tareas.push(conciliar(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },

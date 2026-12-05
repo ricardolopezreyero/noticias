@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=13">
+<link rel="stylesheet" href="/app.css?v=14">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
@@ -252,6 +252,8 @@
     </div>
 
     <div class="a-panel" data-panel="app" hidden>
+      <div class="a-rotulo">Tus recargas</div>
+      <div class="a-recargas"><span id="app-recargas">Te quedan 33 recargas</span><button class="boton" type="button" id="app-comprar">Comprar más</button></div>
       <div class="a-rotulo">Apariencia</div>
       <div class="a-tema" id="a-tema" role="group" aria-label="Apariencia">
         <button type="button" data-tema="claro"><span class="muestra claro" aria-hidden="true"><i></i><i></i></span>Claro</button>
@@ -268,6 +270,20 @@
       <a class="boton a-tablero" id="app-tablero" href="/tablero" hidden>Tablero de uso</a>
       <p class="a-privado">Para mejorar la app guardamos cómo se usa: el equipo y el navegador, la IP y la ciudad aproximada, lo que tocas y cuánto tiempo. No se vende ni se comparte.</p>
     </div>
+  </div>
+</dialog>
+
+<dialog class="hoja compra" id="compra" aria-labelledby="c-titulo">
+  <div class="a-caja">
+    <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="c-titulo">Tus recargas</h2>
+    <p class="c-nota" id="c-nota"></p>
+    <div class="c-precio"><b>$99</b><span>MXN por cada 33 recargas<br>Un solo precio, sin mensualidades</span></div>
+    <div class="c-rotulo" id="c-rotulo">¿Cuántos juegos de 33?</div>
+    <div class="c-juegos" id="c-juegos" role="radiogroup" aria-labelledby="c-rotulo"></div>
+    <div class="c-total"><span id="c-cuantas">33 recargas</span><b id="c-monto">$99.00 MXN</b></div>
+    <button class="boton principal c-pagar" id="c-pagar" type="button">Pagar $99.00</button>
+    <p class="c-pie">Pago con tarjeta. Aparece a nombre de SuperLeads. Tus recargas se suman en cuanto se confirma el pago y no caducan.</p>
   </div>
 </dialog>
 
@@ -355,7 +371,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=13" defer></script>
+<script src="/app.js?v=14" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>
