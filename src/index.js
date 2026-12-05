@@ -62,7 +62,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ?
     LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
     WHERE ${cond.join(" AND ")}
-    ORDER BY (a.calidad >= 9) DESC, ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 800`).bind(...args).all();
+    ORDER BY (a.calidad >= 8 OR (a.tema IN ('mundo', 'mexico') AND a.calidad >= 6)) DESC, ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 1200`).bind(...args).all();
 
   // Lo aprendido de lo que abre, guarda, quita y deja pasar (de siempre, con lo reciente pesando más)
   const [modelo, quitadas, suyos] = o.guardadas || !quien.id ? [null, [], []]
@@ -81,16 +81,17 @@ async function armarFeed(env, quien, propio, perfil, o) {
   else {
     filas.sort((a, b) => b.pre - a.pre);
     agrupar(filas);
+    for (const x of filas) x.grupo.cmax = Math.max(x.grupo.cmax || 0, x.cal); // la nota mejor calificada de cada historia
     for (const x of filas) {
       let pts = o.tono === "mala" ? 35 + 4.5 * x.cal + 0.25 * x.gusto - (x.foto ? 0 : 6) : x.pre;
       pts += aprendido(modelo, x);
       if (esDeSusMedios(suyos, x.d)) pts += 8;                                                  // de sus medios favoritos
       pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
       if (!o.tono && x.tono === "mala") pts -= 6;                                              // en «Todas», lo malo necesita más mérito
-      // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: muy alta calidad y contada por varios medios
-      const cobertura = x.grupo ? x.grupo.medios.size : 1, quitoParecida = aprendido(modelo, x) < -10;
-      x.mundo = x.lugar === 0 && !quitoParecida && o.tono !== "buena" && ((x.cal >= 9 && cobertura >= 3) || (x.cal >= 10 && cobertura >= 2)) ? 1 : 0;
-      if (x.mundo) pts = Math.max(pts, x.cal >= 10 ? 82 : 76);
+      // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: la cuentan muchos medios a la vez, o varios y es de portada
+      const cobertura = x.grupo.medios.size, cmax = x.grupo.cmax, quitoParecida = aprendido(modelo, x) < -10;
+      x.mundo = x.lugar === 0 && !quitoParecida && o.tono !== "buena" && ((cmax >= 6 && cobertura >= 5) || (cmax >= 7 && cobertura >= 3) || (cmax >= 9 && cobertura >= 2)) ? 1 : 0;
+      if (x.mundo) pts = Math.max(pts, Math.min(x.gusto >= 45 ? 90 : 81, 70 + cmax + 2 * cobertura)); // si no es de sus temas, entra pero sin acaparar
       x.pts = tope(Math.round(pts), 0, 100);
       x.yaVista = x.visto || x.clic || x.voto > 0 || (x.lugar > 0 && x.grupo.visto);
     }

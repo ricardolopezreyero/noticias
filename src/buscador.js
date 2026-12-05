@@ -208,7 +208,7 @@ export class Buscador extends DurableObject {
     if ((st.exactas || 0) >= TOPE_EXACTAS) return 0;
     const env = this.conGasto(st), ahora = Date.now(), ya = new Set(st.intentos || []);
     const r = await env.DB.prepare(`SELECT a.id FROM afinidad u JOIN articulos a ON a.id = u.art
-      WHERE u.quien = ? AND (COALESCE(u.fino, u.puntaje) >= 72 OR a.calidad >= 9) AND u.voto >= 0 AND a.importante IS NULL AND a.titulo IS NOT NULL AND a.calidad >= 3 AND a.publicado > ?
+      WHERE u.quien = ? AND (COALESCE(u.fino, u.puntaje) >= 72 OR a.calidad >= 8) AND u.voto >= 0 AND a.importante IS NULL AND a.titulo IS NOT NULL AND a.calidad >= 3 AND a.publicado > ?
       ORDER BY COALESCE(u.fino, u.puntaje) + a.calidad * 2 DESC, a.publicado DESC LIMIT 16`).bind(st.quien, ahora - DIAS * 864e5).all();
     const ids = r.results.map((x) => x.id).filter((id) => !ya.has(id)).slice(0, REDACTA);
     if (!ids.length) return 0;
@@ -319,7 +319,7 @@ export class Buscador extends DurableObject {
         ordenes.push(punto.bind(st.quien, f.id, puntaje, c.interes, ahora));
         st.calificadas++;
         if (calidad >= 3 && puntajeBase(gustoDe(puntaje, null), calidad) >= CORTE) { st.paraTi++; buenas.push(f); }
-        else if (calidad >= 9) buenas.push(f); // lo más importante del mundo también lleva foto
+        else if (calidad >= 8) buenas.push(f); // lo más importante del mundo también lleva foto
       });
     });
     for (const g of trozos(ordenes, 60)) await db.batch(g);
