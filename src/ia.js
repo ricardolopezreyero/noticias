@@ -59,9 +59,10 @@ export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 600
       const r = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST", signal: corte.signal,
         headers: { "content-type": "application/json", authorization: "Bearer " + llave },
-        body: JSON.stringify({ model: MODELO, messages: mensajes, response_format: { type: "json_object" }, temperature: temp, max_tokens: tokens }),
+        // Sin «pensar»: el editor contesta directo (pensando tarda más, cuesta más y se le corta el JSON)
+        body: JSON.stringify({ model: MODELO, messages: mensajes, thinking: { type: "disabled" }, response_format: { type: "json_object" }, temperature: temp, max_tokens: tokens }),
       });
-      if (r.ok) { const j = await r.json(); anotar(env, j); const o = aObjeto(j?.choices?.[0]?.message?.content); if (o) return o; console.warn("editor: respuesta sin forma"); }
+      if (r.ok) { const j = await r.json(); anotar(env, j); const o = aObjeto(j?.choices?.[0]?.message?.content); if (o) return o; console.warn("editor: respuesta sin forma", j?.choices?.[0]?.finish_reason || ""); }
       else {
         console.warn("editor: estado", r.status, (await r.text().catch(() => "")).slice(0, 160));
         if (r.status === 401 || r.status === 402 || r.status === 403) descansaHasta = Date.now() + 15 * 60000;
