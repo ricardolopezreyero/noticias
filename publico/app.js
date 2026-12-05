@@ -28,6 +28,7 @@
   if (HOY.length) ajustes.ver = "";
   if (["personas", "guardadas"].includes(PIDE.get("ver"))) ajustes.ver = PIDE.get("ver");
   if (PIDE.get("ajustes")) ajustes._abrir = PIDE.get("ajustes");
+  if (PIDE.get("bienvenida")) ajustes.bienvenida = 0;
   if (location.search) history.replaceState(history.state, "", "/");
   ajustes.visitas = (ajustes.visitas || 0) + 1; ponAjustes();
   const COMO_APP = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -46,6 +47,17 @@
     const r = await fetch("/api/" + ruta, o);
     if (!r.ok) throw new Error("api " + r.status);
     return r.json();
+  }
+
+  // Para el audio y los archivos: van tal cual, sin pasar por JSON
+  async function apiCrudo(ruta, cuerpo, extra) {
+    const h = Object.assign({ "x-equipo": EQUIPO }, extra || {});
+    const pase = window.LoginCT && LoginCT.pase && LoginCT.pase();
+    if (pase) h.authorization = "Bearer " + pase;
+    const r = await fetch("/api/" + ruta, { method: "POST", headers: h, body: cuerpo });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error("api " + r.status); e.codigo = j.error || ""; throw e; }
+    return j;
   }
 
   let relojAviso = 0;
@@ -333,6 +345,7 @@
     hoja.querySelectorAll(".a-panel").forEach((x) => { x.hidden = x.dataset.panel !== p; });
     ajustes.panel = p; ponAjustes();
     if (p === "personas") pintarPersonas();
+    if (p === "gustos") pintarMedios();
     if (p === "avisos") pintarAvisos();
     if (p === "app") pintarApp();
   }
@@ -346,7 +359,8 @@
   hoja.querySelectorAll(".a-pestanas button").forEach((b) => { b.onclick = () => panel(b.dataset.p); });
   hoja.querySelector("[data-cerrar]").onclick = () => hoja.close();
   hoja.addEventListener("click", (ev) => { if (ev.target === hoja) hoja.close(); });
-  $("#g-ideas").append(...IDEAS.map((t) => { const b = crea("button", "", t); b.type = "button"; b.onclick = () => { const v = texto.value.trim(); texto.value = v ? v.replace(/[.,;\s]+$/, "") + ", " + t.toLowerCase() : t; b.remove(); }; return b; }));
+  function ideasEn(caja, campo) { caja.replaceChildren(...IDEAS.map((t) => { const b = crea("button", "", t); b.type = "button"; b.onclick = () => { const v = campo.value.trim(); campo.value = v ? v.replace(/[.,;\s]+$/, "") + ", " + t.toLowerCase() : t; b.remove(); }; return b; })); }
+  ideasEn($("#g-ideas"), texto);
   async function guardarGustos(valor) {
     const b = $("#g-guardar"), rotulo = b.textContent; b.disabled = true; b.textContent = "Guardando…";
     try {
@@ -362,24 +376,182 @@
   $("#g-forma").addEventListener("submit", (ev) => { ev.preventDefault(); guardarGustos(texto.value.trim()); });
   $("#g-casa").onclick = () => guardarGustos("");
 
+  // RLR · el texto aparece poco a poco, como si se fuera tecleando
+  function escribir(campo, nuevo) {
+    return new Promise((listo) => {
+      const base = campo.value.trim(), inicio = base ? base + (/[.!?…]$/.test(base) ? " " : ". ") : "";
+      const paso = Math.max(1, Math.round(nuevo.length / 80)); let i = 0;
+      campo.classList.add("escribe");
+      (function tecla() {
+        i = Math.min(nuevo.length, i + paso); campo.value = inicio + nuevo.slice(0, i); campo.scrollTop = campo.scrollHeight;
+        if (i < nuevo.length) setTimeout(tecla, 16); else { campo.classList.remove("escribe"); listo(); }
+      })();
+    });
+  }
+  const recorta = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+
+  // RLR · dictar y subir archivos: cada caja de gustos trae su micrófono con onditas y su clip
+  const PUEDE_DICTAR = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  function prepararCaja(caja) {
+    const campo = caja.querySelector("textarea"), mic = caja.querySelector("[data-mic]"), voz = caja.querySelector(".g-voz");
+    const lienzo = voz.querySelector("canvas"), vivo = voz.querySelector(".g-vivo"), estado = caja.querySelector("[data-estado]"), archivo = caja.querySelector("[data-archivo]");
+    let g = null;
+    if (!PUEDE_DICTAR) mic.hidden = true;
+    mic.onclick = () => (g ? parar() : empezar());
+
+    async function empezar() {
+      let flujo;
+      try { flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+      catch (e) { aviso(e && e.name === "NotAllowedError" ? "Para dictar, permite el micrófono en tu navegador." : "No encontré un micrófono en este equipo."); return; }
+      const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+      let rec;
+      try { rec = new MediaRecorder(flujo, tipo ? { mimeType: tipo, audioBitsPerSecond: 32000 } : undefined); } catch { rec = new MediaRecorder(flujo); }
+      const Ctx = window.AudioContext || window.webkitAudioContext, ctx = Ctx ? new Ctx() : null;
+      let an = null;
+      if (ctx) { an = ctx.createAnalyser(); an.fftSize = 256; an.smoothingTimeConstant = 0.7; ctx.createMediaStreamSource(flujo).connect(an); if (ctx.state === "suspended") ctx.resume().catch(() => {}); }
+      g = { rec, flujo, ctx, trozos: [], tipo: (rec.mimeType || tipo || "audio/webm").split(";")[0], inicio: Date.now(), parcialEn: Date.now() - 800, enVuelo: false, cuadro: 0 };
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size && g) { g.trozos.push(ev.data); parcial(); } };
+      rec.onstop = terminar;
+      rec.start(1000);
+      caja.classList.add("graba"); voz.hidden = false; vivo.textContent = "Te escucho…"; vivo.classList.add("tenue");
+      mic.querySelector("span").textContent = "Listo"; mic.setAttribute("aria-pressed", "true");
+      g.tope = setTimeout(parar, 120000);
+      dibujar(an);
+    }
+    function parar() { if (!g || g.rec.state === "inactive") return; clearTimeout(g.tope); try { g.rec.stop(); } catch { terminar(); } }
+
+    // Mientras habla, cada pocos segundos aparece lo que va diciendo
+    async function parcial() {
+      const yo = g;
+      if (!yo || yo.enVuelo || Date.now() - yo.parcialEn < 2800 || yo.rec.state !== "recording") return;
+      yo.enVuelo = true; yo.parcialEn = Date.now();
+      try { const r = await apiCrudo("dictado?parcial=1", new Blob(yo.trozos, { type: yo.tipo }), { "content-type": yo.tipo }); if (g === yo && r.texto) { vivo.textContent = r.texto; vivo.classList.remove("tenue"); } } catch {}
+      yo.enVuelo = false;
+    }
+
+    async function terminar() {
+      const yo = g; if (!yo) return; g = null;
+      cancelAnimationFrame(yo.cuadro); yo.flujo.getTracks().forEach((t) => t.stop()); if (yo.ctx) yo.ctx.close().catch(() => {});
+      mic.querySelector("span").textContent = "Dictar"; mic.removeAttribute("aria-pressed"); caja.classList.remove("graba");
+      const audio = new Blob(yo.trozos, { type: yo.tipo });
+      if (audio.size < 1500 || Date.now() - yo.inicio < 1000) { voz.hidden = true; return; }
+      caja.classList.add("piensa"); vivo.textContent = "Escribiendo lo que dijiste…"; vivo.classList.add("tenue");
+      try {
+        const r = await apiCrudo("dictado", audio, { "content-type": yo.tipo });
+        voz.hidden = true; caja.classList.remove("piensa");
+        if (r.texto) await escribir(campo, r.texto); else aviso("No alcancé a oírte. Intenta otra vez, un poco más cerca.");
+      } catch (e) { voz.hidden = true; caja.classList.remove("piensa"); aviso(e.codigo === "tope" ? "Por hoy ya dictaste mucho; puedes escribirlo." : "No pude escribir lo que dijiste. Intenta otra vez."); }
+    }
+
+    // Las onditas: barras que crecen con la voz, del centro hacia los lados
+    function dibujar(an) {
+      const c = lienzo.getContext("2d"), datos = an ? new Uint8Array(an.frequencyBinCount) : null, onda = an ? new Uint8Array(an.fftSize) : null, px = devicePixelRatio || 1;
+      const W = (lienzo.width = Math.max(200, lienzo.clientWidth * px)), H = (lienzo.height = Math.max(40, lienzo.clientHeight * px));
+      const N = Math.max(18, Math.min(48, Math.round(W / (14 * px)))), hueco = W / N, alto = new Array(N).fill(0.05);
+      const yo = g;
+      (function cuadro() {
+        if (g !== yo) return;
+        c.clearRect(0, 0, W, H);
+        // Qué tan fuerte habla (para toda la onda) y en qué tonos (para que cada barra se mueva distinto)
+        let nivel = 0.25;
+        if (an) { an.getByteFrequencyData(datos); an.getByteTimeDomainData(onda); let q = 0; for (let j = 0; j < onda.length; j++) { const d = (onda[j] - 128) / 128; q += d * d; } nivel = Math.min(1, Math.sqrt(q / onda.length) * 5); }
+        const t = Date.now() / 1000;
+        for (let i = 0; i < N; i++) {
+          const k = Math.abs(i - (N - 1) / 2) / (N / 2);
+          const tono = datos ? datos[1 + Math.floor((1 - k) * 22 + (i % 3))] / 255 : 0.5 + 0.5 * Math.sin(t * 3 + i);
+          const v = nivel * (1 - k * 0.55) * (0.55 + 0.45 * tono) * (0.85 + 0.15 * Math.sin(t * 9 + i * 1.7));
+          alto[i] += (Math.max(0.05, v) - alto[i]) * 0.32;
+          const h = Math.max(3 * px, alto[i] * H * 0.95), w = hueco * 0.5, x = i * hueco + (hueco - w) / 2, y = (H - h) / 2;
+          c.globalAlpha = 0.45 + Math.min(0.55, alto[i]); c.fillStyle = "#f7931a"; c.beginPath();
+          if (c.roundRect) c.roundRect(x, y, w, h, w / 2); else c.rect(x, y, w, h);
+          c.fill();
+        }
+        yo.cuadro = requestAnimationFrame(cuadro);
+      })();
+    }
+
+    // Un archivo: se lee, se sacan sus temas y no se guarda
+    archivo.onchange = async () => {
+      const f = archivo.files && archivo.files[0]; archivo.value = "";
+      if (!f) return;
+      if (f.size > 8e6) { aviso("Ese archivo pesa más de 8 MB. Prueba con uno más ligero."); return; }
+      estado.textContent = "Leyendo «" + recorta(f.name, 26) + "»…"; caja.classList.add("piensa");
+      try {
+        const r = await apiCrudo("archivo", f, { "content-type": f.type || "application/octet-stream", "x-nombre": encodeURIComponent(f.name.slice(0, 80)) });
+        if (r.gustos) await escribir(campo, r.gustos);
+        if (r.medios && r.medios.length) sugerirMedios(r.medios);
+        estado.textContent = r.gustos ? "Listo. Agregué lo que encontré; el archivo no se guarda." : "";
+        if (!r.gustos) aviso("No encontré temas en ese archivo.");
+      } catch (e) {
+        estado.textContent = "";
+        aviso(e.codigo === "ilegible" ? "No pude leer ese archivo. Prueba con un PDF, una foto o un documento." : e.codigo === "tope" ? "Por hoy ya subiste varios archivos." : e.codigo === "grande" ? "Ese archivo pesa más de 8 MB." : "No pude leer el archivo. Intenta otra vez.");
+      } finally { caja.classList.remove("piensa"); setTimeout(() => { if (estado.textContent.startsWith("Listo")) estado.textContent = ""; }, 7000); }
+    };
+  }
+  document.querySelectorAll("[data-gustos]").forEach(prepararCaja);
+
+  // RLR · medios favoritos
+  function pintarMedios() {
+    const lista = (E.yo && E.yo.medios) || [];
+    document.querySelectorAll("[data-lista-medios]").forEach((ul) => {
+      ul.replaceChildren(...lista.map((m) => {
+        const li = crea("li"); li.append(crea("span", "ini", iniciales(m.nombre.replace(/^(el|la|the)\s+/i, "")) || "•"));
+        const t = crea("div", "m-texto"); t.append(crea("b", "", m.nombre), crea("small", "", m.dominio)); li.append(t);
+        const q = crea("button"); q.type = "button"; q.innerHTML = X; q.title = "Quitar"; q.setAttribute("aria-label", "Quitar " + m.nombre);
+        q.onclick = async () => { li.style.opacity = ".4"; try { const r = await api("medios", { quitar: m.dominio }); E.yo.medios = r.medios; pintarMedios(); } catch { li.style.opacity = ""; aviso("No se pudo. Intenta otra vez."); } };
+        li.append(q); return li;
+      }));
+      if (!lista.length) ul.append(crea("li", "vacia", "Aún no agregas medios"));
+    });
+  }
+  async function agregarMedio(nombre, boton) {
+    if (boton) boton.disabled = true;
+    try {
+      const r = await api("medios", { agregar: nombre });
+      if (r.error === "tope") aviso("Ya tienes el máximo de medios. Quita uno para agregar otro.");
+      else if (r.error === "tope-dia") aviso("Por hoy ya agregaste muchos.");
+      else if (r.error) aviso("No encontré «" + recorta(nombre, 30) + "». Prueba con su sitio, por ejemplo: reforma.com");
+      else { E.yo.medios = r.medios; pintarMedios(); aviso("Listo: " + r.medio.nombre + "."); return true; }
+    } catch { aviso("No se pudo. Intenta otra vez."); }
+    finally { if (boton) boton.disabled = false; }
+    return false;
+  }
+  document.querySelectorAll("form[data-forma-medios]").forEach((forma) => forma.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const campo = forma.querySelector("input"), b = forma.querySelector("button"), v = campo.value.trim();
+    if (v.length < 2) { campo.focus(); return; }
+    const rotulo = b.textContent; b.textContent = "Buscando…";
+    if (await agregarMedio(v, b)) campo.value = "";
+    b.textContent = rotulo;
+  }));
+  function sugerirMedios(nombres) {
+    const ya = ((E.yo && E.yo.medios) || []).map((m) => m.nombre.toLowerCase());
+    document.querySelectorAll("[data-sugeridos]").forEach((div) => {
+      div.replaceChildren(...nombres.filter((n) => !ya.includes(n.toLowerCase())).map((n) => { const b = crea("button", "", n); b.type = "button"; b.onclick = async () => { if (await agregarMedio(n, b)) { b.remove(); div.hidden = !div.children.length; } }; return b; }));
+      div.hidden = !div.children.length;
+    });
+  }
+
   // RLR · personas que sigue
   const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function iniciales(n) { const p = n.split(" ").filter(Boolean); return ((p[0] || "")[0] + ((p[1] || "")[0] || "")).toUpperCase(); }
   function pintarPersonas() {
-    const lista = $("#p-lista"), gente = (E.yo && E.yo.seguidas) || [];
-    lista.replaceChildren(...gente.map((s) => {
-      const li = crea("li"); li.append(crea("span", "ini", iniciales(s.nombre)), crea("b", "", s.nombre));
-      const q = crea("button"); q.type = "button"; q.innerHTML = X; q.title = "Dejar de seguir"; q.setAttribute("aria-label", "Dejar de seguir a " + s.nombre);
-      q.onclick = async () => { li.style.opacity = ".4"; try { const r = await api("personas", { quitar: s.clave }); E.yo.seguidas = r.seguidas; E.yo.nuevasPersonas = r.nuevasPersonas; pintarPersonas(); pintarCuentaPersonas(); if (ajustes.ver === "personas") cargar(true); } catch { li.style.opacity = ""; aviso("No se pudo. Intenta otra vez."); } };
-      li.append(q); return li;
-    }));
-    if (!gente.length) lista.append(crea("li", "vacia", "Aún no sigues a nadie"));
+    const gente = (E.yo && E.yo.seguidas) || [];
+    document.querySelectorAll("[data-lista-personas]").forEach((lista) => {
+      lista.replaceChildren(...gente.map((s) => {
+        const li = crea("li"); li.append(crea("span", "ini", iniciales(s.nombre)), crea("b", "", s.nombre));
+        const q = crea("button"); q.type = "button"; q.innerHTML = X; q.title = "Dejar de seguir"; q.setAttribute("aria-label", "Dejar de seguir a " + s.nombre);
+        q.onclick = async () => { li.style.opacity = ".4"; try { const r = await api("personas", { quitar: s.clave }); E.yo.seguidas = r.seguidas; E.yo.nuevasPersonas = r.nuevasPersonas; pintarPersonas(); pintarCuentaPersonas(); if (ajustes.ver === "personas") cargar(true); } catch { li.style.opacity = ""; aviso("No se pudo. Intenta otra vez."); } };
+        li.append(q); return li;
+      }));
+      if (!gente.length) lista.append(crea("li", "vacia", "Aún no sigues a nadie"));
+    });
     $("#p-pie").hidden = !gente.length;
     $("#p-cuenta").textContent = gente.length + (gente.length === 1 ? " persona" : " personas") + " de " + ((E.yo && E.yo.topeSeguidas) || 25);
   }
-  $("#p-forma").addEventListener("submit", async (ev) => {
+  document.querySelectorAll("form[data-forma-personas]").forEach((forma) => forma.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const campo = $("#p-nombre"), nombre = campo.value.trim(), b = $("#p-seguir");
+    const campo = forma.querySelector("input"), nombre = campo.value.trim(), b = forma.querySelector("button");
     if (nombre.split(/\s+/).length < 2) { aviso("Escribe nombre y apellido."); campo.focus(); return; }
     b.disabled = true; b.textContent = "Buscando…";
     try {
@@ -394,7 +566,7 @@
       }
     } catch { aviso("No se pudo. Intenta otra vez."); }
     finally { b.disabled = false; b.textContent = "Seguir"; }
-  });
+  }));
   $("#p-ver").onclick = () => { hoja.close(); ajustes.ver = "personas"; aplicar(); };
 
   // RLR · avisos: el resumen de dos horas y lo de las personas, en este equipo
@@ -425,29 +597,32 @@
       return;
     }
     hero.hidden = false; filas.hidden = true;
-    nota.textContent = "A las " + horasTexto(a) + ". Y al instante si sale algo de las personas que sigues.";
+    nota.textContent = "A las " + horasTexto(a) + ", cada una con lo esencial. Y al instante si sale algo de las personas que sigues.";
     btn.textContent = "Activar avisos"; btn.onclick = activarAvisos;
     if (IOS && !COMO_APP) { nota.textContent = "En iPhone los avisos llegan a la app. Instálala primero en tu pantalla de inicio; toma diez segundos."; btn.textContent = "Ver cómo instalarla"; btn.onclick = () => panel("app"); }
     else if (!PUEDE_AVISAR) { nota.textContent = "Este navegador no recibe avisos. Ábrela en Chrome, Edge o Safari."; btn.hidden = true; }
     else if (Notification.permission === "denied") { nota.textContent = "Los avisos están bloqueados para esta página. Permítelos en los ajustes del navegador y vuelve aquí."; btn.hidden = true; }
   }
 
-  async function activarAvisos() {
-    const btn = $("#av-activar"); btn.disabled = true; btn.textContent = "Activando…";
+  // RLR · pedir permiso y dar de alta este equipo (desde Ajustes o desde la bienvenida)
+  async function suscribir(btn, horas) {
+    btn.disabled = true; btn.textContent = "Activando…";
     try {
       if (!E.yo || !E.yo.llave) throw new Error("llave");
       const permiso = await Notification.requestPermission();
-      if (permiso !== "granted") { aviso(permiso === "denied" ? "Quedaron bloqueados. Se pueden permitir en los ajustes del navegador." : "Cuando quieras, aquí los activas."); return; }
+      if (permiso !== "granted") { aviso(permiso === "denied" ? "Quedaron bloqueados. Se pueden permitir en los ajustes del navegador." : "Cuando quieras, en Ajustes los activas."); return false; }
       const r = registro || (await registrar()) || (await navigator.serviceWorker.ready);
       let sub = await r.pushManager.getSubscription();
       if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llaveDe(E.yo.llave) });
-      const a = E.yo.avisos || {};
-      const res = await api("avisos", { sub: sub.toJSON(), zona: zona(), hora1: a.hora1 ?? 480, hora2: a.hora2 ?? 1140, resumen: 1, personas: 1 });
+      const a = Object.assign({}, E.yo.avisos || {}, horas || {});
+      const res = await api("avisos", { sub: sub.toJSON(), zona: zona(), hora1: a.hora1 ?? 480, hora2: a.hora2 ?? 1140, resumen: 1, personas: a.personas ?? 1 });
       E.yo.avisos = res.avisos; ajustes.avisos = res.avisos; ponAjustes(); guarda.pon("noticias_avisos_aqui", true);
-      aviso("Listo. Te llegan a las " + horasTexto(res.avisos) + ".");
-    } catch { aviso("No pude activar los avisos en este equipo. Intenta otra vez."); }
-    finally { btn.disabled = false; pintarAvisos(); }
+      aviso("Listo. Tus ciclos llegan a las " + horasTexto(res.avisos) + ".");
+      return true;
+    } catch { aviso("No pude activar los avisos en este equipo. Intenta otra vez."); return false; }
+    finally { btn.disabled = false; }
   }
+  async function activarAvisos() { await suscribir($("#av-activar")); pintarAvisos(); }
 
   let relojAvisos = 0;
   function guardarAvisos() {
@@ -457,7 +632,7 @@
     $("#av-horas").classList.toggle("apagado", !c.resumen);
     E.yo.avisos = Object.assign(E.yo.avisos || {}, c);
     clearTimeout(relojAvisos);
-    relojAvisos = setTimeout(async () => { try { const r = await api("avisos", c); E.yo.avisos = r.avisos; ajustes.avisos = r.avisos; ponAjustes(); aviso(c.resumen ? "Guardado. Tus noticias llegan a las " + horasTexto(r.avisos) + "." : "Guardado."); } catch { aviso("No se pudo guardar. Intenta otra vez."); } }, 700);
+    relojAvisos = setTimeout(async () => { try { const r = await api("avisos", c); E.yo.avisos = r.avisos; ajustes.avisos = r.avisos; ponAjustes(); aviso(c.resumen ? "Guardado. Tus ciclos llegan a las " + horasTexto(r.avisos) + "." : "Guardado."); } catch { aviso("No se pudo guardar. Intenta otra vez."); } }, 700);
   }
   ["#av-resumen", "#av-personas", "#av-h1", "#av-h2"].forEach((s) => $(s).addEventListener("change", guardarAvisos));
   $("#av-apagar").onclick = async () => {
@@ -503,11 +678,60 @@
     else pasos(["En Chrome o Edge, toca el ícono de <b>instalar</b> al final de la barra de direcciones", "En Safari de Mac: menú <b>Archivo → Agregar al Dock</b>"]);
   }
 
+  // RLR · la bienvenida: cinco pantallas la primera vez (o al entrar por primera vez con la cuenta)
+  const bien = $("#bienvenida"), TOTAL_B = 5;
+  let pasoB = 1, horasB = null;
+  ideasEn($("#b-ideas"), $("#b-texto"));
+  function pasoBienvenida(n) {
+    pasoB = Math.max(1, Math.min(TOTAL_B, n));
+    bien.querySelectorAll(".b-paso").forEach((x) => { x.hidden = Number(x.dataset.b) !== pasoB; });
+    bien.querySelectorAll(".b-puntos i").forEach((x, k) => x.classList.toggle("on", k < pasoB));
+    $("#b-atras").hidden = pasoB === 1;
+    $("#b-sigue").textContent = pasoB === 1 ? "Empezar" : pasoB === TOTAL_B ? "Ver mis noticias" : "Siguiente";
+    bien.querySelector("[data-b-saltar]").hidden = pasoB === TOTAL_B;
+    if (pasoB === 5) pintarAvisosB();
+    bien.querySelector(".b-caja").scrollTop = 0;
+    if (matchMedia("(min-width:700px)").matches) { const f = bien.querySelector('.b-paso[data-b="' + pasoB + '"] textarea, .b-paso[data-b="' + pasoB + '"] input[type=text]'); if (f) f.focus(); }
+  }
+  function abrirBienvenida() {
+    if (bien.open) return;
+    const a = (E.yo && E.yo.avisos) || { hora1: 480, hora2: 1140 };
+    $("#b-texto").value = (E.yo && E.yo.gustos) || ""; $("#b-h1").value = aHora(a.hora1); $("#b-h2").value = aHora(a.hora2);
+    horasB = { hora1: a.hora1, hora2: a.hora2 };
+    pintarPersonas(); pintarMedios(); pasoBienvenida(1);
+    if (!bien.open) bien.showModal();
+    bien.querySelector(".b-caja").focus({ preventScroll: true });
+  }
+  async function pintarAvisosB() {
+    const b = $("#b-avisos"), nota = $("#b-nota");
+    b.hidden = false; nota.hidden = true; b.disabled = false; b.textContent = "Activar avisos en este equipo"; b.classList.remove("hecho");
+    const sub = await suscripcion().catch(() => null);
+    if (sub && Notification.permission === "granted") { b.textContent = "Avisos activados en este equipo"; b.classList.add("hecho"); b.disabled = true; return; }
+    if (IOS && !COMO_APP) { b.hidden = true; nota.hidden = false; nota.innerHTML = "En iPhone los avisos llegan a la app: toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>. Ábrela desde su ícono y actívalos en Ajustes."; return; }
+    if (!PUEDE_AVISAR) { b.hidden = true; nota.hidden = false; nota.textContent = "Este navegador no recibe avisos; tus noticias te esperan aquí."; return; }
+    if (Notification.permission === "denied") { b.hidden = true; nota.hidden = false; nota.textContent = "Los avisos están bloqueados para esta página. Se pueden permitir en los ajustes del navegador."; }
+  }
+  const horasDeB = () => { const h1 = aMin($("#b-h1").value), h2 = aMin($("#b-h2").value); return { hora1: h1 ?? 480, hora2: h2 ?? 1140 }; };
+  $("#b-avisos").onclick = async () => { if (await suscribir($("#b-avisos"), horasDeB())) horasB = horasDeB(); pintarAvisosB(); };
+  async function terminarBienvenida() {
+    ajustes.bienvenida = 1; ajustes.saludo = true; ponAjustes();
+    if (bien.open) bien.close();
+    const h = horasDeB();
+    if (horasB && (h.hora1 !== horasB.hora1 || h.hora2 !== horasB.hora2)) api("avisos", Object.assign({ zona: zona() }, h)).then((r) => { E.yo.avisos = r.avisos; }).catch(() => {});
+    const t = $("#b-texto").value.trim();
+    if (t && t !== ((E.yo && E.yo.gustos) || "")) guardarGustos(t);
+    else aviso("Listo. Aquí están tus noticias.");
+  }
+  $("#b-sigue").onclick = () => (pasoB < TOTAL_B ? pasoBienvenida(pasoB + 1) : terminarBienvenida());
+  $("#b-atras").onclick = () => pasoBienvenida(pasoB - 1);
+  bien.querySelector("[data-b-saltar]").onclick = terminarBienvenida;
+  bien.addEventListener("cancel", (ev) => { ev.preventDefault(); terminarBienvenida(); });
+
   // Atajos y cabecera que se recoge al bajar
   addEventListener("keydown", (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || /^(TEXTAREA|INPUT)$/.test(ev.target.tagName)) return;
     if (lector.open) { if (ev.key === "ArrowRight") vecina(1); else if (ev.key === "ArrowLeft") vecina(-1); return; }
-    if (hoja.open) return;
+    if (hoja.open || bien.open) return;
     if (ev.key === "r" || ev.key === "R") recargar(); else if (ev.key === "g" || ev.key === "G") abrirAjustes("gustos");
   });
   let yAntes = 0;
@@ -521,6 +745,7 @@
     await cargar(true);
     sondear(); cuidarAvisos();
     if (hoja.open) panel(ajustes.panel);
+    if (!ajustes.bienvenida && !lector.open) { if (hoja.open) hoja.close(); abrirBienvenida(); return; }
     if (ajustes._abrir) { const p = ajustes._abrir; delete ajustes._abrir; ponAjustes(); abrirAjustes(p); return; }
     if (alEntrar || hoja.open || lector.open) return;
     // Una sugerencia a la vez, y cada una una sola vez
@@ -537,6 +762,6 @@
     if (ahora) { try { await api("adoptar", { equipo: EQUIPO }); } catch {} }
     arrancar(true);
   });
-  if (window.LoginCT && LoginCT.alPrefs) LoginCT.alPrefs(() => { ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = ""; pintarFiltros(); cargar(true); });
+  if (window.LoginCT && LoginCT.alPrefs) LoginCT.alPrefs(() => { ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); if (ajustes.bienvenida && bien.open) bien.close(); if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = ""; pintarFiltros(); cargar(true); });
   arrancar(false);
 })();

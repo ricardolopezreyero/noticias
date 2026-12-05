@@ -1,6 +1,6 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-3";
-const BASE = ["/", "/app.css?v=3", "/app.js?v=3", "/marca.svg", "/icono-192.png?v=3", "/manifest.webmanifest?v=3"];
+const VERSION = "noticias-4";
+const BASE = ["/", "/app.css?v=4", "/app.js?v=4", "/marca.svg", "/icono-192.png?v=3", "/manifest.webmanifest?v=3"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
@@ -29,7 +29,7 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(caches.match(r).then((ya) => { if (ya) { e.waitUntil(fresca.catch(() => {})); return ya; } return fresca; }));
 });
 
-// RLR · un aviso: el resumen abre la app con sus tres noticias arriba; el de una persona abre la nota directo
+// RLR · un aviso por noticia: el título correcto, lo esencial abajo, y al tocarlo abre la nota directo
 self.addEventListener("push", (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { t: "Noticias", b: e.data ? e.data.text() : "" }; }
   const o = { body: d.b || "", icon: "/icono-192.png?v=3", badge: "/insignia.png", tag: d.e || "noticias", renotify: !!d.e && d.e !== "resumen", data: { u: d.u || "/" }, lang: "es-MX", timestamp: Date.now() };

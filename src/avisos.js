@@ -1,6 +1,7 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
 // El resumen: dos avisos al día, a las horas que la persona eligió, con las tres noticias que más le importan.
 import { avisarA } from "./empuje.js";
+import { avisoDeNoticia, cuerpoDe } from "./redaccion.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const HORA = 36e5;
@@ -38,9 +39,7 @@ export async function guardarAvisos(env, quien, c) {
   return v;
 }
 
-const NUMEROS = ["①", "②", "③"];
-const corta = (t, n) => (t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t);
-const momento = (min) => (min < 720 ? "de la mañana" : min < 1170 ? "de la tarde" : "de la noche");
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // RLR · las tres de este momento: lo que mejor puntaje tiene para la persona, que no ha visto ni se le ha avisado
 export async function tresDe(env, fila, armarFeed, ahora) {
@@ -55,21 +54,33 @@ export async function tresDe(env, fila, armarFeed, ahora) {
   return tres;
 }
 
-export function avisoDe(tres, min) {
-  const n = tres.length, foto = tres.find((f) => f.foto);
-  return {
-    t: (n === 1 ? "Tu noticia " : "Tus " + n + " noticias ") + momento(min),
-    b: tres.map((f, i) => (n > 1 ? NUMEROS[i] + " " : "") + corta(f.t, 96)).join("\n"),
-    u: "/?hoy=" + tres.map((f) => f.id).join("."), e: "resumen", i: foto ? "/foto/" + foto.id : "", n,
-  };
+// Lo nuevo de las personas que sigue y que no se le avisó al momento (si eligió recibirlas en sus ciclos)
+async function dePersonas(env, quien, ahora) {
+  return (await env.DB.prepare(`SELECT DISTINCT a.id, s.nombre, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto FROM seguidas s JOIN menciones m ON m.clave = s.clave AND m.vale = 1 JOIN articulos a ON a.id = m.art
+    LEFT JOIN afinidad u ON u.art = a.id AND u.quien = s.quien
+    WHERE s.quien = ? AND a.publicado > ? AND m.creado > ? AND COALESCE(u.visto, 0) = 0 AND COALESCE(u.clic, 0) = 0
+      AND NOT EXISTS (SELECT 1 FROM avisadas v WHERE v.quien = s.quien AND v.art = a.id)
+    ORDER BY a.publicado DESC LIMIT 2`).bind(quien, ahora - 30 * HORA, ahora - 30 * HORA).all()).results;
 }
 
+// RLR · un aviso por noticia: el título correcto arriba y lo esencial abajo; se manda de la última a la primera
+// para que la más importante quede hasta arriba en el teléfono
 export async function mandarResumen(env, llaves, fila, armarFeed, ahora, min, marcar = true) {
   const tres = await tresDe(env, fila, armarFeed, ahora);
-  if (!tres.length) return { enviados: 0, noticias: 0 };
-  const r = await avisarA(env, llaves, fila.quien, avisoDe(tres, min), { vigencia: 6 * 3600, tema: "resumen" });
-  if (marcar && r.enviados) await env.DB.batch(tres.map((f) => env.DB.prepare("INSERT OR IGNORE INTO avisadas (quien, art, creado) VALUES (?, ?, ?)").bind(fila.quien, f.id, ahora)));
-  return { ...r, noticias: tres.length };
+  const personas = await dePersonas(env, fila.quien, ahora).catch(() => []);
+  const lista = personas.map((p) => ({ id: p.id, persona: p.nombre, foto: p.foto })).concat(tres.filter((f) => !personas.some((p) => p.id === f.id)).map((f) => ({ id: f.id, foto: f.foto })));
+  if (!lista.length) return { enviados: 0, noticias: 0 };
+  const textos = await Promise.all(lista.map((x) => avisoDeNoticia(env, x.id, x.persona || "").catch(() => null)));
+  let enviados = 0, equipos = 0, estados = [];
+  for (let i = lista.length - 1; i >= 0; i--) {
+    const x = textos[i]; if (!x) continue;
+    const r = await avisarA(env, llaves, fila.quien, { t: x.t, b: cuerpoDe(x), u: x.u, e: "n-" + lista[i].id, i: lista[i].foto ? "/foto/" + lista[i].id : "" }, { vigencia: 6 * 3600 });
+    enviados += r.enviados || 0; equipos = Math.max(equipos, r.equipos || 0); estados = estados.concat(r.estados || []);
+    if (!r.equipos) break;
+    if (i) await espera(1200);
+  }
+  if (marcar && enviados) await env.DB.batch(lista.map((x) => env.DB.prepare("INSERT OR IGNORE INTO avisadas (quien, art, creado) VALUES (?, ?, ?)").bind(fila.quien, x.id, ahora)));
+  return { enviados, equipos, estados, noticias: lista.length };
 }
 
 // RLR · la vuelta del reloj: a quién le toca su resumen ahora, y a quién hay que salir a buscarle noticias media hora antes

@@ -8,10 +8,13 @@ Un lector de noticias personal: le dices qué te gusta y arma un feed de tarjeta
 ## Qué hace
 
 - **Mis gustos.** Lo escribes como se lo dirías a un amigo («buenas noticias de tecnología, Bitcoin y ping pong; nada de política»). De ahí salen los temas y las búsquedas.
+- **Dictar y subir archivos.** El micrófono escucha (con sus onditas), va mostrando lo que dices y al terminar lo deja bien escrito en tus gustos. Un archivo (PDF, foto, Word, Excel, presentación) se lee, se sacan los temas que te convienen y se descarta: no se guarda.
+- **Medios favoritos.** Por nombre o por sitio («Reforma», «expansion.mx»). Tu búsqueda los revisa primero, busca dentro de ellos lo que te gusta y lo que publican sube 8 puntos en tu feed.
+- **Bienvenida.** Cinco pantallas la primera vez (o al entrar por primera vez con la cuenta): qué es, qué te gusta, tus medios, a quién sigues y tus dos ciclos. Con la cuenta llegan dos correos: para qué sirve (al entrar) y cómo se usa (dos horas después).
 - **Recargar.** Sale a buscar durante cinco minutos: revisa medios y búsquedas en rondas, traduce los titulares al español, separa buenas y malas noticias, descarta ofertas y publirreportajes, y califica cada nota contra tus gustos. Las tarjetas van llegando mientras busca.
 - **Tres secciones.** *Para ti* (el feed con puntaje), *Personas* (todo lo que se publica de quienes sigues) y *Guardadas*. Buenas, todas o malas y los temas filtran *Para ti*; todo se queda como lo dejaste.
-- **Personas.** Escribes el nombre completo de alguien y te llega todo lo que se publique de esa persona, con aviso al instante en cuanto sale.
-- **Avisos.** Dos al día, a las horas que elijas (8:00 y 19:00 de entrada), con las tres noticias más importantes para ti en ese momento. Tocar el aviso abre la app con esas tres arriba.
+- **Personas.** Escribes el nombre completo de alguien y te llega todo lo que se publique de esa persona: al momento, o juntas en tus ciclos si así lo eliges.
+- **Avisos.** Dos ciclos al día, a las horas que elijas (8:00 y 19:00 de entrada): las tres noticias más importantes para ti, cada una en su propio aviso con el título correcto de la noticia y lo esencial de la nota, para enterarte sin abrirla. Tocarlo abre la nota.
 - **App.** Se instala desde el navegador en iPhone, Android o computadora y se abre a pantalla completa, como cualquier app; sin tienda de apps. En iPhone los avisos llegan a la app instalada.
 - **Aprende.** El corazón pide más de eso; «menos así» lo quita y pide menos. Lo que ya viste baja para que arriba siempre haya algo nuevo.
 - **Con o sin cuenta.** Funciona sin entrar. Con el [login de CapitalTorreon](https://login.capitaltorreon.com) tus gustos y lo guardado te siguen a cualquier equipo.
@@ -38,8 +41,9 @@ Tocar una tarjeta abre la nota en su medio, sin pasos intermedios; «Lo importan
 |---|---|
 | **Resumen** | El reloj de la casa corre cada cinco minutos. A cada quien le toca a sus dos horas, en su zona horaria; media hora antes, si tiene gustos propios, sale una búsqueda corta para que llegue fresco. Van las tres de mayor puntaje de las últimas 30 horas que no ha visto ni se le han avisado, de asuntos distintos si se puede. |
 | **Personas** | Cada nombre se vigila una sola vez para toda la casa, con el nombre completo entre comillas en dos buscadores de noticias. Lo que ya existía al seguirla se guarda sin avisar; lo nuevo se avisa al instante, una vez por historia aunque la cuenten varios medios, y solo si el nombre (o sus dos apellidos) viene en el titular o la entrada. |
+| **Texto del aviso** | Se redacta una vez por noticia a partir de la nota completa: título informativo (sin preguntas ni intriga) y el dato central en una o dos oraciones, con el medio al final. Se guarda en `articulos.aviso`. Si el editor no contesta, va el titular y la descripción del medio, nunca un texto inventado. |
 | **Entrega** | Avisos web estándar (RFC 8291 y 8292), cifrados para cada equipo; la mitad privada de la llave vive en la bóveda de la cuenta. Solo se entrega a los servicios de aviso de los navegadores. |
-| **Topes** | 25 personas con cuenta (5 sin cuenta), hasta 8 equipos por persona, 10 avisos de prueba al día. |
+| **Topes** | 25 personas con cuenta (5 sin cuenta), 12 medios favoritos, hasta 8 equipos por persona, 10 avisos de prueba, 40 dictados y 20 archivos al día. |
 
 ## Cómo está hecho
 
@@ -56,9 +60,12 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | El puntaje, lo aprendido y las notas repetidas | `src/puntaje.js` |
 | El resumen de dos horas | `src/avisos.js` |
 | Personas que se siguen | `src/personas.js` |
+| Medios favoritos | `src/medios.js` |
+| El texto de cada aviso | `src/redaccion.js` |
+| Los dos correos de bienvenida | `src/correos.js` |
 | Envío de avisos (cifrado y firma) | `src/empuje.js` |
 | Foto y texto de cada nota | `src/articulo.js` |
-| La base (D1): `articulos`, `afinidad`, `personas`, `cuotas`, `dispositivos`, `avisos`, `seguidas`, `vigiladas`, `menciones`, `avisadas`, `siembras` | `migraciones/` |
+| La base (D1): `articulos`, `afinidad`, `personas`, `cuotas`, `dispositivos`, `avisos`, `seguidas`, `vigiladas`, `menciones`, `avisadas`, `siembras`, `medios_propios`, `correos` | `migraciones/` |
 
 La portada de la casa (lo que ve quien todavía no dice qué le gusta) se refresca sola cada media hora; quien no ha escrito sus gustos comparte esa búsqueda, y lo que abre y guarda la va afinando a su medida.
 

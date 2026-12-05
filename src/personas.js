@@ -6,6 +6,7 @@ import { leerFeed, claveTitulo, idDe } from "./rss.js";
 import { clavesDe, parecidas } from "./puntaje.js";
 import { fotoDe, descripcionDe, textoDe } from "./articulo.js";
 import { avisarA } from "./empuje.js";
+import { avisoDeNoticia, cuerpoDe } from "./redaccion.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const DIA = 864e5;
@@ -106,11 +107,17 @@ export async function revisarNombre(env, v, llaves) {
     if (frescas.length) {
       const siguen = (await db.prepare("SELECT s.quien FROM seguidas s JOIN avisos a ON a.quien = s.quien AND a.personas = 1 WHERE s.clave = ? AND EXISTS (SELECT 1 FROM dispositivos d WHERE d.quien = s.quien) LIMIT 200").bind(v.clave).all()).results;
       const marca = db.prepare("INSERT OR IGNORE INTO avisadas (quien, art, creado) VALUES (?, ?, ?)");
+      // El texto se redacta una vez por nota, aunque la sigan muchas personas
+      const textos = siguen.length ? await Promise.all(frescas.slice(0, AVISOS_POR_NOMBRE).map((f) => avisoDeNoticia(env, f.id, v.nombre).catch(() => null))) : [];
       for (const s of siguen) {
         if (frescas.length <= AVISOS_POR_NOMBRE) {
-          for (const f of frescas) { await avisarA(env, llaves, s.quien, { t: v.nombre, b: f.titulo + (f.fuente ? " · " + f.fuente : ""), u: f.url, e: "p-" + f.id, i: f.imagen ? "/foto/" + f.id : "" }, { urgente: true, vigencia: 86400 }); avisos++; }
+          for (let i = 0; i < frescas.length; i++) {
+            const f = frescas[i], x = textos[i] || { t: f.titulo, b: f.desc || "", f: f.fuente };
+            await avisarA(env, llaves, s.quien, { t: x.t, b: cuerpoDe(x), u: f.url, e: "p-" + f.id, i: f.imagen ? "/foto/" + f.id : "" }, { urgente: true, vigencia: 86400 }); avisos++;
+          }
         } else {
-          await avisarA(env, llaves, s.quien, { t: v.nombre, b: frescas.length + " noticias nuevas · " + frescas[0].titulo, u: "/?ver=personas", e: "p-" + v.clave.replace(/ /g, "-") }, { urgente: true, vigencia: 86400 }); avisos++;
+          const x = textos[0] || { t: frescas[0].titulo, b: "", f: frescas[0].fuente };
+          await avisarA(env, llaves, s.quien, { t: x.t, b: [x.b, "Y " + (frescas.length - 1) + (frescas.length === 2 ? " nota más" : " notas más") + " de " + v.nombre + "."].filter(Boolean).join(" "), u: "/?ver=personas", e: "p-" + v.clave.replace(/ /g, "-") }, { urgente: true, vigencia: 86400 }); avisos++;
         }
         await db.batch(frescas.map((f) => marca.bind(s.quien, f.id, ahora)));
       }

@@ -37,7 +37,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=3">
+<link rel="stylesheet" href="/app.css?v=4">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
@@ -122,25 +122,43 @@
       <button type="button" role="tab" data-p="app">App</button>
     </div>
 
-    <form class="a-panel" data-panel="gustos" id="g-forma">
-      <label class="a-rotulo" for="g-texto">¿Qué te gusta leer?</label>
-      <textarea id="g-texto" rows="5" maxlength="900" placeholder="Escríbelo como se lo dirías a un amigo: «Buenas noticias de tecnología e inteligencia artificial, robots, espacio y Bitcoin. Nada de política ni farándula.»"></textarea>
-      <div class="g-ideas" id="g-ideas" aria-label="Ideas para agregar"></div>
+    <div class="a-panel" data-panel="gustos">
+      <form class="g-forma" id="g-forma">
+        <label class="a-rotulo" for="g-texto">¿Qué te gusta leer?</label>
+      <div class="g-caja" data-gustos>
+        <textarea id="g-texto" rows="5" maxlength="900" placeholder="Escríbelo o díctalo como se lo dirías a un amigo: «Buenas noticias de tecnología e inteligencia artificial, robots, espacio y Bitcoin. Nada de política ni farándula.»"></textarea>
+        <div class="g-voz" hidden><canvas width="600" height="72" aria-hidden="true"></canvas><p class="g-vivo" aria-live="polite"></p></div>
+        <div class="g-herr">
+          <button type="button" class="g-mic" data-mic><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg><span>Dictar</span></button>
+          <label class="g-subir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5l-8.3 8.3a5 5 0 0 1-7-7l8.3-8.3a3.4 3.4 0 0 1 4.8 4.8l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"/></svg><span>Subir archivo</span><input type="file" data-archivo hidden accept=".pdf,.docx,.doc,.xlsx,.xls,.ods,.odt,.pptx,.csv,.txt,.md,.html,.htm,.xml,.json,.jpg,.jpeg,.png,.webp,.svg,application/pdf,image/*,text/*"></label>
+          <span class="g-estado" data-estado></span>
+        </div>
+      </div>
+        <div class="g-ideas" id="g-ideas" aria-label="Ideas para agregar"></div>
+      </form>
+      <div class="a-rotulo">Tus medios favoritos</div>
+      <p class="a-nota">Los reviso primero y cruzo lo que publican con lo que te gusta.</p>
+      <form class="p-forma" data-forma-medios>
+        <input type="text" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Nombre o sitio: Reforma, expansion.mx" aria-label="Medio favorito">
+        <button class="boton principal" type="submit">Agregar</button>
+      </form>
+      <div class="g-ideas m-sugeridos" data-sugeridos hidden></div>
+      <ul class="p-lista m-lista" data-lista-medios></ul>
       <div class="a-pie">
         <button class="boton" type="button" id="g-casa">Volver a lo de la casa</button>
         <span class="esp"></span>
-        <button class="boton principal" type="submit" id="g-guardar">Guardar y buscar</button>
+        <button class="boton principal" type="submit" form="g-forma" id="g-guardar">Guardar y buscar</button>
       </div>
-    </form>
+    </div>
 
     <div class="a-panel" data-panel="personas" hidden>
       <label class="a-rotulo" for="p-nombre">Sigue a quien te importa</label>
-      <p class="a-nota">Te llega todo lo que se publique de ellas, en cuanto sale.</p>
-      <form class="p-forma" id="p-forma">
+      <p class="a-nota">Te llega todo lo que se publique de ellas: al momento o en tus ciclos, como elijas en Avisos.</p>
+      <form class="p-forma" id="p-forma" data-forma-personas>
         <input id="p-nombre" type="text" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Nombre y apellidos">
         <button class="boton principal" type="submit" id="p-seguir">Seguir</button>
       </form>
-      <ul class="p-lista" id="p-lista"></ul>
+      <ul class="p-lista" id="p-lista" data-lista-personas></ul>
       <div class="a-pie" id="p-pie" hidden>
         <span class="a-cuenta" id="p-cuenta"></span>
         <span class="esp"></span>
@@ -151,21 +169,21 @@
     <div class="a-panel" data-panel="avisos" hidden>
       <div class="a-hero" id="av-hero">
         <span class="a-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span>
-        <b>Tus 3 noticias, dos veces al día</b>
-        <p id="av-nota">A las 8:00 y a las 19:00. Y al instante si sale algo de las personas que sigues.</p>
+        <b>Tus noticias, dos veces al día</b>
+        <p id="av-nota">A las 8:00 y a las 19:00, cada una con lo esencial. Y al instante si sale algo de las personas que sigues.</p>
         <button class="boton principal" type="button" id="av-activar">Activar avisos</button>
       </div>
       <div class="a-filas" id="av-filas" hidden>
         <div class="a-fila">
-          <div class="a-texto"><b>Resumen</b><span>Las 3 más importantes para ti</span></div>
+          <div class="a-texto"><b>Tus ciclos</b><span>Las 3 más importantes, cada una en su aviso</span></div>
           <label class="palanca"><input type="checkbox" id="av-resumen"><i></i><span class="oculto">Recibir el resumen</span></label>
         </div>
         <div class="a-horas" id="av-horas">
-          <label>Mañana<input type="time" id="av-h1" step="300" value="08:00"></label>
-          <label>Tarde<input type="time" id="av-h2" step="300" value="19:00"></label>
+          <label>Ciclo de la mañana<input type="time" id="av-h1" step="300" value="08:00"></label>
+          <label>Ciclo de la tarde<input type="time" id="av-h2" step="300" value="19:00"></label>
         </div>
         <div class="a-fila">
-          <div class="a-texto"><b>Personas que sigo</b><span>Al instante, en cuanto sale algo</span></div>
+          <div class="a-texto"><b>Personas que sigo, al momento</b><span id="av-personas-nota">En cuanto sale algo. Apagado, llegan en tus ciclos</span></div>
           <label class="palanca"><input type="checkbox" id="av-personas"><i></i><span class="oculto">Recibir avisos de personas</span></label>
         </div>
         <div class="a-pie">
@@ -188,10 +206,80 @@
   </div>
 </dialog>
 
+<dialog class="bienvenida" id="bienvenida" aria-labelledby="b-titulo-1">
+  <div class="b-caja" tabindex="-1">
+    <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
+
+    <section class="b-paso" data-b="1">
+      <img class="b-logo" src="/icono-192.png?v=3" alt="" width="72" height="72">
+      <h2 id="b-titulo-1">Tus noticias, sin ruido</h2>
+      <p class="b-sub">Un lugar limpio, hecho a tu medida, que te informa en minutos.</p>
+      <ul class="b-lista">
+        <li><b>Sin anuncios ni relleno.</b> Solo lo que te importa.</li>
+        <li><b>Lo esencial en medio minuto.</b> Cada noticia, resumida.</li>
+        <li><b>Mejora contigo.</b> Mientras más la usas, más te conoce.</li>
+      </ul>
+    </section>
+
+    <section class="b-paso" data-b="2" hidden>
+      <h2>¿Qué te gusta leer?</h2>
+      <p class="b-sub">Escríbelo o díctalo, con tus palabras. También puedes subir un archivo de tu trabajo.</p>
+      <div class="g-caja" data-gustos>
+        <textarea id="b-texto" rows="5" maxlength="900" placeholder="«Inteligencia artificial, negocios en México, Bitcoin y ping pong. Nada de política.»"></textarea>
+        <div class="g-voz" hidden><canvas width="600" height="72" aria-hidden="true"></canvas><p class="g-vivo" aria-live="polite"></p></div>
+        <div class="g-herr">
+          <button type="button" class="g-mic" data-mic><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg><span>Dictar</span></button>
+          <label class="g-subir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5l-8.3 8.3a5 5 0 0 1-7-7l8.3-8.3a3.4 3.4 0 0 1 4.8 4.8l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"/></svg><span>Subir archivo</span><input type="file" data-archivo hidden accept=".pdf,.docx,.doc,.xlsx,.xls,.ods,.odt,.pptx,.csv,.txt,.md,.html,.htm,.xml,.json,.jpg,.jpeg,.png,.webp,.svg,application/pdf,image/*,text/*"></label>
+          <span class="g-estado" data-estado></span>
+        </div>
+      </div>
+      <div class="g-ideas" id="b-ideas" aria-label="Ideas para agregar"></div>
+    </section>
+
+    <section class="b-paso" data-b="3" hidden>
+      <h2>Tus medios favoritos</h2>
+      <p class="b-sub">Los reviso primero y cruzo lo que publican con lo que te gusta. Opcional.</p>
+      <form class="p-forma" data-forma-medios>
+        <input type="text" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Nombre o sitio: Reforma, expansion.mx" aria-label="Medio favorito">
+        <button class="boton principal" type="submit">Agregar</button>
+      </form>
+      <div class="g-ideas m-sugeridos" data-sugeridos hidden></div>
+      <ul class="p-lista m-lista" data-lista-medios></ul>
+    </section>
+
+    <section class="b-paso" data-b="4" hidden>
+      <h2>Personas que quieres seguir</h2>
+      <p class="b-sub">Cuando salgan en una noticia, te enteras. Opcional.</p>
+      <form class="p-forma" data-forma-personas>
+        <input type="text" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Nombre y apellidos" aria-label="Nombre y apellidos">
+        <button class="boton principal" type="submit">Seguir</button>
+      </form>
+      <ul class="p-lista" data-lista-personas></ul>
+    </section>
+
+    <section class="b-paso" data-b="5" hidden>
+      <h2>Tus dos ciclos</h2>
+      <p class="b-sub">Tus noticias más importantes llegan en orden, dos veces al día, cada una con lo esencial.</p>
+      <div class="a-horas">
+        <label>Ciclo de la mañana<input type="time" id="b-h1" step="300" value="08:00"></label>
+        <label>Ciclo de la tarde<input type="time" id="b-h2" step="300" value="19:00"></label>
+      </div>
+      <button class="boton b-activar" type="button" id="b-avisos">Activar avisos en este equipo</button>
+      <p class="b-nota" id="b-nota" hidden></p>
+    </section>
+
+    <div class="b-pie">
+      <button class="boton" type="button" id="b-atras" hidden>Atrás</button>
+      <span class="esp"></span>
+      <button class="boton principal" type="button" id="b-sigue">Empezar</button>
+    </div>
+  </div>
+</dialog>
+
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=3" defer></script>
+<script src="/app.js?v=4" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

@@ -190,3 +190,39 @@ Usa solo lo que dice el texto. Si el texto es corto, resume lo que haya sin inve
   if (!puntos.length) return null;
   return { puntos, porque: recorta(o.porque || "", 170), dato: recorta(o.dato || "", 70) };
 }
+
+// RLR · lo que la persona dictó, puesto en limpio: con sus palabras, bien escrito y sin muletillas
+export async function pulirDictado(env, texto) {
+  const crudo = recorta(texto, 1500);
+  if (crudo.length < 3) return "";
+  const sistema = `Pasas en limpio lo que una persona dictó en voz alta sobre las noticias que le gusta leer. Devuelve SOLO un objeto JSON con esta forma: {"texto":""}.
+- Escribe en primera persona y en español de México, como si la persona lo hubiera escrito con calma: ortografía, acentos y puntuación correctos.
+- Quita muletillas, repeticiones y titubeos («eh», «este», «o sea», «bueno»), pero conserva TODO lo que pidió y lo que pidió evitar, con sus palabras.
+- Nombres propios, marcas, equipos, empresas y lugares bien escritos (ejemplo: «bitcoin» → «Bitcoin», «open ai» → «OpenAI»).
+- No agregues gustos que no dijo ni expliques nada. Máximo 600 caracteres.`;
+  const o = await pedirJSON(env, sistema, "LO QUE DICTÓ:\n" + crudo, { tokens: 500, ms: 25000, temp: 0.2 });
+  return recorta(o?.texto || "", 700) || crudo;
+}
+
+// RLR · de un archivo que la persona sube (un PDF, una foto, una presentación) se sacan sus intereses y los medios que menciona
+export async function interesesDeArchivo(env, nombre, texto) {
+  const sistema = `Una persona subió un archivo para que su lector de noticias entienda mejor qué le interesa. Puede ser su currículum, un reporte de su trabajo, una lista, una captura de pantalla o un artículo que le gustó. Devuelve SOLO un objeto JSON con esta forma: {"gustos":"","medios":[]}.
+- gustos: una o dos frases en primera persona y en español de México que digan de qué temas le conviene leer noticias según el archivo (su industria, su nicho, empresas, tecnologías, lugares, personas públicas). Concreto, máximo 300 caracteres. Sin datos personales (nada de teléfonos, correos, direcciones ni cifras privadas).
+- medios: los nombres de medios o sitios de noticias que aparezcan en el archivo (máximo 5), o [] si no hay.
+Si el archivo no dice nada útil, devuelve {"gustos":"","medios":[]}.`;
+  const o = await pedirJSON(env, sistema, `ARCHIVO: ${recorta(nombre, 80)}\n\nCONTENIDO:\n${String(texto || "").slice(0, 9000)}`, { tokens: 400, ms: 30000, temp: 0.2 });
+  const medios = (Array.isArray(o?.medios) ? o.medios : []).map((x) => recorta(x, 60)).filter((x) => x.length >= 2).slice(0, 5);
+  return { gustos: recorta(o?.gustos || "", 320), medios };
+}
+
+// RLR · el texto de un aviso: el título correcto de la noticia y lo más relevante que dice, para enterarse sin abrirla
+export async function redactarAviso(env, ficha, texto, persona = "") {
+  const sistema = `Redactas el aviso que llega al teléfono con una noticia. El objetivo es que la persona se entere de lo que pasó solo con leer el aviso, sin tener que abrirlo. Devuelve SOLO un objeto JSON con esta forma: {"t":"","b":""}.
+- t: el título correcto de la noticia, como lo escribiría un buen periódico: qué pasó y quién, en español de México, máximo 90 caracteres. Informativo, nunca llamativo: sin preguntas, sin exclamaciones, sin «esto es lo que», «lo que debes saber» ni frases que dejen intriga.${persona ? ` Si la noticia trata de ${persona}, su nombre va en el título.` : ""}
+- b: lo más relevante que dice la nota, en una o dos oraciones (máximo 170 caracteres): el dato central, la cifra con su unidad, quién lo dijo o qué sigue. No repitas el título con otras palabras.
+Usa solo lo que dice el texto, sin inventar ni opinar. El dinero va con su moneda (USD, MXN, EUR) y las medidas en sistema métrico.`;
+  const usuario = `TITULAR: ${recorta(ficha.titulo_orig || ficha.titulo, 220)}\nMEDIO: ${ficha.fuente || ficha.dominio || ""}\n\nTEXTO:\n${String(texto || "").slice(0, 5000)}`;
+  const o = await pedirJSON(env, sistema, usuario, { tokens: 300, ms: 30000, temp: 0.2 });
+  const t = recorta(String(o?.t || "").replace(/[¡!¿?]+/g, "").trim(), 100), b = recorta(o?.b || "", 190);
+  return t.length > 8 ? { t, b } : null;
+}

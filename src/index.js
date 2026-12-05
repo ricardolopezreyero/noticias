@@ -4,9 +4,11 @@ import { verificarPase } from "./verificar.js";
 import { Buscador, importanteDe } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprender, aprendido, agrupar } from "./puntaje.js";
 import { TEMAS } from "./fuentes.js";
-import { perfilDe, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
+import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 import { llavesDe, subValida, avisarA } from "./empuje.js";
 import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe } from "./avisos.js";
+import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
+import { bienvenida, correosPendientes } from "./correos.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
@@ -24,9 +26,9 @@ async function quienEs(req, env, url) {
   const aut = req.headers.get("authorization") || "";
   if (aut.startsWith("Bearer ")) {
     const pase = aut.slice(7);
-    if (env.LOCAL === "1" && pase.startsWith("prueba:")) return { id: "g:" + pase.slice(7, 40), cuenta: true, correo: pase.slice(7, 40) + "@prueba.local" };
+    if (env.LOCAL === "1" && pase.startsWith("prueba:")) return { id: "g:" + pase.slice(7, 40), cuenta: true, correo: pase.slice(7, 40) + "@prueba.local", nombre: "Prueba Local" };
     const c = await verificarPase(pase, url.hostname).catch(() => null);
-    if (c?.sub) return { id: "g:" + c.sub, cuenta: true, correo: typeof c.email === "string" ? c.email : "" };
+    if (c?.sub) return { id: "g:" + c.sub, cuenta: true, correo: typeof c.email === "string" ? c.email : "", nombre: typeof c.name === "string" ? c.name : "" };
   }
   const equipo = req.headers.get("x-equipo") || "";
   if (/^[a-z0-9-]{16,40}$/i.test(equipo)) return { id: "e:" + equipo.toLowerCase(), cuenta: false };
@@ -58,6 +60,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   // Lo aprendido de lo que abre, guarda, descarta y deja pasar
   const modelo = o.guardadas || !quien.id ? null : aprender((await db.prepare("SELECT a.tema, a.dominio, a.titulo, u.voto, u.clic FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND a.titulo IS NOT NULL AND (u.visto = 1 OR u.voto <> 0 OR u.clic = 1) ORDER BY u.creado DESC LIMIT 400").bind(yo).all()).results);
   const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
+  const suyos = o.guardadas || !quien.id ? [] : (await mediosDe(env, quien.id)).map((m) => m.dominio);
 
   const filas = r.results.map((x) => {
     const suya = propio || x.pp == null, interes = suya ? x.iu : x.ip;
@@ -74,6 +77,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     for (const x of filas) {
       let pts = o.tono === "mala" ? 35 + 4.5 * x.cal + 0.25 * x.gusto - (x.foto ? 0 : 6) : x.pre;
       pts += aprendido(modelo, x);
+      if (esDeSusMedios(suyos, x.d)) pts += 8;                                                  // de sus medios favoritos
       pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
       if (!o.tono && x.tono === "mala") pts -= 6;                                              // en «Todas», lo malo necesita más mérito
       x.pts = tope(Math.round(pts), 0, 100);
@@ -155,11 +159,11 @@ async function lanzar(env, quien, forzar = false) {
   if (e.activa && (propio ? !forzar : e.restante > 150)) return e;
   if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
   if (!propio) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
-  return stub.iniciar({ quien: quien.id, gustos: persona.gustos, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar });
+  return stub.iniciar({ quien: quien.id, gustos: persona.gustos, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id) });
 }
 
 // Media hora antes de su resumen, quien tiene gustos propios recibe una búsqueda corta para que llegue fresco
-const prepararA = (env, f) => buscadorDe(env, f.quien).iniciar({ quien: f.quien, gustos: f.gustos, perfil: perfilGuardado(f) || PERFIL_DE_CASA, segundos: 180 });
+const prepararA = async (env, f) => buscadorDe(env, f.quien).iniciar({ quien: f.quien, gustos: f.gustos, perfil: perfilGuardado(f) || PERFIL_DE_CASA, segundos: 180, medios: await mediosDe(env, f.quien) });
 
 async function limpiar(env) {
   const viejo = Date.now() - 10 * DIA;
@@ -200,16 +204,20 @@ async function foto(req, env, ctx, url) {
 async function api(req, env, ctx, url) {
   const ruta = url.pathname.slice(5), metodo = req.method, db = env.DB;
   const quien = await quienEs(req, env, url);
-  const cuerpo = metodo === "POST" ? await req.json().catch(() => ({})) : {};
+  const crudo = ruta === "dictado" || ruta === "archivo";   // estos dos traen el audio o el archivo tal cual
+  const cuerpo = metodo === "POST" && !crudo ? await req.json().catch(() => ({})) : {};
 
   if (ruta === "yo" && metodo === "GET") {
     // Los nombres que le dejaron listos se le ponen al entrar con su cuenta, y se sale a buscarlos de una vez
     const recien = await sembrarSeguidas(env, quien).catch(() => []);
     if (recien.length) ctx.waitUntil((async () => { for (const v of recien.slice(0, 12)) await revisarNombre(env, v, null).catch(() => {}); })());
-    const [persona, avisos, seguidas, nuevas] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id)]);
+    // La primera vez que entra con su cuenta le llega el correo de bienvenida (el segundo, dos horas después)
+    if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre).catch((e) => console.warn("bienvenida", e?.message || e)));
+    const [persona, avisos, seguidas, nuevas, medios] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id)]);
     const perfil = perfilGuardado(persona);
     return json({ cuenta: quien.cuenta, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
-      avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo });
+      avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
+      medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS });
   }
 
   if (ruta === "feed" && metodo === "GET") {
@@ -245,6 +253,17 @@ async function api(req, env, ctx, url) {
     return json(await calificar(env, "", null, [{ fuente: "Prueba", titulo_orig: "Scientists develop battery that charges in five minutes", desc_orig: "A new lithium-sulfur design keeps 90% capacity after 1,000 cycles." }, { fuente: "Prueba", titulo_orig: "Ofertas Prime: Amazon remata televisores", desc_orig: "" }]));
   }
 
+  if (ruta === "prueba-correo" && env.LOCAL === "1") {
+    const { correoDe } = await import("./correos.js");
+    return new Response(correoDe(Number(url.searchParams.get("n")) === 2 ? 2 : 1, "Ana García").html, { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+
+  if (ruta === "prueba-aviso" && env.LOCAL === "1") {
+    const { avisoDeNoticia } = await import("./redaccion.js");
+    const ids = (await db.prepare("SELECT id FROM articulos WHERE titulo IS NOT NULL AND aviso IS NULL ORDER BY publicado DESC LIMIT ?").bind(Number(url.searchParams.get("n")) || 3).all()).results.map((x) => x.id);
+    return json(await Promise.all(ids.map(async (id) => { const a = await db.prepare("SELECT titulo_orig, titulo FROM articulos WHERE id = ?").bind(id).first(); return { antes: a.titulo_orig, editor: a.titulo, aviso: await avisoDeNoticia(env, id) }; })));
+  }
+
   if (ruta === "prueba-reloj" && env.LOCAL === "1") {
     const llaves = await llavesDe(env), q = url.searchParams, ahora = Number(q.get("t")) || Date.now();
     return json({ personas: await vigilar(env, llaves, Number(q.get("n")) || 3), resumenes: await resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), ahora) });
@@ -278,6 +297,49 @@ async function api(req, env, ctx, url) {
     let r = await mandarResumen(env, llaves, { quien: quien.id, gustos: persona?.gustos, perfil: persona?.perfil }, armarFeed, ahora, relojDe(a.zona, ahora).min, false);
     if (!r.noticias) r = await avisarA(env, llaves, quien.id, { t: "Así te van a llegar", b: "Tus tres noticias, dos veces al día.", u: "/", e: "resumen" });
     return json({ ok: r.enviados > 0, equipos: r.equipos || 0, ...(env.LOCAL === "1" ? { estados: r.estados, error: r.error } : {}) });
+  }
+
+  // RLR · dictado: el audio se pasa a texto y se pone en limpio (parcial = mientras sigue hablando, sin pulir)
+  if (ruta === "dictado") {
+    const parcial = url.searchParams.get("parcial") === "1";
+    if (!(await gastar(env, quien.id + (parcial ? "#dp" : "#d"), parcial ? 240 : 40))) return json({ error: "tope" }, 429);
+    const audio = new Uint8Array(await req.arrayBuffer());
+    if (audio.length < 800) return json({ texto: "" });
+    if (audio.length > 6_000_000) return json({ error: "largo" }, 413);
+    let b64 = ""; for (let i = 0; i < audio.length; i += 0x8000) b64 += String.fromCharCode(...audio.subarray(i, i + 0x8000));
+    const r = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: btoa(b64), language: "es", task: "transcribe", vad_filter: true,
+      initial_prompt: "Esto es lo que me gusta leer en las noticias." }).catch((e) => { console.warn("dictado", String(e?.message || e).slice(0, 200)); return null; });
+    const dicho = String(r?.text || "").replace(/\s+/g, " ").trim();
+    if (parcial || !dicho) return json({ texto: dicho, crudo: dicho });
+    return json({ texto: await pulirDictado(env, dicho), crudo: dicho });
+  }
+
+  // RLR · un archivo que le gusta o que habla de su trabajo: se lee, se sacan sus intereses y no se guarda
+  if (ruta === "archivo") {
+    if (!(await gastar(env, quien.id + "#a", quien.cuenta ? 20 : 6))) return json({ error: "tope" }, 429);
+    const datos = await req.arrayBuffer();
+    if (datos.byteLength > 8_000_000) return json({ error: "grande" }, 413);
+    if (datos.byteLength < 20) return json({ error: "vacio" }, 400);
+    const nombre = decodeURIComponent(req.headers.get("x-nombre") || "archivo").replace(/[^\p{L}\p{N} ._-]+/gu, "").slice(0, 80) || "archivo";
+    const tipo = (req.headers.get("content-type") || "application/octet-stream").split(";")[0];
+    let texto = "";
+    try {
+      const r = await env.AI.toMarkdown({ name: nombre, blob: new Blob([datos], { type: tipo }) }, { conversionOptions: { image: { descriptionLanguage: "es" } } });
+      const x = Array.isArray(r) ? r[0] : r;
+      texto = x?.format === "error" ? "" : String(x?.data || "");
+    } catch (e) { console.warn("archivo", String(e?.message || e).slice(0, 200)); }
+    texto = texto.replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    if (texto.length < 20) return json({ error: "ilegible" }, 422);
+    return json(await interesesDeArchivo(env, nombre, texto));
+  }
+
+  // RLR · medios favoritos: se revisan primero y lo que traen sube en su feed
+  if (ruta === "medios") {
+    let error = "", medio = null;
+    if (cuerpo.quitar) await quitarMedio(env, quien.id, cuerpo.quitar);
+    else if (!(await gastar(env, quien.id + "#m", quien.cuenta ? 40 : 12))) error = "tope-dia";
+    else { const r = await agregarMedio(env, quien.id, cuerpo.agregar).catch(() => ({ error: "no-encontrado" })); error = r.error || ""; medio = r.medio || null; }
+    return json({ error, medio, medios: (await mediosDe(env, quien.id)).map((m) => ({ dominio: m.dominio, nombre: m.nombre })) });
   }
 
   // RLR · personas que sigue: de ellas llega todo, y en el momento
@@ -367,6 +429,8 @@ async function api(req, env, ctx, url) {
       db.prepare("DELETE FROM seguidas WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO avisos (quien, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado) SELECT ?, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado FROM avisos WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM avisos WHERE quien = ?").bind(de),
+      db.prepare("INSERT OR IGNORE INTO medios_propios (quien, dominio, nombre, feed, creado) SELECT ?, dominio, nombre, feed, creado FROM medios_propios WHERE quien = ?").bind(quien.id, de),
+      db.prepare("DELETE FROM medios_propios WHERE quien = ?").bind(de),
     );
     await db.batch(ordenes);
     return json({ ok: true });
@@ -394,7 +458,7 @@ export default {
     ctx.waitUntil((async () => {
       const d = new Date(evento.scheduledTime), m = d.getUTCMinutes();
       const llaves = await llavesDe(env);
-      const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime)];
+      const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];
       if (m % 30 === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);

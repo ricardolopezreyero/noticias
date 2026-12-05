@@ -21,7 +21,7 @@ const trozos = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 const marcas = (n) => Array(n).fill("?").join(",");
 
 // RLR · el orden en que se revisa: una búsqueda por cada dos medios, y cada vuelta empieza en otro lado
-function armarCola(perfil, esPortada, vuelta, larga = false) {
+function armarCola(perfil, esPortada, vuelta, larga = false, propios = []) {
   const temas = perfil.temas?.length ? perfil.temas : PERFIL_DE_CASA.temas;
   if (larga) esPortada = false;
   let medios = esPortada ? [...MEDIOS] : MEDIOS.filter((m) => temas.includes(m.t) || m.t === "otros").sort((a, b) => ((temas.indexOf(a.t) + 99) % 99) - ((temas.indexOf(b.t) + 99) % 99));
@@ -30,6 +30,13 @@ function armarCola(perfil, esPortada, vuelta, larga = false) {
   let frases = (perfil.consultas || []).map((c) => busqueda(c.q, c.i));
   if (esPortada) { const g = (vuelta * 2) % Math.max(1, frases.length); frases = frases.slice(g).concat(frases.slice(0, g)).slice(0, 3); }
   const cola = [];
+  // Sus medios favoritos van primero, y dentro de ellos se busca lo que le gusta
+  if (!esPortada && propios.length) {
+    const intereses = (perfil.intereses?.length ? perfil.intereses : (perfil.consultas || []).map((c) => c.q)).slice(0, 3);
+    for (const m of propios) if (m.feed) cola.push({ n: m.nombre, u: m.feed, t: "", i: "es", propio: true });
+    for (const m of propios.slice(0, 6)) for (const q of intereses.slice(0, propios.length > 3 ? 1 : 2)) cola.push(busqueda(`site:${m.dominio} ${q}`, "es"));
+    medios = medios.filter((x) => !propios.some((m) => m.feed === x.u));
+  }
   while (medios.length || frases.length) { if (frases.length) cola.push(frases.shift()); cola.push(...medios.splice(0, 2)); }
   return cola;
 }
@@ -66,7 +73,7 @@ export class Buscador extends DurableObject {
   async estado() { return this.vista(await this.leer()); }
 
   // RLR · arranca una búsqueda (o entrega la que ya va corriendo)
-  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false }) {
+  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false, medios = [] }) {
     const previa = await this.leer(), ahora = Date.now();
     const vuelta = ((await this.ctx.storage.get("vuelta")) || 0) + 1;
     const esPortada = quien === PORTADA;
@@ -86,7 +93,7 @@ export class Buscador extends DurableObject {
     const larga = esPortada && segundos >= 240;
     const st = {
       quien, gustos: gustos || GUSTOS_DE_CASA, temas: p.temas || [], intereses: p.intereses || [], activa: true, inicio: ahora, fin: ahora + segundos * 1000, total: segundos, larga,
-      cola: armarCola(p, esPortada, vuelta, larga), usadas: (p.consultas || []).map((c) => c.q), pend: [], hechas: [], sembrado: false,
+      cola: armarCola(p, esPortada, vuelta, larga, medios), usadas: (p.consultas || []).map((c) => c.q), pend: [], hechas: [], sembrado: false,
       fuentes: 0, revisadas: 0, calificadas: 0, afinadas: 0, paraTi: 0, ronda: 0, mas: 0, fallos: 0, fase: "saliendo", votos: null, id: ahora,
     };
     this.st = st;
