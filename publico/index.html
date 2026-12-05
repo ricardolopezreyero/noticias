@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=14">
+<link rel="stylesheet" href="/app.css?v=15">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
@@ -69,6 +69,7 @@
       <button type="button" data-tono="mala"><i class="punto mala"></i>Malas</button>
     </div>
     <nav class="temas" id="temas" aria-label="Temas"></nav>
+    <nav class="lotes" id="lotes" aria-label="Tus recargas" hidden></nav>
   </div>
   <section class="busca" id="busca" hidden>
     <div class="busca-linea">
@@ -371,7 +372,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=14" defer></script>
+<script src="/app.js?v=15" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

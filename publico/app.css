@@ -552,3 +552,26 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .c-pie{margin:-4px 0 0;color:var(--te);font-size:12.5px;line-height:1.45;text-align:center}
 .a-recargas{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--borde);background:var(--carta2);font-weight:600;margin-top:-6px}
 @media (max-width:699px){.c-juegos{grid-template-columns:repeat(3,1fr)}.c-juegos button{min-height:54px}}
+
+/* RLR · las recargas: cada una es su propio lote, a la derecha de los filtros (en el celular, su propia fila arriba) */
+.lotes{display:flex;flex:none;gap:6px;margin-left:auto;padding:2px 0}
+.lotes[hidden]{display:none}
+.lotes button{position:relative;display:grid;align-content:center;justify-items:start;gap:2px;min-width:100px;height:44px;padding:0 14px 0 12px;border-radius:12px;border:1px solid var(--borde);background:none;color:var(--su);text-align:left;transition:border-color .15s,background .15s}
+.lotes button:hover{border-color:var(--borde2)}
+.lotes b{font:600 13.5px/1.1 var(--titulos);color:var(--tx);white-space:nowrap}
+.lotes small{font-size:11.5px;line-height:1.1;color:var(--te);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lotes button.on{background:var(--tx);border-color:var(--tx)}
+.lotes button.on b{color:var(--bg)}
+.lotes button.on small{color:color-mix(in srgb,var(--bg) 72%,transparent)}
+.lotes button.vivo:not(.on) small{color:var(--ac-suave)}
+.lotes button.nuevo{border-color:color-mix(in srgb,var(--ac) 60%,var(--borde))}
+.lote-punto{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 2px var(--bg);animation:lotePunto 1.8s ease-in-out 3}
+@keyframes lotePunto{50%{transform:scale(1.35)}}
+@media (max-width:699px){
+  .filtros{flex-wrap:wrap;row-gap:8px}
+  .temas{flex:1 1 0;min-width:0}
+  .lotes{order:-1;width:100%;margin:0;padding:2px 14px 0 0;overflow-x:auto;scrollbar-width:none}
+  .lotes::-webkit-scrollbar{display:none}
+  .lotes button{flex:1 1 0;min-width:0;height:46px;padding:0 10px}
+  .lotes b,.lotes small{overflow:hidden;text-overflow:ellipsis;max-width:100%}
+}

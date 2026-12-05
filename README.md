@@ -57,6 +57,17 @@ Cada noticia se guarda una sola vez para todos: imagen, título, descripción co
 | **A cada quien lo suyo** | De lo que la casa ya tiene, un filtro sin editor (sus temas, sus intereses en el titular, lo que la casa ya calificó, la calidad y la frescura) escoge sus 90 mejores candidatas; solo esas pasan por el editor contra sus gustos. |
 | **Los pasos** | Cada paso tiene su parte fija del tiempo (`ETAPAS` en `src/buscador.js`); si termina antes, espera al siguiente. La tabla `recargas` lleva por recarga lo que costó, cuántas notas ya estaban (`ya`), cuántas no hizo falta calificar (`ahorro`) y cuántas fuentes se tomaron del almacén (`saltadas`). |
 
+## Cada recarga, su lote
+
+Cada recarga que pide la persona es su propio lote. Arriba a la derecha (en el celular, en su propia fila) se ven las tres últimas y la que va corriendo.
+
+| Qué | Cómo |
+|---|---|
+| **No te saca** | Al recargar sigues en la que estás leyendo. La nueva aparece en curso, con su reloj. Al terminar queda con un puntito y un aviso «Verla». Si no había nada que leer, la nueva se ve en vivo. |
+| **Donde te quedaste** | Cada lote (y cada filtro dentro de él) guarda en el equipo sus noticias y su altura (`noticias_lista:<cuenta>\|<lote>\|<filtro>`, las 8 más recientes). |
+| **Qué entra** | Tabla `lotes` (`src/lotes.js`). Mientras corre, el lote es todo lo que pasa el corte y no salió en sus recargas anteriores (se guardan las últimas 8). Al terminar se congela con esas noticias (hasta 300). Si casi no hubo nada distinto, se completa con lo que no alcanzó a ver de esas. Lo que entró a un lote ya no sale de él. |
+| **Recarga seguida** | Si la anterior fue hace menos de una hora, las fuentes casi no traen nada nuevo. Entonces entra todo lo reciente del almacén y pasan al editor 180 candidatas, no 90, escogidas por cercanía a sus favoritas (y a lo que abrió). Si nadie había revisado las fuentes, se bajan y se busca lo nuevo como siempre. |
+
 ## Recargas
 
 Cada persona tiene 33 recargas gratis. Después, las recargas se compran en juegos de 33 por **$99 MXN**: un solo precio, en múltiplos de 1, 2, 3, 4, 5 o 10 juegos. No caducan.

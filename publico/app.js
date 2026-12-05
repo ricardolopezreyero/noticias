@@ -36,7 +36,7 @@
   const ANDROID = /Android/i.test(navigator.userAgent);
   const IOS = !ANDROID && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
-  const E = { fichas: [], porId: new Map(), desde: 0, sigue: true, cargando: false, serie: 0, t0: 0, yo: null, vistos: new Set(), cola: [], paraTiVisto: 0, buscando: false, finLocal: 0, total: 300, abierta: null, autoBusca: false, hoy: HOY };
+  const E = { fichas: [], porId: new Map(), desde: 0, sigue: true, cargando: false, serie: 0, t0: 0, yo: null, vistos: new Set(), cola: [], paraTiVisto: 0, buscando: false, finLocal: 0, total: 300, abierta: null, autoBusca: false, hoy: HOY, lotes: [], lote: null };
   const feed = $("#feed"), fin = $("#fin");
 
   // RLR · hablar con la casa
@@ -79,7 +79,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v14", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v15", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -247,7 +247,7 @@
     const q = new URLSearchParams({ desde, t0 });
     if (ajustes.ver === "guardadas") q.set("guardadas", "1");
     else if (ajustes.ver === "personas") q.set("personas", "1");
-    else { if (ajustes.tono) q.set("tono", ajustes.tono); if (ajustes.temas.length) q.set("temas", ajustes.temas.join(",")); if (!desde && E.hoy.length) q.set("hoy", E.hoy.join(".")); }
+    else { if (ajustes.tono) q.set("tono", ajustes.tono); if (ajustes.temas.length) q.set("temas", ajustes.temas.join(",")); if (!desde && E.hoy.length) q.set("hoy", E.hoy.join(".")); if (E.lote) q.set("lote", E.lote); }
     return "feed?" + q;
   }
 
@@ -297,13 +297,20 @@
     feed.replaceChildren(fr); pintarFin(); return true;
   }
   const claveFiltro = () => [ajustes.tono || "", ajustes.temas.join(".")].join("|");
+  // RLR · una memoria por recarga (y por filtro): al volver a una, salen las mismas noticias y a la misma altura
+  const claveMemoria = () => MEMORIA + ":" + [(E.yo && E.yo.yo) || "", E.lote || 0, claveFiltro()].join("|");
   function guardarMemoria() {
     if (ajustes.ver || !E.fichas.length || !E.yo) return;
-    guarda.pon(MEMORIA, { yo: E.yo.yo || "", clave: claveFiltro(), t0: E.t0, desde: E.desde, sigue: E.sigue, fichas: E.fichas.slice(0, 260), y: Math.round(scrollY), cuando: Date.now() });
+    const k = claveMemoria();
+    guarda.pon(k, { t0: E.t0, desde: E.desde, sigue: E.sigue, fichas: E.fichas.slice(0, 220), y: Math.round(scrollY), cuando: Date.now() });
+    // Se quedan las 8 más recientes: las tres recargas a la vista (con sus filtros) y la que va corriendo
+    const indice = guarda.lee(MEMORIA + "s", []).filter((x) => x !== k); indice.unshift(k);
+    for (const viejo of indice.splice(8)) { try { localStorage.removeItem(viejo); } catch {} }
+    guarda.pon(MEMORIA + "s", indice);
   }
   function restaurar() {
-    const m = guarda.lee(MEMORIA, null);
-    if (!m || !E.yo || m.yo !== (E.yo.yo || "") || m.clave !== claveFiltro() || !Array.isArray(m.fichas) || !m.fichas.length) return false;
+    const m = E.yo ? guarda.lee(claveMemoria(), null) : null;
+    if (!m || !Array.isArray(m.fichas) || !m.fichas.length) return false;
     E.serie++; E.cargando = false;
     E.fichas = m.fichas; E.porId = new Map(m.fichas.map((f) => [f.id, f])); E.desde = m.desde; E.sigue = m.sigue; E.t0 = m.t0;
     const fr = document.createDocumentFragment();
@@ -494,7 +501,7 @@
     $("#rc-titulo").textContent = listo ? "Listo: tu feed está al día" : "Preparando tu feed";
     $("#rc-reloj").textContent = listo ? "5:00" : mmss(falta);
     $("#rc-avance").style.width = Math.min(100, x * 100) + "%";
-    $("#rc-pie").textContent = listo ? "" : k < 5 ? "Puedes seguir leyendo: lo nuevo va saliendo arriba." : "";
+    $("#rc-pie").textContent = listo ? "" : !viendoVivo() ? "Sigue leyendo: cuando esté lista, arriba aparece tu recarga nueva." : k < 5 ? "Puedes seguir leyendo: lo nuevo va saliendo arriba." : "";
     caja.hidden = false;
     if (listo) rcCierre = setTimeout(() => { caja.classList.add("sale"); setTimeout(() => { caja.hidden = true; caja.classList.remove("sale"); }, 500); }, 9000);
   }
@@ -508,13 +515,23 @@
       $("#busca-fase").textContent = nombrePaso(k, e);
       pintarRecarga(e);
       $("#busca-cifras").textContent = e.revisadas ? e.revisadas.toLocaleString("es-MX") + " revisadas · " + e.paraTi.toLocaleString("es-MX") + " para ti" : "";
-      if (e.paraTi > E.paraTiVisto) { E.paraTiVisto = e.paraTi; if (arriba()) traerNuevas(); else pildora.hidden = false; }
+      if (e.paraTi > E.paraTiVisto) { E.paraTiVisto = e.paraTi; if (viendoVivo()) { if (arriba()) traerNuevas(); else pildora.hidden = false; } }
     } else if (antes) {
-      const n = Math.max(0, e.paraTi || 0);
+      const n = Math.max(0, e.paraTi || 0), v = vivoDe(), enVivo = viendoVivo();
       if (E.rc) pintarRecarga(Object.assign({}, E.rc, e, { donde: e.donde || E.rc.donde }), true);
-      aviso(n ? "Listo: encontré " + n.toLocaleString("es-MX") + " noticias para ti." : "Listo. Por ahora no hay nada nuevo.");
       setTimeout(() => precargar(), 4000);
-      if (arriba()) traerNuevas(); else if (n) pildora.hidden = false;
+      if (enVivo) {
+        aviso(n ? "Listo: encontré " + n.toLocaleString("es-MX") + " noticias para ti." : "Listo. Por ahora no hay nada nuevo.");
+        if (arriba()) traerNuevas(); else if (n) pildora.hidden = false;
+      }
+      // El lote se congela al terminar: si estaba leyendo otra recarga, la nueva queda arriba con su puntito
+      const listo = async (intento) => {
+        await refrescarLotes();
+        const l = v && E.lotes.find((x) => x.n === v.n);
+        if (l && l.vivo && intento < 4) { setTimeout(() => listo(intento + 1), 2500); return; }
+        if (l && !enVivo && E.lote !== l.n) aviso("Tu recarga " + l.n + " está lista: " + cifra(l.total) + (l.total === 1 ? " noticia." : " noticias."), "Verla", () => verLote(l.n), 10000);
+      };
+      listo(0);
     }
     if (antes !== E.buscando) { altoCabeza(); if (feed.querySelector(".vacio")) vacio(); }
   }
@@ -524,6 +541,7 @@
     $("#busca-reloj").textContent = s > 0.5 ? mmss(s) : "0:00";
     $("#busca-avance").style.width = Math.min(100, 100 - (s / E.total) * 100) + "%";
     if (E.rc) { const x = 1 - s / E.total, k = Math.max(0, PASOS.findIndex((p) => x < p[1])); $("#busca-fase").textContent = nombrePaso(k, E.rc); pintarRecarga(E.rc); }
+    const chip = lotesNav.querySelector(".vivo small"); if (chip) chip.textContent = "en curso · " + mmss(s);
   }, 500);
   // Solo se pregunta mientras la app está a la vista: si se sale, la casa sabe que tiene que avisarle al terminar
   async function sondear() {
@@ -544,17 +562,73 @@
       if (e.recargas && E.yo) { E.yo.recargas = e.recargas; guarda.pon(PERFIL, E.yo); }
       if (e.sinSaldo) { btnRecargar.classList.remove("gira"); USO.ev("compra", "sin recargas"); abrirCompra("sin"); return; }
       if (e.tope) { btnRecargar.classList.remove("gira"); aviso("Hoy ya buscamos muchas veces. Mañana salimos por más."); return; }
-      E.paraTiVisto = 0; $("#busca-avance").style.width = "0%"; pintarBusca(e); sondear();
-      // No hay que esperar: las nuevas van saliendo arriba y, si se sale, le aviso al terminar
-      scrollTo({ top: 0, behavior: "smooth" });
-      const avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
+      E.paraTiVisto = 0; $("#busca-avance").style.width = "0%";
+      // RLR · la recarga nueva no te mueve: sigues en la que estás leyendo. Solo si no había nada que leer, se ve en vivo
+      const antes = E.lote;
+      tomarLotes(e.lotes, !E.lote || !E.fichas.length);
+      pintarBusca(e); sondear();
+      if (E.lote !== antes) { pintarFiltros(); scrollTo({ top: 0 }); cargar(true); }
+      const v = vivoDe(), avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
       const q = e.recargas ? e.recargas.quedan : null, resta = q == null ? "" : q === 0 ? " Era tu última recarga." : q <= 5 ? " Te quedan " + q + (q === 1 ? " recarga." : " recargas.") : "";
-      aviso((avisa ? "Son 5 minutos. Puedes salirte: te aviso cuando termine." : "Son 5 minutos. Puedes salirte: al volver, aquí estará todo.") + resta, q === 0 ? "Comprar más" : null, q === 0 ? () => abrirCompra() : null, 7000);
+      const base = !v || viendoVivo() ? "Son 5 minutos: lo nuevo va saliendo aquí." : "Son 5 minutos. Sigue leyendo: arriba aparece tu recarga " + v.n + " cuando esté lista.";
+      aviso(base + (avisa ? " Si te sales, te aviso al terminar." : "") + resta, q === 0 ? "Comprar más" : null, q === 0 ? () => abrirCompra() : null, 7000);
     } catch { btnRecargar.classList.remove("gira"); aviso("No pude salir a buscar. Intenta otra vez."); }
   }
   btnRecargar.onclick = recargar;
-  $("#detener").onclick = async () => { USO.ev("detener"); try { await api("detener", {}); } catch {} E.buscando = false; E.rc = null; $("#recarga").hidden = true; busca.hidden = true; $("#carga").hidden = true; btnRecargar.classList.remove("gira"); clearTimeout(relojSondeo); altoCabeza(); traerNuevas(); };
+  $("#detener").onclick = async () => { USO.ev("detener"); try { const d = await api("detener", {}); tomarLotes(d.lotes); } catch {} E.buscando = false; E.rc = null; $("#recarga").hidden = true; busca.hidden = true; $("#carga").hidden = true; btnRecargar.classList.remove("gira"); clearTimeout(relojSondeo); altoCabeza(); traerNuevas(); };
   pildora.onclick = () => { pildora.hidden = true; scrollTo({ top: 0, behavior: "smooth" }); cargar(true); };
+
+  // RLR · las recargas: la última y las dos anteriores, arriba a la derecha. Cada una es su propio lote:
+  // la nueva no te saca de la que estás leyendo; aparece con su puntito y entras cuando quieras, justo donde te quedaste
+  const lotesNav = $("#lotes"), ABIERTOS = "noticias_lotes_abiertos", LOTE = "noticias_lote";
+  const vivoDe = () => (E.lotes || []).find((x) => x.vivo);
+  const viendoVivo = () => !E.lote || (vivoDe() || {}).n === E.lote;
+  function marcarAbierto(n) { const a = guarda.lee(ABIERTOS, []); if (!a.includes(n)) { a.push(n); guarda.pon(ABIERTOS, a.slice(-20)); } }
+  function tomarLotes(l, alVivo) {
+    if (!Array.isArray(l)) return;
+    // La que está leyendo no se le quita aunque ya no sea de las tres últimas: sigue ahí hasta que cambie
+    const leyendo = E.lote && !l.some((x) => x.n === E.lote) && (E.lotes || []).find((x) => x.n === E.lote && !x.vivo);
+    E.lotes = leyendo ? [leyendo].concat(l) : l; if (E.yo) { E.yo.lotes = l; guarda.pon(PERFIL, E.yo); }
+    const v = vivoDe();
+    if (alVivo && v) { E.lote = v.n; guarda.pon(LOTE, v.n); marcarAbierto(v.n); }
+    else if (E.lote && !E.lotes.some((x) => x.n === E.lote)) elegirLote(true);
+    pintarLotes();
+  }
+  function elegirLote(ultimo) {
+    const l = E.lotes || [];
+    if (!l.length) { E.lote = null; return; }
+    const g = guarda.lee(LOTE, 0);
+    E.lote = !ultimo && l.some((x) => x.n === g) ? g : l[l.length - 1].n;
+    guarda.pon(LOTE, E.lote); marcarAbierto(E.lote);
+  }
+  function textoLote(x) { return x.vivo ? "en curso · " + mmss(Math.max(0, (E.finLocal || x.fin) - Date.now()) / 1000) : (x.total ? cifra(x.total) + " · " : "") + hace(x.fin); }
+  function pintarLotes() {
+    const l = E.lotes || [], abiertos = guarda.lee(ABIERTOS, []);
+    lotesNav.hidden = !l.length || !!ajustes.ver;
+    lotesNav.replaceChildren(...l.map((x) => {
+      const on = x.n === E.lote, nuevo = !x.vivo && !on && !abiertos.includes(x.n);
+      const b = crea("button", [on ? "on" : "", x.vivo ? "vivo" : "", nuevo ? "nuevo" : ""].filter(Boolean).join(" "));
+      b.type = "button"; b.dataset.n = x.n; b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.setAttribute("aria-label", "Recarga " + x.n + (x.vivo ? ", en curso" : ", " + cifra(x.total) + " noticias, " + hace(x.fin)) + (nuevo ? ", nueva, sin abrir" : ""));
+      b.append(crea("b", "", "Recarga " + x.n), crea("small", "", textoLote(x)));
+      if (nuevo) b.append(crea("i", "lote-punto"));
+      b.onclick = () => verLote(x.n);
+      return b;
+    }));
+    const on = lotesNav.querySelector(".on") || lotesNav.lastElementChild;
+    if (on && lotesNav.scrollWidth > lotesNav.clientWidth) lotesNav.scrollLeft = on.offsetLeft - lotesNav.clientWidth + on.offsetWidth + 8;
+    altoCabeza();
+  }
+  function verLote(n) {
+    if (n === E.lote && !ajustes.ver) { scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (!ajustes.ver) guardarMemoria();
+    E.lote = n; guarda.pon(LOTE, n); marcarAbierto(n);
+    USO.ev("lote", "recarga " + n + (vivoDe() && vivoDe().n === n ? " · en curso" : ""));
+    ajustes.ver = ""; E.hoy = []; ponAjustes(); pintarFiltros(); pintarSaludo(); pildora.hidden = true;
+    if (restaurar()) return;
+    scrollTo({ top: 0 }); cargar(true);
+  }
+  async function refrescarLotes() { try { const r = await api("lotes"); tomarLotes(r.lotes); } catch {} }
 
   // RLR · filtros: buenas, todas, malas y temas; se quedan como la persona los dejó
   function pintarFiltros() {
@@ -566,7 +640,7 @@
     chip("Todo", !ajustes.temas.length, () => { ajustes.temas = []; aplicar(); });
     const temas = (E.yo && E.yo.temas) || {};
     for (const k of Object.keys(temas)) { if (k === "otros") continue; chip(temas[k], ajustes.temas.includes(k), () => { ajustes.temas = ajustes.temas.includes(k) ? ajustes.temas.filter((x) => x !== k) : ajustes.temas.concat(k); aplicar(); }); }
-    pintarCuentaPersonas(); altoCabeza();
+    pintarCuentaPersonas(); pintarLotes();
   }
   // Al volver a «Para ti» (o a un filtro que ya tenía), la lista regresa tal como estaba
   function aplicar() { setTimeout(pintarSaludo, 0); USO.ev("filtro", [ajustes.ver || "para-ti", ajustes.tono || "todas", ajustes.temas.join("+") || "todo"].join(" · ")); E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
@@ -734,7 +808,7 @@
     USO.ev("lugar", [l.ciudad, l.pais].filter(Boolean).join(", "));
     const r = await api("lugar", { pais: l.pais, ciudad: l.ciudad, buscar });
     E.yo.lugar = r.lugar; E.yo.sugerido = null; guarda.pon(PERFIL, E.yo);
-    if (r.busqueda && r.busqueda.activa) { E.paraTiVisto = 0; $("#busca-avance").style.width = "0%"; pintarBusca(r.busqueda); sondear(); }
+    if (r.busqueda && r.busqueda.activa) { E.paraTiVisto = 0; $("#busca-avance").style.width = "0%"; tomarLotes(r.busqueda.lotes, false); pintarBusca(r.busqueda); sondear(); }
     return r;
   }
   $("#g-lugar").addEventListener("submit", async (ev) => {
@@ -771,7 +845,7 @@
       E.yo = Object.assign(E.yo || {}, { propio: r.propio, gustos: r.gustos, resumen: r.resumen });
       hoja.close(); ajustes.saludo = true; ajustes.ver = ""; ponAjustes(); pintarFiltros();
       E.paraTiVisto = 0; $("#busca-avance").style.width = "0%";
-      if (r.busqueda && r.busqueda.activa) { pintarBusca(r.busqueda); sondear(); aviso("Anotado. Ya salí a buscar lo que te gusta."); } else aviso("Anotado.");
+      if (r.busqueda && r.busqueda.activa) { tomarLotes(r.busqueda.lotes, true); pintarBusca(r.busqueda); sondear(); aviso("Anotado. Ya salí a buscar lo que te gusta."); } else aviso("Anotado.");
       scrollTo({ top: 0 }); cargar(true);
     } catch { aviso("No se pudo guardar. Intenta otra vez."); }
     finally { b.disabled = false; b.textContent = rotulo; }
@@ -1325,6 +1399,7 @@
     const guardado = guarda.lee(PERFIL, null);
     try { E.yo = await api("yo", undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); }
     catch { E.yo = E.yo || guardado || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
+    E.lotes = (E.yo && E.yo.lotes) || []; elegirLote(DE_RECARGA && !alEntrar);
     pintarFiltros(); altoCabeza(); pintarSaludo(); retomarCompra();
     if (!alEntrar) alVolverDeCompra();
     // Al abrir no se rehace nada: la lista de la última vez, a la misma altura (salvo que venga del aviso de la recarga)

@@ -29,6 +29,18 @@ export const ETAPAS = [["mundo", 0.12], ["eu", 0.22], ["pais", 0.34], ["ciudad",
 const DE_FUENTES = ETAPAS.slice(0, 5).map((e) => e[0]);
 const etapaDe = (st, ahora = Date.now()) => { const x = (ahora - st.inicio) / Math.max(1, st.fin - st.inicio), k = ETAPAS.findIndex((e) => x < e[1]); return k < 0 ? ETAPAS.length - 1 : k; };
 const cuentasVacias = () => ({ mundo: { f: 0, n: 0, nuevas: 0, ya: 0 }, eu: { f: 0, n: 0, nuevas: 0, ya: 0 }, pais: { f: 0, n: 0, nuevas: 0, ya: 0 }, ciudad: { f: 0, n: 0, nuevas: 0, ya: 0 }, perfil: { f: 0, n: 0, nuevas: 0, ya: 0 }, ranking: { ev: 0, ahorro: 0 }, revision: { red: 0, fotos: 0 }, publicar: {} });
+const CUPO_CERCA = 180;          // recarga seguida (menos de una hora): más del almacén, lo más cercano a sus favoritas
+const CERCA = 60 * 60_000;
+// RLR · lo que tienen en común sus favoritas (y lo que abrió): las palabras que pesan, para medir qué tan cerca está otra nota
+const VACIAS = new Set(["sobre", "entre", "desde", "hasta", "tiene", "tienen", "puede", "pueden", "porque", "cuando", "donde", "segun", "despues", "durante", "nuevo", "nueva", "nuevos", "nuevas", "parte", "estos", "estas", "otros", "otras", "mismo", "millones", "primer", "primera", "anuncia", "anuncio", "dijo", "hacer", "contra", "ahora", "todos", "todas", "mayor", "mejor", "tras"]);
+const palabras = (t) => plano(t).split(" ").filter((w) => w.length >= 5 && !VACIAS.has(w)).map((w) => w.slice(0, 7));
+function pesosDeFavoritas(votos) {
+  const m = new Map();
+  for (const t of votos?.si || []) for (const w of new Set(palabras(t))) m.set(w, (m.get(w) || 0) + 2);
+  for (const t of (votos?.abrio || []).slice(0, 30)) for (const w of new Set(palabras(t))) m.set(w, (m.get(w) || 0) + 1);
+  return m;
+}
+const cercania = (pesos, t) => { let s = 0; for (const w of new Set(palabras(t))) s += Math.min(3, pesos.get(w) || 0); return s; };
 const plano = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
 
 const trozos = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; };
@@ -125,6 +137,7 @@ export class Buscador extends DurableObject {
     const larga = esPortada && segundos >= 240;
     const st = {
       quien, gustos: gustos || GUSTOS_DE_CASA, temas: p.temas || [], intereses: p.intereses || [], activa: true, inicio: ahora, fin: ahora + segundos * 1000, total: segundos, larga,
+      cerca: !esPortada && previa?.quien === quien && ahora - (previa.inicio || 0) < CERCA,
       cola: armarCola(p, esPortada, vuelta, larga, medios, aprendido?.consultas || [], lugar, seguidas), usadas: (p.consultas || []).concat(aprendido?.consultas || []).map((c) => c.q), avisar, pend: [], conocidas: [], hechas: [], sembrado: false,
       fuentes: 0, revisadas: 0, calificadas: 0, afinadas: 0, paraTi: 0, ronda: 0, mas: 0, fallos: 0, fase: "mundo", votos: null, id: ahora,
       et: cuentasVacias(), ya: 0, ahorro: 0, saltadas: 0, donde: { pais: lugar?.pais && PAISES[lugar.pais] ? PAISES[lugar.pais][0] : "México", ciudad: (!esPortada && lugar?.ciudad) || "" },
@@ -260,15 +273,16 @@ export class Buscador extends DurableObject {
         WHERE a.id IN (${marcas(g.length)}) AND a.titulo IS NOT NULL AND a.calidad >= 3 AND u.art IS NULL`).bind(st.quien, ...g).all();
       filas.push(...r.results);
     }
-    const temas = new Set(st.temas || []);
+    const temas = new Set(st.temas || []), pesos = pesosDeFavoritas(st.votos);
     const claves = (st.intereses || []).map((i) => plano(i).split(" ").filter((w) => w.length >= 4).map((w) => w.slice(0, 7))).filter((l) => l.length);
     for (const f of filas) {
       const t = " " + plano(f.titulo + " " + (f.resumen || ""));
       const toca = claves.filter((l) => l.some((w) => t.includes(" " + w))).length;
-      f.s = (f.casa ?? 50) * 0.4 + (temas.has(f.tema) ? 18 : 0) + Math.min(36, 18 * toca) + 2 * (f.calidad ?? 5) - Math.min(20, (ahora - f.publicado) / 144e5);
+      f.s = (f.casa ?? 50) * 0.4 + (temas.has(f.tema) ? 18 : 0) + Math.min(36, 18 * toca) + 2 * (f.calidad ?? 5) - Math.min(20, (ahora - f.publicado) / 144e5)
+        + Math.min(st.cerca ? 40 : 24, 6 * cercania(pesos, f.titulo + " " + (f.resumen || "")));   // qué tan cerca está de sus favoritas
     }
     filas.sort((a, b) => b.s - a.s);
-    const van = filas.slice(0, CUPO_CONOCIDAS), sobran = filas.length - van.length;
+    const van = filas.slice(0, st.cerca ? CUPO_CERCA : CUPO_CONOCIDAS), sobran = filas.length - van.length;
     st.ahorro = (st.ahorro || 0) + sobran; st.et.ranking.ahorro += sobran;
     const grupos = trozos(van, LOTE_CONOCIDAS);
     const resp = await Promise.all(grupos.map((g) => soloAfinidad(env, st.gustos, st.votos, g, st.intereses).catch(() => null)));
@@ -334,6 +348,12 @@ export class Buscador extends DurableObject {
   // Lo que la casa ya tiene leído de los temas de la persona entra primero: resultados en segundos
   async sembrar(st) {
     if (st.quien === PORTADA) return;
+    // Recarga seguida: las fuentes casi no traen nada nuevo, así que entra todo lo reciente del almacén y el filtro escoge lo más cercano a sus favoritas
+    if (st.cerca) {
+      const r = await this.env.DB.prepare("SELECT a.id FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.titulo IS NOT NULL AND a.publicado > ? AND a.calidad >= 4 AND u.art IS NULL ORDER BY a.publicado DESC LIMIT 900").bind(st.quien, Date.now() - 4 * 864e5).all();
+      st.conocidas.push(...r.results.map((x) => x.id));
+      return;
+    }
     const temas = st.temas?.length ? st.temas : PERFIL_DE_CASA.temas;
     const r = await this.env.DB.prepare(`SELECT a.id FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.titulo IS NOT NULL AND a.publicado > ? AND a.calidad >= 4 AND u.art IS NULL AND a.tema IN (${marcas(temas.length)}) ORDER BY a.publicado DESC LIMIT 400`).bind(st.quien, Date.now() - 3 * 864e5, ...temas).all();
     st.conocidas.push(...r.results.map((x) => x.id));

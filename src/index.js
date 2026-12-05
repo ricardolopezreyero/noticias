@@ -13,6 +13,7 @@ import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from 
 import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
+import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
 import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo } from "./recargas.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
@@ -54,14 +55,18 @@ async function armarFeed(env, quien, propio, perfil, o) {
   const mez = o.tono === "buena" && !o.guardadas ? malasAhora(capa, o.t0).pct : 0;
   const veto = o.guardadas ? null : vetoDe(capa);
   // La lista se congela al armarla: las páginas que siguen salen de esa misma lista, aunque ya haya visto algunas
-  const clave = [o.tono || "", o.temas.join("."), o.t0, mez || "", claveVeto(capa)].join("|");
+  const clave = [o.tono || "", o.temas.join("."), o.t0, mez || "", claveVeto(capa), o.lote || ""].join("|");
   if (o.corte && quien.id && o.desde > 0) {
     const c = await db.prepare("SELECT ids FROM cortes WHERE quien = ? AND clave = ?").bind(yo, clave).first();
     if (c) { const lista = JSON.parse(c.ids); return { fichas: await fichasDeCorte(env, yo, lista.slice(o.desde, o.desde + o.n)), sigue: lista.length > o.desde + o.n }; }
   }
   const cond = ["a.titulo IS NOT NULL", "COALESCE(u.voto, 0) >= 0"], args = [yo];
   if (o.guardadas) cond.push("u.voto = 1");
+  else if (o.en) cond.push("a.calidad >= 3", propio ? "u.puntaje IS NOT NULL" : "(p.puntaje IS NOT NULL OR u.puntaje IS NOT NULL)");   // un lote congelado no caduca
   else { cond.push("a.calidad >= 3", "a.publicado > ?", propio ? "u.puntaje IS NOT NULL" : "(p.puntaje IS NOT NULL OR u.puntaje IS NOT NULL)"); args.push(o.t0 - 4 * DIA); }
+  // RLR · el lote: solo sus noticias (congelado) o todo lo que no salió en las dos recargas anteriores (en curso)
+  if (o.en) { cond.push("a.id IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(o.en)); }
+  if (o.fuera?.length) { cond.push("a.id NOT IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(o.fuera)); }
   if (mez) cond.push("a.tono IN ('buena', 'mala')");
   else if (o.tono) { cond.push("a.tono = ?"); args.push(o.tono); }
   if (o.temas.length) { cond.push(`a.tema IN (${marcas(o.temas.length)})`); args.push(...o.temas); }
@@ -110,7 +115,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
       x.yaVista = x.visto || x.clic || x.voto > 0 || (x.lugar > 0 && x.grupo.visto);
     }
     const corte = filas.filter((x) => x.pts >= CORTE && !x.yaVista).length >= 12 ? CORTE : CORTE_SUAVE;
-    lista = filas.filter((x) => x.pts >= corte);
+    lista = o.en ? filas : filas.filter((x) => x.pts >= corte);   // lo que entró a un lote ya no sale de él
     // Las malas que acepta en «Buenas» son solo las que importan: de portada o que cuentan muchos medios
     if (mez) lista = lista.filter((x) => x.tono !== "mala" || x.cal >= 6 || x.mundo);
     for (const x of lista) {
@@ -147,6 +152,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     if (x.tono === "mala") malas++;
     orden.push(x);
   }
+  if (o.soloIds) return { ids: orden.map((x) => [x.id, x.yaVista ? 1 : 0]) };
   const resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1, x.mundo ? 1 : 0, x.cerca === 2 ? 1 : 0]);
   if (hasta === 300 && orden.length) {
     await db.batch([
@@ -214,6 +220,22 @@ async function planDe(env, quien, apr) {
   return { persona, lugar, apr, suyo, stub: buscadorDe(env, suyo ? quien.id : PORTADA) };
 }
 
+// RLR · qué noticias entran a un lote al congelarlo: lo que hoy pasa su corte y no salió en sus recargas anteriores (las últimas 8).
+// Si casi no hubo nada distinto, se completa con lo que no alcanzó a ver de esas.
+async function miembrosDe(env, quien, previos) {
+  const persona = await personaDe(env, quien.id), propio = !!persona?.gustos, perfil = perfilGuardado(persona);
+  const fuera = [...new Set(previos.flat())];
+  const o = { tono: "", temas: [], t0: Date.now(), desde: 0, n: 299, guardadas: false, soloIds: true };
+  const a = (await armarFeed(env, quien, propio, perfil, { ...o, fuera })).ids;
+  const ids = a.map((x) => x[0]), nuevas = ids.length;
+  if (ids.length < 24 && fuera.length) {
+    const b = (await armarFeed(env, quien, propio, perfil, { ...o, en: fuera })).ids;
+    for (const [id, ya] of b) if (!ya && ids.length < 24 && !ids.includes(id)) ids.push(id);
+  }
+  return { ids: ids.slice(0, 300), nuevas };
+}
+const lotesVista = async (env, quien) => vistaLotes(await lotesDe(env, quien.id, (previos) => miembrosDe(env, quien, previos)));
+
 async function lanzar(env, ctx, quien, forzar = false) {
   // Lo que enseñó desde la última vez (corazón, clics, tachita) se vuelve a leer antes de salir: si tarda, va con lo de antes
   const alDia = ponerAlDia(env, quien.id, (await personaDe(env, quien.id))?.gustos || "").catch(() => undefined);
@@ -221,7 +243,7 @@ async function lanzar(env, ctx, quien, forzar = false) {
   const apr = await Promise.race([alDia, new Promise((ok) => setTimeout(() => ok(undefined), 6000))]);
   const { persona, lugar, suyo, stub, apr: aprendido } = await planDe(env, quien, apr);
   const e = await stub.estado(true);
-  if (e.activa && (suyo ? !forzar : e.restante > 150)) return { ...e, recargas: await saldoDe(env, quien.id) };
+  if (e.activa && (suyo ? !forzar : e.restante > 150)) { await abrirLote(env, quien.id, e.inicio, e.total); return { ...e, recargas: await saldoDe(env, quien.id), lotes: await lotesVista(env, quien) }; }
   // RLR · cada recarga nueva gasta una de su saldo (33 gratis; luego, juegos de 33 por $99). Unirse a una que ya va no gasta.
   if (!quien.id) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, "") };
   if ((await saldoDe(env, quien.id)).quedan <= 0) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
@@ -230,7 +252,10 @@ async function lanzar(env, ctx, quien, forzar = false) {
   try {
     const r = await iniciarRecarga(env, quien, suyo, stub, persona, lugar, forzar, aprendido);
     if (r && r.nueva === false) await devolverRecarga(env, quien.id);   // se unió a una que ya iba: no cuenta
-    return { ...r, recargas: await saldoDe(env, quien.id) };
+    // Antes de abrir el lote nuevo se congela el anterior (si terminó y nadie lo pidió todavía)
+    await lotesDe(env, quien.id, (previos) => miembrosDe(env, quien, previos)).catch(() => {});
+    if (r?.activa) await abrirLote(env, quien.id, r.inicio, r.total);
+    return { ...r, recargas: await saldoDe(env, quien.id), lotes: await lotesVista(env, quien).catch(() => []) };
   }
   catch (err) { await devolverRecarga(env, quien.id); throw err; }
 }
@@ -251,6 +276,7 @@ async function limpiar(env) {
     // RLR · el almacén guarda cada noticia seis meses: lo que ya se trajo y se redactó no se vuelve a hacer
     env.DB.prepare("DELETE FROM articulos WHERE publicado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(Date.now() - 180 * DIA),
     env.DB.prepare("DELETE FROM fuentes_vistas WHERE t < ?").bind(Date.now() - DIA),
+    limpiarLotes(env),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
     env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
@@ -317,7 +343,7 @@ async function api(req, env, ctx, url) {
     return json({ cuenta: quien.cuenta, dueno, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
       avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS,
-      recargas, capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
+      recargas, lotes: await lotesVista(env, quien).catch(() => []), capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
       lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
       aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] } });
   }
@@ -330,7 +356,10 @@ async function api(req, env, ctx, url) {
     const desde = Math.max(0, Math.min(600, Number(q.get("desde")) || 0));
     if (q.get("personas") === "1") return json({ ...(quien.id ? await feedPersonas(env, quien.id, desde, 12) : { fichas: [], sigue: false }), t0 });
     const persona = await personaDe(env, quien.id), guardadas = q.get("guardadas") === "1";
-    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas, corte: true });
+    // RLR · el feed de una recarga en particular (sus noticias congeladas, o la que va corriendo)
+    const n = Number(q.get("lote")) || 0;
+    const lote = n && !guardadas && quien.id ? filtroDeLote(await lotesDe(env, quien.id, (previos) => miembrosDe(env, quien, previos)), n) : null;
+    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas, corte: true, ...(lote ? { en: lote.en, fuera: lote.fuera, lote: lote.clave } : {}) });
     // Si viene de su resumen, esas tres van hasta arriba
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
@@ -342,6 +371,8 @@ async function api(req, env, ctx, url) {
     const ids = (url.searchParams.get("ids") || "").split(".").filter(esId).slice(0, 6);
     return json({ fichas: await fichasDe(env, quien, ids) });
   }
+
+  if (ruta === "lotes" && metodo === "GET") return json({ lotes: quien.id ? await lotesVista(env, quien) : [] });
 
   if (ruta === "busqueda" && metodo === "GET") {
     if (!quien.id) return json({ activa: false });
@@ -502,7 +533,9 @@ async function api(req, env, ctx, url) {
   if (ruta === "detener") {
     const plan = await planDe(env, quien);
     if (!plan.suyo) return json({ activa: false, restante: 0 }); // la de la casa es de todos: sigue su curso
-    return json(await plan.stub.detener());
+    const v = await plan.stub.detener();
+    await cerrarLote(env, quien.id);
+    return json({ ...v, lotes: await lotesVista(env, quien).catch(() => []) });
   }
 
   // Abrió la nota: es la señal más clara de que le interesó
@@ -587,6 +620,7 @@ async function api(req, env, ctx, url) {
       db.prepare("DELETE FROM senales WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO capas (quien, datos, cambiado) SELECT ?, datos, cambiado FROM capas WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM capas WHERE quien = ?").bind(de),
+      db.prepare("UPDATE lotes SET quien = ? WHERE quien = ? AND NOT EXISTS (SELECT 1 FROM lotes WHERE quien = ?)").bind(quien.id, de, quien.id),
       db.prepare("INSERT OR IGNORE INTO aprendizaje (quien, datos, senales, cambiado) SELECT ?, datos, senales, cambiado FROM aprendizaje WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM aprendizaje WHERE quien = ?").bind(de),
       ...adoptarSaldo(db, quien.id, de),
