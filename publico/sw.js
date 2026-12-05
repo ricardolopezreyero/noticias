@@ -1,6 +1,6 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-6";
-const BASE = ["/", "/app.css?v=6", "/app.js?v=6", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
+const VERSION = "noticias-7";
+const BASE = ["/", "/app.css?v=7", "/app.js?v=7", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
 // Lo descargado para leer sin internet sobrevive a las versiones nuevas de la app
 const FOTOS = "noticias-fotos", NOTAS = "noticias-notas", FUERA = "noticias-fuera", QUEDAN = [VERSION, FOTOS, NOTAS, FUERA, "noticias-equipo"];
 const TOPE = { [FOTOS]: 420, [NOTAS]: 420 };

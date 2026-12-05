@@ -113,10 +113,10 @@ export const LO_DEL_MUNDO = [
   { n: "Le Monde in English", u: "https://www.lemonde.fr/en/international/rss_full.xml", t: "mundo", i: "en", mundo: true },
 ];
 
-// Una búsqueda por frase, en español de México o en inglés
-export function busqueda(frase, idioma = "es") {
+// Una búsqueda por frase, en español de México o en inglés (o en el país que se pida)
+export function busqueda(frase, idioma = "es", pais = "") {
   const q = encodeURIComponent(frase);
-  const zona = idioma === "en" ? "setlang=en&cc=US" : "setlang=es&cc=MX";
+  const zona = `setlang=${idioma === "en" ? "en" : "es"}&cc=${/^[A-Z]{2}$/.test(pais) ? pais : idioma === "en" ? "US" : "MX"}`;
   return { n: "", u: `https://www.bing.com/news/search?q=${q}&format=rss&${zona}&qft=interval%3d%228%22`, t: "", i: idioma, buscador: true, frase };
 }
 

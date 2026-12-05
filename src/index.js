@@ -5,6 +5,7 @@ import { Buscador, importanteDe } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
 import { TEMAS } from "./fuentes.js";
+import { PAISES, lugarDe, ponerLugar, sugeridoDe, conLugar, esDeSuCiudad } from "./lugar.js";
 import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 import { llavesDe, subValida, avisarA } from "./empuje.js";
 import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe } from "./avisos.js";
@@ -55,7 +56,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   else { cond.push("a.calidad >= 3", "a.publicado > ?", propio ? "u.puntaje IS NOT NULL" : "(p.puntaje IS NOT NULL OR u.puntaje IS NOT NULL)"); args.push(o.t0 - 4 * DIA); }
   if (o.tono) { cond.push("a.tono = ?"); args.push(o.tono); }
   if (o.temas.length) { cond.push(`a.tema IN (${marcas(o.temas.length)})`); args.push(...o.temas); }
-  const r = await db.prepare(`SELECT a.id, a.titulo, a.tema, a.publicado, a.dominio, a.calidad, a.tono, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto,
+  const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.pais, a.tema, a.publicado, a.dominio, a.calidad, a.tono, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto,
       u.puntaje AS pu, u.fino AS fu, u.interes AS iu, p.puntaje AS pp, p.fino AS fp, p.interes AS ip,
       COALESCE(u.visto, 0) AS visto, COALESCE(u.voto, 0) AS voto, COALESCE(u.clic, 0) AS clic
     FROM articulos a
@@ -65,14 +66,15 @@ async function armarFeed(env, quien, propio, perfil, o) {
     ORDER BY (a.calidad >= 8 OR (a.tema IN ('mundo', 'mexico') AND a.calidad >= 6)) DESC, ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 1200`).bind(...args).all();
 
   // Lo aprendido de lo que abre, guarda, quita y deja pasar (de siempre, con lo reciente pesando más)
-  const [modelo, quitadas, suyos] = o.guardadas || !quien.id ? [null, [], []]
-    : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio))]);
+  const [modelo, quitadas, suyos, lugar] = o.guardadas || !quien.id ? [null, [], [], null]
+    : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio)), lugarDe(env, quien.id)]);
   const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
 
   const filas = r.results.filter((x) => !quitadas.length || !quitadas.some((k) => parecidas(clavesDe(x.titulo), k))).map((x) => {
     const suya = propio || x.pp == null, interes = suya ? x.iu : x.ip;
     const gusto = gustoDe(suya ? x.pu : x.pp, suya ? x.fu : x.fp);
-    return { id: x.id, d: x.dominio, tm: x.tema, k: clavesDe(x.titulo), pub: x.publicado, gusto, cal: x.calidad ?? 5, tono: x.tono, foto: x.foto, visto: x.visto, voto: x.voto, clic: x.clic,
+    const cerca = lugar ? (esDeSuCiudad(lugar, x.titulo + " " + (x.resumen || "")) ? 2 : x.pais === lugar.pais ? 1 : 0) : 0;
+    return { cerca, id: x.id, d: x.dominio, tm: x.tema, k: clavesDe(x.titulo), pub: x.publicado, gusto, cal: x.calidad ?? 5, tono: x.tono, foto: x.foto, visto: x.visto, voto: x.voto, clic: x.clic,
       eje: interes != null && intereses[interes] ? "i" + interes : x.tema, interes: interes != null ? intereses[interes] || "" : "", pre: puntajeBase(gusto, x.calidad) - (x.foto ? 0 : 6) };
   });
 
@@ -86,6 +88,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
       let pts = o.tono === "mala" ? 35 + 4.5 * x.cal + 0.25 * x.gusto - (x.foto ? 0 : 6) : x.pre;
       pts += aprendido(modelo, x);
       if (esDeSusMedios(suyos, x.d)) pts += 8;                                                  // de sus medios favoritos
+      if (x.cerca) pts += x.cerca === 2 ? 8 : 4;                                                // de su ciudad (o de su país): le toca de cerca
       pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
       if (!o.tono && x.tono === "mala") pts -= 6;                                              // en «Todas», lo malo necesita más mérito
       // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: la cuentan muchos medios a la vez, o varios y es de portada
@@ -120,7 +123,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     }
     orden.push(resto.splice(k, 1)[0]);
   }
-  const resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1, x.mundo ? 1 : 0]);
+  const resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1, x.mundo ? 1 : 0, x.cerca === 2 ? 1 : 0]);
   if (hasta === 300 && orden.length) {
     await db.batch([
       db.prepare("INSERT INTO cortes (quien, clave, ids, creado) VALUES (?, ?, ?, ?) ON CONFLICT (quien, clave) DO UPDATE SET ids = excluded.ids, creado = excluded.creado").bind(yo, clave, JSON.stringify(resumen), Date.now()),
@@ -139,9 +142,9 @@ async function fichasDeCorte(env, yo, pagina) {
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
   const porId = new Map(det.results.map((x) => [x.id, x]));
-  return pagina.map(([id, pts, por, medios, mundo]) => {
+  return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0 };
+    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 };
   }).filter(Boolean);
 }
 
@@ -180,10 +183,11 @@ async function gastarBusqueda(env, quien) {
 // RLR · quien no ha dicho sus gustos comparte la búsqueda de la casa; quien sí, tiene la suya
 // RLR · qué buscador le toca: el suyo si dijo sus gustos o si ya enseñó lo suficiente con el uso; si no, el de la casa
 async function planDe(env, quien, apr) {
-  const persona = await personaDe(env, quien.id);
+  const [persona, lugar] = await Promise.all([personaDe(env, quien.id), lugarDe(env, quien.id)]);
   if (apr === undefined) apr = await aprendizajeDe(env, quien.id);
-  const suyo = !!persona?.gustos || !!apr?.consultas?.length;
-  return { persona, apr, suyo, stub: buscadorDe(env, suyo ? quien.id : PORTADA) };
+  // Con gustos, con lo aprendido o con su ciudad, la persona tiene su propio buscador
+  const suyo = !!persona?.gustos || !!apr?.consultas?.length || !!lugar?.pais;
+  return { persona, lugar, apr, suyo, stub: buscadorDe(env, suyo ? quien.id : PORTADA) };
 }
 
 async function lanzar(env, ctx, quien, forzar = false) {
@@ -191,16 +195,16 @@ async function lanzar(env, ctx, quien, forzar = false) {
   const alDia = ponerAlDia(env, quien.id, (await personaDe(env, quien.id))?.gustos || "").catch(() => undefined);
   ctx.waitUntil(alDia);
   const apr = await Promise.race([alDia, new Promise((ok) => setTimeout(() => ok(undefined), 6000))]);
-  const { persona, suyo, stub, apr: aprendido } = await planDe(env, quien, apr);
+  const { persona, lugar, suyo, stub, apr: aprendido } = await planDe(env, quien, apr);
   const e = await stub.estado(true);
   if (e.activa && (suyo ? !forzar : e.restante > 150)) return e;
   if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
   if (!suyo) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
-  return stub.iniciar({ quien: quien.id, gustos: persona?.gustos || GUSTOS_DE_CASA, perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: true });
+  return stub.iniciar({ quien: quien.id, gustos: conLugar(persona?.gustos || GUSTOS_DE_CASA, lugar), perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: true, lugar });
 }
 
 // Media hora antes de su resumen, quien tiene gustos propios recibe una búsqueda corta para que llegue fresco
-const prepararA = async (env, f) => buscadorDe(env, f.quien).iniciar({ quien: f.quien, gustos: f.gustos, perfil: perfilGuardado(f) || PERFIL_DE_CASA, segundos: 180, medios: await mediosDe(env, f.quien), aprendido: await aprendizajeDe(env, f.quien) });
+const prepararA = async (env, f) => { const lugar = await lugarDe(env, f.quien); return buscadorDe(env, f.quien).iniciar({ quien: f.quien, gustos: conLugar(f.gustos, lugar), perfil: perfilGuardado(f) || PERFIL_DE_CASA, segundos: 180, medios: await mediosDe(env, f.quien), aprendido: await aprendizajeDe(env, f.quien), lugar }); };
 
 async function limpiar(env) {
   const viejo = Date.now() - 10 * DIA;
@@ -251,11 +255,12 @@ async function api(req, env, ctx, url) {
     if (recien.length) ctx.waitUntil((async () => { for (const v of recien.slice(0, 12)) await revisarNombre(env, v, null).catch(() => {}); })());
     // La primera vez que entra con su cuenta le llega el correo de bienvenida (el segundo, dos horas después)
     if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre).catch((e) => console.warn("bienvenida", e?.message || e)));
-    const [persona, avisos, seguidas, nuevas, medios, apr, cuentas] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id)]);
+    const [persona, avisos, seguidas, nuevas, medios, apr, cuentas, lugar] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id), lugarDe(env, quien.id)]);
     const perfil = perfilGuardado(persona);
     return json({ cuenta: quien.cuenta, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
       avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS,
+      lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
       aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] } });
   }
 
@@ -423,6 +428,15 @@ async function api(req, env, ctx, url) {
     return json({ ok: true });
   }
 
+  // RLR · su país y su ciudad: se guardan y se sale a buscar lo de cerca
+  if (ruta === "lugar" && metodo === "POST") {
+    if (!quien.id) return json({ error: "no" }, 400);
+    const l = await ponerLugar(env, quien.id, cuerpo, sugeridoDe(req));
+    if (!l) return json({ error: "pais" }, 400);
+    const busqueda = cuerpo.buscar === false ? null : await lanzar(env, ctx, quien, true);
+    return json({ lugar: { pais: l.pais, ciudad: l.ciudad }, busqueda });
+  }
+
   if (ruta === "gustos") {
     const texto = String(cuerpo.gustos || "").replace(/\s+/g, " ").trim().slice(0, 900), ahora = Date.now();
     if (!texto) await db.prepare("DELETE FROM personas WHERE quien = ?").bind(quien.id).run();
@@ -478,6 +492,8 @@ async function api(req, env, ctx, url) {
       db.prepare("DELETE FROM avisos WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO medios_propios (quien, dominio, nombre, feed, creado) SELECT ?, dominio, nombre, feed, creado FROM medios_propios WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM medios_propios WHERE quien = ?").bind(de),
+      db.prepare("INSERT OR IGNORE INTO lugares (quien, pais, ciudad, region, cambiado) SELECT ?, pais, ciudad, region, cambiado FROM lugares WHERE quien = ?").bind(quien.id, de),
+      db.prepare("DELETE FROM lugares WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO senales (quien, art, tipo, titulo, tema, dominio, creado) SELECT ?, art, tipo, titulo, tema, dominio, creado FROM senales WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM senales WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO aprendizaje (quien, datos, senales, cambiado) SELECT ?, datos, senales, cambiado FROM aprendizaje WHERE quien = ?").bind(quien.id, de),

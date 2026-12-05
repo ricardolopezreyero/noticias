@@ -319,6 +319,14 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 .bienvenida textarea:focus,.bienvenida input:focus{outline:none;border-color:var(--ac)}
 .b-activar{height:48px;justify-self:stretch}
 .b-activar.hecho{opacity:1!important;color:var(--buena);border-color:color-mix(in srgb,var(--buena) 45%,var(--borde))}
+.l-lugar{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+.l-lugar label{display:grid;gap:6px;font-size:13.5px;font-weight:600;color:var(--su)}
+.l-lugar select,.l-lugar input[type=text]{width:100%;height:48px;padding:0 14px;border-radius:14px;border:1px solid var(--borde2);background:var(--bg);color:var(--tx);font:16px/1.2 var(--cuerpo)}
+.l-lugar select:focus,.l-lugar input:focus{outline:none;border-color:var(--ac)}
+.g-lugar{display:grid;gap:10px}.g-lugar .boton{justify-self:start}
+.b-ya{margin:0 0 4px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--tx);font-size:14px;font-weight:500}
+.b-ya[hidden]{display:none}
+.meta .cerca{color:var(--ac-suave);font-weight:600}
 .b-nota{margin:0;padding:12px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--borde);color:var(--su);font-size:14.5px}
 .b-pie{display:flex;align-items:center;gap:10px;padding-top:4px}
 .b-pie .boton{height:48px;padding:0 22px}

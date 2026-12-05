@@ -96,9 +96,9 @@ function contexto(gustos, votos, intereses) {
   return t;
 }
 
-const REGLA_AFINIDAD = 'afinidad de 0 a 100: qué tanto querría leerla ESTA persona. Guíate solo por lo que dijo en sus gustos: de 85 a 100 si trata justo de algo que pidió; de 60 a 84 si es de un tema que pidió pero no lo central; de 30 a 55 si se relaciona de lejos; de 0 a 25 si no trata de nada de lo que pidió o es de lo que evita. Que una noticia sea interesante, importante o positiva NO sube la afinidad si no es de sus temas. Califica el tema, no si la noticia es buena o mala.';
+const REGLA_AFINIDAD = 'afinidad de 0 a 100: qué tanto querría leerla ESTA persona. Guíate solo por lo que dijo en sus gustos: de 85 a 100 si trata justo de algo que pidió; de 60 a 84 si es de un tema que pidió pero no lo central; de 30 a 55 si se relaciona de lejos; de 0 a 25 si no trata de nada de lo que pidió o es de lo que evita. Que una noticia sea interesante, importante o positiva NO sube la afinidad si no es de sus temas. Califica el tema, no si la noticia es buena o mala. Si dice DÓNDE VIVE: lo de sus temas que pasa en su país sube de 5 a 10 puntos y lo de su ciudad de 10 a 20; lo de su ciudad que le afecta directamente (servicios, obras, seguridad, empleo, economía local) vale por lo menos 55 aunque no sea de sus temas.';
 
-const SISTEMA_COMPLETO = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas (medio, titular y descripción). Devuelve SOLO un objeto JSON con esta forma: {"n":[{"i":0,"t":"","r":"","tema":"","tono":"","a":0,"g":-1,"c":0}]}, un elemento por noticia y en el mismo orden.
+const SISTEMA_COMPLETO = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas (medio, titular y descripción). Devuelve SOLO un objeto JSON con esta forma: {"n":[{"i":0,"t":"","r":"","tema":"","tono":"","a":0,"g":-1,"c":0,"p":""}]}, un elemento por noticia y en el mismo orden.
 - i: el número de la noticia.
 - t: titular en español de México: una oración completa, con sujeto y verbo, que diga quién hizo qué; de 55 a 95 caracteres, clara y sin sensacionalismo. Traduce si viene en otro idioma. Sin el nombre del medio. Ejemplo: "Una empresa de Texas perfora un metro de basalto con láser para llegar a la energía geotérmica".
 - r: una o dos frases en español, de 90 a 170 caracteres, que agreguen lo que el titular no dice: el dato, la cifra con su unidad, el contexto o lo que sigue. No repitas el titular.
@@ -106,6 +106,7 @@ const SISTEMA_COMPLETO = `Eres el editor de un lector personal de noticias. Reci
 - tono: "buena" (avance, logro, descubrimiento, solución, lanzamiento útil, récord positivo, rescate), "mala" (tragedia, crimen, guerra, crisis, despidos, fraude, escándalo, amenaza, accidente) o "neutra".
 - a: ${REGLA_AFINIDAD}
 - g: el número del interés de la lista INTERESES que toca la noticia, o -1 si no toca ninguno.
+- p: el código de dos letras del país donde ocurre la noticia o al que más afecta ("MX", "US", "ES"…), o "" si es global o no se sabe.
 - c: calidad de 0 a 10 por sustancia e importancia. De 0 a 2 para ofertas, descuentos, rebajas, publirreportajes, promociones, guías de compra, horóscopos, sorteos y contenido patrocinado. De 3 a 4 para notas menores o repetidas. De 7 a 8 para hechos importantes y bien sustentados. 9 solo para lo que hoy está en la portada de los grandes diarios del mundo o de México (guerras y acuerdos de paz, elecciones, decisiones de gobiernos y bancos centrales, desastres, descubrimientos de primer nivel, movimientos que cambian una industria). 10 solo para lo histórico, lo que todo el mundo va a comentar hoy.`;
 
 const SISTEMA_AFINIDAD = `Eres el editor de un lector personal de noticias. Recibes los GUSTOS de una persona y una lista de NOTICIAS numeradas. Devuelve SOLO un objeto JSON con esta forma: {"n":[[0,0,-1],[1,0,-1]]}: una terna [i, a, g] por cada noticia, sin saltarte ninguna.
@@ -123,14 +124,15 @@ Compáralas entre sí para desempatar y no repitas el mismo número en más de t
 // RLR · noticias nuevas: titular, descripción, tema, tono, afinidad y calidad
 export async function calificar(env, gustos, votos, fichas, intereses) {
   const lista = fichas.map((f, i) => `${i}. [${recorta(f.fuente || f.dominio, 30)}] ${recorta(f.titulo_orig, 200)}${f.desc_orig ? " — " + recorta(f.desc_orig, 260) : ""}`).join("\n");
-  const o = await pedirJSON(env, SISTEMA_COMPLETO, contexto(gustos, votos, intereses) + "\n\nNOTICIAS:\n" + lista, { tokens: 260 + fichas.length * 135 });
+  const o = await pedirJSON(env, SISTEMA_COMPLETO, contexto(gustos, votos, intereses) + "\n\nNOTICIAS:\n" + lista, { tokens: 260 + fichas.length * 142 });
   const filas = Array.isArray(o?.n) ? o.n : null; if (!filas) return null;
   const porI = new Map(filas.map((x, k) => [Number.isInteger(x?.i) ? x.i : k, x]));
   return fichas.map((f, i) => {
     const x = porI.get(i); if (!x || !x.t) return null;
     const tema = TEMAS[x.tema] ? x.tema : f.tema_medio && TEMAS[f.tema_medio] ? f.tema_medio : "otros";
     const tono = x.tono === "buena" || x.tono === "mala" ? x.tono : "neutra";
-    return { titulo: recorta(x.t, 120), resumen: recorta(x.r, 200), tema, tono, afinidad: entero(x.a, 0, 100, 40), calidad: entero(x.c, 0, 10, 5), interes: interesDe(x.g, intereses) };
+    const pais = /^[A-Z]{2}$/.test(String(x.p || "").toUpperCase()) ? String(x.p).toUpperCase() : "";
+    return { titulo: recorta(x.t, 120), resumen: recorta(x.r, 200), tema, tono, afinidad: entero(x.a, 0, 100, 40), calidad: entero(x.c, 0, 10, 5), interes: interesDe(x.g, intereses), pais };
   });
 }
 

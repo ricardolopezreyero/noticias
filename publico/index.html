@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=6">
+<link rel="stylesheet" href="/app.css?v=7">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
@@ -138,6 +138,15 @@
       </div>
         <div class="g-ideas" id="g-ideas" aria-label="Ideas para agregar"></div>
       </form>
+      <div class="a-rotulo">Dónde vives</div>
+      <p class="a-nota">Te busco lo de tu país y tu ciudad, y lo de cerca sale más arriba.</p>
+      <form class="g-lugar" id="g-lugar">
+      <div class="l-lugar" data-lugar>
+        <label>País<select data-pais aria-label="País donde vives"></select></label>
+        <label>Ciudad<input type="text" data-ciudad maxlength="60" autocomplete="address-level2" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Torreón"></label>
+      </div>
+        <button class="boton principal" type="submit">Guardar</button>
+      </form>
       <div class="a-rotulo">Tus medios favoritos</div>
       <p class="a-nota">Los reviso primero y cruzo lo que publican con lo que te gusta.</p>
       <form class="p-forma" data-forma-medios>
@@ -221,7 +230,8 @@
 
 <dialog class="bienvenida" id="bienvenida" aria-labelledby="b-titulo-1">
   <div class="b-caja" tabindex="-1">
-    <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
+    <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
+    <p class="b-ya" id="b-ya" hidden>Lo que ya contestaste sigue aquí. Cambia solo lo que quieras: cerrar no borra ni cambia nada.</p>
 
     <section class="b-paso" data-b="1">
       <img class="b-logo" data-icono src="/icono-192.png?v=3" alt="" width="72" height="72">
@@ -250,6 +260,16 @@
     </section>
 
     <section class="b-paso" data-b="3" hidden>
+      <h2>¿Dónde vives?</h2>
+      <p class="b-sub">Así te busco lo importante de tu país y de tu ciudad en lo que te gusta, y lo de cerca te sale más arriba.</p>
+      <div class="l-lugar" data-lugar>
+        <label>País<select data-pais aria-label="País donde vives"></select></label>
+        <label>Ciudad<input type="text" data-ciudad maxlength="60" autocomplete="address-level2" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Torreón"></label>
+      </div>
+      <p class="b-nota" id="b-lugar-nota" hidden></p>
+    </section>
+
+    <section class="b-paso" data-b="4" hidden>
       <h2>Tus medios favoritos</h2>
       <p class="b-sub">Los reviso primero y cruzo lo que publican con lo que te gusta. Opcional.</p>
       <form class="p-forma" data-forma-medios>
@@ -260,7 +280,7 @@
       <ul class="p-lista m-lista" data-lista-medios></ul>
     </section>
 
-    <section class="b-paso" data-b="4" hidden>
+    <section class="b-paso" data-b="5" hidden>
       <h2>Personas que quieres seguir</h2>
       <p class="b-sub">Cuando salgan en una noticia, te enteras. Opcional.</p>
       <form class="p-forma" data-forma-personas>
@@ -270,7 +290,7 @@
       <ul class="p-lista" data-lista-personas></ul>
     </section>
 
-    <section class="b-paso" data-b="5" hidden>
+    <section class="b-paso" data-b="6" hidden>
       <h2>Tus dos ciclos</h2>
       <p class="b-sub">Tus noticias más importantes llegan en orden, dos veces al día, cada una con lo esencial.</p>
       <div class="a-horas">
@@ -292,7 +312,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=6" defer></script>
+<script src="/app.js?v=7" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

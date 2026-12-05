@@ -86,6 +86,7 @@
     const tema = (f.persona && !f.foto ? "" : f.por) || (!f.persona && f.tema !== "otros" && E.yo && E.yo.temas[f.tema]);
     if (tema) cont.append(crea("i", "", "·"), crea("span", tema === f.por ? "por" : "", tema));
     if (f.medios > 1) cont.append(crea("i", "", "·"), crea("span", "", f.medios + " medios"));
+    if (f.cerca && E.yo && E.yo.lugar && E.yo.lugar.ciudad) cont.append(crea("i", "", "·"), crea("span", "cerca", E.yo.lugar.ciudad));
   }
 
   function fotoDe(f, perezosa) {
@@ -440,8 +441,39 @@
     if (p === "avisos") pintarAvisos();
     if (p === "app") pintarApp();
   }
+  // RLR · dónde vive: país y ciudad (lo que trae la conexión solo se propone)
+  const lugarActual = () => (E.yo && (E.yo.lugar || E.yo.sugerido)) || { pais: "MX", ciudad: "" };
+  const lugarEn = (c) => ({ pais: c.querySelector("[data-pais]").value, ciudad: c.querySelector("[data-ciudad]").value.replace(/\s+/g, " ").trim() });
+  const mismoLugar = (a, b) => !!a && !!b && a.pais === b.pais && (a.ciudad || "").toLowerCase() === (b.ciudad || "").toLowerCase();
+  function pintarLugar() {
+    const l = lugarActual(), paises = (E.yo && E.yo.paises) || { MX: "México" };
+    document.querySelectorAll("[data-lugar]").forEach((c) => {
+      const sel = c.querySelector("[data-pais]");
+      if (sel.options.length !== Object.keys(paises).length) sel.replaceChildren(...Object.entries(paises).map(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v; return o; }));
+      sel.value = paises[l.pais] ? l.pais : "MX";
+      c.querySelector("[data-ciudad]").value = l.ciudad || "";
+    });
+    const nota = $("#b-lugar-nota");
+    nota.hidden = !(E.yo && !E.yo.lugar && E.yo.sugerido);
+    nota.textContent = "Lo tomé de tu conexión. Si no es así, cámbialo.";
+  }
+  async function guardarLugar(l, buscar) {
+    const r = await api("lugar", { pais: l.pais, ciudad: l.ciudad, buscar });
+    E.yo.lugar = r.lugar; E.yo.sugerido = null; guarda.pon(PERFIL, E.yo);
+    if (r.busqueda && r.busqueda.activa) { E.paraTiVisto = 0; $("#busca-avance").style.width = "0%"; pintarBusca(r.busqueda); sondear(); }
+    return r;
+  }
+  $("#g-lugar").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const l = lugarEn($("#g-lugar")), b = $("#g-lugar").querySelector("button[type=submit]");
+    b.disabled = true;
+    try { await guardarLugar(l, true); hoja.close(); aviso("Anotado. Ya salí a buscar lo de " + (l.ciudad || ((E.yo.paises || {})[l.pais]) || "tu país") + "."); }
+    catch { aviso("No se pudo guardar. Intenta otra vez."); }
+    finally { b.disabled = false; }
+  });
+
   function abrirAjustes(p) {
-    texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio);
+    texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio); pintarLugar();
     panel(p || ajustes.panel || "gustos");
     if (!hoja.open) hoja.showModal();
     if (matchMedia("(min-width:700px)").matches) { if ((p || ajustes.panel) === "personas") $("#p-nombre").focus(); else if (!p || p === "gustos") texto.focus(); }
@@ -813,8 +845,8 @@
   ponerTema(ajustes.tema); ponAjustes();
 
   // RLR · la bienvenida: cinco pantallas la primera vez (o al entrar por primera vez con la cuenta)
-  const bien = $("#bienvenida"), TOTAL_B = 5;
-  let pasoB = 1, horasB = null;
+  const bien = $("#bienvenida"), TOTAL_B = 6, PASO_LUGAR = 3, VERSION_B = 2;
+  let pasoB = 1, horasB = null, vioLugar = false;
   ideasEn($("#b-ideas"), $("#b-texto"));
   function pasoBienvenida(n) {
     pasoB = Math.max(1, Math.min(TOTAL_B, n));
@@ -823,16 +855,22 @@
     $("#b-atras").hidden = pasoB === 1;
     $("#b-sigue").textContent = pasoB === 1 ? "Empezar" : pasoB === TOTAL_B ? "Ver mis noticias" : "Siguiente";
     bien.querySelector("[data-b-saltar]").hidden = pasoB === TOTAL_B;
-    if (pasoB === 5) pintarAvisosB();
+    if (pasoB === PASO_LUGAR) vioLugar = true;
+    if (pasoB === TOTAL_B) pintarAvisosB();
     bien.querySelector(".b-caja").scrollTop = 0;
     if (matchMedia("(min-width:700px)").matches) { const f = bien.querySelector('.b-paso[data-b="' + pasoB + '"] textarea, .b-paso[data-b="' + pasoB + '"] input[type=text]'); if (f) f.focus(); }
   }
-  function abrirBienvenida() {
+  // Al volver a abrirla, todo lo que ya contestó está puesto: solo cambia lo que quiera, y cerrar no toca nada
+  function abrirBienvenida(paso) {
     if (bien.open) return;
     const a = (E.yo && E.yo.avisos) || { hora1: 480, hora2: 1140 };
     $("#b-texto").value = (E.yo && E.yo.gustos) || ""; $("#b-h1").value = aHora(a.hora1); $("#b-h2").value = aHora(a.hora2);
-    horasB = { hora1: a.hora1, hora2: a.hora2 };
-    pintarPersonas(); pintarMedios(); pasoBienvenida(1);
+    horasB = { hora1: a.hora1, hora2: a.hora2 }; vioLugar = false;
+    const yaContesto = !!(E.yo && (E.yo.propio || E.yo.lugar || (E.yo.medios || []).length || (E.yo.seguidas || []).length));
+    $("#b-ya").hidden = !yaContesto;
+    $("#b-ya").textContent = paso === PASO_LUGAR ? "Agregamos una pregunta: dónde vives. Todo lo que ya contestaste sigue igual y puedes revisarlo con «Atrás». Cerrar no borra nada." : "Lo que ya contestaste sigue aquí. Cambia solo lo que quieras: cerrar no borra ni cambia nada.";
+    bien.querySelector("[data-b-saltar]").textContent = yaContesto ? "Cerrar" : "Saltar";
+    pintarPersonas(); pintarMedios(); pintarLugar(); pasoBienvenida(paso || 1);
     if (!bien.open) bien.showModal();
     bien.querySelector(".b-caja").focus({ preventScroll: true });
   }
@@ -848,13 +886,17 @@
   const horasDeB = () => { const h1 = aMin($("#b-h1").value), h2 = aMin($("#b-h2").value); return { hora1: h1 ?? 480, hora2: h2 ?? 1140 }; };
   $("#b-avisos").onclick = async () => { if (await suscribir($("#b-avisos"), horasDeB())) horasB = horasDeB(); pintarAvisosB(); };
   async function terminarBienvenida() {
-    ajustes.bienvenida = 1; ajustes.saludo = true; ponAjustes();
+    ajustes.bienvenida = VERSION_B; ajustes.saludo = true; ponAjustes();
     if (bien.open) bien.close();
     const h = horasDeB();
     if (horasB && (h.hora1 !== horasB.hora1 || h.hora2 !== horasB.hora2)) api("avisos", Object.assign({ zona: zona() }, h)).then((r) => { E.yo.avisos = r.avisos; }).catch(() => {});
-    const t = $("#b-texto").value.trim();
-    if (t && t !== ((E.yo && E.yo.gustos) || "")) guardarGustos(t);
-    else aviso("Listo. Aquí están tus noticias.");
+    const t = $("#b-texto").value.trim(), cambianGustos = !!t && t !== ((E.yo && E.yo.gustos) || "");
+    // Su lugar se guarda solo si llegó a verlo (y si cambió): lo que trae la conexión nunca se guarda sin que lo vea
+    const l = lugarEn(bien.querySelector("[data-lugar]"));
+    let nuevoLugar = false;
+    if (vioLugar && !mismoLugar(l, E.yo && E.yo.lugar)) { try { await guardarLugar(l, !cambianGustos); nuevoLugar = true; } catch {} }
+    if (cambianGustos) guardarGustos(t);
+    else aviso(nuevoLugar ? "Listo. Ya salí a buscar lo de " + (l.ciudad || "tu país") + "." : "Listo. Aquí están tus noticias.");
   }
   $("#b-sigue").onclick = () => (pasoB < TOTAL_B ? pasoBienvenida(pasoB + 1) : terminarBienvenida());
   $("#b-atras").onclick = () => pasoBienvenida(pasoB - 1);
@@ -927,7 +969,11 @@
     if (DE_RECARGA && !alEntrar) scrollTo(0, 0);
     sondear(); cuidarAvisos(); pintarRed(); setTimeout(() => precargar(), 2500);
     if (hoja.open) panel(ajustes.panel);
-    if (!ajustes.bienvenida && !lector.open) { if (hoja.open) hoja.close(); abrirBienvenida(); return; }
+    // La bienvenida nueva (con dónde vive): quien ya la había hecho entra directo a la pregunta nueva, con todo lo demás puesto
+    if ((ajustes.bienvenida || 0) < VERSION_B && !lector.open && navigator.onLine) {
+      if (ajustes.bienvenida && E.yo.lugar) { ajustes.bienvenida = VERSION_B; ponAjustes(); }
+      else { if (hoja.open) hoja.close(); abrirBienvenida(ajustes.bienvenida ? PASO_LUGAR : 1); return; }
+    }
     if (ajustes._abrir) { const p = ajustes._abrir; delete ajustes._abrir; ponAjustes(); abrirAjustes(p); return; }
     if (alEntrar || hoja.open || lector.open) return;
     // Una sugerencia a la vez, y cada una una sola vez
@@ -946,7 +992,7 @@
   });
   if (window.LoginCT && LoginCT.alPrefs) LoginCT.alPrefs(() => {
     const antes = [ajustes.ver, claveFiltro()].join("#");
-    ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); if (ajustes.bienvenida && bien.open) bien.close();
+    ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); if ((ajustes.bienvenida || 0) >= VERSION_B && bien.open) bien.close();
     if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = "";
     ponerTema(ajustes.tema); pintarFiltros();
     if ([ajustes.ver, claveFiltro()].join("#") !== antes) aplicar();

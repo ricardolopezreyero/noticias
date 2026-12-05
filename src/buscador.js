@@ -8,6 +8,7 @@ import { calificar, soloAfinidad, afinar, masConsultas, loImportante, GUSTOS_DE_
 import { PORTADA, CORTE, CANDIDATA, gustoDe, puntajeBase } from "./puntaje.js";
 import { fotoDe, descripcionDe, textoDe } from "./articulo.js";
 import { llavesDe, avisarA } from "./empuje.js";
+import { fuentesDe } from "./lugar.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 
@@ -23,7 +24,7 @@ const trozos = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r
 const marcas = (n) => Array(n).fill("?").join(",");
 
 // RLR · el orden en que se revisa: una búsqueda por cada dos medios, y cada vuelta empieza en otro lado
-function armarCola(perfil, esPortada, vuelta, larga = false, propios = [], aprendidas = []) {
+function armarCola(perfil, esPortada, vuelta, larga = false, propios = [], aprendidas = [], lugar = null) {
   const temas = perfil.temas?.length ? perfil.temas : PERFIL_DE_CASA.temas;
   if (larga) esPortada = false;
   let medios = esPortada ? [...MEDIOS] : MEDIOS.filter((m) => temas.includes(m.t) || m.t === "otros").sort((a, b) => ((temas.indexOf(a.t) + 99) % 99) - ((temas.indexOf(b.t) + 99) % 99));
@@ -34,6 +35,9 @@ function armarCola(perfil, esPortada, vuelta, larga = false, propios = [], apren
   // Lo más importante del mundo, primero para todos; cada vuelta empieza por otra portada
   const g0 = (vuelta * 3) % LO_DEL_MUNDO.length;
   const cola = LO_DEL_MUNDO.slice(g0).concat(LO_DEL_MUNDO.slice(0, g0));
+  // Lo de su país y su ciudad: sus medios y sus intereses buscados ahí, justo después de lo del mundo
+  const intereses0 = (perfil.intereses?.length ? perfil.intereses : (perfil.consultas || []).filter((c) => c.i === "es").map((c) => c.q));
+  if (!esPortada && lugar) for (const f of fuentesDe(lugar, intereses0)) if (!cola.some((m) => m.u === f.u)) cola.push(f);
   medios = medios.filter((x) => !cola.some((m) => m.u === x.u));
   // Sus medios favoritos van primero, y dentro de ellos se busca lo que le gusta
   if (!esPortada && propios.length) {
@@ -93,7 +97,7 @@ export class Buscador extends DurableObject {
   }
 
   // RLR · arranca una búsqueda (o entrega la que ya va corriendo)
-  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false, medios = [], aprendido = null, avisar = false }) {
+  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false, medios = [], aprendido = null, avisar = false, lugar = null }) {
     const previa = await this.leer(), ahora = Date.now();
     const vuelta = ((await this.ctx.storage.get("vuelta")) || 0) + 1;
     const esPortada = quien === PORTADA;
@@ -113,7 +117,7 @@ export class Buscador extends DurableObject {
     const larga = esPortada && segundos >= 240;
     const st = {
       quien, gustos: gustos || GUSTOS_DE_CASA, temas: p.temas || [], intereses: p.intereses || [], activa: true, inicio: ahora, fin: ahora + segundos * 1000, total: segundos, larga,
-      cola: armarCola(p, esPortada, vuelta, larga, medios, aprendido?.consultas || []), usadas: (p.consultas || []).concat(aprendido?.consultas || []).map((c) => c.q), avisar, pend: [], hechas: [], sembrado: false,
+      cola: armarCola(p, esPortada, vuelta, larga, medios, aprendido?.consultas || [], lugar), usadas: (p.consultas || []).concat(aprendido?.consultas || []).map((c) => c.q), avisar, pend: [], hechas: [], sembrado: false,
       fuentes: 0, revisadas: 0, calificadas: 0, afinadas: 0, paraTi: 0, ronda: 0, mas: 0, fallos: 0, fase: "saliendo", votos: null, id: ahora,
     };
     this.st = st; this.mira = avisar ? Date.now() : 0;
@@ -304,7 +308,7 @@ export class Buscador extends DurableObject {
     st.pend = filas.filter((f) => !tomadas.has(f.id)).map((f) => f.id).concat(st.pend);
 
     const respuestas = await Promise.all(grupos.map((x) => (x.tipo === "a" ? soloAfinidad(env, st.gustos, st.votos, x.g, st.intereses) : calificar(env, st.gustos, st.votos, x.g, st.intereses)).catch(() => null)));
-    const ficha = db.prepare("UPDATE articulos SET titulo = ?, resumen = ?, tema = ?, tono = ?, calidad = ? WHERE id = ? AND titulo IS NULL");
+    const ficha = db.prepare("UPDATE articulos SET titulo = ?, resumen = ?, tema = ?, tono = ?, calidad = ?, pais = ? WHERE id = ? AND titulo IS NULL");
     const punto = db.prepare("INSERT INTO afinidad (quien, art, puntaje, interes, creado) VALUES (?, ?, ?, ?, ?) ON CONFLICT (quien, art) DO UPDATE SET puntaje = excluded.puntaje, interes = excluded.interes, fino = NULL");
     const ordenes = [], buenas = [], devueltas = [];
     grupos.forEach((x, k) => {
@@ -314,7 +318,7 @@ export class Buscador extends DurableObject {
         const c = r[i]; if (!c) return;
         let puntaje = c.afinidad, calidad;
         if (x.tipo === "a") calidad = f.calidad ?? 5;
-        else { ordenes.push(ficha.bind(c.titulo, c.resumen, c.tema, c.tono, c.calidad, f.id)); calidad = c.calidad; }
+        else { ordenes.push(ficha.bind(c.titulo, c.resumen, c.tema, c.tono, c.calidad, c.pais, f.id)); calidad = c.calidad; }
         if (calidad <= 2) puntaje = Math.min(puntaje, 12);
         ordenes.push(punto.bind(st.quien, f.id, puntaje, c.interes, ahora));
         st.calificadas++;
