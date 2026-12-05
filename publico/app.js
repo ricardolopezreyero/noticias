@@ -80,7 +80,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v9", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v10", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -434,7 +434,7 @@
   let relojSondeo = 0;
   const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   const arriba = () => scrollY < 140 && !lector.open && !$("#ajustes").open && !ajustes.ver;
-  function altoCabeza() { document.documentElement.style.setProperty("--alto-cabeza", $("#cabeza").offsetHeight + "px"); }
+  function altoCabeza() { const r = document.documentElement.style; r.setProperty("--alto-cabeza", $("#cabeza").offsetHeight + "px"); r.setProperty("--alto-filtros", $("#filtros").offsetHeight + "px"); }
 
   function pintarBusca(e) {
     const antes = E.buscando; E.buscando = !!e.activa;
@@ -991,8 +991,22 @@
     if (hoja.open || bien.open) return;
     if (ev.key === "r" || ev.key === "R") recargar(); else if (ev.key === "g" || ev.key === "G") abrirAjustes("gustos");
   });
-  let yAntes = 0;
-  addEventListener("scroll", () => { const y = scrollY; if (Math.abs(y - yAntes) > 12) { document.body.classList.toggle("baja", y > yAntes && y > 320); yAntes = y; } }, { passive: true });
+  // RLR · la cabecera se recoge al bajar y vuelve al subir, con calma: hace falta recorrer un trecho en la misma
+  // dirección (48 px para esconderse, 56 para volver), cerca de arriba siempre está, y el rebote del iPhone no cuenta
+  let yAntes = Math.max(0, scrollY), recorrido = 0, mirando = false;
+  const recoger = (si) => { if (document.body.classList.contains("baja") !== si) document.body.classList.toggle("baja", si); };
+  function mirarScroll() {
+    mirando = false;
+    const raiz = document.documentElement, y = Math.max(0, Math.min(scrollY, raiz.scrollHeight - innerHeight)), d = y - yAntes;
+    yAntes = y;
+    if (y < 120) { recorrido = 0; recoger(false); return; }
+    if (!d || document.querySelector("dialog[open]")) return;
+    if (d > 0 !== recorrido > 0) recorrido = 0;            // cambió de dirección: se empieza a contar de nuevo
+    recorrido += d;
+    if (recorrido > 48) recoger(true);
+    else if (recorrido < -56) recoger(false);
+  }
+  addEventListener("scroll", () => { if (!mirando) { mirando = true; requestAnimationFrame(mirarScroll); } }, { passive: true });
   addEventListener("resize", altoCabeza);
 
   // RLR · sin internet (en el avión): las noticias, sus fotos y «Lo importante» quedan descargadas en el teléfono

@@ -19,8 +19,8 @@
 [data-tema=claro] .marca img{box-shadow:0 0 0 1px var(--borde)}
 [data-tema=claro] .a-icono.marca-app img,[data-tema=claro] .b-logo{box-shadow:0 0 0 1px var(--borde)}
 [data-tema=claro] .ficha{border-color:#dcdfe5;box-shadow:0 1px 3px rgba(20,24,32,.07),0 8px 22px rgba(20,24,32,.06)}
-[data-tema=claro] .foto.sin{background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--tinte,#2a2f3c) 26%,#fff) 0%,#eef0f3 75%)}
-[data-tema=claro] .foto.sin>span:first-child{color:rgba(20,24,32,.22)}
+[data-tema=claro] div.foto.sin{background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--tinte,#2a2f3c) 26%,#fff) 0%,#eef0f3 75%)}
+[data-tema=claro] div.foto.sin>span:first-child{color:rgba(20,24,32,.22)}
 .ct-contraste[data-tema=claro],[data-tema=claro] .ct-contraste{--su:#2b2f37;--te:#3d424c;--borde:#b9bec8}
 *{box-sizing:border-box}
 html{scroll-padding-top:120px;-webkit-text-size-adjust:100%}
@@ -32,7 +32,13 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 
 /* RLR · cabecera */
-.cabeza{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border-bottom:1px solid var(--borde)}
+/* La cabecera nunca cambia de alto: la barra queda fija arriba y lo de abajo (filtros, búsqueda) se desliza
+   por debajo de ella al bajar. Así la página no brinca y el scroll no se confunde (adiós parpadeo). */
+.cabeza{position:sticky;top:0;z-index:50;pointer-events:none}
+.barra,.sub{pointer-events:auto;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4)}
+.barra{position:relative;z-index:2}
+.sub{position:relative;z-index:1;border-bottom:1px solid var(--borde);transition:transform .42s cubic-bezier(.22,.8,.24,1);will-change:transform}
+.baja .sub{transform:translate3d(0,calc(-1 * var(--alto-filtros,0px)),0);transition-duration:.36s;transition-timing-function:cubic-bezier(.4,0,.2,1)}
 .barra{display:flex;align-items:center;gap:10px;max-width:1320px;margin:0 auto;padding:10px 18px;padding-top:max(10px,env(safe-area-inset-top))}
 .marca{display:flex;align-items:center;gap:10px;color:var(--tx);text-decoration:none;font:700 21px/1 var(--titulos);letter-spacing:-.02em}
 .marca img{border-radius:8px;display:block}
@@ -58,8 +64,8 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .boton.apagado{opacity:.55}
 @keyframes gira{to{transform:rotate(360deg)}}
 
-.filtros{display:flex;align-items:center;gap:12px;max-width:1320px;margin:0 auto;padding:0 18px 10px;overflow:hidden;max-height:60px;transition:max-height .25s,padding .25s,opacity .2s}
-.baja .filtros{max-height:0;padding-bottom:0;opacity:0}
+.filtros{display:flex;align-items:center;gap:12px;max-width:1320px;margin:0 auto;padding:0 18px 10px;transition:opacity .3s ease .06s,visibility 0s}
+.baja .filtros{opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s .36s}
 .tonos{display:flex;flex:none;background:var(--carta);border:1px solid var(--borde);border-radius:999px;padding:3px}
 .tonos button{display:flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:0;border-radius:999px;background:none;color:var(--su);font-weight:600;font-size:14px}
 .tonos button.on{background:var(--tx);color:var(--bg)}
@@ -93,12 +99,14 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 @keyframes entra{from{opacity:0;transform:translateY(14px) scale(.985)}}
 .ficha.sale{animation:sale .3s ease both}
 @keyframes sale{to{opacity:0;transform:scale(.94)}}
-.foto{position:relative;aspect-ratio:16/10;background:var(--foto-bg);overflow:hidden;flex:none}
-.foto img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .4s,transform .5s}
-.foto img.ya{opacity:1}
-.ficha:hover .foto img{transform:scale(1.035)}
-.foto.sin{display:flex;align-items:flex-end;padding:16px;background:radial-gradient(120% 140% at 0% 0%,var(--tinte,#2a2f3c) 0%,#12141a 70%)}
-.foto.sin>span:first-child{font:700 30px/1 var(--titulos);letter-spacing:-.03em;color:rgba(255,255,255,.2)}
+div.foto{position:relative;aspect-ratio:16/10;background:var(--foto-bg);overflow:hidden;flex:none}
+div.foto img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .4s,transform .5s}
+div.foto img.ya{opacity:1}
+/* La foto de la cuenta (botón .foto del login de la casa) no es una foto de tarjeta: siempre a la vista */
+.login-ct .foto img{opacity:1;transition:none}
+.ficha:hover div.foto img{transform:scale(1.035)}
+div.foto.sin{display:flex;align-items:flex-end;padding:16px;background:radial-gradient(120% 140% at 0% 0%,var(--tinte,#2a2f3c) 0%,#12141a 70%)}
+div.foto.sin>span:first-child{font:700 30px/1 var(--titulos);letter-spacing:-.03em;color:rgba(255,255,255,.2)}
 .sello{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:rgba(11,12,16,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:12px;font-weight:600;letter-spacing:.01em;color:#f2f3f5}
 .pts{position:absolute;right:56px;top:12px;display:flex;align-items:baseline;gap:3px;height:26px;padding:0 10px;line-height:26px;border-radius:999px;background:rgba(11,12,16,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:11px;font-weight:600;color:#b3b8c4}
 .pts b{font:700 13.5px/26px var(--titulos);color:#f2f3f5}
@@ -116,8 +124,8 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .meta .mundo{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,#4f8cff 20%,transparent);color:#8fb4ff;font-weight:700;font-size:11.5px;letter-spacing:.02em}
 [data-tema=claro] .meta .mundo{color:#1f5bd6}
 .meta .hoy{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac-suave);font-weight:700;font-size:11.5px;letter-spacing:.02em}
-.ficha.persona .foto.sin{aspect-ratio:auto;height:92px;padding:14px 17px}
-.ficha.persona .foto.sin>span:first-child{font-size:21px;color:rgba(255,255,255,.28)}
+.ficha.persona div.foto.sin{aspect-ratio:auto;height:92px;padding:14px 17px}
+.ficha.persona div.foto.sin>span:first-child{font-size:21px;color:rgba(255,255,255,.28)}
 .ficha.hoy{border-color:color-mix(in srgb,var(--ac) 45%,var(--borde))}
 .cuerpo{display:flex;flex-direction:column;gap:8px;padding:15px 17px 12px;flex:1}
 .meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;color:var(--te);font-size:12.5px;font-weight:500}
@@ -137,7 +145,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .icono.on{color:#ff5d7a}.icono.on svg{fill:#ff5d7a}
 @media (min-width:700px){
   .ficha.grande{grid-column:span 2}
-  .ficha.grande .foto{aspect-ratio:2/1}
+  .ficha.grande div.foto{aspect-ratio:2/1}
   .ficha.grande h2{font-size:25px}
   .ficha.grande p{font-size:15.5px}
 }
@@ -155,6 +163,8 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #centinela{height:1px}
 
 .nuevas{position:fixed;left:50%;top:calc(var(--alto-cabeza,110px) + 14px);transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:999px;border:0;background:var(--ac);color:var(--ac-tx);font-weight:700;font-size:14.5px;box-shadow:0 10px 30px rgba(247,147,26,.35);animation:cae .4s cubic-bezier(.2,.9,.3,1.2) both}
+.nuevas{transition:top .4s cubic-bezier(.22,.8,.24,1)}
+.baja .nuevas{top:calc(var(--alto-cabeza,110px) - var(--alto-filtros,0px) + 14px)}
 @keyframes cae{from{opacity:0;transform:translate(-50%,-16px)}}
 
 /* RLR · el lector */
@@ -345,7 +355,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
   .busca-cifras{display:none}
   .feed{grid-template-columns:1fr;gap:28px;padding:16px 12px 30px}
   .ficha{border-color:var(--borde2);box-shadow:0 10px 26px var(--sombra)}
-  .foto{aspect-ratio:4/3}
+  div.foto{aspect-ratio:4/3}
   .ficha h2{font-size:20px}
   .ficha p{font-size:15px}
   .ficha:hover{transform:none}
@@ -377,7 +387,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
   .solo-escritorio{display:none!important}
   /* En el teléfono las secciones van abajo, al alcance del pulgar (la cabecera no puede llevar desenfoque:
      encerraría a la barra de abajo dentro de ella) */
-  .cabeza{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
+  .barra,.sub{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
   .secciones{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0;border-radius:0;border-width:1px 0 0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4)}
   .secciones button{flex-direction:column;gap:3px;height:52px;padding:0;border-radius:14px;font-size:11.5px;font-weight:600}
   .secciones button.on{background:none;color:var(--ac)}
@@ -386,6 +396,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
   body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   .aviso{bottom:calc(84px + env(safe-area-inset-bottom))}
   .nuevas{top:calc(var(--alto-cabeza,100px) + 10px)}
+  .baja .nuevas{top:calc(var(--alto-cabeza,100px) - var(--alto-filtros,0px) + 10px)}
   .lector{height:94dvh}
   .lector[open],.hoja[open]{animation:hoja .32s cubic-bezier(.2,.8,.2,1) both}
   @keyframes hoja{from{transform:translateY(100%)}}
