@@ -11,6 +11,7 @@ import { llavesDe, subValida, avisarA } from "./empuje.js";
 import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe } from "./avisos.js";
 import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
 import { bienvenida, correosPendientes } from "./correos.js";
+import { anotar, tablero, esDueno } from "./uso.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
@@ -222,6 +223,7 @@ async function limpiar(env) {
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
     env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas)").bind(),
     env.DB.prepare("DELETE FROM cortes WHERE creado < ?").bind(Date.now() - 4 * DIA),
+    env.DB.prepare("DELETE FROM uso_eventos WHERE t < ?").bind(Date.now() - 400 * DIA), // las visitas se quedan para siempre; el detalle, 400 días
   ]);
 }
 
@@ -261,8 +263,8 @@ async function api(req, env, ctx, url) {
     // La primera vez que entra con su cuenta le llega el correo de bienvenida (el segundo, dos horas después)
     if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre).catch((e) => console.warn("bienvenida", e?.message || e)));
     const [persona, avisos, seguidas, nuevas, medios, apr, cuentas, lugar] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id), lugarDe(env, quien.id)]);
-    const perfil = perfilGuardado(persona);
-    return json({ cuenta: quien.cuenta, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
+    const perfil = perfilGuardado(persona), dueno = await esDueno(env, quien);
+    return json({ cuenta: quien.cuenta, dueno, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
       avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS,
       lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
@@ -300,6 +302,12 @@ async function api(req, env, ctx, url) {
     if (!esId(id)) return json({ error: "no" }, 404);
     const r = await importanteDe(env, id);
     return r ? json(r) : json({ error: "sin" }, 503);
+  }
+
+  // RLR · el tablero de uso: solo para quien está en «duenos»
+  if (ruta === "tablero" && metodo === "GET") {
+    if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
+    return json(await tablero(env, Number(url.searchParams.get("dias")) || 30, String(url.searchParams.get("p") || "").slice(0, 160)));
   }
 
   if (ruta === "prueba-editor" && env.LOCAL === "1") {
@@ -413,6 +421,9 @@ async function api(req, env, ctx, url) {
     }
     return json({ error, encontradas, seguidas: await seguidasDe(env, quien.id), nuevasPersonas: await nuevasDePersonas(env, quien.id) });
   }
+
+  // RLR · cómo se usa: llega de un jalón cada ~20 s o al salir
+  if (ruta === "uso") return json(await anotar(env, req, quien, cuerpo));
 
   if (ruta === "recargar") return json(await lanzar(env, ctx, quien));
   if (ruta === "detener") {

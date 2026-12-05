@@ -53,6 +53,15 @@ Tocar una tarjeta abre la nota en su medio, sin pasos intermedios; «Lo importan
 | **Entrega** | Avisos web estándar (RFC 8291 y 8292), cifrados para cada equipo; la mitad privada de la llave vive en la bóveda de la cuenta. Solo se entrega a los servicios de aviso de los navegadores. |
 | **Topes** | 25 personas con cuenta (5 sin cuenta), 12 medios favoritos, hasta 8 equipos por persona, 10 avisos de prueba, 40 dictados y 20 archivos al día. |
 
+## Cómo se usa (tablero privado)
+
+| Qué | Cómo |
+|---|---|
+| **Qué se guarda** | Por visita (`uso_visitas`): cuenta o equipo, IP, país, estado, ciudad, código postal, compañía de internet, navegador y sistema con versión, modelo (Android lo dice; el iPhone se deduce por su pantalla), pantalla, idioma, zona, si entró como app, tema, conexión, de dónde llegó, carga, tiempo con la app en pantalla, toques, tarjetas vistas, notas abiertas, «Lo importante» leído, qué tan abajo llegó y errores. Por evento (`uso_eventos`): cada toque (zona · botón, noticia y punto en la pantalla), lo que abre, favoritas, tachitas, compartidas, filtros, ajustes, pasos de la bienvenida, cuánto se queda cada tarjeta en pantalla, salidas y regresos, errores. |
+| **Costo** | La página junta todo y lo manda de un jalón cada 20 s (o al salir): una escritura por visita y una por evento. Los eventos se borran a los 400 días; las visitas se quedan. |
+| **Tablero** | `/tablero`: personas, visitas, tiempo, por día y por hora, equipos, lugares, qué tocan, qué noticias abren y dónde se detienen, cada persona con su línea de tiempo. Solo lo abre una cuenta cuya huella SHA-256 de correo esté en la tabla `duenos` (el correo no va en el repo); a esa cuenta le sale la liga en Ajustes → App. |
+| **Aviso** | Ajustes → App dice qué se guarda y que no se vende ni se comparte. |
+
 ## Cómo está hecho
 
 Un solo Worker de Cloudflare, sin dependencias en producción.

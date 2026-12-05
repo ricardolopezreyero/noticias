@@ -407,3 +407,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 .ct-quieto *{animation-duration:.01ms!important;transition-duration:.01ms!important}
 .ct-texto-grande body{font-size:18px}.ct-texto-grande .ficha h2{font-size:22px}.ct-texto-grande .ficha p{font-size:16.5px}.ct-texto-grande .l-puntos li{font-size:19px}
 .ct-contraste{--su:#dfe2e8;--te:#b9bec9;--borde:#4a4f5c}
+
+/* RLR · uso: la liga al tablero (solo la ve el dueño) y la nota de lo que se guarda */
+.a-tablero{justify-self:start;text-decoration:none}
+.a-privado{margin:6px 0 0;color:var(--te);font-size:13px;line-height:1.5}

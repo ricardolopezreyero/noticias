@@ -1,0 +1,356 @@
+<!doctype html>
+<!-- RLR · Noticias · CapitalTorreon · Tablero de uso (privado) · Idea y dirección: Ing. Ricardo López Reyero -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="author" content="Ricardo López Reyero">
+<meta name="theme-color" content="#0b0c10">
+<title>Tablero de uso · Noticias</title>
+<link rel="icon" type="image/svg+xml" href="/marca.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script>try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro")}catch(e){}</script>
+<style>
+:root{--bg:#0b0c10;--carta:#111318;--carta2:#171a21;--borde:#23262e;--tx:#f2f3f5;--su:#b3b8c4;--te:#858b98;--ac:#f7931a;--ac2:#ffc37a;--rejilla:#23262e;--velo:rgba(5,6,9,.72);
+  --titulos:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;--cuerpo:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[data-tema=claro]{--bg:#eceef2;--carta:#fff;--carta2:#f4f5f7;--borde:#e3e5ea;--tx:#15171c;--su:#474d59;--te:#6b717d;--ac:#c96a00;--ac2:#a85800;--rejilla:#e6e8ec;--velo:rgba(20,22,28,.42)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 var(--cuerpo);padding:0 0 calc(40px + env(safe-area-inset-bottom))}
+a{color:inherit}
+.cabeza{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--borde);padding:calc(10px + env(safe-area-inset-top)) 18px 10px}
+.fila{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.marca{display:flex;align-items:center;gap:10px;text-decoration:none;min-width:0}
+.marca img{width:28px;height:28px}
+.marca b{font:600 18px/1.1 var(--titulos)}
+.marca span{color:var(--te);font-size:13px}
+.esp{flex:1}
+.periodos{display:flex;gap:4px;background:var(--carta2);border:1px solid var(--borde);border-radius:12px;padding:3px}
+.periodos button{all:unset;cursor:pointer;padding:0 11px;height:34px;display:grid;place-items:center;border-radius:9px;color:var(--su);font-size:13.5px;font-weight:500}
+.periodos button.on{background:var(--tx);color:var(--bg)}
+.periodos button:focus-visible,.boton:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.boton{all:unset;cursor:pointer;height:36px;padding:0 13px;border-radius:10px;border:1px solid var(--borde);background:var(--carta);color:var(--tx);font-size:13.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+main{max-width:1240px;margin:0 auto;padding:18px}
+.estado{max-width:520px;margin:12vh auto;text-align:center;color:var(--su)}
+.estado b{display:block;color:var(--tx);font:600 22px/1.25 var(--titulos);margin-bottom:8px}
+.nota-top{color:var(--te);font-size:13px;margin:0 0 14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;margin-bottom:18px}
+.kpi{background:var(--carta);border:1px solid var(--borde);border-radius:16px;padding:13px 15px}
+.kpi span{display:block;color:var(--su);font-size:13px}
+.kpi b{display:block;font:600 27px/1.15 var(--titulos);margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi i{font-style:normal;color:var(--te);font-size:12.5px}
+.rejilla{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+.caja{background:var(--carta);border:1px solid var(--borde);border-radius:18px;padding:15px 16px;grid-column:span 4;min-width:0}
+.caja.ancha{grid-column:span 8}.caja.toda{grid-column:1/-1}.caja.media{grid-column:span 6}
+.caja h2{font:600 16px/1.25 var(--titulos);margin:0 0 3px}
+.caja .sub{color:var(--te);font-size:12.5px;margin:0 0 12px}
+.caja-arriba{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chips button{all:unset;cursor:pointer;height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--borde);color:var(--su);font-size:12.5px;display:grid;place-items:center}
+.chips button.on{border-color:var(--tx);color:var(--tx);font-weight:600}
+.lista{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.lista li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;font-size:13.5px}
+.lista .n{color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lista .v{color:var(--su);font-variant-numeric:tabular-nums;font-size:13px;text-align:right}
+.lista .barra{grid-column:1/-1;height:6px;border-radius:4px;background:var(--carta2);overflow:hidden}
+.lista .barra i{display:block;height:100%;background:var(--ac);border-radius:0 4px 4px 0}
+.lista li[data-p]{cursor:pointer}
+.vacio{color:var(--te);font-size:13.5px;margin:6px 0}
+.grafica{position:relative}
+.grafica svg{display:block;width:100%;height:auto;overflow:visible}
+.grafica .eje{fill:var(--te);font-size:11px;font-family:var(--cuerpo)}
+.grafica .linea{stroke:var(--rejilla);stroke-width:1}
+.grafica .col{fill:var(--ac)}
+.grafica .col.on{fill:var(--ac2)}
+.tip{position:absolute;pointer-events:none;background:var(--tx);color:var(--bg);font-size:12.5px;line-height:1.35;padding:7px 9px;border-radius:9px;white-space:nowrap;transform:translate(-50%,-100%);margin-top:-8px;z-index:3}
+.tip[hidden]{display:none}
+.tabla{overflow-x:auto;margin:0 -16px;padding:0 16px;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
+th{text-align:left;color:var(--te);font-weight:500;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--borde);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--borde);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr[data-p]{cursor:pointer}
+tbody tr[data-p]:hover{background:var(--carta2)}
+td small{display:block;color:var(--te);font-size:12px}
+.pild{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--borde);color:var(--su);margin:2px 4px 0 0}
+dialog{border:0;padding:0;background:var(--carta);color:var(--tx);border-radius:20px;width:min(980px,calc(100vw - 20px));max-height:calc(100dvh - 30px)}
+dialog::backdrop{background:var(--velo)}
+.d-caja{padding:18px;overflow:auto;max-height:calc(100dvh - 30px)}
+.d-arriba{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px}
+.d-arriba h2{font:600 20px/1.2 var(--titulos);margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+.cerrar{all:unset;cursor:pointer;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--borde);font-size:20px}
+.linea-tiempo{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.linea-tiempo small{display:block;color:var(--te);font-size:12px;margin-top:2px}
+.linea-tiempo li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--borde)}
+.linea-tiempo time{color:var(--te);font-variant-numeric:tabular-nums}
+.linea-tiempo .visita{grid-template-columns:1fr;background:var(--carta2);border-radius:10px;padding:8px 10px;margin-top:8px;border:0}
+@media (max-width:980px){.caja,.caja.ancha,.caja.media{grid-column:span 6}}
+@media (max-width:699px){main{padding:12px}.caja,.caja.ancha,.caja.media{grid-column:1/-1}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:23px}.marca span{display:none}.periodos{order:3;width:100%;justify-content:space-between}#refrescar span{display:none}#refrescar{width:40px;justify-content:center;padding:0}.periodos button{flex:1;padding:0 4px}}
+</style>
+</head>
+<body>
+<header class="cabeza">
+  <div class="fila">
+    <a class="marca" href="/"><img src="/marca.svg" alt="" width="28" height="28"><div><b>Tablero de uso</b> <span>· Noticias</span></div></a>
+    <span class="esp"></span>
+    <div class="periodos" id="periodos" role="group" aria-label="Periodo">
+      <button type="button" data-d="1">Hoy</button><button type="button" data-d="7">7 días</button><button type="button" data-d="30" class="on">30 días</button><button type="button" data-d="90">90 días</button><button type="button" data-d="365">1 año</button>
+    </div>
+    <button class="boton" type="button" id="refrescar" title="Actualizar" aria-label="Actualizar">↻<span>&nbsp;Actualizar</span></button>
+    <div data-login-ct></div>
+  </div>
+</header>
+<main id="main"><div class="estado"><b>Cargando…</b></div></main>
+<div class="tip" id="tip" hidden></div>
+<dialog id="detalle"><div class="d-caja" id="d-caja"></div></dialog>
+
+<script src="https://login.capitaltorreon.com/login.js" defer></script>
+<script>
+/* RLR · Ricardo López Reyero · Tablero de uso de Noticias: solo lo ve el dueño (el servidor lo decide) */
+addEventListener("DOMContentLoaded", () => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const crea = (etq, clase, texto) => { const e = document.createElement(etq); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; };
+  const NUM = new Intl.NumberFormat("es-MX"), ZONA = "America/Monterrey";
+  const PAIS = (() => { try { const d = new Intl.DisplayNames(["es-MX"], { type: "region" }); return (c) => { try { return c ? d.of(c) : ""; } catch { return c; } }; } catch { return (c) => c; } })();
+  const n = (x) => NUM.format(Math.round(x || 0));
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) + " %" : "—");
+  function dur(ms) {
+    const s = Math.round((ms || 0) / 1000); if (s < 60) return s + " s";
+    const m = Math.floor(s / 60); if (m < 60) return m + " min" + (s % 60 && m < 10 ? " " + (s % 60) + " s" : "");
+    const h = Math.floor(m / 60); return h + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+  }
+  const fecha = (t, solo) => new Intl.DateTimeFormat("es-MX", solo === "hora" ? { timeZone: ZONA, hour: "2-digit", minute: "2-digit" } : { timeZone: ZONA, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(t));
+  function hace(t) { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return "ahora"; if (m < 60) return "hace " + m + " min"; const h = Math.round(m / 60); if (h < 24) return "hace " + h + " h"; return "hace " + Math.round(h / 24) + " d"; }
+  const EVENTOS = { clic: "Toques", vio: "Tarjetas vistas (≥ 1 s)", abrir: "Abrió la nota en su medio", lector: "Leyó «Lo importante»", favorita: "Favorita", quitar: "Quitó (tachita)", compartir: "Compartió",
+    recargar: "Recargó", detener: "Detuvo la búsqueda", filtro: "Cambió filtro o sección", ajustes: "Abrió ajustes", bienvenida: "Bienvenida", gustos: "Cambió sus gustos", lugar: "Cambió dónde vive",
+    medio: "Agregó un medio", persona: "Siguió a una persona", error: "Error", sinred: "Se quedó sin señal", entrar: "Volvió a la app", salir: "Salió a segundo plano" };
+  const ORIGEN = { directo: "Directo", app: "Desde el ícono (app)", liga: "Liga de otro sitio", "liga-interna": "Liga interna", "aviso-resumen": "Aviso del resumen", "aviso-recarga": "Aviso de la recarga", "aviso-personas": "Aviso de personas" };
+  const TIPO = { telefono: "Teléfono", tableta: "Tableta", computadora: "Computadora" };
+  let dias = 30, datos = null, metrica = "personas";
+
+  async function pedir(q) {
+    const pase = window.LoginCT && LoginCT.pase && LoginCT.pase();
+    const r = await fetch("/api/tablero?" + q, { headers: pase ? { authorization: "Bearer " + pase } : {} });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || "fallo"); e.codigo = j.error || String(r.status); throw e; }
+    return j;
+  }
+  function estado(titulo, texto) { const m = $("#main"); m.replaceChildren(); const d = crea("div", "estado"); d.append(crea("b", "", titulo), crea("span", "", texto || "")); m.append(d); }
+
+  async function cargar() {
+    try { datos = await pedir("dias=" + dias); pintar(); }
+    catch (e) {
+      if (e.codigo === "entra") estado("Entra con tu cuenta", "Este tablero es privado. Toca el botón de arriba a la derecha para entrar.");
+      else if (e.codigo === "no") estado("Este tablero es privado", "Tu cuenta no tiene acceso.");
+      else estado("No se pudo cargar", "Revisa la conexión e intenta otra vez.");
+    }
+  }
+
+  // RLR · piezas
+  function caja(titulo, sub, clase) { const c = crea("section", "caja" + (clase ? " " + clase : "")); c.append(crea("h2", "", titulo)); if (sub) c.append(crea("p", "sub", sub)); return c; }
+  function kpi(titulo, valor, nota) { const k = crea("div", "kpi"); k.append(crea("span", "", titulo), crea("b", "", valor)); if (nota) k.append(crea("i", "", nota)); return k; }
+  // Lista con barra: una sola medida, un solo color; el número siempre escrito
+  function lista(filas, etiqueta, medida, texto, alTocar) {
+    if (!filas || !filas.length) return crea("p", "vacio", "Todavía no hay datos.");
+    const max = Math.max(...filas.map(medida), 1), ul = crea("ul", "lista");
+    for (const f of filas) {
+      const li = crea("li"), nombre = etiqueta(f) || "Sin dato";
+      li.append(crea("span", "n", nombre), crea("span", "v", texto(f)));
+      const b = crea("div", "barra"), i = crea("i"); i.style.width = Math.max(2, (100 * medida(f)) / max) + "%"; b.append(i); li.append(b);
+      li.title = nombre;
+      if (alTocar) { li.dataset.p = "1"; li.onclick = () => alTocar(f); }
+      ul.append(li);
+    }
+    return ul;
+  }
+  const deVisitas = (etq) => (rows) => lista(rows, etq, (f) => f.personas, (f) => n(f.personas) + " pers. · " + n(f.visitas) + " vis.");
+
+  // Columnas con su tooltip: una serie, un color, rejilla tenue
+  function columnas(filas, etiqueta, valor, tipText, alto = 190) {
+    const g = crea("div", "grafica");
+    if (!filas.length) { g.append(crea("p", "vacio", "Todavía no hay datos.")); return g; }
+    const W = 720, H = alto, izq = 34, abajo = 22, arriba = 8, max = Math.max(1, ...filas.map(valor));
+    const paso = (W - izq) / filas.length, ancho = Math.max(2, Math.min(28, paso - 3));
+    const tope = Math.pow(10, Math.floor(Math.log10(max))), techo = Math.ceil(max / tope) * tope;
+    const y = (v) => arriba + (H - arriba - abajo) * (1 - v / techo);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+    for (const t of [0, 0.5, 1]) { const v = techo * t; svg += `<line class="linea" x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="eje" x="${izq - 6}" y="${y(v) + 4}" text-anchor="end">${n(v)}</text>`; }
+    const cada = Math.ceil(filas.length / 10);
+    filas.forEach((f, k) => {
+      const x = izq + k * paso + (paso - ancho) / 2, v = valor(f), yy = y(v), h = Math.max(0, H - abajo - yy);
+      const r = Math.min(4, ancho / 2, h);
+      svg += h > 0 ? `<path class="col" data-k="${k}" d="M${x},${H - abajo} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + ancho - r} Q${x + ancho},${yy} ${x + ancho},${yy + r} V${H - abajo} Z"/>` : "";
+      if (k % cada === 0) svg += `<text class="eje" x="${x + ancho / 2}" y="${H - 6}" text-anchor="middle">${etiqueta(f)}</text>`;
+      svg += `<rect data-k="${k}" x="${izq + k * paso}" y="0" width="${paso}" height="${H - abajo}" fill="transparent"/>`;
+    });
+    g.innerHTML = svg + "</svg>";
+    const tip = $("#tip");
+    const sobre = (ev) => {
+      const k = ev.target.getAttribute && ev.target.getAttribute("data-k"); if (k == null) return;
+      g.querySelectorAll(".col").forEach((c) => c.classList.toggle("on", c.getAttribute("data-k") === k));
+      const r = ev.target.getBoundingClientRect(); tip.textContent = tipText(filas[k]); tip.hidden = false;
+      tip.style.left = r.left + r.width / 2 + scrollX + "px"; tip.style.top = r.top + scrollY + Math.max(0, y(valor(filas[k])) * (r.height / (H - abajo))) + "px";
+    };
+    g.addEventListener("pointermove", sobre); g.addEventListener("pointerdown", sobre);
+    g.addEventListener("pointerleave", () => { tip.hidden = true; g.querySelectorAll(".col.on").forEach((c) => c.classList.remove("on")); });
+    return g;
+  }
+
+  function tabla(cols, filas, alTocar) {
+    const t = crea("table"), th = crea("thead"), tr = crea("tr");
+    for (const c of cols) { const h = crea("th", c.num ? "num" : "", c.t); tr.append(h); }
+    th.append(tr); t.append(th);
+    const tb = crea("tbody");
+    for (const f of filas) {
+      const r = crea("tr");
+      for (const c of cols) { const d = crea("td", c.num ? "num" : ""); const v = c.v(f); if (v instanceof Node) d.append(v); else d.textContent = v == null ? "" : v; r.append(d); }
+      if (alTocar) { r.dataset.p = "1"; r.tabIndex = 0; r.onclick = () => alTocar(f); r.onkeydown = (e) => { if (e.key === "Enter") alTocar(f); }; }
+      tb.append(r);
+    }
+    t.append(tb);
+    const w = crea("div", "tabla"); w.append(t); return w;
+  }
+  const dos = (a, b) => { const s = crea("span"); s.append(a || ""); if (b) s.append(crea("small", "", b)); return s; };
+  const nombreDe = (f) => f.nombre || f.correo || "Sin cuenta · equipo " + String(f.k || f.equipo || "").replace(/^e:/, "").slice(0, 6);
+
+  // RLR · todo el tablero
+  function pintar() {
+    const d = datos, t = d.total || {}, m = $("#main");
+    m.replaceChildren();
+    m.append(crea("p", "nota-top", "Hora de Torreón · actualizado " + fecha(d.ahora, "hora") + " · «Personas» = cuenta o equipo distinto"));
+    const k = crea("div", "kpis");
+    k.append(
+      kpi("Personas", n(t.personas), (d.hoy.personas || 0) + " hoy · " + d.enLinea + " en línea"),
+      kpi("Visitas", n(t.visitas), (d.hoy.visitas || 0) + " hoy"),
+      kpi("Tiempo en pantalla", dur(t.ms), "promedio " + dur(t.visitas ? t.ms / t.visitas : 0) + " por visita"),
+      kpi("Toques", n(t.clics), n(t.vacios) + " en zonas vacías"),
+      kpi("Notas abiertas", n(t.abiertas), pct(t.abiertas, t.tarjetas) + " de las tarjetas vistas"),
+      kpi("«Lo importante»", n(t.lector), "veces leído en la app"),
+      kpi("Tarjetas vistas", n(t.tarjetas), "al menos 1 s en pantalla"),
+      kpi("Regresan", n(d.recurrentes), pct(d.recurrentes, t.personas) + " vino 2 días o más"),
+      kpi("Con cuenta", n(t.cuentas), pct(t.cuentas, t.personas) + " de las personas"),
+      kpi("Como app", pct(t.como_app, t.visitas), "de las visitas, desde el ícono"),
+      kpi("Carga", t.carga ? (t.carga / 1000).toFixed(1) + " s" : "—", "promedio al abrir"),
+      kpi("Errores", n(t.errores), "en la página"),
+    );
+    m.append(k);
+    const rj = crea("div", "rejilla"); m.append(rj);
+
+    // Por día, con su selector de medida
+    const c1 = caja("Por día", null, "ancha"), arriba = crea("div", "caja-arriba"), chips = crea("div", "chips");
+    const MED = { personas: ["Personas", (f) => f.personas, (f) => n(f.personas) + " personas"], visitas: ["Visitas", (f) => f.visitas, (f) => n(f.visitas) + " visitas"], minutos: ["Minutos", (f) => f.ms / 60000, (f) => dur(f.ms) + " en pantalla"] };
+    const hueco = crea("div");
+    const pintaDia = () => {
+      chips.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === metrica));
+      const [, val, txt] = MED[metrica];
+      hueco.replaceChildren(columnas(rellenar(d.porDia), (f) => f.dia.slice(8) + "/" + f.dia.slice(5, 7), val, (f) => fechaDia(f.dia) + " · " + txt(f) + (metrica === "personas" ? " · " + n(f.visitas) + " visitas" : "")));
+    };
+    for (const [clave, [nombre]] of Object.entries(MED)) { const b = crea("button", "", nombre); b.type = "button"; b.dataset.m = clave; b.onclick = () => { metrica = clave; pintaDia(); }; chips.append(b); }
+    arriba.append(chips); c1.append(crea("p", "sub", "Toca una columna para ver el detalle"), arriba, hueco); pintaDia(); rj.append(c1);
+
+    const c2 = caja("Por hora del día", "Visitas que empezaron en cada hora");
+    const horas = Array.from({ length: 24 }, (_, h) => (d.porHora.find((x) => x.hora === h) || { hora: h, visitas: 0, personas: 0 }));
+    c2.append(columnas(horas, (f) => String(f.hora), (f) => f.visitas, (f) => f.hora + ":00 · " + n(f.visitas) + " visitas · " + n(f.personas) + " personas", 230)); rj.append(c2);
+
+    const grupos = [
+      ["Celulares y equipos", "El modelo (en iPhone, por su pantalla)", d.equipos.modelo, (f) => f.k],
+      ["Sistema", null, d.equipos.so, (f) => f.k],
+      ["Navegador", null, d.equipos.navegador, (f) => f.k],
+      ["Tipo de equipo", null, d.equipos.tipo, (f) => TIPO[f.k] || f.k],
+      ["Pantallas", "Tamaño en puntos y densidad", d.equipos.pantalla, (f) => f.k],
+      ["Países", null, d.lugares.pais, (f) => PAIS(f.k)],
+      ["Ciudades", "Aproximada, por la red", d.lugares.ciudad, (f) => f.k],
+      ["Compañía de internet", null, d.lugares.red, (f) => f.k],
+      ["De dónde llegan", null, d.contexto.origen, (f) => ORIGEN[f.k] || f.k],
+      ["App o navegador", null, d.contexto.comoApp, (f) => f.k],
+      ["Tema", null, d.contexto.tema, (f) => (f.k === "claro" ? "Claro" : "Oscuro")],
+      ["Conexión", "Lo que reporta el navegador (Safari no lo dice)", d.contexto.conexion, (f) => (f.k === "?" ? "No la reporta" : f.k)],
+      ["Idioma", null, d.contexto.idioma, (f) => f.k],
+    ];
+    for (const [titulo, sub, filas, etq] of grupos) { const c = caja(titulo, sub); c.append(deVisitas(etq)(filas)); rj.append(c); }
+
+    const c3 = caja("Qué hacen", "Cuántas veces y en cuántas visitas"); c3.append(lista(d.eventos, (f) => EVENTOS[f.k] || f.k, (f) => f.n, (f) => n(f.n) + " · " + n(f.visitas) + " vis.")); rj.append(c3);
+    const c4 = caja("En qué tocan", "Zona · botón (los 25 más tocados)", "ancha"); c4.append(lista(d.clics, (f) => f.k, (f) => f.n, (f) => n(f.n) + " · " + n(f.visitas) + " vis.")); rj.append(c4);
+
+    const c5 = caja("Noticias que más abren", "En su medio", "media"); c5.append(lista(d.abiertas, (f) => f.titulo, (f) => f.n, (f) => n(f.n))); rj.append(c5);
+    const c6 = caja("Donde más se detienen", "Tiempo promedio de la tarjeta en pantalla", "media"); c6.append(lista(d.quietas, (f) => f.titulo, (f) => f.ms, (f) => dur(f.ms) + " · " + n(f.n) + "×")); rj.append(c6);
+    const c7 = caja("«Lo importante» más leído", null, "media"); c7.append(lista(d.leidas, (f) => f.titulo, (f) => f.n, (f) => n(f.n))); rj.append(c7);
+    const c8 = caja("Errores recientes", "Lo que falló en la página", "media");
+    c8.append(d.errores.length ? tabla([{ t: "Cuándo", v: (f) => fecha(f.t) }, { t: "Error", v: (f) => dos(f.que, f.extra) }, { t: "Equipo", v: (f) => [f.navegador, f.so, f.version].filter(Boolean).join(" · ") }], d.errores) : crea("p", "vacio", "Sin errores en este periodo."));
+    rj.append(c8);
+
+    const c9 = caja("Personas", "Toca una para ver todo lo que hizo", "toda");
+    c9.append(d.personas.length ? tabla([
+      { t: "Persona", v: (f) => dos(nombreDe(f), f.correo && f.nombre ? f.correo : f.equipos > 1 ? f.equipos + " equipos" : "") },
+      { t: "Visitas", num: 1, v: (f) => n(f.visitas) }, { t: "Días", num: 1, v: (f) => n(f.dias) }, { t: "En pantalla", num: 1, v: (f) => dur(f.ms) },
+      { t: "Toques", num: 1, v: (f) => n(f.clics) }, { t: "Abrió", num: 1, v: (f) => n(f.abiertas) },
+      { t: "Último equipo", v: (f) => dos(f.modelo || "—", f.nav) }, { t: "Ciudad · IP", v: (f) => dos(f.ciudad || "—", f.ip) },
+      { t: "Última vez", v: (f) => dos(hace(f.ultimo), "desde " + fecha(f.primera)) },
+    ], d.personas, (f) => verPersona(f.k, nombreDe(f))) : crea("p", "vacio", "Todavía no hay visitas."));
+    rj.append(c9);
+
+    const c10 = caja("Visitas recientes", "Las últimas 80, con todo lo que se sabe de cada una", "toda");
+    c10.append(tabla([
+      { t: "Cuándo", v: (f) => dos(fecha(f.inicio), dur(f.visible_ms) + " en pantalla") },
+      { t: "Persona", v: (f) => dos(nombreDe(f), ORIGEN[f.origen] || f.origen) },
+      { t: "Equipo", v: (f) => dos(f.modelo || TIPO[f.tipo] || "—", [f.navegador + (f.nav_version ? " " + f.nav_version : ""), f.so + (f.so_version ? " " + f.so_version : "")].join(" · ")) },
+      { t: "Pantalla", v: (f) => dos(f.pantalla || "—", (f.dpr ? "@" + f.dpr : "") + (f.como_app ? " · app" : "") + (f.tema ? " · " + f.tema : "")) },
+      { t: "Lugar · red", v: (f) => dos([f.ciudad, f.region, f.pais].filter(Boolean).join(", ") || "—", [f.ip, f.red].filter(Boolean).join(" · ")) },
+      { t: "Toques", num: 1, v: (f) => n(f.clics) }, { t: "Tarjetas", num: 1, v: (f) => n(f.tarjetas) }, { t: "Abrió", num: 1, v: (f) => n(f.abiertas) + (f.lector ? " + " + f.lector : "") },
+      { t: "Bajó", num: 1, v: (f) => (f.scroll_max ? f.scroll_max + " pant." : "—") },
+    ], d.recientes, (f) => verPersona(f.k, nombreDe(f))));
+    rj.append(c10);
+  }
+  // Días sin visitas también cuentan (en cero), para que la forma no engañe
+  function rellenar(filas) {
+    if (!filas.length) return filas;
+    const porDia = new Map(filas.map((f) => [f.dia, f])), salida = [];
+    const fin = new Date(filas[filas.length - 1].dia + "T12:00:00Z"), ini = new Date(Math.max(new Date(filas[0].dia + "T12:00:00Z"), fin - (dias - 1) * 864e5));
+    for (let x = ini; x <= fin; x = new Date(+x + 864e5)) { const k = x.toISOString().slice(0, 10); salida.push(porDia.get(k) || { dia: k, visitas: 0, personas: 0, ms: 0 }); }
+    return salida;
+  }
+  const fechaDia = (k) => new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(k + "T12:00:00Z"));
+
+  // RLR · una persona: sus visitas y, dentro de cada una, lo que hizo en orden
+  async function verPersona(clave, nombre) {
+    const dlg = $("#detalle"), c = $("#d-caja");
+    c.replaceChildren(crea("p", "vacio", "Cargando…")); if (!dlg.open) dlg.showModal();
+    let r; try { r = await pedir("p=" + encodeURIComponent(clave)); } catch { c.replaceChildren(crea("p", "vacio", "No se pudo cargar.")); return; }
+    const arriba = crea("div", "d-arriba"), x = crea("button", "cerrar", "×"); x.type = "button"; x.setAttribute("aria-label", "Cerrar"); x.onclick = () => dlg.close();
+    arriba.append(crea("h2", "", nombre), x);
+    const v = r.visitas, tot = v.reduce((a, f) => ({ ms: a.ms + (f.visible_ms || 0), clics: a.clics + (f.clics || 0), ab: a.ab + (f.abiertas || 0) }), { ms: 0, clics: 0, ab: 0 });
+    const k = crea("div", "kpis");
+    k.append(kpi("Visitas", n(v.length), v.length ? "desde " + fecha(v[v.length - 1].inicio) : ""), kpi("En pantalla", dur(tot.ms)), kpi("Toques", n(tot.clics)), kpi("Notas abiertas", n(tot.ab)));
+    const u = v[0] || {};
+    const ficha = crea("p", "sub");
+    ficha.textContent = [u.correo, u.modelo, [u.navegador, u.nav_version].filter(Boolean).join(" "), [u.so, u.so_version].filter(Boolean).join(" "), u.pantalla && u.pantalla + " @" + u.dpr, [u.ciudad, u.region, u.pais].filter(Boolean).join(", "), u.ip, u.red, u.idioma, u.zona_equipo].filter(Boolean).join(" · ");
+    const porVisita = new Map(); for (const e of r.eventos) { if (!porVisita.has(e.visita)) porVisita.set(e.visita, []); porVisita.get(e.visita).push(e); }
+    const ol = crea("ol", "linea-tiempo");
+    for (const f of v) {
+      const cab = crea("li", "visita");
+      cab.append(dos(fecha(f.inicio) + " · " + dur(f.visible_ms) + " en pantalla · " + n(f.clics) + " toques · " + n(f.tarjetas) + " tarjetas · " + n(f.abiertas) + " abiertas",
+        [f.modelo || TIPO[f.tipo], f.navegador, f.como_app ? "app" : "navegador", ORIGEN[f.origen] || f.origen, [f.ciudad, f.pais].filter(Boolean).join(", "), f.ip].filter(Boolean).join(" · ")));
+      ol.append(cab);
+      for (const e of (porVisita.get(f.id) || []).slice().reverse()) {
+        const li = crea("li"); li.append(crea("time", "", fecha(e.t, "hora")));
+        const que = (EVENTOS[e.tipo] || e.tipo) + (e.que && !["salir", "entrar"].includes(e.tipo) ? " · " + e.que : "") + (e.tipo === "entrar" && e.valor ? " (fuera " + dur(e.valor) + ")" : "");
+        li.append(crea("span", "", que)); ol.append(li);
+      }
+    }
+    c.replaceChildren(arriba, ficha, k, ol);
+  }
+  $("#detalle").addEventListener("click", (e) => { if (e.target.id === "detalle") e.target.close(); });
+
+  document.querySelectorAll("#periodos button").forEach((b) => { b.onclick = () => { dias = Number(b.dataset.d); document.querySelectorAll("#periodos button").forEach((x) => x.classList.toggle("on", x === b)); cargar(); }; });
+  $("#refrescar").onclick = cargar;
+  if (window.LoginCT && LoginCT.al) LoginCT.al(() => cargar());
+  cargar();
+  setInterval(() => { if (!document.hidden && !$("#detalle").open) cargar(); }, 60000);
+});
+</script>
+</body>
+</html>

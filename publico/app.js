@@ -63,6 +63,76 @@
     return j;
   }
 
+  // RLR · cómo se usa: se junta aquí y sale de un jalón cada ~20 s o al salir (pocas escrituras, muchos datos)
+  const USO = (() => {
+    const id = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 24);
+    const s = { visible: 0, clics: 0, vacios: 0, tarjetas: 0, abiertas: 0, lector: 0, scroll: 0, errores: 0 };
+    const inicio = Date.now() - Math.round(performance.now()), vistas = new Set(), enVista = new Map();
+    let cola = [], visDesde = document.hidden ? 0 : performance.now(), cambio = true, ch = {}, ultimo = 0, fueraDesde = 0;
+    const nav = (performance.getEntriesByType && performance.getEntriesByType("navigation")[0]) || {};
+    const origen = HOY.length ? "aviso-resumen" : DE_RECARGA ? "aviso-recarga" : PIDE.get("ver") === "personas" ? "aviso-personas" : PIDE.get("utm_source") ? "utm-" + PIDE.get("utm_source").slice(0, 20)
+      : PIDE.get("ver") || PIDE.get("ajustes") ? "liga-interna" : document.referrer && !document.referrer.startsWith(location.origin) ? "liga" : COMO_APP ? "app" : "directo";
+    let referido = ""; try { referido = document.referrer ? new URL(document.referrer).hostname : ""; } catch {}
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) navigator.userAgentData.getHighEntropyValues(["model", "platformVersion", "fullVersionList"])
+      .then((v) => { ch = { modelo: v.model || "", pv: v.platformVersion || "", marcas: (v.fullVersionList || []).slice(0, 5) }; }).catch(() => {});
+    const datos = () => {
+      const c = navigator.connection || {};
+      return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
+        idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
+        tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v9", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+    };
+    const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
+    function ev(tipo, que, art, valor, extra) {
+      if (cola.length < 600) cola.push([Date.now(), tipo, que == null ? null : String(que).slice(0, 120), art || null, valor == null ? null : Math.round(valor), extra == null ? null : extra]);
+      cambio = true;
+    }
+    async function mandar(saliendo) {
+      tiempo();
+      if ((!cambio && !saliendo) || !navigator.onLine) return;
+      if (saliendo && !cambio && performance.now() - ultimo < 1500) return;
+      ultimo = performance.now();
+      const e = cola.splice(0, 150); cambio = cola.length > 0;
+      try { await api("uso", { v: id, d: datos(), s: Object.assign({}, s, { visible: Math.round(s.visible) }), e }, saliendo); }
+      catch { cola = e.concat(cola).slice(0, 600); cambio = true; }
+    }
+    // Cuánto se queda cada tarjeta en pantalla (al menos 60 % visible y 1 s)
+    function cerrar(id) {
+      const v = enVista.get(id); if (!v) return; enVista.delete(id);
+      const ms = performance.now() - v[0]; if (ms < 1000) return;
+      if (!vistas.has(id)) { vistas.add(id); s.tarjetas++; }
+      ev("vio", v[2], id, ms, v[3]);
+    }
+    const pausa = () => { for (const k of [...enVista.keys()]) cerrar(k); };
+    const ojo = new IntersectionObserver((en) => {
+      for (const x of en) { const k = x.target.dataset.id; if (x.isIntersecting && x.intersectionRatio >= 0.6 && !document.hidden && !document.querySelector("dialog[open]")) { if (!enVista.has(k)) { const f = E.porId.get(k); enVista.set(k, [performance.now(), x.target, f ? f.t.slice(0, 110) : null, E.fichas.indexOf(f)]); } } else cerrar(k); }
+    }, { threshold: [0, 0.6] });
+    const reanudar = () => { ojo.disconnect(); feed.querySelectorAll(".ficha[data-id]").forEach((a) => ojo.observe(a)); };
+    // Cada toque: dónde y en qué (las tarjetas dicen cuál noticia y en qué parte de la pantalla)
+    document.addEventListener("click", (x) => {
+      if (!x.isTrusted) return;
+      s.clics++; cambio = true;
+      const el = x.target.closest && x.target.closest("button,a,input,select,textarea,label,summary,[role=tab],.ficha");
+      if (!el) { s.vacios++; return; }
+      const enFicha = el.closest(".ficha");
+      const zona = (el.closest("dialog[open]") || {}).id || (el.closest("#secciones") ? "secciones" : el.closest("#cabeza") ? "cabeza" : enFicha ? "tarjeta" : "pagina");
+      const nombre = el.matches(".ficha") ? "fondo" : enFicha && el.matches("a") ? "titular" : (el.getAttribute("aria-label") || el.title || el.textContent || el.id || el.tagName).replace(/\s+/g, " ").trim().slice(0, 50);
+      ev("clic", zona + " · " + nombre, enFicha && enFicha.dataset.id, null, { x: Math.round((x.clientX / innerWidth) * 100), y: Math.round((x.clientY / innerHeight) * 100) });
+    }, true);
+    addEventListener("scroll", () => { const p = Math.round((scrollY + innerHeight) / Math.max(1, innerHeight)); if (p > s.scroll) { s.scroll = p; cambio = true; } }, { passive: true });
+    addEventListener("error", (x) => { if (s.errores++ < 10) ev("error", x.message || "error", null, x.lineno, String(x.filename || "").split("/").pop() + ":" + x.lineno + ":" + x.colno); });
+    addEventListener("unhandledrejection", (x) => { if (s.errores++ < 10) ev("error", "promesa: " + String((x.reason && x.reason.message) || x.reason)); });
+    addEventListener("offline", () => ev("sinred", "se fue la señal"));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { tiempo(); visDesde = 0; pausa(); fueraDesde = Date.now(); ev("salir", "a segundo plano"); mandar(true); }
+      else { visDesde = performance.now(); if (fueraDesde) ev("entrar", "volvió", null, Date.now() - fueraDesde); reanudar(); }
+    });
+    addEventListener("pagehide", () => { pausa(); mandar(true); });
+    setTimeout(() => mandar(false), 4000);
+    setInterval(() => { if (!document.hidden) mandar(false); }, 20000);
+    return { ev, s, ver: (a) => ojo.observe(a), pausa, reanudar };
+  })();
+
   let relojAviso = 0;
   function aviso(texto, accion, alTocar, ms) {
     const a = $("#aviso"); a.textContent = texto;
@@ -108,6 +178,7 @@
     if (!E.vistos.has(f.id)) E.vistos.add(f.id);
     f.visto = 1; feed.querySelector('[data-id="' + f.id + '"]')?.classList.add("vista");
     if (!f.abierta) { f.abierta = 1; contar("abiertas", 1); }
+    USO.s.abiertas++; USO.ev("abrir", f.t, f.id, E.fichas.indexOf(f), { f: f.f, pts: f.pts, mundo: f.mundo || 0, cerca: f.cerca || 0, ver: ajustes.ver || "para-ti" });
     guardarMemoria();
     api("clic", { id: f.id }, true).catch(() => {});
   }
@@ -132,7 +203,7 @@
     cuerpo.append(meta, h); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
     a.append(fotoDe(f, k > 2), cuerpo);
     a.onclick = (ev) => { if (ev.target.closest("a,button")) return; liga.click(); };
-    ojo.observe(a);
+    ojo.observe(a); USO.ver(a);
     return a;
   }
 
@@ -282,6 +353,7 @@
   function contar(campo, d) { const a = E.yo && E.yo.aprendido; if (a) a[campo] = Math.max(0, (a[campo] || 0) + d); }
   async function votar(f, v) {
     const antes = f.voto; f.voto = v;
+    USO.ev(v < 0 ? "quitar" : "favorita", f.t, f.id, v);
     const carta = feed.querySelector('[data-id="' + f.id + '"]');
     const gusta = carta?.querySelector(".gusta");
     if (gusta) { gusta.classList.toggle("on", v > 0); gusta.title = v > 0 ? "En favoritas" : "Favorita"; gusta.setAttribute("aria-label", gusta.title); }
@@ -308,6 +380,7 @@
   }
 
   async function compartir(f) {
+    USO.ev("compartir", f.t, f.id);
     try {
       if (navigator.share) await navigator.share({ title: f.t, text: f.t, url: f.u });
       else { await navigator.clipboard.writeText(f.u); aviso("Liga copiada."); }
@@ -319,7 +392,7 @@
   function pintarVotoLector(f) { const b = $("#l-gusta"); b.classList.toggle("on", f.voto > 0); b.querySelector("span").textContent = f.voto > 0 ? "En favoritas" : "Favorita"; }
   async function abrir(id, sinHistoria) {
     const f = E.porId.get(id); if (!f) return;
-    E.abierta = id;
+    E.abierta = id; USO.pausa(); USO.s.lector++; USO.ev("lector", f.t, id, E.fichas.indexOf(f));
     const foto = $("#l-foto"), img = $("#l-img");
     foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { foto.hidden = true; }; img.src = "/foto/" + f.id; }
     metaDe(f, $("#l-meta"));
@@ -345,7 +418,7 @@
     }
   }
   function cerrarLector() { if (!lector.open) return; if (history.state && history.state.lector) history.back(); else lector.close(); }
-  lector.addEventListener("close", () => { E.abierta = null; $("#l-img").removeAttribute("src"); });
+  lector.addEventListener("close", () => { USO.reanudar(); E.abierta = null; $("#l-img").removeAttribute("src"); });
   lector.addEventListener("cancel", (ev) => { ev.preventDefault(); cerrarLector(); });
   lector.addEventListener("click", (ev) => { if (ev.target === lector) cerrarLector(); });
   addEventListener("popstate", () => { if (lector.open) lector.close(); });
@@ -394,6 +467,7 @@
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) sondear(); });
   async function recargar() {
+    USO.ev("recargar", ajustes.ver || "para-ti");
     if (ajustes.ver) { ajustes.ver = ""; aplicar(); }
     if (E.buscando) { aviso("Ya estoy buscando. Las noticias van llegando solas."); return; }
     if (!navigator.onLine) { aviso("Sin conexión. Cuando vuelva la señal, toca Recargar y salgo a buscar."); return; }
@@ -409,7 +483,7 @@
     } catch { btnRecargar.classList.remove("gira"); aviso("No pude salir a buscar. Intenta otra vez."); }
   }
   btnRecargar.onclick = recargar;
-  $("#detener").onclick = async () => { try { await api("detener", {}); } catch {} E.buscando = false; busca.hidden = true; $("#carga").hidden = true; btnRecargar.classList.remove("gira"); clearTimeout(relojSondeo); altoCabeza(); traerNuevas(); };
+  $("#detener").onclick = async () => { USO.ev("detener"); try { await api("detener", {}); } catch {} E.buscando = false; busca.hidden = true; $("#carga").hidden = true; btnRecargar.classList.remove("gira"); clearTimeout(relojSondeo); altoCabeza(); traerNuevas(); };
   pildora.onclick = () => { pildora.hidden = true; scrollTo({ top: 0, behavior: "smooth" }); cargar(true); };
 
   // RLR · filtros: buenas, todas, malas y temas; se quedan como la persona los dejó
@@ -425,7 +499,7 @@
     pintarCuentaPersonas(); altoCabeza();
   }
   // Al volver a «Para ti» (o a un filtro que ya tenía), la lista regresa tal como estaba
-  function aplicar() { E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
+  function aplicar() { USO.ev("filtro", [ajustes.ver || "para-ti", ajustes.tono || "todas", ajustes.temas.join("+") || "todo"].join(" · ")); E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
   document.querySelectorAll(".tonos button").forEach((b) => { b.onclick = () => { if (ajustes.tono === b.dataset.tono) return; ajustes.tono = b.dataset.tono; aplicar(); }; });
   document.querySelectorAll("#secciones [data-ver]").forEach((b) => { b.onclick = () => { if (ajustes.ver === b.dataset.ver) { scrollTo({ top: 0, behavior: "smooth" }); return; } if (!ajustes.ver) guardarMemoria(); ajustes.ver = b.dataset.ver; aplicar(); }; });
 
@@ -435,7 +509,7 @@
     if (!["gustos", "personas", "avisos", "app"].includes(p)) p = "gustos";
     hoja.querySelectorAll(".a-pestanas button").forEach((b) => { const on = b.dataset.p === p; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     hoja.querySelectorAll(".a-panel").forEach((x) => { x.hidden = x.dataset.panel !== p; });
-    ajustes.panel = p; ponAjustes();
+    ajustes.panel = p; ponAjustes(); USO.ev("ajustes", p);
     if (p === "personas") pintarPersonas();
     if (p === "gustos") { pintarMedios(); pintarAprende(); }
     if (p === "avisos") pintarAvisos();
@@ -458,6 +532,7 @@
     nota.textContent = "Lo tomé de tu conexión. Si no es así, cámbialo.";
   }
   async function guardarLugar(l, buscar) {
+    USO.ev("lugar", [l.ciudad, l.pais].filter(Boolean).join(", "));
     const r = await api("lugar", { pais: l.pais, ciudad: l.ciudad, buscar });
     E.yo.lugar = r.lugar; E.yo.sugerido = null; guarda.pon(PERFIL, E.yo);
     if (r.busqueda && r.busqueda.activa) { E.paraTiVisto = 0; $("#busca-avance").style.width = "0%"; pintarBusca(r.busqueda); sondear(); }
@@ -485,6 +560,7 @@
   function ideasEn(caja, campo) { caja.replaceChildren(...IDEAS.map((t) => { const b = crea("button", "", t); b.type = "button"; b.onclick = () => { const v = campo.value.trim(); campo.value = v ? v.replace(/[.,;\s]+$/, "") + ", " + t.toLowerCase() : t; b.remove(); }; return b; })); }
   ideasEn($("#g-ideas"), texto);
   async function guardarGustos(valor) {
+    USO.ev("gustos", valor ? "cambió" : "borró", null, (valor || "").length);
     const b = $("#g-guardar"), rotulo = b.textContent; b.disabled = true; b.textContent = "Guardando…";
     try {
       const r = await api("gustos", { gustos: valor });
@@ -638,6 +714,7 @@
     });
   }
   async function agregarMedio(nombre, boton) {
+    USO.ev("medio", nombre);
     if (boton) boton.disabled = true;
     try {
       const r = await api("medios", { agregar: nombre });
@@ -685,6 +762,7 @@
   document.querySelectorAll("form[data-forma-personas]").forEach((forma) => forma.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const campo = forma.querySelector("input"), nombre = campo.value.trim(), b = forma.querySelector("button");
+    if (nombre) USO.ev("persona", nombre);
     if (nombre.split(/\s+/).length < 2) { aviso("Escribe nombre y apellido."); campo.focus(); return; }
     b.disabled = true; b.textContent = "Buscando…";
     try {
@@ -802,6 +880,7 @@
   function pasos(lista) { const ol = $("#app-pasos"); ol.replaceChildren(...lista.map((h) => { const li = crea("li"); li.innerHTML = "<span>" + h + "</span>"; return li; })); ol.hidden = !lista.length; }
   function pintarApp() {
     pintarTema();
+    $("#app-tablero").hidden = !(E.yo && E.yo.dueno);
     const t = $("#app-titulo"), n = $("#app-nota"), b = $("#app-instalar");
     b.hidden = true; pasos([]);
     if (COMO_APP) { t.textContent = "Ya la tienes instalada"; n.textContent = "Estás usando Noticias como app. Los avisos llegan aquí."; return; }
@@ -856,6 +935,7 @@
     $("#b-sigue").textContent = pasoB === 1 ? "Empezar" : pasoB === TOTAL_B ? "Ver mis noticias" : "Siguiente";
     bien.querySelector("[data-b-saltar]").hidden = pasoB === TOTAL_B;
     if (pasoB === PASO_LUGAR) vioLugar = true;
+    USO.ev("bienvenida", "paso " + pasoB, null, pasoB);
     if (pasoB === TOTAL_B) pintarAvisosB();
     bien.querySelector(".b-caja").scrollTop = 0;
     if (matchMedia("(min-width:700px)").matches) { const f = bien.querySelector('.b-paso[data-b="' + pasoB + '"] textarea, .b-paso[data-b="' + pasoB + '"] input[type=text]'); if (f) f.focus(); }
@@ -886,6 +966,7 @@
   const horasDeB = () => { const h1 = aMin($("#b-h1").value), h2 = aMin($("#b-h2").value); return { hora1: h1 ?? 480, hora2: h2 ?? 1140 }; };
   $("#b-avisos").onclick = async () => { if (await suscribir($("#b-avisos"), horasDeB())) horasB = horasDeB(); pintarAvisosB(); };
   async function terminarBienvenida() {
+    USO.ev("bienvenida", "terminó", null, pasoB);
     ajustes.bienvenida = VERSION_B; ajustes.saludo = true; ponAjustes();
     if (bien.open) bien.close();
     const h = horasDeB();
