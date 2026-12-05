@@ -117,6 +117,11 @@ async function armarFeed(env, quien, propio, perfil, o) {
       const mira = resto.slice(0, 24);
       const cuenta = {}; if (o.temas.length !== 1) for (const y of orden.slice(-3)) cuenta[y.eje] = (cuenta[y.eje] || 0) + 1;
       k = mira.findIndex((x) => !ultimos.includes(x.d) && (cuenta[x.eje] || 0) < 2 && !repite(x));
+      // RLR · lo de su ciudad no se queda abajo: si en las últimas 6 no salió nada de ahí, entra la mejor que haya
+      if (lugar?.ciudad && orden.length >= 2 && !orden.slice(-6).some((y) => y.cerca === 2)) {
+        const c = resto.findIndex((x) => x.cerca === 2 && !x.yaVista && !repite(x));
+        if (c >= 0) k = c;
+      }
       if (k < 0) k = mira.findIndex((x) => !ultimos.includes(x.d) && !repite(x));
       if (k < 0) k = mira.findIndex((x) => !repite(x));
       if (k < 0) k = 0;

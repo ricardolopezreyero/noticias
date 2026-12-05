@@ -242,9 +242,10 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 .palanca input:checked+i{background:var(--buena)}
 .palanca input:checked+i::after{transform:translateX(20px)}
 .palanca input:focus-visible+i{outline:2px solid var(--ac);outline-offset:2px}
-.a-horas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.a-horas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .a-horas label{display:grid;gap:6px;padding:12px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--borde);color:var(--te);font-size:13px;font-weight:600}
-.a-horas input{width:100%;border:0;background:none;color:var(--tx);font:700 26px/1.1 var(--titulos);font-variant-numeric:tabular-nums;padding:0;color-scheme:inherit}
+.a-horas label{min-width:0}
+.a-horas input{width:100%;min-width:0;border:0;background:none;color:var(--tx);font:700 26px/1.1 var(--titulos);font-variant-numeric:tabular-nums;padding:0;color-scheme:inherit}
 .a-horas input:focus{outline:none}
 .a-horas label:focus-within{border-color:var(--ac)}
 .a-horas.apagado{opacity:.45;pointer-events:none}
@@ -357,6 +358,21 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
   .b-paso h2{font-size:26px}
   .b-pie .boton span,.g-mic span,.g-subir span{display:inline}
   .b-pie .boton.principal{flex:1}
+  /* RLR · cuidado fino en teléfono: el botón de seguir siempre a la vista, y todo lo que se toca de 40 px o más */
+  .b-pie{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));z-index:2;margin:auto -18px calc(-16px - env(safe-area-inset-bottom));padding:12px 18px calc(16px + env(safe-area-inset-bottom));background:var(--carta);border-top:1px solid var(--borde)}
+  .a-horas input{font-size:23px}
+  .tonos button{height:36px}
+  .temas button,.g-ideas button{height:38px}
+  .cerrar{width:42px;height:42px}
+  .cerrar::after{content:"";position:absolute;inset:-4px}
+  .a-pestanas button{height:40px}
+  .p-lista button{width:44px;height:44px}
+  .b-saltar{min-height:44px;padding:0 6px}
+  .g-mic,.g-subir{height:42px}
+  .quitar{width:36px;height:36px}
+  .quitar::after{content:"";position:absolute;inset:-6px}
+  .busca-linea button{min-height:40px;padding:0 6px}
+  .pie .leer{min-height:40px}
   .solo-movil{display:flex!important}
   .solo-escritorio{display:none!important}
   /* En el teléfono las secciones van abajo, al alcance del pulgar (la cabecera no puede llevar desenfoque:
@@ -376,6 +392,10 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
   .l-cuerpo{padding:18px 18px calc(26px + env(safe-area-inset-bottom))}
   .lector h1{font-size:24px}
   .l-pie .boton span{display:inline}
+  .l-pie .boton:not(.principal){flex:1 1 0;min-width:0;flex-direction:column;gap:4px;height:62px;padding:0 4px;border-radius:16px;font-size:13px}
+  .l-pie .boton:not(.principal) svg{width:21px;height:21px}
+  .l-pie .boton span{overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .l-pie .principal{flex-basis:100%;white-space:normal;text-align:center;line-height:1.25;height:auto;min-height:50px;padding:8px 16px}
 }
 /* RLR · abierta como app: sin rebote y respetando la muesca */
 @media (display-mode:standalone){
