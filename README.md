@@ -70,7 +70,9 @@ Cada recarga que pide la persona es su propio lote. Arriba a la derecha (en el c
 
 ## Recargas
 
-Cada persona tiene 33 recargas gratis. Después, las recargas se compran en juegos de 33 por **$99 MXN**: un solo precio, en múltiplos de 1, 2, 3, 4, 5 o 10 juegos. No caducan.
+**Hoy el cobro está apagado** (`COBRO_ACTIVO = false` en `src/recargas.js`): se recarga sin tope, cada recarga se sigue contando en `saldos.usadas` y la compra dice «Próximamente». Para encenderlo basta con poner `true`; lo de abajo ya está listo.
+
+Con el cobro encendido, cada persona tiene 33 recargas gratis. Después, las recargas se compran en juegos de 33 por **$99 MXN**: un solo precio, en múltiplos de 1, 2, 3, 4, 5 o 10 juegos. No caducan.
 
 | Qué | Cómo |
 |---|---|
@@ -78,6 +80,17 @@ Cada persona tiene 33 recargas gratis. Después, las recargas se compran en jueg
 | **Comprar** | Hay que entrar con Google. El pago va por Cobro SuperLeads (binding `COBRO`, `src/recargas.js`), con referencia `noticias:<id>`, y regresa a `/?compra=<id>`. |
 | **Confirmar** | Al volver se pregunta a Cobro cómo quedó. Su aviso a `/api/webhooks/cobro` y el cron hacen lo mismo. La compra se suma una sola vez (`compras.estado = 'pagada'`). |
 | **Al entrar** | Lo usado y lo comprado en el equipo pasa a la cuenta. |
+
+## Invitar (Ajustes → Invitar)
+
+Cada cuenta tiene su código de invitación. Sale de su correo (las primeras letras y una cola de su huella), se guarda la primera vez y nunca cambia. Su liga es `noticias.capitaltorreon.com/r/CÓDIGO`.
+
+| Qué | Cómo |
+|---|---|
+| **La liga** | `/r/CÓDIGO` lleva a `/?ref=CÓDIGO`. La app guarda el código solo si el equipo es nuevo (no hay perfil guardado) y lo manda en `x-ref` con `/api/yo` hasta que la casa lo anota. |
+| **Quién invitó a quién** | `referidos`: la primera liga es la que cuenta, nunca la propia. Si una cuenta ya andaba por aquí antes de la liga, no cuenta como invitada. Al entrar con su cuenta, la invitación del equipo pasa a la cuenta. |
+| **Al compartir** | El botón Invitar comparte la liga. Las noticias compartidas también la llevan, al final del texto. |
+| **El tablero** | «Quién invita» (cuántos llegaron, cuántos tienen cuenta, cuántos volvieron) y «Quién llegó invitado». |
 
 ## Tu ritmo (Ajustes → Tu ritmo)
 

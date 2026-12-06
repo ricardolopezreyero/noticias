@@ -4,18 +4,23 @@
 // El pago va por Cobro SuperLeads (Orkesta Pay, el motor de pagos de la casa): aquí nunca se toca una tarjeta.
 
 export const GRATIS = 33, POR_JUEGO = 33, PRECIO = 99, JUEGOS = [1, 2, 3, 4, 5, 10];
+// RLR · por ahora el cobro está apagado: las recargas son libres (se siguen contando) y la compra dice «Próximamente».
+// Para encenderlo, basta con poner true: el saldo, la compra y Cobro ya están listos.
+export const COBRO_ACTIVO = false;
 const RETORNO = "https://noticias.capitaltorreon.com/";
 
 export async function saldoDe(env, quien) {
   const r = quien ? await env.DB.prepare("SELECT usadas, compradas FROM saldos WHERE quien = ?").bind(quien).first().catch(() => null) : null;
   const usadas = r?.usadas || 0, compradas = r?.compradas || 0;
-  return { quedan: Math.max(0, GRATIS + compradas - usadas), usadas, compradas, gratis: GRATIS, porJuego: POR_JUEGO, precio: PRECIO, juegos: JUEGOS };
+  return { quedan: Math.max(0, GRATIS + compradas - usadas), usadas, compradas, gratis: GRATIS, porJuego: POR_JUEGO, precio: PRECIO, juegos: JUEGOS, libre: !COBRO_ACTIVO };
 }
 
 // Gasta una recarga solo si alcanza (el UPDATE es el candado: dos toques a la vez no gastan dos)
 export async function gastarRecarga(env, quien) {
   const ahora = Date.now();
   await env.DB.prepare("INSERT OR IGNORE INTO saldos (quien, usadas, compradas, cambiado) VALUES (?, 0, 0, ?)").bind(quien, ahora).run();
+  // Con el cobro apagado se cuenta igual (es dato), pero sin tope
+  if (!COBRO_ACTIVO) { await env.DB.prepare("UPDATE saldos SET usadas = usadas + 1, cambiado = ? WHERE quien = ?").bind(ahora, quien).run(); return true; }
   const r = await env.DB.prepare(`UPDATE saldos SET usadas = usadas + 1, cambiado = ? WHERE quien = ? AND usadas < ${GRATIS} + compradas`).bind(ahora, quien).run();
   return r.meta.changes === 1;
 }
@@ -25,6 +30,7 @@ const idNuevo = () => [...crypto.getRandomValues(new Uint8Array(9))].map((b) => 
 
 // RLR · abre la compra y su liga de pago. Para comprar hay que entrar con su cuenta: así sus recargas la siguen a todos sus equipos.
 export async function comprar(env, quien, juegos) {
+  if (!COBRO_ACTIVO) return { ok: false, proximamente: true, error: "La compra de recargas llega muy pronto. Por ahora, recarga cuanto quieras." };
   const n = Number(juegos);
   if (!JUEGOS.includes(n)) return { ok: false, error: "Elige 1, 2, 3, 4, 5 o 10 juegos de 33 recargas." };
   if (!quien.cuenta || !quien.correo) return { ok: false, entrar: true, error: "Entra con tu cuenta para comprar." };

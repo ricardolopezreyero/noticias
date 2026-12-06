@@ -206,7 +206,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 .hoja h2{font:700 24px/1.15 var(--titulos);letter-spacing:-.02em;margin:0;padding-right:44px}
 .cerrar.plano,.hoja .cerrar{background:var(--carta2);color:var(--su)}
 .hoja .cerrar:hover{color:var(--tx);background:var(--borde)}
-.a-pestanas{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;background:var(--bg);border:1px solid var(--borde);border-radius:14px;padding:3px}
+.a-pestanas{display:grid;grid-template-columns:repeat(6,auto);gap:2px;background:var(--bg);border:1px solid var(--borde);border-radius:14px;padding:3px}
 .a-pestanas button{height:36px;border:0;border-radius:11px;background:none;color:var(--su);font-weight:600;font-size:14px}
 .a-pestanas button:hover{color:var(--tx)}
 .a-pestanas button.on{background:var(--carta2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--borde2)}
@@ -575,3 +575,12 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
   .lotes button{flex:1 1 0;min-width:0;height:46px;padding:0 10px}
   .lotes b,.lotes small{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 }
+
+/* RLR · invitar: el código grande, la liga abajo, dos botones */
+.inv-caja{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 14px;border-radius:16px;border:1px dashed var(--borde2);background:var(--carta2);text-align:center}
+.inv-caja span{font-size:13px;color:var(--su);font-weight:600}
+.inv-caja b{font:700 30px/1.15 var(--titulos);letter-spacing:.08em;font-variant-numeric:tabular-nums;user-select:all}
+.inv-caja small{font-size:13.5px;color:var(--su);word-break:break-all}
+.inv-botones{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.inv-botones .boton{justify-content:center}
+.inv-cuenta{margin:0;text-align:center;font-weight:600}

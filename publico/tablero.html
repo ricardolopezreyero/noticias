@@ -128,7 +128,7 @@ addEventListener("DOMContentLoaded", () => {
   const EVENTOS = { clic: "Toques", vio: "Tarjetas vistas (≥ 1 s)", abrir: "Abrió la nota en su medio", lector: "Leyó «Lo importante»", favorita: "Favorita", quitar: "Quitó (tachita)", compartir: "Compartió",
     recargar: "Recargó", detener: "Detuvo la búsqueda", filtro: "Cambió filtro o sección", ajustes: "Abrió ajustes", bienvenida: "Bienvenida", gustos: "Cambió sus gustos", lugar: "Cambió dónde vive",
     medio: "Agregó un medio", persona: "Siguió a una persona", error: "Error", sinred: "Se quedó sin señal", entrar: "Volvió a la app", salir: "Salió a segundo plano",
-    ritmo: "Cambió su ritmo", nunca: "Nunca quiero ver", dosis: "Cambió su dosis", aldia: "Ya estás al día", sitio: "Visitó el sitio del medio", compra: "Recargas (compra)", lote: "Cambió de recarga" };
+    ritmo: "Cambió su ritmo", nunca: "Nunca quiero ver", dosis: "Cambió su dosis", aldia: "Ya estás al día", sitio: "Visitó el sitio del medio", compra: "Recargas (compra)", lote: "Cambió de recarga", invitar: "Invitaciones" };
   const ORIGEN = { directo: "Directo", app: "Desde el ícono (app)", liga: "Liga de otro sitio", "liga-interna": "Liga interna", "aviso-resumen": "Aviso del resumen", "aviso-recarga": "Aviso de la recarga", "aviso-personas": "Aviso de personas" };
   const TIPO = { telefono: "Teléfono", tableta: "Tableta", computadora: "Computadora" };
   let dias = 30, datos = null, metrica = "personas";
@@ -293,6 +293,23 @@ addEventListener("DOMContentLoaded", () => {
       { t: "Última vez", v: (f) => dos(hace(f.ultimo), "desde " + fecha(f.primera)) },
     ], d.personas, (f) => verPersona(f.k, nombreDe(f))) : crea("p", "vacio", "Todavía no hay visitas."));
     rj.append(c9);
+
+    // RLR · invitaciones: quién trae a quién con su liga /r/CÓDIGO
+    const rf = d.referidos || { padrinos: [], lista: [], total: 0, codigos: 0 };
+    const c11 = caja("Quién invita", n(rf.codigos) + " códigos creados · " + n(rf.total) + " personas llegaron con una liga", "media");
+    c11.append(rf.padrinos.length ? tabla([
+      { t: "Invita", v: (f) => dos(f.nombre || f.correo || "—", f.codigo) },
+      { t: "Llegaron", num: 1, v: (f) => n(f.llegaron) }, { t: "Con cuenta", num: 1, v: (f) => n(f.cuentas) }, { t: "Volvieron", num: 1, v: (f) => n(f.activos) },
+    ], rf.padrinos) : crea("p", "vacio", "Nadie ha llegado con una liga todavía."));
+    rj.append(c11);
+    const c12 = caja("Quién llegó invitado", "De lo más reciente a lo más viejo", "media");
+    c12.append(rf.lista.length ? tabla([
+      { t: "Llegó", v: (f) => dos(f.nombre || f.correo || "Equipo sin cuenta", f.correo && f.nombre ? f.correo : "") },
+      { t: "Lo invitó", v: (f) => dos(f.p_nombre || f.p_correo || "—", f.codigo) },
+      { t: "Visitas", num: 1, v: (f) => n(f.visitas) },
+      { t: "Cuándo", v: (f) => dos(fecha(f.llego), f.ultimo ? "última vez " + hace(f.ultimo) : "") },
+    ], rf.lista) : crea("p", "vacio", "Todavía no hay invitados."));
+    rj.append(c12);
 
     const c10 = caja("Visitas recientes", "Las últimas 80, con todo lo que se sabe de cada una", "toda");
     c10.append(tabla([

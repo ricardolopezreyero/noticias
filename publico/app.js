@@ -30,6 +30,9 @@
   if (PIDE.get("bienvenida")) ajustes.bienvenida = 0;
   const DE_RECARGA = PIDE.get("recarga") === "1";
   if (DE_RECARGA) ajustes.ver = "";
+  // RLR · la liga de invitación (/r/CÓDIGO → ?ref=CÓDIGO): solo cuenta en un equipo nuevo y solo la primera; se manda hasta que la casa la anota
+  const REF = "noticias_ref";
+  { const c = String(PIDE.get("ref") || "").toUpperCase(); if (/^[A-Z0-9]{5,12}$/.test(c) && !guarda.lee(REF, null) && !guarda.lee("noticias_yo", null)) guarda.pon(REF, { c, t: Date.now() }); }
   if (location.search) history.replaceState(history.state, "", "/");
   ajustes.visitas = (ajustes.visitas || 0) + 1; ponAjustes();
   const COMO_APP = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -44,6 +47,7 @@
     const h = { "x-equipo": EQUIPO };
     const pase = window.LoginCT && LoginCT.pase && LoginCT.pase();
     if (pase) h.authorization = "Bearer " + pase;
+    const ref = ruta === "yo" && guarda.lee(REF, null); if (ref && !ref.ok) h["x-ref"] = ref.c;
     const o = datos === undefined ? { headers: h } : { method: "POST", headers: Object.assign(h, { "content-type": "application/json" }), body: JSON.stringify(datos), keepalive: !!vivo };
     if (ms && window.AbortSignal && AbortSignal.timeout) o.signal = AbortSignal.timeout(ms);
     const r = await fetch("/api/" + ruta, o);
@@ -79,7 +83,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v15", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v16", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -408,8 +412,9 @@
   async function compartir(f) {
     USO.ev("compartir", f.t, f.id);
     try {
-      if (navigator.share) await navigator.share({ title: f.t, text: f.t, url: f.u });
-      else { await navigator.clipboard.writeText(f.u); aviso("Liga copiada."); }
+      const liga = E.yo && E.yo.invitacion && E.yo.invitacion.liga, pie = liga ? "\n\nLa leí en Noticias CapitalTorreon: " + liga : "";
+      if (navigator.share) await navigator.share({ title: f.t, text: f.t + pie, url: f.u });
+      else { await navigator.clipboard.writeText(f.t + "\n" + f.u + pie); aviso("Liga copiada."); }
     } catch {}
   }
 
@@ -569,7 +574,7 @@
       pintarBusca(e); sondear();
       if (E.lote !== antes) { pintarFiltros(); scrollTo({ top: 0 }); cargar(true); }
       const v = vivoDe(), avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
-      const q = e.recargas ? e.recargas.quedan : null, resta = q == null ? "" : q === 0 ? " Era tu última recarga." : q <= 5 ? " Te quedan " + q + (q === 1 ? " recarga." : " recargas.") : "";
+      const q = e.recargas && !e.recargas.libre ? e.recargas.quedan : null, resta = q == null ? "" : q === 0 ? " Era tu última recarga." : q <= 5 ? " Te quedan " + q + (q === 1 ? " recarga." : " recargas.") : "";
       const base = !v || viendoVivo() ? "Son 5 minutos: lo nuevo va saliendo aquí." : "Son 5 minutos. Sigue leyendo: arriba aparece tu recarga " + v.n + " cuando esté lista.";
       aviso(base + (avisa ? " Si te sales, te aviso al terminar." : "") + resta, q === 0 ? "Comprar más" : null, q === 0 ? () => abrirCompra() : null, 7000);
     } catch { btnRecargar.classList.remove("gira"); aviso("No pude salir a buscar. Intenta otra vez."); }
@@ -650,7 +655,7 @@
   // RLR · ajustes: Gustos · Personas · Avisos · App, en una sola hoja que recuerda dónde se quedó
   const hoja = $("#ajustes"), texto = $("#g-texto");
   function panel(p) {
-    if (!["gustos", "ritmo", "personas", "avisos", "app"].includes(p)) p = "gustos";
+    if (!["gustos", "ritmo", "personas", "avisos", "invitar", "app"].includes(p)) p = "gustos";
     hoja.querySelectorAll(".a-pestanas button").forEach((b) => { const on = b.dataset.p === p; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     hoja.querySelectorAll(".a-panel").forEach((x) => { x.hidden = x.dataset.panel !== p; });
     ajustes.panel = p; ponAjustes(); USO.ev("ajustes", p);
@@ -658,6 +663,7 @@
     if (p === "gustos") { pintarMedios(); pintarAprende(); }
     if (p === "avisos") pintarAvisos();
     if (p === "app") pintarApp();
+    if (p === "invitar") pintarInvitar(true);
     if (p === "ritmo") pintarRitmo();
   }
   // RLR · Tu ritmo: malas por día, noches tranquilas, lo que nunca quiere ver y su dosis diaria
@@ -1150,6 +1156,30 @@
     } catch {}
   }
 
+  // RLR · invitar: cada cuenta tiene su código (sale de su correo y no cambia); quien llega con su liga queda como su invitado
+  const MSJ_INVITA = "Yo leo mis noticias en Noticias CapitalTorreon. Entra con mi liga:";
+  function pintarInvitar(fresco) {
+    const v = (E.yo && E.yo.invitacion) || {}, hay = !!v.codigo;
+    $("#inv-caja").hidden = !hay; $("#inv-botones").hidden = !hay; $("#inv-entrar").hidden = hay;
+    $("#inv-nota").textContent = hay ? "Comparte tu liga. Cada persona que entre con ella queda anotada como tu invitada." : "Entra con tu cuenta y te damos tu código para invitar. Es tuyo y no cambia.";
+    if (hay) { $("#inv-codigo").textContent = v.codigo; $("#inv-liga").textContent = v.liga.replace(/^https:\/\//, ""); }
+    const n = v.llegaron || 0, c = v.cuentas || 0;
+    $("#inv-cuenta").hidden = !hay;
+    $("#inv-cuenta").textContent = !n ? "Todavía nadie ha entrado con tu liga." : (n === 1 ? "1 persona entró con tu liga" : cifra(n) + " personas entraron con tu liga") + (c ? " · " + (c === 1 ? "1 ya tiene cuenta" : cifra(c) + " ya tienen cuenta") : "") + ".";
+    $("#inv-de").hidden = !v.invitado; if (v.invitado) $("#inv-de").textContent = "Llegaste por invitación" + (v.invitadoPor ? " de " + v.invitadoPor : "") + ".";
+    if (fresco) api("invitacion").then((r) => { if (!E.yo || !r) return; E.yo.invitacion = r; guarda.pon(PERFIL, E.yo); if (hoja.open && ajustes.panel === "invitar") pintarInvitar(); }).catch(() => {});
+  }
+  $("#inv-copiar").onclick = async () => {
+    const v = (E.yo && E.yo.invitacion) || {}; if (!v.liga) return;
+    try { await navigator.clipboard.writeText(v.liga); aviso("Liga copiada. Pégala donde quieras."); USO.ev("invitar", "copió", v.codigo); } catch { aviso(v.liga); }
+  };
+  $("#inv-compartir").onclick = async () => {
+    const v = (E.yo && E.yo.invitacion) || {}; if (!v.liga) return;
+    USO.ev("invitar", "compartió", v.codigo);
+    try { if (navigator.share) await navigator.share({ title: "Noticias CapitalTorreon", text: MSJ_INVITA, url: v.liga }); else { await navigator.clipboard.writeText(MSJ_INVITA + " " + v.liga); aviso("Mensaje copiado. Pégalo donde quieras."); } } catch {}
+  };
+  $("#inv-entrar").onclick = () => { USO.ev("invitar", "entrar"); if (window.LoginCT && LoginCT.entrar) LoginCT.entrar(); };
+
   // RLR · la app: instalarla en la pantalla de inicio
   let invitacion = null;
   addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); invitacion = ev; if (hoja.open && ajustes.panel === "app") pintarApp(); });
@@ -1158,7 +1188,9 @@
   function pasos(lista) { const ol = $("#app-pasos"); ol.replaceChildren(...lista.map((h) => { const li = crea("li"); li.innerHTML = "<span>" + h + "</span>"; return li; })); ol.hidden = !lista.length; }
   function pintarApp() {
     pintarTema();
-    const s = saldo(); $("#app-recargas").textContent = s.quedan === 1 ? "Te queda 1 recarga" : "Te quedan " + cifra(s.quedan) + " recargas";
+    const s = saldo(), bc = $("#app-comprar");
+    if (s.libre) { $("#app-recargas").textContent = "Recarga cuanto quieras" + (s.usadas ? " · llevas " + cifra(s.usadas) : ""); bc.disabled = true; bc.textContent = "Comprar · Próximamente"; }
+    else { $("#app-recargas").textContent = s.quedan === 1 ? "Te queda 1 recarga" : "Te quedan " + cifra(s.quedan) + " recargas"; bc.disabled = false; bc.textContent = "Comprar más"; }
     $("#app-tablero").hidden = !(E.yo && E.yo.dueno);
     const t = $("#app-titulo"), n = $("#app-nota"), b = $("#app-instalar");
     b.hidden = true; pasos([]);
@@ -1350,7 +1382,7 @@
     $("#c-monto").textContent = pesos(n * s.precio) + " MXN";
     const p = $("#c-pagar"); if (!p.disabled) p.textContent = conSesion() ? "Pagar " + pesos(n * s.precio) : "Entra con Google para pagar";
   }
-  function abrirCompra(motivo) { motivoCompra = motivo || ""; juegos = 1; pintarCompra(); if (!compra.open) compra.showModal(); USO.ev("compra", "abrió" + (motivo ? " · " + motivo : "")); }
+  function abrirCompra(motivo) { if (saldo().libre) { aviso("La compra de recargas llega muy pronto. Por ahora, recarga cuanto quieras."); return; } motivoCompra = motivo || ""; juegos = 1; pintarCompra(); if (!compra.open) compra.showModal(); USO.ev("compra", "abrió" + (motivo ? " · " + motivo : "")); }
   compra.querySelector("[data-cerrar]").onclick = () => compra.close();
   compra.addEventListener("click", (ev) => { if (ev.target === compra) compra.close(); });
   $("#app-comprar").onclick = () => { hoja.close(); abrirCompra(); };
@@ -1397,7 +1429,7 @@
   // RLR · arranque
   async function arrancar(alEntrar) {
     const guardado = guarda.lee(PERFIL, null);
-    try { E.yo = await api("yo", undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); }
+    try { E.yo = await api("yo", undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); const ref = guarda.lee(REF, null); if (ref && !ref.ok) { guarda.pon(REF, Object.assign(ref, { ok: Date.now() })); USO.ev("invitar", "llegó con liga", ref.c); } }
     catch { E.yo = E.yo || guardado || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
     E.lotes = (E.yo && E.yo.lotes) || []; elegirLote(DE_RECARGA && !alEntrar);
     pintarFiltros(); altoCabeza(); pintarSaludo(); retomarCompra();
@@ -1420,6 +1452,7 @@
     const suave = (fn) => setTimeout(() => { if (!hoja.open && !lector.open) fn(); }, 2600);
     if (!ajustes.saludo && !E.yo.propio) { ajustes.saludo = true; ponAjustes(); suave(() => aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", () => abrirAjustes("gustos"))); }
     else if (!COMO_APP && (IOS || ANDROID) && !ajustes.invitoApp && ajustes.visitas >= 3) { ajustes.invitoApp = true; ponAjustes(); suave(() => aviso("Ten Noticias en tu pantalla de inicio.", "Cómo", () => abrirAjustes("app"))); }
+    else if (E.yo.invitacion && E.yo.invitacion.codigo && !ajustes.invitoAmigos && ajustes.visitas >= 4) { ajustes.invitoAmigos = true; ponAjustes(); suave(() => aviso("¿Alguien más debería leer esto? Ya tienes tu liga para invitar.", "Ver mi liga", () => abrirAjustes("invitar"))); }
     else if (COMO_APP && PUEDE_AVISAR && !ajustes.invitoAvisos && Notification.permission === "default") { ajustes.invitoAvisos = true; ponAjustes(); suave(() => aviso("¿Te llegan tus 3 noticias dos veces al día?", "Activar", () => abrirAjustes("avisos"))); }
   }
   registrar();

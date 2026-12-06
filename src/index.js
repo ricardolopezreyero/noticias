@@ -14,7 +14,8 @@ import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
-import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo } from "./recargas.js";
+import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido } from "./referidos.js";
+import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
@@ -245,8 +246,9 @@ async function lanzar(env, ctx, quien, forzar = false) {
   const e = await stub.estado(true);
   if (e.activa && (suyo ? !forzar : e.restante > 150)) { await abrirLote(env, quien.id, e.inicio, e.total); return { ...e, recargas: await saldoDe(env, quien.id), lotes: await lotesVista(env, quien) }; }
   // RLR · cada recarga nueva gasta una de su saldo (33 gratis; luego, juegos de 33 por $99). Unirse a una que ya va no gasta.
+  // Con el cobro apagado (COBRO_ACTIVO) se cuentan igual, pero no hay tope.
   if (!quien.id) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, "") };
-  if ((await saldoDe(env, quien.id)).quedan <= 0) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
+  if (COBRO_ACTIVO && (await saldoDe(env, quien.id)).quedan <= 0) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
   if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
   if (!(await gastarRecarga(env, quien.id))) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
   try {
@@ -338,12 +340,15 @@ async function api(req, env, ctx, url) {
     if (recien.length) ctx.waitUntil((async () => { for (const v of recien.slice(0, 12)) await revisarNombre(env, v, null).catch(() => {}); })());
     // La primera vez que entra con su cuenta le llega el correo de bienvenida (el segundo, dos horas después)
     if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre).catch((e) => console.warn("bienvenida", e?.message || e)));
+    // RLR · si llegó con la liga de alguien, se anota quién lo invitó (antes de crear su propio código)
+    const ref = String(req.headers.get("x-ref") || "").toUpperCase();
+    if (codigoValido(ref)) await anotarLlegada(env, quien, ref).catch((e) => console.warn("referido", e?.message || e));
     const [persona, avisos, seguidas, nuevas, medios, apr, cuentas, lugar] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id), lugarDe(env, quien.id)]);
-    const perfil = perfilGuardado(persona), [dueno, capa, recargas] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id), saldoDe(env, quien.id)]);
+    const perfil = perfilGuardado(persona), [dueno, capa, recargas, invitacion] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id), saldoDe(env, quien.id), invitacionDe(env, quien).catch(() => null)]);
     return json({ cuenta: quien.cuenta, dueno, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
       avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS,
-      recargas, lotes: await lotesVista(env, quien).catch(() => []), capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
+      recargas, invitacion, lotes: await lotesVista(env, quien).catch(() => []), capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
       lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
       aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] } });
   }
@@ -386,10 +391,19 @@ async function api(req, env, ctx, url) {
     return r ? json(r) : json({ error: "sin" }, 503);
   }
 
+  // RLR · su código de invitación y cuántos han llegado con él
+  if (ruta === "invitacion" && metodo === "GET") return json(await invitacionDe(env, quien));
+  // RLR · quién trajo a quién: solo para quien está en «duenos»
+  if (ruta === "referidos" && metodo === "GET") {
+    if (!(await esDueno(env, quien))) return json({ error: "no" }, 403);
+    return json(await referidosTablero(env));
+  }
   // RLR · el tablero de uso: solo para quien está en «duenos»
   if (ruta === "tablero" && metodo === "GET") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
-    return json(await tablero(env, Number(url.searchParams.get("dias")) || 30, String(url.searchParams.get("p") || "").slice(0, 160)));
+    const p = String(url.searchParams.get("p") || "").slice(0, 160), t = await tablero(env, Number(url.searchParams.get("dias")) || 30, p);
+    if (!p) t.referidos = await referidosTablero(env).catch(() => null);
+    return json(t);
   }
 
   if (ruta === "prueba-editor" && env.LOCAL === "1") {
@@ -626,6 +640,7 @@ async function api(req, env, ctx, url) {
       ...adoptarSaldo(db, quien.id, de),
     );
     await db.batch(ordenes);
+    await adoptarReferido(env, quien.id, de).catch((e) => console.warn("referido", e?.message || e));
     return json({ ok: true });
   }
 
@@ -667,6 +682,8 @@ export default {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
       if (url.pathname.startsWith("/medio/")) return await iconoMedio(req, env, ctx, url);
+      // RLR · la liga de invitación: /r/CÓDIGO abre la app con el código (la app lo guarda y lo manda una sola vez)
+      if (url.pathname.startsWith("/r/")) { const c = decodeURIComponent(url.pathname.slice(3)).replace(/\/+$/, "").toUpperCase(); return Response.redirect(url.origin + (codigoValido(c) ? "/?ref=" + c : "/"), 302); }
       if (url.pathname === "/" || url.pathname === "/index.html") return await pagina(req, env);
       if (url.pathname === "/manifest.webmanifest") return await manifiesto(req, env, url);
     } catch (e) {
