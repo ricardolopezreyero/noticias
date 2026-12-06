@@ -82,3 +82,22 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-bio{max-width:62ch;font-size:15px}
 .s-perfiles{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:620px){.s-av.grande{width:68px;height:68px;font-size:23px}}
+
+/* RLR · la ficha de cada noticia (/noticia/…) */
+.s-migas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--tenue,#8a8f98);margin:4px 0 14px}
+.s-migas a{color:inherit;text-decoration:none}.s-migas a:hover{text-decoration:underline}.s-migas i{font-style:normal;opacity:.6}
+.s-ficha{max-width:720px;margin:0 auto 28px}
+.s-ficha .s-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px}
+.s-ficha .s-meta a{color:inherit}
+.s-ficha h1{font-family:"Space Grotesk",Inter,sans-serif;font-size:clamp(26px,4.4vw,38px);line-height:1.15;margin:10px 0 12px;letter-spacing:-.01em}
+.s-ficha .s-pies{margin:0 0 14px}
+.s-foto-grande{margin:0 0 16px;border-radius:16px;overflow:hidden;aspect-ratio:16/9;background:rgba(127,127,127,.12)}
+.s-foto-grande img{width:100%;height:100%;object-fit:cover;display:block}
+.s-entrada{font-size:18px;line-height:1.55;margin:0 0 18px}
+.s-importante{border:1px solid rgba(127,127,127,.22);border-radius:16px;padding:14px 18px 6px;margin:0 0 18px}
+.s-importante h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
+.s-importante ul{margin:0;padding-left:20px}.s-importante li{font-size:16px;line-height:1.55;margin:0 0 10px}
+.s-leer{display:inline-flex;gap:8px;align-items:center;margin:0 0 14px}
+.s-leer svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.s-pie nav{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center}
+.s-pie nav a{color:inherit;opacity:.8;text-decoration:none;font-size:13px}.s-pie nav a:hover{opacity:1;text-decoration:underline}

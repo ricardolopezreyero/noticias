@@ -1,5 +1,5 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-20";
+const VERSION = "noticias-21";
 const BASE = ["/", "/app.css?v=20", "/app.js?v=20", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
 // Lo descargado para leer sin internet sobrevive a las versiones nuevas de la app
 const FOTOS = "noticias-fotos", NOTAS = "noticias-notas", FUERA = "noticias-fuera", QUEDAN = [VERSION, FOTOS, NOTAS, FUERA, "noticias-equipo"];
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (e) => {
   if (u.pathname.startsWith("/api/nota/")) { e.respondWith(redOGuardada(r, NOTAS, 6000, u.pathname)); return; }
   if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/tablero")) return; // el tablero siempre va directo a la red
   // Los sitios de los medios van directo a la red (nunca se guardan como la página de la app); sin señal, sale la app
-  if (u.pathname.startsWith("/medios") || u.pathname.startsWith("/reporteros") || u.pathname === "/sitemap.xml" || u.pathname === "/robots.txt") { if (r.mode === "navigate") e.respondWith(fetch(r).catch(() => caches.match("/"))); return; }
+  if (/^\/(medios|reporteros|temas|noticia)(\/|$)/.test(u.pathname) || u.pathname.startsWith("/sitemap") || u.pathname === "/robots.txt") { if (r.mode === "navigate") e.respondWith(fetch(r).catch(() => caches.match("/"))); return; }
   if (r.mode === "navigate") { e.respondWith(redOGuardada(r, VERSION, 3500, "/").then((res) => res || caches.match("/"))); return; }
   if (u.pathname.startsWith("/foto/") || u.pathname.startsWith("/medio/") || u.pathname.startsWith("/firma/")) {
     e.respondWith(caches.open(FOTOS).then(async (x) => {

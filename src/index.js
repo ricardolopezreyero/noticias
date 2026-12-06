@@ -14,7 +14,7 @@ import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
-import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero } from "./sitios.js";
+import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema } from "./sitios.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
@@ -722,7 +722,10 @@ export default {
       // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores
       if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
-      if (url.pathname === "/sitemap.xml") return await mapaDelSitio(env);
+      if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
+      if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
+      if (url.pathname === "/temas" || url.pathname === "/temas/") return await directorioTemas(req, env, url, esClaro(req));
+      if (url.pathname.startsWith("/temas/")) return (await sitioTema(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       // RLR · los reporteros: /reporteros (todos) y /reporteros/<nombre> (todo lo que ha escrito, en todos los medios)
       if (url.pathname === "/reporteros" || url.pathname === "/reporteros/") return await directorioReporteros(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/reporteros/")) return (await sitioReportero(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/reporteros", 302);

@@ -93,7 +93,7 @@ Todas las noticias del almacén, juntas, y cada medio con su propia página. Toc
 | **El almacén** | Crece para siempre: toda noticia redactada se queda. Solo se borra lo que nunca se redactó, después de 30 días. |
 | **Base de datos** | Tabla `medios` (directorio: nombre, idioma, total, primera, última y vistas), al día cada 5 minutos (`medioAlDia`). Índices por dominio, tema y fecha de llegada. Búsqueda `articulos_fts` (FTS5), con triggers que la mantienen al día. Google Noticias y Bing no son medios y se quedan fuera. |
 | **Buscadores** | Páginas armadas en el servidor, con canónica y datos estructurados (`CollectionPage` + `NewsArticle`). `/sitemap.xml` y `/robots.txt`. |
-| **Lo que sigue** | Los temas (`/temas/<tema>`) salen de lo mismo: el índice `articulos_tema` ya está. Las palabras clave saldrían de `articulos_fts`. |
+| **Lo que sigue** | Las palabras clave saldrían de `articulos_fts`. |
 
 ## Los reporteros
 
@@ -110,6 +110,19 @@ Quién escribió cada nota importa tanto como el medio. Cada noticia guarda la f
 | **En la app** | La tarjeta y el lector dicen «Por <nombre>» con su foto y llevan a su página. |
 | **`/reporteros`** | Todos los reporteros, de más a menos notas, con un filtro por nombre. |
 | **`/reporteros/<id>`** | Su foto, bio, medios donde escribe (filtran la lista), sus perfiles y todas sus notas de la más nueva a la más vieja, 40 por página. Datos estructurados `ProfilePage` + `Person`. Entran al `/sitemap.xml`. |
+
+## Para Google (SEO)
+
+Cada página pública se arma en el servidor, ya llena, para que Google la lea sin JavaScript.
+
+| Qué | Cómo |
+|---|---|
+| **Ficha de cada noticia** | `/noticia/<titulo>-<id>`: el titular y la entrada de la casa, «Lo importante», quién la firmó, el medio, la fecha y el botón «Leer la nota completa en …». Debajo, más del mismo medio y del mismo tema. Si la liga trae otro título, redirige (301) a la buena. |
+| **Qué se indexa** | Solo las fichas que ya tienen «Lo importante» (texto propio, no solo un titular). Las demás llevan `noindex,follow`. Tampoco se indexan las búsquedas, las páginas «Ver más antiguas», los filtros, los medios con menos de 3 noticias ni los reporteros con una sola nota. Sus ligas sí se siguen. |
+| **Temas** | `/temas` y `/temas/<tema>`: lo de cada tema, de todos los medios, 40 por página. Están en el menú y al pie de cada página. |
+| **En cada página** | Título y descripción (máx. 158 caracteres), `robots` con `max-image-preview:large`, canónica, `og:` y `twitter:` con su propia imagen (la foto de la noticia o del reportero), `lang="es-MX"`. Datos estructurados: `Organization` + `WebSite` (con buscador) y migas de pan (`BreadcrumbList`) en todas. Además, `NewsArticle` en la ficha (autor: la casa; `isBasedOn`: la nota original con su reportero y su medio), `CollectionPage` en medios y temas, y `ProfilePage` + `Person` en reporteros. |
+| **Sitemaps vivos** | `/sitemap.xml` es un índice que se arma de la base al momento (una hora en caché). De ahí salen: `sitemap-paginas.xml` (portada, temas, medios, reporteros), `sitemap-news.xml` (Google Noticias: fichas de las últimas 48 h, máx. 1,000), `sitemap-medios.xml`, `sitemap-reporteros.xml` (con su foto) y `sitemap-noticias-N.xml` (fichas en tramos de 5,000, con su foto). Al crecer el almacén aparecen tramos nuevos solos. |
+| **Search Console** | El dominio `capitaltorreon.com` ya está verificado (propiedad de dominio, cubre el subdominio). Se da de alta `https://noticias.capitaltorreon.com/sitemap.xml` en Sitemaps. |
 
 ## Invitar (Ajustes → Invitar)
 
