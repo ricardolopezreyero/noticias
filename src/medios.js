@@ -57,11 +57,11 @@ async function sitioDe(nombre) {
 }
 
 // RLR · agrega un medio a partir de lo que la persona escribió: nombre, sitio o dirección completa
-export async function agregarMedio(env, quien, texto) {
+export async function agregarMedio(env, quien, texto, tope = TOPE_MEDIOS) {
   const t = String(texto || "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (t.length < 2) return { error: "nombre" };
   const db = env.DB, ya = await mediosDe(env, quien);
-  if (ya.length >= TOPE_MEDIOS) return { error: "tope" };
+  if (ya.length >= tope) return { error: "tope" };
 
   const pareceSitio = /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(t);
   const p = plano(t);

@@ -15,7 +15,9 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
 import { directorio, sitioMedio, mapaDelSitio, medioAlDia } from "./sitios.js";
-import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido } from "./referidos.js";
+import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
+import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
+import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
 import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
@@ -72,7 +74,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   if (mez) cond.push("a.tono IN ('buena', 'mala')");
   else if (o.tono) { cond.push("a.tono = ?"); args.push(o.tono); }
   if (o.temas.length) { cond.push(`a.tema IN (${marcas(o.temas.length)})`); args.push(...o.temas); }
-  const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.fuente, a.pais, a.tema, a.publicado, a.dominio, a.calidad, a.tono, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto,
+  const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.fuente, a.pais, a.tema, a.publicado, a.dominio, a.calidad, a.tono, ${FOTO_SQL},
       u.puntaje AS pu, u.fino AS fu, u.interes AS iu, p.puntaje AS pp, p.fino AS fp, p.interes AS ip,
       COALESCE(u.visto, 0) AS visto, COALESCE(u.voto, 0) AS voto, COALESCE(u.clic, 0) AS clic
     FROM articulos a
@@ -170,13 +172,13 @@ async function armarFeed(env, quien, propio, perfil, o) {
 // RLR · de [id, puntaje, interés, medios] a la tarjeta, con lo que la persona ya hizo con ella (lo que quitó ya no sale)
 async function fichasDeCorte(env, yo, pagina) {
   if (!pagina.length) return [];
-  const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto, (a.importante IS NOT NULL) AS lista,
+  const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, ${FOTO_SQL}, (a.importante IS NOT NULL) AS lista,
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
   const porId = new Map(det.results.map((x) => [x.id, x]));
   return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 };
+    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 };
   }).filter(Boolean);
 }
 
@@ -184,14 +186,14 @@ async function fichasDeCorte(env, yo, pagina) {
 async function fichasDe(env, quien, ids) {
   if (!ids.length) return [];
   const r = await env.DB.prepare(`SELECT a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS t, COALESCE(a.resumen, a.desc_orig, '') AS r, a.fuente, a.dominio, a.publicado, a.tema, a.tono, a.calidad,
-      (a.imagen IS NOT NULL AND a.imagen <> '') AS foto, (a.importante IS NOT NULL) AS lista, u.puntaje AS pu, u.fino AS fu, p.puntaje AS pp, p.fino AS fp,
+      ${FOTO_SQL}, (a.importante IS NOT NULL) AS lista, u.puntaje AS pu, u.fino AS fu, p.puntaje AS pp, p.fino AS fp,
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
     WHERE a.id IN (${marcas(ids.length)}) AND COALESCE(u.voto, 0) >= 0`).bind(quien.id || "nadie", ...ids).all();
   const porId = new Map(r.results.map((x) => [x.id, x]));
   return ids.map((id) => porId.get(id)).filter(Boolean).map((a) => {
     const suya = a.pu != null && a.pu > 0, base = suya ? a.pu : a.pp;
-    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto ? 1 : 0, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
+    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
       pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1 };
   });
 }
@@ -292,10 +294,15 @@ async function limpiar(env) {
 async function foto(req, env, ctx, url) {
   const id = url.pathname.slice(6);
   if (!esId(id)) return new Response(null, { status: 404 });
+  const nada = () => new Response(null, { status: 404, headers: { "cache-control": "public, max-age=600" } });
+  // ?m=1: la versión de la casa (mejorada, recreada o ilustración), guardada en R2; sin eso, la del autor
+  if (url.searchParams.get("m") === "1" && env.FOTOS) {
+    const o = await env.FOTOS.get(llaveMejorada(id));
+    if (o) return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", etag: o.httpEtag, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
+  }
   const llave = new Request(url.origin + "/foto/" + id), cache = caches.default;
   const guardada = await cache.match(llave);
   if (guardada) return guardada;
-  const nada = () => new Response(null, { status: 404, headers: { "cache-control": "public, max-age=600" } });
   const a = await env.DB.prepare("SELECT imagen FROM articulos WHERE id = ?").bind(id).first();
   if (!a?.imagen) return nada();
   let u;
@@ -345,10 +352,14 @@ async function api(req, env, ctx, url) {
     const ref = String(req.headers.get("x-ref") || "").toUpperCase();
     if (codigoValido(ref)) await anotarLlegada(env, quien, ref).catch((e) => console.warn("referido", e?.message || e));
     const [persona, avisos, seguidas, nuevas, medios, apr, cuentas, lugar] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id), lugarDe(env, quien.id)]);
-    const perfil = perfilGuardado(persona), [dueno, capa, recargas, invitacion] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id), saldoDe(env, quien.id), invitacionDe(env, quien).catch(() => null)]);
+    const dia = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("dia") || "") ? url.searchParams.get("dia") : "";
+    const perfil = perfilGuardado(persona), [dueno, capa, recargas, invitacion, racha] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id), saldoDe(env, quien.id), invitacionDe(env, quien).catch(() => null), rachaDe(env, quien.id, dia).catch(() => null)]);
+    const extra = invitacion?.extra || { medios: 0, seguidas: 0 };
+    ctx.waitUntil(presente(env, quien, req.headers.get("x-equipo")).catch(() => {}));
+    if (invitacion?.nuevos) ctx.waitUntil(invitacionesVistas(env, quien.id).catch(() => {}));
     return json({ cuenta: quien.cuenta, dueno, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
-      avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo,
-      medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS,
+      avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: (quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo) + extra.seguidas,
+      medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS + extra.medios, racha,
       recargas, invitacion, lotes: await lotesVista(env, quien).catch(() => []), capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
       lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
       aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] } });
@@ -392,6 +403,10 @@ async function api(req, env, ctx, url) {
     return r ? json(r) : json({ error: "sin" }, 503);
   }
 
+  // RLR · la racha: un día que contó (abrió una noticia o vio 10 tarjetas)
+  if (ruta === "racha" && metodo === "POST") return json({ racha: await marcarDia(env, quien.id, String(cuerpo.dia || "")) });
+  // RLR · el número del ícono: cuántas noticias nuevas para este equipo (lo pide la app en segundo plano, sin sesión)
+  if (ruta === "nuevas" && metodo === "GET") return json({ n: await nuevasDeEquipo(env, req.headers.get("x-equipo") || "") });
   // RLR · su código de invitación y cuántos han llegado con él
   if (ruta === "invitacion" && metodo === "GET") return json(await invitacionDe(env, quien));
   // RLR · quién trajo a quién: solo para quien está en «duenos»
@@ -504,7 +519,7 @@ async function api(req, env, ctx, url) {
     let error = "", medio = null;
     if (cuerpo.quitar) await quitarMedio(env, quien.id, cuerpo.quitar);
     else if (!(await gastar(env, quien.id + "#m", quien.cuenta ? 40 : 12))) error = "tope-dia";
-    else { const r = await agregarMedio(env, quien.id, cuerpo.agregar).catch(() => ({ error: "no-encontrado" })); error = r.error || ""; medio = r.medio || null; }
+    else { const r = await agregarMedio(env, quien.id, cuerpo.agregar, TOPE_MEDIOS + (await extrasDe(env, quien.id)).medios).catch(() => ({ error: "no-encontrado" })); error = r.error || ""; medio = r.medio || null; }
     return json({ error, medio, medios: (await mediosDe(env, quien.id)).map((m) => ({ dominio: m.dominio, nombre: m.nombre })) });
   }
 
@@ -514,7 +529,7 @@ async function api(req, env, ctx, url) {
     if (cuerpo.quitar) await dejarDeSeguir(env, quien.id, cuerpo.quitar);
     else if (!(await gastar(env, quien.id + "#n", quien.cuenta ? 40 : 10))) error = "tope";
     else {
-      const s = await seguir(env, quien, cuerpo.nombre);
+      const s = await seguir(env, quien, cuerpo.nombre, (quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo) + (await extrasDe(env, quien.id)).seguidas);
       if (s.error) error = s.error;
       else if (s.nueva) {
         const tarea = revisarNombre(env, s.nueva, null).catch(() => null);
@@ -639,9 +654,10 @@ async function api(req, env, ctx, url) {
       db.prepare("INSERT OR IGNORE INTO aprendizaje (quien, datos, senales, cambiado) SELECT ?, datos, senales, cambiado FROM aprendizaje WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM aprendizaje WHERE quien = ?").bind(de),
       ...adoptarSaldo(db, quien.id, de),
+      ...adoptarRacha(db, quien.id, de),
     );
     await db.batch(ordenes);
-    await adoptarReferido(env, quien.id, de).catch((e) => console.warn("referido", e?.message || e));
+    await adoptarReferido(env, quien.id, de, quien.nombre).catch((e) => console.warn("referido", e?.message || e));
     return json({ ok: true });
   }
 
@@ -708,6 +724,8 @@ export default {
       if (m % 30 === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
+      if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
+      tareas.push(mejorarFotos(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },

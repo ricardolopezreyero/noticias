@@ -105,6 +105,30 @@ Cada cuenta tiene su código de invitación. Sale de su correo (las primeras let
 | **Quién invitó a quién** | `referidos`: la primera liga es la que cuenta, nunca la propia. Si una cuenta ya andaba por aquí antes de la liga, no cuenta como invitada. Al entrar con su cuenta, la invitación del equipo pasa a la cuenta. |
 | **Al compartir** | El botón Invitar comparte la liga. Las noticias compartidas también la llevan, al final del texto. |
 | **El tablero** | «Quién invita» (cuántos llegaron, cuántos tienen cuenta, cuántos volvieron) y «Quién llegó invitado». |
+| **Aviso al que invita** | Cuando alguien entra con su liga le llega un aviso («Alguien entró con tu liga», o el nombre si ya tiene cuenta), y otro cuando esa persona crea su cuenta. |
+| **Invitar sube los límites** | Cada persona que llega con su liga le da 2 medios propios y 3 personas seguidas más (hasta 30 y 45 extra). Al abrir la app ve «Entraron N personas con tu liga…» una sola vez. |
+
+## Lo que hace volver
+
+| Qué | Cómo |
+|---|---|
+| **Racha** | Un día cuenta si abrió al menos una nota o vio diez tarjetas. Se ve en el saludo («llevas 6 días seguidos al día»), al terminar la lista y en un aviso corto el día que sube (`rachas`, `POST /api/racha`). Al entrar con cuenta se queda la más larga. |
+| **Número en el ícono** | Cuántas noticias nuevas pasan su corte desde la última vez que abrió (`GET /api/nuevas`, hasta 99). Se pone con cada aviso y cada hora en segundo plano donde el navegador lo permite; se borra al abrir la app. |
+| **Un recordatorio al día, bien puesto** | Solo si lleva 2 días o más, hoy no ha leído y hay al menos 5 noticias nuevas para él. Llega a la hora en que suele leer (la que más se repite en sus visitas), nunca de noche, nunca a 90 minutos de su resumen; si su hora pasó, a las 8 de la noche. Si la racha ya se rompió, no se le persigue. |
+
+## Fotos v2
+
+Cada foto que va a salir en el feed pasa por un factor de decisión (cron, 3 por vuelta, tope de 400 al día; `src/fotos.js`):
+
+1. **Versión 2 de la misma foto.** Se prueba la liga en tamaño completo (sin `-300x200`, con `w=1600`, `/800a/` en lugar de `/tmb/`, Bing a 1600) y, si sigue chica, la de la página de la nota. Si sale más grande, esa queda como la del autor.
+2. **Revisión.** Un modelo de visión ve la foto: nitidez (1–10), si hay personas, qué es (foto, gráfico, logo, texto, captura) y dónde está lo importante.
+3. **Factor (0–100)**: mitad tamaño real (a 900 px ya llena una tarjeta), mitad nitidez.
+   - 68 o más: **la del autor se queda**, solo se centra.
+   - Con personas, gráficos o fotos muy chicas: **mejorada** (la misma imagen, más grande y nítida con IA; nunca se inventa una cara ni un dato).
+   - Sin personas: **recreada** en alta con la misma composición.
+   - Un logo, texto o captura chicos o borrosos en ciencia y tecnología: **ilustración**. Si se ven bien, se quedan.
+
+Cada foto queda centrada en lo importante (`object-position`). La de la casa vive en R2 (`/foto/<id>?m=1`) y la tarjeta trae un botón («Mejorada», «Recreada» o «Ilustración») que cambia a la original y se recuerda por noticia. La etiqueta «Buena noticia» ya no sale en las tarjetas (eso lo dice el filtro de arriba).
 
 ## Tu ritmo (Ajustes → Tu ritmo)
 

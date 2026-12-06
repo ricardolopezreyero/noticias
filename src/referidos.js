@@ -6,6 +6,23 @@ const ALFABETO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // sin 0/O ni 1/I/L: se di
 export const LIGA = "https://noticias.capitaltorreon.com/r/";
 export const codigoValido = (c) => typeof c === "string" && /^[A-Z0-9]{5,12}$/.test(c);
 const MEDIA_HORA = 30 * 60_000;
+import { llavesDe, avisarA } from "./empuje.js";
+
+// RLR · invitar desbloquea: cada persona que entra con su liga le suma 2 medios propios y 3 personas por seguir (hasta +30 y +45)
+export const POR_INVITADO = { medios: 2, seguidas: 3 }, TOPE_EXTRA = { medios: 30, seguidas: 45 };
+export async function extrasDe(env, quien) {
+  if (!quien) return { medios: 0, seguidas: 0, llegaron: 0 };
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM referidos WHERE padrino = ?").bind(quien).first().catch(() => null), n = r?.n || 0;
+  return { medios: Math.min(TOPE_EXTRA.medios, n * POR_INVITADO.medios), seguidas: Math.min(TOPE_EXTRA.seguidas, n * POR_INVITADO.seguidas), llegaron: n };
+}
+
+// El aviso a quien invitó: en cuanto alguien entra con su liga (y otra vez cuando esa persona entra con su cuenta)
+async function avisarPadrino(env, padrino, titulo) {
+  const x = await extrasDe(env, padrino);
+  const premio = x.llegaron * POR_INVITADO.medios <= TOPE_EXTRA.medios ? ` Ya puedes agregar ${POR_INVITADO.medios} medios y seguir a ${POR_INVITADO.seguidas} personas más.` : "";
+  const b = (x.llegaron === 1 ? "Es la primera persona que llega por ti." : `Ya van ${x.llegaron} personas que llegaron por ti.`) + premio;
+  await avisarA(env, await llavesDe(env), padrino, { t: titulo, b, u: "/?ajustes=invitar", e: "invitar" }).catch(() => {});
+}
 
 // El código: las primeras letras del correo (antes de la @) y una cola que sale de la huella del correo completo
 async function partes(correo) {
@@ -44,17 +61,21 @@ export async function anotarLlegada(env, quien, codigo) {
   if (!p || p.quien === quien.id) return null;
   const ahora = Date.now();
   if (quien.cuenta && (await cuentaVieja(db, quien.id, ahora - MEDIA_HORA))) return null;
-  await db.prepare("INSERT OR IGNORE INTO referidos (quien, codigo, padrino, llego, cuenta) VALUES (?, ?, ?, ?, ?)").bind(quien.id, codigo, p.quien, ahora, quien.cuenta ? ahora : null).run();
+  const r = await db.prepare("INSERT OR IGNORE INTO referidos (quien, codigo, padrino, llego, cuenta) VALUES (?, ?, ?, ?, ?)").bind(quien.id, codigo, p.quien, ahora, quien.cuenta ? ahora : null).run();
+  if (r.meta.changes === 1) await avisarPadrino(env, p.quien, quien.cuenta && quien.nombre ? `${primerNombre(quien.nombre)} entró con tu liga` : "Alguien entró con tu liga");
   return p.quien;
 }
 
 // Al entrar con su cuenta, la invitación del equipo pasa a la cuenta, salvo que la cuenta ya existiera antes de la liga
-export async function adoptarReferido(env, cuenta, equipo) {
+const primerNombre = (n) => String(n || "").trim().split(/\s+/)[0] || "";
+export async function adoptarReferido(env, cuenta, equipo, nombre) {
   const db = env.DB, r = await db.prepare("SELECT * FROM referidos WHERE quien = ?").bind(equipo).first();
   if (!r) return;
   const ya = await db.prepare("SELECT 1 FROM referidos WHERE quien = ?").bind(cuenta).first();
-  if (!ya && r.padrino !== cuenta && !(await cuentaVieja(db, cuenta, r.llego - 60_000)))
-    await db.prepare("INSERT OR IGNORE INTO referidos (quien, codigo, padrino, llego, cuenta) VALUES (?, ?, ?, ?, ?)").bind(cuenta, r.codigo, r.padrino, r.llego, Date.now()).run();
+  if (!ya && r.padrino !== cuenta && !(await cuentaVieja(db, cuenta, r.llego - 60_000))) {
+    await db.prepare("INSERT OR IGNORE INTO referidos (quien, codigo, padrino, llego, cuenta, visto) VALUES (?, ?, ?, ?, ?, ?)").bind(cuenta, r.codigo, r.padrino, r.llego, Date.now(), r.visto ?? null).run();
+    if (nombre) await avisarA(env, await llavesDe(env), r.padrino, { t: `${primerNombre(nombre)} ya tiene cuenta`, b: "Entró con tu liga y ya es parte de Noticias.", u: "/?ajustes=invitar", e: "invitar" }).catch(() => {});
+  }
   await db.prepare("DELETE FROM referidos WHERE quien = ?").bind(equipo).run();
 }
 
@@ -63,12 +84,16 @@ export async function invitacionDe(env, quien) {
   const db = env.DB;
   const [c, n, de] = await Promise.all([
     codigoDe(env, quien).catch(() => null),
-    db.prepare("SELECT COUNT(*) AS llegaron, COUNT(cuenta) AS cuentas FROM referidos WHERE padrino = ?").bind(quien.id).first().catch(() => null),
+    db.prepare("SELECT COUNT(*) AS llegaron, COUNT(cuenta) AS cuentas, SUM(visto IS NULL) AS nuevos FROM referidos WHERE padrino = ?").bind(quien.id).first().catch(() => null),
     db.prepare("SELECT r.padrino, (SELECT nombre FROM uso_visitas WHERE quien = r.padrino AND nombre IS NOT NULL ORDER BY inicio DESC LIMIT 1) AS nombre FROM referidos r WHERE r.quien = ?").bind(quien.id).first().catch(() => null),
   ]);
   const nombre = String(de?.nombre || "").trim().split(/\s+/)[0] || "";
-  return { codigo: c?.codigo || "", liga: c ? LIGA + c.codigo : "", llegaron: n?.llegaron || 0, cuentas: n?.cuentas || 0, invitado: !!de, invitadoPor: nombre };
+  const x = await extrasDe(env, quien.id);
+  return { codigo: c?.codigo || "", liga: c ? LIGA + c.codigo : "", llegaron: n?.llegaron || 0, cuentas: n?.cuentas || 0, nuevos: n?.nuevos || 0, invitado: !!de, invitadoPor: nombre,
+    extra: { medios: x.medios, seguidas: x.seguidas }, porInvitado: POR_INVITADO, topeExtra: TOPE_EXTRA };
 }
+// Ya los vio en la app: no se le vuelven a contar como nuevos
+export const invitacionesVistas = (env, quien) => env.DB.prepare("UPDATE referidos SET visto = ? WHERE padrino = ? AND visto IS NULL").bind(Date.now(), quien).run();
 
 // Para el tablero: quién trajo a quién (de lo más reciente a lo más viejo) y quién ha traído más
 export async function referidosTablero(env) {

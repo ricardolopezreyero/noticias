@@ -11,7 +11,6 @@
     compartir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>',
   };
   const TINTES = { tecnologia: "#27406b", ia: "#4a2f73", ciencia: "#1f5a52", espacio: "#2b2f6e", negocios: "#5a4a1f", bitcoin: "#6b4413", mexico: "#1f5a35", mundo: "#234a63", salud: "#5a2440", energia: "#3d5a1f", educacion: "#23506b", deportes: "#6b2a22", cultura: "#5a2a5f", autos: "#3a4150", juegos: "#3a2a6b", otros: "#2f3440" };
-  const SELLOS = { buena: "Buena noticia", mala: "Mala noticia" };
   const IDEAS = ["Inteligencia artificial", "Robots", "Espacio", "Bitcoin", "Energía limpia", "Autos eléctricos", "Salud y longevidad", "Startups", "Educación", "Ping pong", "Torreón y La Laguna", "Videojuegos", "Cine y series", "Solo buenas noticias", "Nada de política"];
 
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -20,6 +19,7 @@
   if (ajustes.guardadas) { ajustes.ver = "guardadas"; delete ajustes.guardadas; }
   if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = "";
   const ponAjustes = () => guarda.pon("noticias_ajustes", ajustes);
+  let alVerTarjeta = () => {};   // la racha escucha cada tarjeta vista (se conecta más abajo)
 
   // RLR · lo que trae la dirección: de un aviso (sus tres noticias, o la sección Personas) o de abrir la app
   const PIDE = new URLSearchParams(location.search);
@@ -47,7 +47,7 @@
     const h = { "x-equipo": EQUIPO };
     const pase = window.LoginCT && LoginCT.pase && LoginCT.pase();
     if (pase) h.authorization = "Bearer " + pase;
-    const ref = ruta === "yo" && guarda.lee(REF, null); if (ref && !ref.ok) h["x-ref"] = ref.c;
+    const ref = /^yo\b/.test(ruta) && guarda.lee(REF, null); if (ref && !ref.ok) h["x-ref"] = ref.c;
     const o = datos === undefined ? { headers: h } : { method: "POST", headers: Object.assign(h, { "content-type": "application/json" }), body: JSON.stringify(datos), keepalive: !!vivo };
     if (ms && window.AbortSignal && AbortSignal.timeout) o.signal = AbortSignal.timeout(ms);
     const r = await fetch("/api/" + ruta, o);
@@ -83,7 +83,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v17", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v19", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -103,7 +103,7 @@
     function cerrar(id) {
       const v = enVista.get(id); if (!v) return; enVista.delete(id);
       const ms = performance.now() - v[0]; if (ms < 1000) return;
-      if (!vistas.has(id)) { vistas.add(id); s.tarjetas++; }
+      if (!vistas.has(id)) { vistas.add(id); s.tarjetas++; alVerTarjeta(id); }
       ev("vio", v[2], id, ms, v[3]);
     }
     const pausa = () => { for (const k of [...enVista.keys()]) cerrar(k); };
@@ -184,15 +184,48 @@
     cont.hidden = !cont.children.length;
   }
 
+  // RLR · Fotos v2: la casa elige la mejor versión (la del autor si ya es buena; si no, mejorada, recreada o ilustración),
+  // siempre bien centrada, y con un botón para volver a la original (se recuerda por noticia)
+  const ORIGINALES = "noticias-fotos-originales", NOMBRE_V = { 2: "Mejorada", 3: "Recreada", 4: "Ilustración", 5: "Ilustración" };
+  const originales = new Set(guarda.lee(ORIGINALES, []));
+  const conOriginal = (f) => f.foto >= 2 && f.foto <= 4;
+  const verOriginal = (f) => f.foto === 1 || (conOriginal(f) && originales.has(f.id));
+  const urlFoto = (f) => "/foto/" + f.id + (f.foto >= 2 && !verOriginal(f) ? "?m=1" : "");
+  function centrar(img, f) { const c = String(f.fc || "").split(",").map(Number); if (c.length === 2 && c.every((n) => n >= 0 && n <= 100)) img.style.objectPosition = c[0] + "% " + c[1] + "%"; }
+  function alternar(f) {
+    if (originales.has(f.id)) originales.delete(f.id); else originales.add(f.id);
+    guarda.pon(ORIGINALES, [...originales].slice(-300));
+    USO.ev("foto", verOriginal(f) ? "original" : NOMBRE_V[f.foto], f.id);
+    document.querySelectorAll('[data-id="' + f.id + '"] div.foto').forEach((caja) => pintarFoto(caja, f));
+    if (E.abierta === f.id) { $("#l-img").src = urlFoto(f); centrar($("#l-img"), f); }
+  }
+  function pintarFoto(caja, f) {
+    const img = caja.querySelector("img"); if (!img) return;
+    img.src = urlFoto(f); centrar(img, f);
+    const b = caja.querySelector(".v-foto"); if (!b) return;
+    const orig = verOriginal(f);
+    b.textContent = orig ? "Original" : NOMBRE_V[f.foto];
+    b.title = orig ? "Ver la versión de Noticias" : "Ver la foto original del medio";
+    b.setAttribute("aria-label", b.title); b.classList.toggle("orig", orig);
+  }
   function fotoDe(f, perezosa) {
     const caja = crea("div", "foto");
-    const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector("img")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", f.persona ? f.por.split(" · ")[0] : (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
+    const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector("img")?.remove(); caja.querySelector(".v-foto")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", f.persona ? f.por.split(" · ")[0] : (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
     if (f.foto) {
       const img = new Image(); img.alt = ""; img.decoding = "async"; if (perezosa) img.loading = "lazy";
       img.onload = () => { if (img.naturalWidth < 80) sinFoto(); else img.classList.add("ya"); };
-      img.onerror = sinFoto; img.src = "/foto/" + f.id; caja.append(img);
+      // Si la de la casa no llega, se queda la del autor; si tampoco, el color del tema
+      img.onerror = () => { if (/\?m=1$/.test(img.src) && f.foto <= 4) img.src = "/foto/" + f.id; else sinFoto(); };
+      caja.append(img);
+      if (f.foto >= 2) {
+        const b = crea("button", "v-foto"); b.type = "button";
+        if (conOriginal(f)) b.onclick = (ev) => { ev.stopPropagation(); alternar(f); };
+        else { b.disabled = true; b.title = "Ilustración hecha por Noticias: la nota no traía foto"; }
+        caja.append(b);
+      }
+      pintarFoto(caja, f);
     } else sinFoto();
-    if (SELLOS[f.tono]) { const s = crea("span", "sello"); s.append(crea("i", "punto " + f.tono), SELLOS[f.tono]); caja.append(s); }
+    // (Sin etiqueta de «Buena noticia»: eso ya lo dice el filtro de arriba)
     if (f.pts) { const p = crea("span", "pts" + (f.pts >= 85 ? " alto" : "")); p.title = "Puntaje para ti: " + f.pts + " de 100"; p.append(crea("b", "", String(f.pts)), " pts"); caja.append(p); }
     return caja;
   }
@@ -427,7 +460,7 @@
     const f = E.porId.get(id); if (!f) return;
     E.abierta = id; USO.pausa(); USO.s.lector++; USO.ev("lector", f.t, id, E.fichas.indexOf(f));
     const foto = $("#l-foto"), img = $("#l-img");
-    foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { foto.hidden = true; }; img.src = "/foto/" + f.id; }
+    foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { if (/\?m=1$/.test(img.src) && f.foto <= 4) img.src = "/foto/" + f.id; else foto.hidden = true; }; img.style.objectPosition = ""; img.src = urlFoto(f); centrar(img, f); }
     fuenteDe(f, $("#l-fuente")); metaDe(f, $("#l-meta"));
     $("#l-titulo").textContent = f.t; $("#l-resumen").textContent = f.r || "";
     $("#l-dato").hidden = true; $("#l-porque").hidden = true;
@@ -557,7 +590,10 @@
     try { const e = await api("busqueda?mira=1"); pintarBusca(e); if (e.activa) relojSondeo = setTimeout(sondear, 2500); }
     catch { relojSondeo = setTimeout(sondear, 6000); }
   }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) sondear(); });
+  // Al abrir, el número del ícono se borra: ya está viendo lo nuevo
+  const borrarInsignia = () => { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); };
+  borrarInsignia();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { sondear(); borrarInsignia(); } });
   async function recargar() {
     USO.ev("recargar", ajustes.ver || "para-ti");
     if (ajustes.ver) { ajustes.ver = ""; aplicar(); }
@@ -746,6 +782,7 @@
     const partes = [];
     if (c.propia && ajustes.tono === "buena") { if (ahora.noche) partes.push("noche tranquila: solo buenas"); else if (ahora.pct) partes.push("hoy " + DIA_L[ahora.dia] + " aceptas hasta " + ahora.pct + " % de malas"); }
     if (c.propia && c.dosis) partes.push("tu dosis: " + c.dosis);
+    if (rachaDias() >= 2) partes.push("llevas " + rachaDias() + " días seguidos al día");
     if (!nombre && !partes.length) { el.hidden = true; return; }
     el.textContent = "";
     el.append(crea("b", "", (h >= 5 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches") + (nombre ? ", " + nombre : "") + "."));
@@ -757,7 +794,21 @@
   const HOY_K = "noticias_hoy";
   const diaLocal = () => { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
   function hoyLeido() { const h = guarda.lee(HOY_K, null); return h && h.dia === diaLocal() ? h : { dia: diaLocal(), ids: [], seguir: false }; }
-  function contarHoy(id) { const h = hoyLeido(); if (h.ids.includes(id)) return; h.ids.push(id); if (h.ids.length > 500) h.ids = h.ids.slice(-500); guarda.pon(HOY_K, h); }
+  function contarHoy(id) { const h = hoyLeido(); if (h.ids.includes(id)) return; h.ids.push(id); if (h.ids.length > 500) h.ids = h.ids.slice(-500); guarda.pon(HOY_K, h); revisarRacha(); }
+
+  // RLR · la racha: un día cuenta si abrió una noticia o vio al menos 10 tarjetas. Se anota una vez al día y se festeja desde el día 2.
+  function fechaHoy() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  const rachaDias = () => (E.yo && E.yo.racha && E.yo.racha.dias) || 0;
+  alVerTarjeta = () => { const h = hoyLeido(); h.vistas = (h.vistas || 0) + 1; guarda.pon(HOY_K, h); if (h.vistas === 10) revisarRacha(); };
+  function revisarRacha() {
+    const h = hoyLeido(); if (h.racha || !(h.ids.length >= 1 || (h.vistas || 0) >= 10)) return;
+    h.racha = true; guarda.pon(HOY_K, h);
+    api("racha", { dia: fechaHoy() }).then((r) => {
+      if (!r || !r.racha || !E.yo) return;
+      E.yo.racha = r.racha; guarda.pon(PERFIL, E.yo); pintarSaludo();
+      if (r.racha.nuevo && r.racha.dias >= 2) { USO.ev("racha", r.racha.dias + " días", null, r.racha.dias); setTimeout(() => aviso(r.racha.dias >= r.racha.mejor && r.racha.dias > 2 ? "Llevas " + r.racha.dias + " días seguidos al día. Tu mejor racha." : "Llevas " + r.racha.dias + " días seguidos al día."), 900); }
+    }).catch(() => { const x = hoyLeido(); x.racha = false; guarda.pon(HOY_K, x); });
+  }
   let corteDia = null;
   function proximoResumen() {
     const a = E.yo && E.yo.avisos; if (!a || !a.resumen) return "";
@@ -786,6 +837,7 @@
         const sig = proximoResumen(), b = crea("button", "boton", "Seguir viendo de todos modos"); b.type = "button";
         b.onclick = () => { const x = hoyLeido(); x.seguir = true; guarda.pon(HOY_K, x); USO.ev("aldia", "siguió viendo", null, d); ponerAlDia(); };
         el.append(ic, crea("b", "", "Ya estás al día"), crea("p", "", "Estas eran tus " + d + " noticias de hoy. Lo demás puede esperar."));
+        if (rachaDias() >= 2) el.append(crea("p", "aldia-sig", "Llevas " + rachaDias() + " días seguidos al día."));
         if (sig) el.append(crea("p", "aldia-sig", "Tu próximo resumen llega " + (/^mañana/.test(sig) ? sig : "a las " + sig) + "."));
         el.append(b);
         if (!h.vioAlDia) { h.vioAlDia = true; guarda.pon(HOY_K, h); USO.ev("aldia", "se mostró", null, d); }
@@ -1076,6 +1128,8 @@
   async function registrar() {
     if (!("serviceWorker" in navigator)) return null;
     try { registro = await navigator.serviceWorker.register("/sw.js", { scope: "/" }); caches.open("noticias-equipo").then((c) => c.put("/equipo", new Response(EQUIPO))).catch(() => {}); } catch { registro = null; }
+    // RLR · el número del ícono: donde el navegador lo permite (la app instalada en Android y en computadora), cada hora se pregunta cuántas hay nuevas
+    try { if (registro && "periodicSync" in registro) { const p = await navigator.permissions.query({ name: "periodic-background-sync" }); if (p.state === "granted") await registro.periodicSync.register("nuevas", { minInterval: 60 * 60_000 }); } } catch {}
     return registro;
   }
   async function suscripcion() { if (!PUEDE_AVISAR) return null; const r = registro || (await navigator.serviceWorker.ready); return r.pushManager.getSubscription().catch(() => null); }
@@ -1168,6 +1222,9 @@
     const n = v.llegaron || 0, c = v.cuentas || 0;
     $("#inv-cuenta").hidden = !hay;
     $("#inv-cuenta").textContent = !n ? "Todavía nadie ha entrado con tu liga." : (n === 1 ? "1 persona entró con tu liga" : cifra(n) + " personas entraron con tu liga") + (c ? " · " + (c === 1 ? "1 ya tiene cuenta" : cifra(c) + " ya tienen cuenta") : "") + ".";
+    const pi = v.porInvitado || { medios: 2, seguidas: 3 }, ex = v.extra || { medios: 0, seguidas: 0 };
+    $("#inv-premio").hidden = !hay;
+    $("#inv-premio").textContent = "Cada persona que entra con tu liga te suma " + pi.medios + " medios propios y " + pi.seguidas + " personas por seguir." + (ex.medios ? " Ya llevas +" + ex.medios + " medios y +" + ex.seguidas + " personas." : "");
     $("#inv-de").hidden = !v.invitado; if (v.invitado) $("#inv-de").textContent = "Llegaste por invitación" + (v.invitadoPor ? " de " + v.invitadoPor : "") + ".";
     if (fresco) api("invitacion").then((r) => { if (!E.yo || !r) return; E.yo.invitacion = r; guarda.pon(PERFIL, E.yo); if (hoja.open && ajustes.panel === "invitar") pintarInvitar(); }).catch(() => {});
   }
@@ -1349,7 +1406,7 @@
       const una = async (f) => {
         const [nota] = await Promise.all([
           api("nota/" + f.id).then((n) => { f.nota = n; return true; }).catch(() => false),
-          f.foto ? fetch("/foto/" + f.id).catch(() => null) : null,
+          f.foto ? fetch(urlFoto(f)).catch(() => null) : null,
         ]);
         if (nota) ya.add(f.id);
       };
@@ -1431,7 +1488,7 @@
   // RLR · arranque
   async function arrancar(alEntrar) {
     const guardado = guarda.lee(PERFIL, null);
-    try { E.yo = await api("yo", undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); const ref = guarda.lee(REF, null); if (ref && !ref.ok) { guarda.pon(REF, Object.assign(ref, { ok: Date.now() })); USO.ev("invitar", "llegó con liga", ref.c); } }
+    try { E.yo = await api("yo?dia=" + fechaHoy(), undefined, false, guardado ? 6000 : 0); guarda.pon(PERFIL, E.yo); const ref = guarda.lee(REF, null); if (ref && !ref.ok) { guarda.pon(REF, Object.assign(ref, { ok: Date.now() })); USO.ev("invitar", "llegó con liga", ref.c); } }
     catch { E.yo = E.yo || guardado || { temas: {}, gustos: "", propio: false, seguidas: [], avisos: null, llave: "" }; }
     E.lotes = (E.yo && E.yo.lotes) || []; elegirLote(DE_RECARGA && !alEntrar);
     pintarFiltros(); altoCabeza(); pintarSaludo(); retomarCompra();
@@ -1452,7 +1509,9 @@
     if (alEntrar || hoja.open || lector.open) return;
     // Una sugerencia a la vez, y cada una una sola vez
     const suave = (fn) => setTimeout(() => { if (!hoja.open && !lector.open) fn(); }, 2600);
-    if (!ajustes.saludo && !E.yo.propio) { ajustes.saludo = true; ponAjustes(); suave(() => aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", () => abrirAjustes("gustos"))); }
+    const inv = E.yo.invitacion;
+    if (inv && inv.nuevos > 0) { const n = inv.nuevos; suave(() => aviso((n === 1 ? "Entró 1 persona con tu liga." : "Entraron " + n + " personas con tu liga.") + (inv.extra && inv.extra.medios ? " Ya puedes agregar " + inv.extra.medios + " medios y seguir a " + inv.extra.seguidas + " personas más." : ""), "Ver", () => abrirAjustes("invitar"))); }
+    else if (!ajustes.saludo && !E.yo.propio) { ajustes.saludo = true; ponAjustes(); suave(() => aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", () => abrirAjustes("gustos"))); }
     else if (!COMO_APP && (IOS || ANDROID) && !ajustes.invitoApp && ajustes.visitas >= 3) { ajustes.invitoApp = true; ponAjustes(); suave(() => aviso("Ten Noticias en tu pantalla de inicio.", "Cómo", () => abrirAjustes("app"))); }
     else if (E.yo.invitacion && E.yo.invitacion.codigo && !ajustes.invitoAmigos && ajustes.visitas >= 4) { ajustes.invitoAmigos = true; ponAjustes(); suave(() => aviso("¿Alguien más debería leer esto? Ya tienes tu liga para invitar.", "Ver mi liga", () => abrirAjustes("invitar"))); }
     else if (COMO_APP && PUEDE_AVISAR && !ajustes.invitoAvisos && Notification.permission === "default") { ajustes.invitoAvisos = true; ponAjustes(); suave(() => aviso("¿Te llegan tus 3 noticias dos veces al día?", "Activar", () => abrirAjustes("avisos"))); }

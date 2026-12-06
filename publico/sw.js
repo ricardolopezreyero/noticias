@@ -1,6 +1,6 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-17";
-const BASE = ["/", "/app.css?v=17", "/app.js?v=17", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
+const VERSION = "noticias-19";
+const BASE = ["/", "/app.css?v=19", "/app.js?v=19", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
 // Lo descargado para leer sin internet sobrevive a las versiones nuevas de la app
 const FOTOS = "noticias-fotos", NOTAS = "noticias-notas", FUERA = "noticias-fuera", QUEDAN = [VERSION, FOTOS, NOTAS, FUERA, "noticias-equipo"];
 const TOPE = { [FOTOS]: 420, [NOTAS]: 420 };
@@ -36,9 +36,11 @@ self.addEventListener("fetch", (e) => {
   if (r.mode === "navigate") { e.respondWith(redOGuardada(r, VERSION, 3500, "/").then((res) => res || caches.match("/"))); return; }
   if (u.pathname.startsWith("/foto/") || u.pathname.startsWith("/medio/")) {
     e.respondWith(caches.open(FOTOS).then(async (x) => {
-      const ya = await x.match(u.pathname); if (ya) return ya;
+      // La original y la de la casa (?m=1) se guardan aparte: el botón de la tarjeta cambia entre las dos
+      const llave = u.pathname + (u.searchParams.get("m") === "1" ? "?m=1" : "");
+      const ya = await x.match(llave); if (ya) return ya;
       const res = await fetch(r);
-      if (res.ok) { x.put(u.pathname, res.clone()); recortar(FOTOS); }
+      if (res.ok) { x.put(llave, res.clone()); recortar(FOTOS); }
       return res;
     }));
     return;
@@ -55,7 +57,7 @@ self.addEventListener("push", (e) => {
   if (d.i) o.image = d.i;
   e.waitUntil((async () => {
     await self.registration.showNotification(d.t || "Noticias", o);
-    if (self.navigator.setAppBadge) { const n = (await self.registration.getNotifications()).length; self.navigator.setAppBadge(n).catch(() => {}); }
+    if (self.navigator.setAppBadge) { const n = (await self.registration.getNotifications()).length, m = await nuevas(); self.navigator.setAppBadge(Math.max(n, m)).catch(() => {}); }
   })());
 });
 
@@ -82,5 +84,11 @@ self.addEventListener("pushsubscriptionchange", (e) => {
     if (!nueva) return;
     await fetch("/api/avisos", { method: "POST", headers: { "content-type": "application/json", "x-equipo": await equipo() }, body: JSON.stringify({ sub: nueva.toJSON(), baja: vieja ? vieja.endpoint : undefined }) }).catch(() => {});
   })());
+});
+// RLR · el número del ícono: cuántas noticias nuevas para este equipo desde que abrió la app por última vez
+async function nuevas() { try { const r = await fetch("/api/nuevas", { headers: { "x-equipo": await equipo() } }); return r.ok ? (await r.json()).n || 0 : 0; } catch { return 0; } }
+self.addEventListener("periodicsync", (e) => {
+  if (e.tag !== "nuevas" || !self.navigator.setAppBadge) return;
+  e.waitUntil((async () => { const n = await nuevas(); if (n > 0) await self.navigator.setAppBadge(n).catch(() => {}); else if (self.navigator.clearAppBadge) await self.navigator.clearAppBadge().catch(() => {}); })());
 });
 async function equipo() { const c = await caches.open("noticias-equipo"); const r = await c.match("/equipo"); return r ? r.text() : ""; }

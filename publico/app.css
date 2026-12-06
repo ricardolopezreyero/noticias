@@ -102,6 +102,11 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 div.foto{position:relative;aspect-ratio:16/10;background:var(--foto-bg);overflow:hidden;flex:none}
 div.foto img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .4s,transform .5s}
 div.foto img.ya{opacity:1}
+/* Fotos v2: de quién es la foto que se ve y el botón para volver a la original */
+.v-foto{position:absolute;left:12px;bottom:12px;z-index:2;height:26px;padding:0 10px;border:0;border-radius:999px;background:rgba(11,12,16,.66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#d7dae2;font:600 11.5px/26px inherit;font-family:inherit;cursor:pointer;opacity:.85;transition:opacity .2s,background .2s}
+.v-foto:hover,.v-foto:focus-visible{opacity:1;background:rgba(11,12,16,.85)}
+.v-foto.orig{background:rgba(255,255,255,.88);color:#14171f}
+.v-foto:disabled{cursor:default}
 /* La foto de la cuenta (botón .foto del login de la casa) no es una foto de tarjeta: siempre a la vista */
 .login-ct .foto img{opacity:1;transition:none}
 .ficha:hover div.foto img{transform:scale(1.035)}

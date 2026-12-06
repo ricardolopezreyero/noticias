@@ -74,7 +74,7 @@ function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=17">
+<link rel="stylesheet" href="/app.css?v=19">
 <link rel="stylesheet" href="/medios.css?v=1">
 ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>` : ""}
 </head>
@@ -106,7 +106,7 @@ function noticia(a, conMedio) {
   const tema = TEMAS_NOMBRE[a.tema] || "";
   return `<article class="s-nota">
   <a class="s-nota-liga" href="${esc(a.url)}" target="_blank" rel="noopener">
-    ${a.imagen ? `<span class="s-foto"><img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.remove()"></span>` : ""}
+    ${a.imagen ? `<span class="s-foto"><img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async"${centro(a.foto_c)} onerror="this.parentNode.remove()"></span>` : ""}
     <span class="s-texto">
       <span class="s-meta">${conMedio ? `<b>${esc(nombre)}</b><i>·</i>` : ""}<time datetime="${new Date(a.publicado).toISOString()}" title="Llegó a Noticias el ${esc(fecha(a.creado))}">${esc(fecha(a.publicado))}</time>${tema ? `<i>·</i><span>${esc(tema)}</span>` : ""}${seccion ? `<i>·</i><span>${esc(seccion)}</span>` : ""}</span>
       <h2>${esc(t)}</h2>
@@ -117,7 +117,9 @@ function noticia(a, conMedio) {
 </article>`;
 }
 
-const COLUMNAS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.fuente, a.dominio, a.tema, a.publicado, a.creado";
+// La foto siempre encuadrada en lo importante (el centro que encontró la revisión de fotos)
+const centro = (c) => /^\d{1,3},\d{1,3}$/.test(c || "") ? ` style="object-position:${c.split(",")[0]}% ${c.split(",")[1]}%"` : "";
+const COLUMNAS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.foto_c, a.fuente, a.dominio, a.tema, a.publicado, a.creado";
 
 // RLR · /medios: el buscador de todo el almacén y la lista de medios (los que más noticias tienen, primero)
 export async function directorio(req, env, url, claro) {
