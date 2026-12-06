@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /tablero
+
+Sitemap: https://noticias.capitaltorreon.com/sitemap.xml

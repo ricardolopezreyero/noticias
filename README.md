@@ -81,6 +81,20 @@ Con el cobro encendido, cada persona tiene 33 recargas gratis. Después, las rec
 | **Confirmar** | Al volver se pregunta a Cobro cómo quedó. Su aviso a `/api/webhooks/cobro` y el cron hacen lo mismo. La compra se suma una sola vez (`compras.estado = 'pagada'`). |
 | **Al entrar** | Lo usado y lo comprado en el equipo pasa a la cuenta. |
 
+## Los sitios de los medios
+
+Todas las noticias del almacén, juntas, y cada medio con su propia página. Tocar el medio en una tarjeta lleva a su página. Tocar una noticia lleva a la nota en su medio.
+
+| Qué | Cómo |
+|---|---|
+| **`/medios`** | Busca en todo el almacén (título, resumen y medio; sin acentos; basta con el principio de la palabra) y lista todos los medios, de más a menos noticias, con un filtro por nombre. |
+| **`/medios/<dominio>`** | Todas sus noticias, de la más nueva a la más vieja, 40 por página («Ver más antiguas»). Tiene sus temas como filtro, un buscador solo dentro del medio y la liga a su sitio. |
+| **Fechas** | Cada noticia muestra su fecha de publicación (`publicado`) en hora del centro de México. La fecha en que llegó aquí (`creado`) aparece al pasar el cursor. |
+| **El almacén** | Crece para siempre: toda noticia redactada se queda. Solo se borra lo que nunca se redactó, después de 30 días. |
+| **Base de datos** | Tabla `medios` (directorio: nombre, idioma, total, primera, última y vistas), al día cada 5 minutos (`medioAlDia`). Índices por dominio, tema y fecha de llegada. Búsqueda `articulos_fts` (FTS5), con triggers que la mantienen al día. Google Noticias y Bing no son medios y se quedan fuera. |
+| **Buscadores** | Páginas armadas en el servidor, con canónica y datos estructurados (`CollectionPage` + `NewsArticle`). `/sitemap.xml` y `/robots.txt`. |
+| **Lo que sigue** | Los temas (`/temas/<tema>`) salen de lo mismo: el índice `articulos_tema` ya está. Las palabras clave saldrían de `articulos_fts`. |
+
 ## Invitar (Ajustes → Invitar)
 
 Cada cuenta tiene su código de invitación. Sale de su correo (las primeras letras y una cola de su huella), se guarda la primera vez y nunca cambia. Su liga es `noticias.capitaltorreon.com/r/CÓDIGO`.

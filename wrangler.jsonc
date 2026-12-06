@@ -7,7 +7,7 @@
   "account_id": "93695b987a7460c681c06ca4df901ef4",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
-  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/api/*", "/foto/*", "/medio/*", "/r/*", "/", "/index.html", "/manifest.webmanifest"] },
+  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/api/*", "/foto/*", "/medio/*", "/r/*", "/medios", "/medios/*", "/sitemap.xml", "/", "/index.html", "/manifest.webmanifest"] },
   "routes": [{ "pattern": "noticias.capitaltorreon.com", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,

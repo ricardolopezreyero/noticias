@@ -83,7 +83,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v16", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v17", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -156,7 +156,9 @@
   function medioDe(f) {
     const d = dominioDe(f), nombre = (f.f || d || "").trim();
     const a = crea(d ? "a" : "span", "medio");
-    if (d) { a.href = "https://" + (f.d || d); a.target = "_blank"; a.rel = "noopener"; a.title = "Visitar " + nombre; a.onclick = (ev) => { ev.stopPropagation(); USO.ev("sitio", nombre, f.id); }; }
+    // Tocar el medio lleva a su página aquí mismo (/medios/<dominio>): todas sus noticias, con fecha; desde ahí se va a su sitio
+    if (d && !/(^|\.)(news\.google\.com|bing\.com|msn\.com)$/.test(d)) { a.href = "/medios/" + d; a.title = "Todas las noticias de " + nombre; a.onclick = (ev) => { ev.stopPropagation(); USO.ev("medios", nombre, f.id); if (!ajustes.ver) guardarMemoria(); }; }
+    else if (d) { a.href = "https://" + (f.d || d); a.target = "_blank"; a.rel = "noopener"; a.title = "Visitar " + nombre; a.onclick = (ev) => { ev.stopPropagation(); USO.ev("sitio", nombre, f.id); }; }
     let h = 0; for (const c of d || nombre) h = (h * 31 + c.charCodeAt(0)) % 360;
     const ic = crea("span", "medio-ic"); ic.dataset.l = nombre.charAt(0).toUpperCase(); ic.style.setProperty("--tono", h);
     if (d) { const img = new Image(); img.alt = ""; img.decoding = "async"; img.loading = "lazy"; img.onload = () => { if (img.naturalWidth < 12) img.remove(); else ic.classList.add("ya"); }; img.onerror = () => img.remove(); img.src = "/medio/" + encodeURIComponent(d); ic.append(img); }

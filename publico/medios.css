@@ -1,0 +1,67 @@
+/* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — los sitios de los medios (/medios y /medios/<dominio>) */
+body.sitio{min-height:100vh;display:flex;flex-direction:column}
+.s-cabeza{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--borde)}
+.s-marca{display:inline-flex;align-items:center;gap:9px;color:var(--tx);text-decoration:none;font:700 18px/1 var(--titulos)}
+.s-marca img{border-radius:8px}
+.s-ruta a{color:var(--su);text-decoration:none;font-weight:600;font-size:14.5px}
+.s-ruta a:hover{color:var(--tx)}
+.s-main{width:100%;max-width:880px;margin:0 auto;padding:22px 16px 40px;flex:1}
+.s-hero{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.s-hero h1{margin:0;font:700 34px/1.1 var(--titulos);letter-spacing:-.02em}
+.s-hero p{margin:0;color:var(--su)}
+.s-hero-medio{flex-direction:row;align-items:center;gap:16px}
+.s-hero-tx{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.s-hero-tx h1{overflow-wrap:anywhere}
+.s-ic.grande{width:72px;height:72px;border-radius:20px;font-size:30px;flex:none}
+.s-ic.grande img{width:44px;height:44px}
+.s-busca{display:flex;align-items:center;gap:8px;padding:5px 5px 5px 14px;margin:6px 0 14px;border-radius:999px;border:1px solid var(--borde);background:var(--carta)}
+.s-busca:focus-within{border-color:var(--borde2)}
+.s-busca svg{color:var(--te)}
+.s-busca input{flex:1;min-width:0;height:38px;border:0;background:none;color:var(--tx);font:inherit;font-size:16px;outline:none}
+.s-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.s-chip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--borde);background:var(--carta);color:var(--su);text-decoration:none;font-weight:600;font-size:14px}
+.s-chip small{color:var(--te);font-weight:500}
+.s-chip:hover{color:var(--tx);border-color:var(--borde2)}
+.s-chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.s-chip.on small{color:inherit;opacity:.7}
+.s-bloque{margin-top:8px}
+.s-fila{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 10px}
+.s-h2{margin:18px 0 10px;font:600 20px/1.2 var(--titulos)}
+.s-fila .s-h2{margin:0;flex:1}
+.s-filtro{height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--borde);background:var(--carta);color:var(--tx);font:inherit;font-size:15px;min-width:200px}
+.s-lista{display:flex;flex-direction:column;gap:12px}
+.s-nota{background:var(--carta);border:1px solid var(--borde);border-radius:var(--r);overflow:hidden;transition:border-color .2s}
+.s-nota:hover{border-color:var(--borde2)}
+.s-nota-liga{display:flex;gap:16px;padding:14px;color:var(--tx);text-decoration:none}
+.s-foto{flex:none;width:168px;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:var(--foto-bg)}
+.s-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.s-texto{display:flex;flex-direction:column;gap:6px;min-width:0}
+.s-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--te);font-size:13px}
+.s-meta b{color:var(--su);font-weight:600}
+.s-meta i{font-style:normal;opacity:.6}
+.s-meta time{color:var(--su);font-variant-numeric:tabular-nums}
+.s-nota h2{margin:0;font:600 18px/1.3 var(--titulos);letter-spacing:-.01em}
+.s-nota p{margin:0;color:var(--su);font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.s-de{display:block;padding:9px 14px;border-top:1px solid var(--borde);color:var(--su);text-decoration:none;font-weight:600;font-size:13.5px}
+.s-de:hover{color:var(--tx);background:var(--carta2)}
+.s-mas{display:flex;width:max-content;margin:18px auto 0}
+.s-cuenta{color:var(--su);margin:0 0 12px}
+.s-cuenta a{color:var(--tx);font-weight:600}
+.s-medios{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.s-medios a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:14px;border:1px solid var(--borde);background:var(--carta);color:var(--tx);text-decoration:none;transition:border-color .2s}
+.s-medios a:hover{border-color:var(--borde2)}
+.s-mtx{display:flex;flex-direction:column;min-width:0;flex:1}
+.s-mtx b,.s-mtx small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-mtx small,.s-mnum small{color:var(--te);font-size:12.5px}
+.s-mnum{display:flex;flex-direction:column;align-items:flex-end;flex:none;font-variant-numeric:tabular-nums}
+.s-pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--borde);color:var(--te);font-size:13px}
+@media (max-width:620px){
+  .s-hero h1{font-size:28px}
+  .s-ruta{display:none}
+  .s-nota-liga{flex-direction:column;gap:10px;padding:0 0 14px}
+  .s-foto{width:100%;border-radius:0;aspect-ratio:16/9}
+  .s-texto{padding:0 14px}
+  .s-nota-liga:not(:has(.s-foto)){padding-top:14px}
+  .s-filtro{min-width:0;width:100%}
+  .s-ic.grande{width:60px;height:60px}
+}

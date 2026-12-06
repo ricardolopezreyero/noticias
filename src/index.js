@@ -14,6 +14,7 @@ import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
+import { directorio, sitioMedio, mapaDelSitio, medioAlDia } from "./sitios.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido } from "./referidos.js";
 import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
@@ -275,8 +276,8 @@ async function limpiar(env) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM afinidad WHERE voto <> 1 AND art IN (SELECT id FROM articulos WHERE publicado < ?)").bind(viejo),
     env.DB.prepare("DELETE FROM menciones WHERE (vale = 0 AND creado < ?) OR creado < ?").bind(Date.now() - 60 * DIA, Date.now() - 400 * DIA),
-    // RLR · el almacén guarda cada noticia seis meses: lo que ya se trajo y se redactó no se vuelve a hacer
-    env.DB.prepare("DELETE FROM articulos WHERE publicado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(Date.now() - 180 * DIA),
+    // RLR · el almacén crece para siempre: toda noticia redactada se queda (con su fecha). Solo se va lo que nunca se redactó, al mes.
+    env.DB.prepare("DELETE FROM articulos WHERE titulo IS NULL AND creado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(Date.now() - 30 * DIA),
     env.DB.prepare("DELETE FROM fuentes_vistas WHERE t < ?").bind(Date.now() - DIA),
     limpiarLotes(env),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
@@ -682,6 +683,10 @@ export default {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
       if (url.pathname.startsWith("/medio/")) return await iconoMedio(req, env, ctx, url);
+      // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores
+      if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));
+      if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
+      if (url.pathname === "/sitemap.xml") return await mapaDelSitio(env);
       // RLR · la liga de invitación: /r/CÓDIGO abre la app con el código (la app lo guarda y lo manda una sola vez)
       if (url.pathname.startsWith("/r/")) { const c = decodeURIComponent(url.pathname.slice(3)).replace(/\/+$/, "").toUpperCase(); return Response.redirect(url.origin + (codigoValido(c) ? "/?ref=" + c : "/"), 302); }
       if (url.pathname === "/" || url.pathname === "/index.html") return await pagina(req, env);
@@ -702,7 +707,7 @@ export default {
       const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];
       if (m % 30 === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
-      tareas.push(conciliar(env));
+      tareas.push(conciliar(env), medioAlDia(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },
