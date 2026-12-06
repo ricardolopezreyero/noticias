@@ -4,6 +4,7 @@
 // Tocar una noticia lleva a la nota en su medio: aquí se junta todo, y cada quien se va a su medio.
 
 import { TEMAS } from "./fuentes.js";
+import { FIRMA_SQL, idValido } from "./reporteros.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -74,14 +75,14 @@ function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=19">
-<link rel="stylesheet" href="/medios.css?v=1">
+<link rel="stylesheet" href="/app.css?v=20">
+<link rel="stylesheet" href="/medios.css?v=2">
 ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>` : ""}
 </head>
 <body class="sitio" data-author="RLR" data-k="eye" data-rev="181218">
 <header class="s-cabeza">
   <a class="s-marca" href="/" aria-label="Noticias, inicio"><img src="${claro ? "/marca-claro.svg" : "/marca.svg"}" alt="" width="28" height="28"><b>Noticias</b></a>
-  <nav class="s-ruta" aria-label="Dónde estás"><a href="/medios">Medios</a></nav>
+  <nav class="s-ruta" aria-label="Secciones"><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a></nav>
   <span class="esp"></span>
   <a class="boton principal" href="/">Mis noticias</a>
 </header>
@@ -99,27 +100,35 @@ const icono = (d, nombre, grande) => {
   return `<span class="medio-ic s-ic${grande ? " grande" : ""}" data-l="${esc(nombre.charAt(0).toUpperCase())}" style="--tono:${h}"><img src="/medio/${esc(encodeURIComponent(d))}" alt=""${grande ? "" : ' loading="lazy"'} onload="if(this.naturalWidth<12)this.remove();else this.parentNode.classList.add('ya')" onerror="this.remove()"></span>`;
 };
 
+// La cara del reportero: su foto si el medio la publica; si no, sus iniciales
+const iniciales = (n) => String(n || "").split(" ").filter((w) => /^\p{Lu}/u.test(w)).slice(0, 2).map((w) => w.charAt(0)).join("") || "·";
+const avatar = (id, nombre, foto, grande) => {
+  let h = 0; for (const c of id || "") h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `<span class="s-av${grande ? " grande" : ""}" data-l="${esc(iniciales(nombre))}" style="--tono:${h}">${foto ? `<img src="/firma/${esc(id)}" alt=""${grande ? "" : ' loading="lazy"'} onload="this.parentNode.classList.add('ya')" onerror="this.remove()">` : ""}</span>`;
+};
+
 // Una noticia: su foto (si tiene), su fecha completa, el título, lo importante en dos líneas y la liga a su medio
-function noticia(a, conMedio) {
+function noticia(a, conMedio, sinFirma) {
   const t = a.titulo || a.titulo_orig, r = a.resumen || a.desc_orig || "", nombre = nombreMedio(a.fuente, a.dominio);
+  const [rid, rnombre] = String(a.firma || "").split("|"), cuando = a.escrito || a.publicado;
   const seccion = (String(a.fuente || "").split(" · ")[1] || "").trim();
   const tema = TEMAS_NOMBRE[a.tema] || "";
   return `<article class="s-nota">
   <a class="s-nota-liga" href="${esc(a.url)}" target="_blank" rel="noopener">
     ${a.imagen ? `<span class="s-foto"><img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async"${centro(a.foto_c)} onerror="this.parentNode.remove()"></span>` : ""}
     <span class="s-texto">
-      <span class="s-meta">${conMedio ? `<b>${esc(nombre)}</b><i>·</i>` : ""}<time datetime="${new Date(a.publicado).toISOString()}" title="Llegó a Noticias el ${esc(fecha(a.creado))}">${esc(fecha(a.publicado))}</time>${tema ? `<i>·</i><span>${esc(tema)}</span>` : ""}${seccion ? `<i>·</i><span>${esc(seccion)}</span>` : ""}</span>
+      <span class="s-meta">${conMedio ? `<b>${esc(nombre)}</b><i>·</i>` : ""}<time datetime="${new Date(cuando).toISOString()}" title="${a.escrito ? "Escrita el " + esc(fecha(a.escrito)) + " · " : ""}Llegó a Noticias el ${esc(fecha(a.creado))}">${esc(fecha(cuando))}</time>${tema ? `<i>·</i><span>${esc(tema)}</span>` : ""}${seccion ? `<i>·</i><span>${esc(seccion)}</span>` : ""}</span>
       <h2>${esc(t)}</h2>
       ${r ? `<p>${esc(r)}</p>` : ""}
     </span>
   </a>
-  ${conMedio ? `<a class="s-de" href="/medios/${esc(a.dominio)}">Más de ${esc(nombre)}</a>` : ""}
+  ${(rid && !sinFirma) || conMedio ? `<span class="s-pies">${rid && !sinFirma ? `<a class="s-de s-firma" href="/reporteros/${esc(rid)}">${avatar(rid, rnombre, String(a.firma).endsWith("|1"))}Por ${esc(rnombre)}</a>` : ""}${conMedio ? `<a class="s-de" href="/medios/${esc(a.dominio)}">Más de ${esc(nombre)}</a>` : ""}</span>` : ""}
 </article>`;
 }
 
 // La foto siempre encuadrada en lo importante (el centro que encontró la revisión de fotos)
 const centro = (c) => /^\d{1,3},\d{1,3}$/.test(c || "") ? ` style="object-position:${c.split(",")[0]}% ${c.split(",")[1]}%"` : "";
-const COLUMNAS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.foto_c, a.fuente, a.dominio, a.tema, a.publicado, a.creado";
+const COLUMNAS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.foto_c, a.fuente, a.dominio, a.tema, a.publicado, a.creado, a.escrito, " + FIRMA_SQL;
 
 // RLR · /medios: el buscador de todo el almacén y la lista de medios (los que más noticias tienen, primero)
 export async function directorio(req, env, url, claro) {
@@ -212,8 +221,72 @@ export async function sitioMedio(req, env, ctx, url, claro) {
 
 // RLR · el mapa para los buscadores: el directorio y la página de cada medio
 export async function mapaDelSitio(env) {
-  const r = await env.DB.prepare("SELECT dominio, ultima FROM medios WHERE total > 0 ORDER BY total DESC LIMIT 5000").all();
+  const [r, rep] = await Promise.all([env.DB.prepare("SELECT dominio, ultima FROM medios WHERE total > 0 ORDER BY total DESC LIMIT 5000").all(), env.DB.prepare("SELECT id, ultima FROM reporteros WHERE total > 0 ORDER BY total DESC LIMIT 20000").all().catch(() => ({ results: [] }))]);
   const url = (loc, t) => `<url><loc>${esc(loc)}</loc>${t ? `<lastmod>${new Date(t).toISOString()}</lastmod>` : ""}</url>`;
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${url(BASE + "/")}${url(BASE + "/medios")}${r.results.map((m) => url(BASE + "/medios/" + m.dominio, m.ultima)).join("")}</urlset>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${url(BASE + "/")}${url(BASE + "/medios")}${r.results.map((m) => url(BASE + "/medios/" + m.dominio, m.ultima)).join("")}${url(BASE + "/reporteros")}${rep.results.map((x) => url(BASE + "/reporteros/" + x.id, x.ultima)).join("")}</urlset>`;
   return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+
+// RLR · /reporteros: todos los que hemos visto firmar una nota (los que más escriben, primero), sin importar el medio
+export async function directorioReporteros(req, env, url, claro) {
+  const db = env.DB;
+  const [r, tot] = await Promise.all([
+    db.prepare("SELECT id, nombre, foto IS NOT NULL AS foto, total, medios, ultima FROM reporteros WHERE total > 0 ORDER BY total DESC, ultima DESC LIMIT 3000").all().then((x) => x.results).catch(() => []),
+    db.prepare("SELECT COUNT(*) AS n, SUM(total) AS notas FROM reporteros WHERE total > 0").first().catch(() => null),
+  ]);
+  const lista = r.map((x) => `<li data-n="${esc(x.nombre.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))}"><a href="/reporteros/${esc(x.id)}">${avatar(x.id, x.nombre, x.foto)}<span class="s-mtx"><b>${esc(x.nombre)}</b><small>${x.medios > 1 ? cifra(x.medios) + " medios" : "1 medio"}</small></span><span class="s-mnum"><b>${cifra(x.total)}</b><small>${x.ultima ? esc(hace(x.ultima)) : ""}</small></span></a></li>`).join("");
+  const cuerpo = `<section class="s-hero">
+    <h1>Reporteros</h1>
+    <p>${cifra(tot?.n)} reporteros y ${cifra(tot?.notas)} notas firmadas. Cada quien con su página y todo lo que ha escrito, en el medio que sea.</p>
+  </section>
+  <section class="s-bloque" aria-labelledby="s-rep">
+    <div class="s-fila"><h2 class="s-h2" id="s-rep">Todos los reporteros</h2><input class="s-filtro" type="search" placeholder="Buscar por nombre" aria-label="Buscar reporteros por nombre" oninput="var v=this.value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();document.querySelectorAll('.s-medios li').forEach(function(l){l.hidden=v&&l.dataset.n.indexOf(v)<0})"></div>
+    ${lista ? `<ul class="s-medios">${lista}</ul>` : `<p class="s-cuenta">Todavía estamos leyendo las notas para saber quién las escribió.</p>`}
+  </section>`;
+  return new Response(pagina({ titulo: "Reporteros · Noticias CapitalTorreon", descripcion: `${cifra(tot?.n)} reporteros con su página y todas sus notas, en el medio que sea.`, canonica: BASE + "/reporteros", claro, cuerpo }), { headers: cabeceras() });
+}
+
+// RLR · /reporteros/<nombre>: quién es (lo que publica su medio), dónde escribe y todas sus notas, de la más nueva a la más vieja
+export async function sitioReportero(req, env, ctx, url, claro) {
+  const id = decodeURIComponent(url.pathname.slice(12)).toLowerCase().replace(/\/+$/, "");
+  if (!idValido(id)) return null;
+  const db = env.DB, rep = await db.prepare("SELECT * FROM reporteros WHERE id = ?").bind(id).first();
+  if (!rep || !rep.total) return null;
+  const medio = String(url.searchParams.get("medio") || "").toLowerCase().slice(0, 80), antes = Number(url.searchParams.get("antes")) || 0;
+  const donde = ["n.reportero = ?", "a.titulo IS NOT NULL"], args = [id];
+  if (medio && dominioValido(medio)) { donde.push("a.dominio = ?"); args.push(medio); }
+  if (antes) { donde.push("COALESCE(a.escrito, a.publicado) < ?"); args.push(antes); }
+  const [r, medios] = await Promise.all([
+    db.prepare(`SELECT ${COLUMNAS} FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE ${donde.join(" AND ")} ORDER BY COALESCE(a.escrito, a.publicado) DESC LIMIT ${POR_PAGINA + 1}`).bind(...args).all().catch(() => ({ results: [] })),
+    db.prepare("SELECT n.dominio, MAX(a.fuente) AS fuente, COUNT(*) AS n, MAX(n.perfil) AS perfil FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ? AND a.titulo IS NOT NULL GROUP BY n.dominio ORDER BY n DESC").bind(id).all().then((x) => x.results).catch(() => []),
+  ]);
+  ctx.waitUntil(db.prepare("UPDATE reporteros SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
+  const filas = r.results.slice(0, POR_PAGINA), mas = r.results.length > POR_PAGINA;
+  const liga = (extra) => { const p = new URLSearchParams(); if (medio) p.set("medio", medio); for (const [k, v] of Object.entries(extra || {})) v ? p.set(k, v) : p.delete(k); const q = p.toString(); return "/reporteros/" + id + (q ? "?" + q : ""); };
+  const chips = medios.length > 1 ? medios.map((m) => { const n = nombreMedio(m.fuente, m.dominio); return `<a class="s-chip${m.dominio === medio ? " on" : ""}" href="${esc(liga({ medio: m.dominio === medio ? "" : m.dominio, antes: "" }))}">${esc(n)} <small>${cifra(m.n)}</small></a>`; }).join("") : "";
+  const dondeEscribe = medios.map((m) => nombreMedio(m.fuente, m.dominio));
+  // Sus perfiles públicos: su página de autor en cada medio, X y LinkedIn (lo que publica su medio)
+  const perfiles = [
+    ...medios.filter((m) => /^https?:\/\//.test(m.perfil || "")).slice(0, 6).map((m) => [m.perfil, "En " + nombreMedio(m.fuente, m.dominio)]),
+    ...(/^https?:\/\//.test(rep.x || "") ? [[rep.x, "X"]] : []),
+    ...(/^https?:\/\//.test(rep.linkedin || "") ? [[rep.linkedin, "LinkedIn"]] : []),
+  ];
+  const cuerpo = `<section class="s-hero s-hero-medio">
+    ${avatar(id, rep.nombre, !!rep.foto, true)}
+    <div class="s-hero-tx">
+      <h1>${esc(rep.nombre)}</h1>
+      <p>${cifra(rep.total)} ${rep.total === 1 ? "noticia" : "noticias"} en ${dondeEscribe.length > 1 ? cifra(dondeEscribe.length) + " medios" : esc(dondeEscribe[0] || "")}${rep.primera ? ` · desde el ${esc(fecha(rep.primera, false))}` : ""}${rep.ultima ? ` · la más reciente ${esc(hace(rep.ultima))}` : ""}</p>
+      ${rep.bio ? `<p class="s-bio">${esc(rep.bio)}</p>` : ""}
+      ${perfiles.length ? `<div class="s-perfiles">${perfiles.map(([u, t]) => `<a class="s-chip" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(t)}</a>`).join("")}</div>` : ""}
+    </div>
+  </section>
+  ${chips ? `<nav class="s-chips" aria-label="Dónde escribe ${esc(rep.nombre)}">${chips}</nav>` : ""}
+  <section class="s-bloque" aria-label="Noticias de ${esc(rep.nombre)}">
+    <div class="s-lista">${filas.map((a) => noticia(a, true, true)).join("")}</div>
+    ${mas ? `<a class="boton s-mas" href="${esc(liga({ antes: filas[filas.length - 1].escrito || filas[filas.length - 1].publicado }))}">Ver más antiguas</a>` : ""}
+  </section>`;
+  const ld = { "@context": "https://schema.org", "@type": "ProfilePage", name: rep.nombre, url: BASE + "/reporteros/" + id,
+    mainEntity: { "@type": "Person", name: rep.nombre, jobTitle: "Periodista", ...(perfiles.length ? { sameAs: perfiles.map((x) => x[0]) } : {}), worksFor: medios.slice(0, 5).map((m) => ({ "@type": "NewsMediaOrganization", name: nombreMedio(m.fuente, m.dominio), url: "https://" + m.dominio })) },
+    hasPart: filas.slice(0, 20).map((a) => ({ "@type": "NewsArticle", headline: a.titulo || a.titulo_orig, url: a.url, datePublished: new Date(a.escrito || a.publicado).toISOString(), author: { "@type": "Person", name: rep.nombre } })) };
+  return new Response(pagina({ titulo: `${rep.nombre} · sus noticias · Noticias CapitalTorreon`, descripcion: `Las ${cifra(rep.total)} noticias de ${rep.nombre}${dondeEscribe.length ? " en " + dondeEscribe.slice(0, 3).join(", ") : ""}, de la más nueva a la más vieja, cada una con su fecha.`, canonica: BASE + "/reporteros/" + id, claro, cuerpo, ld }), { headers: cabeceras() });
 }

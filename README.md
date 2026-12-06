@@ -95,6 +95,22 @@ Todas las noticias del almacén, juntas, y cada medio con su propia página. Toc
 | **Buscadores** | Páginas armadas en el servidor, con canónica y datos estructurados (`CollectionPage` + `NewsArticle`). `/sitemap.xml` y `/robots.txt`. |
 | **Lo que sigue** | Los temas (`/temas/<tema>`) salen de lo mismo: el índice `articulos_tema` ya está. Las palabras clave saldrían de `articulos_fts`. |
 
+## Los reporteros
+
+Quién escribió cada nota importa tanto como el medio. Cada noticia guarda la fecha y hora que la propia nota declara y su firma; cada reportero tiene su página con todo lo que ha escrito, en cualquier medio.
+
+| Qué | Cómo |
+|---|---|
+| **Qué se lee de la nota** | Los datos estructurados de la nota (`NewsArticle`: `author`, `datePublished`, `dateModified`, también dentro de `@graph`), las etiquetas `article:published_time`, `author` y `parsely-author`, y la liga a la página de autor. Hasta 4 autores por nota. |
+| **Fecha y hora** | `articulos.escrito` (cuándo se escribió) y `articulos.modificado`. Si la nota no lo dice, se usa `publicado`. La página muestra «Escrita el …» y, al pasar el cursor, cuándo llegó aquí. |
+| **El reportero** | Tabla `reporteros`: nombre, foto, bio, su página de autor, X, LinkedIn, total de notas, en cuántos medios, primera y última. El id es su nombre sin acentos (`carlos-loret-de-mola`), así se junta lo que escribe en cualquier medio. Se descartan «Redacción», agencias, medios e instituciones, y se quitan «Por», «Dr.», «Lic.»… |
+| **Su foto y perfiles** | Se visita su página de autor (10 por vuelta): foto (datos estructurados, la imagen con su nombre o el `og:image`), X y LinkedIn. La foto sale por `/firma/<id>`, guardada una semana. |
+| **Qué no se guarda** | Solo lo que el medio publica. El correo, solo si viene en la nota, y nunca sale en la página pública. No se buscan teléfonos ni se cruzan datos con otras fuentes. |
+| **El repaso** | Cada 5 minutos se leen 40 notas (8 a la vez), de la más nueva a la más vieja, hasta cubrir todo el almacén (`autor_rev`: 1 leída, 2 no se pudo leer). Muchas notas no traen firma, y está bien. |
+| **En la app** | La tarjeta y el lector dicen «Por <nombre>» con su foto y llevan a su página. |
+| **`/reporteros`** | Todos los reporteros, de más a menos notas, con un filtro por nombre. |
+| **`/reporteros/<id>`** | Su foto, bio, medios donde escribe (filtran la lista), sus perfiles y todas sus notas de la más nueva a la más vieja, 40 por página. Datos estructurados `ProfilePage` + `Person`. Entran al `/sitemap.xml`. |
+
 ## Invitar (Ajustes → Invitar)
 
 Cada cuenta tiene su código de invitación. Sale de su correo (las primeras letras y una cola de su huella), se guarda la primera vez y nunca cambia. Su liga es `noticias.capitaltorreon.com/r/CÓDIGO`.
@@ -178,6 +194,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | El resumen de dos horas | `src/avisos.js` |
 | Personas que se siguen | `src/personas.js` |
 | Medios favoritos | `src/medios.js` |
+| Los reporteros (firma, fecha, foto y perfiles) | `src/reporteros.js` |
 | El texto de cada aviso | `src/redaccion.js` |
 | Los dos correos de bienvenida | `src/correos.js` |
 | Envío de avisos (cifrado y firma) | `src/empuje.js` |

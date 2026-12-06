@@ -14,9 +14,10 @@ import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
-import { directorio, sitioMedio, mapaDelSitio, medioAlDia } from "./sitios.js";
+import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero } from "./sitios.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
+import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
 import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
@@ -172,13 +173,13 @@ async function armarFeed(env, quien, propio, perfil, o) {
 // RLR · de [id, puntaje, interés, medios] a la tarjeta, con lo que la persona ya hizo con ella (lo que quitó ya no sale)
 async function fichasDeCorte(env, yo, pagina) {
   if (!pagina.length) return [];
-  const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, ${FOTO_SQL}, (a.importante IS NOT NULL) AS lista,
+  const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista,
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
   const porId = new Map(det.results.map((x) => [x.id, x]));
   return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return { id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 };
+    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 }, a.firma);
   }).filter(Boolean);
 }
 
@@ -186,7 +187,7 @@ async function fichasDeCorte(env, yo, pagina) {
 async function fichasDe(env, quien, ids) {
   if (!ids.length) return [];
   const r = await env.DB.prepare(`SELECT a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS t, COALESCE(a.resumen, a.desc_orig, '') AS r, a.fuente, a.dominio, a.publicado, a.tema, a.tono, a.calidad,
-      ${FOTO_SQL}, (a.importante IS NOT NULL) AS lista, u.puntaje AS pu, u.fino AS fu, p.puntaje AS pp, p.fino AS fp,
+      ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista, u.puntaje AS pu, u.fino AS fu, p.puntaje AS pp, p.fino AS fp,
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
     WHERE a.id IN (${marcas(ids.length)}) AND COALESCE(u.voto, 0) >= 0`).bind(quien.id || "nadie", ...ids).all();
@@ -194,7 +195,7 @@ async function fichasDe(env, quien, ids) {
   return ids.map((id) => porId.get(id)).filter(Boolean).map((a) => {
     const suya = a.pu != null && a.pu > 0, base = suya ? a.pu : a.pp;
     return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
-      pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1 };
+      pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1, ...conFirma({}, a.firma) };
   });
 }
 
@@ -315,6 +316,25 @@ async function foto(req, env, ctx, url) {
   const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!r.ok || !/^image\/(jpeg|png|webp|avif|gif)$/.test(tipo) || Number(r.headers.get("content-length") || 0) > 8_000_000) return nada();
   const salida = new Response(r.body, { headers: { "content-type": tipo, "cache-control": "public, max-age=604800, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
+  ctx.waitUntil(cache.put(llave, salida.clone()));
+  return salida;
+}
+
+// RLR · la foto de cada reportero (la que publica su medio), servida desde aquí y guardada una semana
+async function fotoReportero(req, env, ctx, url) {
+  const id = decodeURIComponent(url.pathname.slice(7)).replace(/\/+$/, "");
+  const nada = () => new Response(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
+  if (!idValido(id)) return nada();
+  const llave = new Request(url.origin + "/firma/" + id), cache = caches.default;
+  const guardada = await cache.match(llave);
+  if (guardada) return guardada;
+  const r0 = await env.DB.prepare("SELECT foto FROM reporteros WHERE id = ?").bind(id).first();
+  if (!r0?.foto || !/^https?:\/\//.test(r0.foto)) return nada();
+  let r;
+  try { r = await fetch(r0.foto.replace(/^http:/, "https:"), { headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8" }, cf: { cacheTtl: 604800, cacheEverything: true } }); } catch { return nada(); }
+  const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!r.ok || !/^image\/(jpeg|png|webp|avif|gif)$/.test(tipo) || Number(r.headers.get("content-length") || 0) > 5_000_000) return nada();
+  const salida = new Response(r.body, { headers: { "content-type": tipo, "cache-control": "public, max-age=604800", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
   ctx.waitUntil(cache.put(llave, salida.clone()));
   return salida;
 }
@@ -703,6 +723,10 @@ export default {
       if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
       if (url.pathname === "/sitemap.xml") return await mapaDelSitio(env);
+      // RLR · los reporteros: /reporteros (todos) y /reporteros/<nombre> (todo lo que ha escrito, en todos los medios)
+      if (url.pathname === "/reporteros" || url.pathname === "/reporteros/") return await directorioReporteros(req, env, url, esClaro(req));
+      if (url.pathname.startsWith("/reporteros/")) return (await sitioReportero(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/reporteros", 302);
+      if (url.pathname.startsWith("/firma/")) return await fotoReportero(req, env, ctx, url);
       // RLR · la liga de invitación: /r/CÓDIGO abre la app con el código (la app lo guarda y lo manda una sola vez)
       if (url.pathname.startsWith("/r/")) { const c = decodeURIComponent(url.pathname.slice(3)).replace(/\/+$/, "").toUpperCase(); return Response.redirect(url.origin + (codigoValido(c) ? "/?ref=" + c : "/"), 302); }
       if (url.pathname === "/" || url.pathname === "/index.html") return await pagina(req, env);
@@ -725,7 +749,7 @@ export default {
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
-      tareas.push(mejorarFotos(env));
+      tareas.push(mejorarFotos(env), repasarFirmas(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },

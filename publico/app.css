@@ -531,6 +531,17 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .medio-tx small{font-size:11.5px;color:var(--te);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ficha.vista .medio{opacity:.8}
 #l-fuente{margin-bottom:10px}
+/* RLR · la firma del reportero en la tarjeta y en el lector */
+.firma{display:inline-flex;align-items:center;gap:8px;max-width:100%;margin:-2px 0 2px;color:var(--su);text-decoration:none;font-size:13.5px;line-height:1.2}
+.firma b{font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.firma:hover b{text-decoration:underline;text-underline-offset:3px}
+.firma:focus-visible{outline:2px solid var(--ac);outline-offset:3px;border-radius:6px}
+.firma-av{position:relative;flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:hsl(var(--tono,210) 40% 40%);color:#fff;font:700 10px/1 var(--titulos)}
+.firma-av::before{content:attr(data-l)}
+.firma-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+.firma-av.ya img{opacity:1}.firma-av.ya::before{content:none}
+#l-firma{margin:6px 0 10px}#l-firma[hidden]{display:none}
+@media (max-width:699px){.firma{min-height:32px}}
 .ct-texto-grande .medio-tx b{font-size:15.5px}.ct-texto-grande .medio-tx small{font-size:13px}
 @media (max-width:699px){.medio{min-height:40px}}
 

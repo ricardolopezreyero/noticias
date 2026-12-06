@@ -7,6 +7,7 @@ import { clavesDe, parecidas } from "./puntaje.js";
 import { fotoDe, descripcionDe, textoDe } from "./articulo.js";
 import { avisarA } from "./empuje.js";
 import { FOTO_SQL } from "./fotos.js";
+import { FIRMA_SQL, conFirma } from "./reporteros.js";
 import { avisoDeNoticia, cuerpoDe } from "./redaccion.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
@@ -171,12 +172,12 @@ export async function sembrarSeguidas(env, quien) {
 // RLR · la sección «Personas»: todo lo que ha salido de quienes sigue, lo más nuevo primero
 export async function feedPersonas(env, quien, desde, n) {
   const r = await env.DB.prepare(`SELECT a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS t, COALESCE(a.resumen, a.desc_orig, '') AS r, a.fuente, a.dominio, a.publicado, a.tono,
-      ${FOTO_SQL}, (a.importante IS NOT NULL) AS lista, GROUP_CONCAT(DISTINCT s.nombre) AS quienes,
+      ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista, GROUP_CONCAT(DISTINCT s.nombre) AS quienes,
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM seguidas s JOIN menciones m ON m.clave = s.clave AND m.vale = 1 JOIN articulos a ON a.id = m.art
     LEFT JOIN afinidad u ON u.art = a.id AND u.quien = s.quien
     WHERE s.quien = ? AND COALESCE(u.voto, 0) >= 0 GROUP BY a.id ORDER BY a.publicado DESC LIMIT ? OFFSET ?`).bind(quien, n + 1, desde).all();
-  const fichas = r.results.slice(0, n).map((a) => ({ id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts: 0, por: String(a.quienes || "").split(",").join(" · "), medios: 1, persona: 1 }));
+  const fichas = r.results.slice(0, n).map((a) => conFirma({ id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts: 0, por: String(a.quienes || "").split(",").join(" · "), medios: 1, persona: 1 }, a.firma));
   return { fichas, sigue: r.results.length > n };
 }
 

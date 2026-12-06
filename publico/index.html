@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=19">
+<link rel="stylesheet" href="/app.css?v=20">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 
@@ -109,6 +109,7 @@
       <div class="fuente" id="l-fuente"></div>
       <div class="meta" id="l-meta"></div>
       <h1 id="l-titulo"></h1>
+      <div id="l-firma"></div>
       <p class="l-resumen" id="l-resumen"></p>
       <div class="l-dato" id="l-dato" hidden></div>
       <h3>Lo importante</h3>
@@ -292,6 +293,7 @@
       </div>
       <ol class="a-pasos" id="app-pasos" hidden></ol>
       <a class="boton a-tablero" href="/medios">Todos los medios</a>
+      <a class="boton a-tablero" href="/reporteros">Todos los reporteros</a>
       <a class="boton a-tablero" id="app-tablero" href="/tablero" hidden>Tablero de uso</a>
       <p class="a-privado">Para mejorar la app guardamos cómo se usa: el equipo y el navegador, la IP y la ciudad aproximada, lo que tocas y cuánto tiempo. No se vende ni se comparte.</p>
     </div>
@@ -396,7 +398,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=19" defer></script>
+<script src="/app.js?v=20" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

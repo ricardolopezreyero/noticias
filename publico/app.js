@@ -83,7 +83,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v19", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v20", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -208,6 +208,18 @@
     b.title = orig ? "Ver la versión de Noticias" : "Ver la foto original del medio";
     b.setAttribute("aria-label", b.title); b.classList.toggle("orig", orig);
   }
+  // RLR · el reportero de la nota (cuando el medio lo firma): su cara y su nombre, que llevan a su página con todo lo que ha escrito
+  function firmaDe(f) {
+    if (!f.as || !f.au) return null;
+    const a = crea("a", "firma"); a.href = "/reporteros/" + f.as; a.title = "Todas las noticias de " + f.au;
+    a.onclick = (ev) => { ev.stopPropagation(); USO.ev("reportero", f.au, f.id); if (!ajustes.ver) guardarMemoria(); };
+    let h = 0; for (const c of f.as) h = (h * 31 + c.charCodeAt(0)) % 360;
+    const av = crea("span", "firma-av"); av.style.setProperty("--tono", h);
+    av.dataset.l = f.au.split(" ").filter((w) => /^\p{Lu}/u.test(w)).slice(0, 2).map((w) => w[0]).join("") || "·";
+    if (f.af) { const img = new Image(); img.alt = ""; img.decoding = "async"; img.loading = "lazy"; img.onload = () => av.classList.add("ya"); img.onerror = () => img.remove(); img.src = "/firma/" + f.as; av.append(img); }
+    a.append(av, crea("span", "", "Por "), crea("b", "", f.au));
+    return a;
+  }
   function fotoDe(f, perezosa) {
     const caja = crea("div", "foto");
     const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector("img")?.remove(); caja.querySelector(".v-foto")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", f.persona ? f.por.split(" · ")[0] : (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
@@ -258,7 +270,8 @@
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
     liga.onclick = (ev) => { ev.stopPropagation(); if (!navigator.onLine) { ev.preventDefault(); abrir(f.id); return; } anotarClic(f); };
     const h = crea("h2"); h.append(liga);
-    cuerpo.append(fuente); if (!meta.hidden) cuerpo.append(meta); cuerpo.append(h); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
+    const firma = firmaDe(f);
+    cuerpo.append(fuente); if (!meta.hidden) cuerpo.append(meta); cuerpo.append(h); if (firma) cuerpo.append(firma); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
     a.append(fotoDe(f, k > 2), cuerpo);
     a.onclick = (ev) => { if (ev.target.closest("a,button")) return; liga.click(); };
     ojo.observe(a); USO.ver(a);
@@ -462,7 +475,7 @@
     const foto = $("#l-foto"), img = $("#l-img");
     foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { if (/\?m=1$/.test(img.src) && f.foto <= 4) img.src = "/foto/" + f.id; else foto.hidden = true; }; img.style.objectPosition = ""; img.src = urlFoto(f); centrar(img, f); }
     fuenteDe(f, $("#l-fuente")); metaDe(f, $("#l-meta"));
-    $("#l-titulo").textContent = f.t; $("#l-resumen").textContent = f.r || "";
+    $("#l-titulo").textContent = f.t; $("#l-resumen").textContent = f.r || ""; { const c = $("#l-firma"), x = firmaDe(f); c.textContent = ""; if (x) c.append(x); c.hidden = !x; }
     $("#l-dato").hidden = true; $("#l-porque").hidden = true;
     const liga = $("#l-liga"); liga.href = f.u; liga.firstChild.textContent = "Leer la nota completa en " + f.f; liga.onclick = () => anotarClic(f);
     pintarVotoLector(f);
