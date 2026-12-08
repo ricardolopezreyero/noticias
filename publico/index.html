@@ -189,7 +189,7 @@
 
     <div class="a-panel" data-panel="personas" hidden>
       <label class="a-rotulo" for="p-nombre">Sigue a quien te importa</label>
-      <p class="a-nota">Te llega todo lo que se publique de ellas: al momento o en tus ciclos, como elijas en Avisos.</p>
+      <p class="a-nota">Te llega todo lo que se publique de ellas: aparece aquí y va primero en tu próximo aviso.</p>
       <form class="p-forma" id="p-forma" data-forma-personas>
         <input id="p-nombre" type="text" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Nombre y apellidos">
         <button class="boton principal" type="submit" id="p-seguir">Seguir</button>
@@ -235,7 +235,7 @@
       <div class="a-hero" id="av-hero">
         <span class="a-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span>
         <b>Tus noticias, dos veces al día</b>
-        <p id="av-nota">A las 8:00 y a las 19:00, cada una con lo esencial. Y al instante si sale algo de las personas que sigues.</p>
+        <p id="av-nota">A las 10:00 y a las 13:00: la noticia que más te importa, con lo esencial. Si sale algo de las personas que sigues, va primero.</p>
         <button class="boton principal" type="button" id="av-activar">Activar avisos</button>
       </div>
       <div class="a-filas" id="av-filas" hidden>
@@ -244,10 +244,10 @@
           <label class="palanca"><input type="checkbox" id="av-resumen"><i></i><span class="oculto">Recibir el resumen</span></label>
         </div>
         <div class="a-horas" id="av-horas">
-          <label>Ciclo de la mañana<input type="time" id="av-h1" step="300" value="08:00"></label>
-          <label>Ciclo de la tarde<input type="time" id="av-h2" step="300" value="19:00"></label>
+          <label>Ciclo de la mañana<input type="time" id="av-h1" step="300" value="10:00"></label>
+          <label>Ciclo de la tarde<input type="time" id="av-h2" step="300" value="13:00"></label>
         </div>
-        <div class="a-fila">
+        <div class="a-fila" hidden>
           <div class="a-texto"><b>Personas que sigo, al momento</b><span id="av-personas-nota">En cuanto sale algo. Apagado, llegan en tus ciclos</span></div>
           <label class="palanca"><input type="checkbox" id="av-personas"><i></i><span class="oculto">Recibir avisos de personas</span></label>
         </div>
@@ -385,8 +385,8 @@
       <h2>Tus dos ciclos</h2>
       <p class="b-sub">Tus noticias más importantes llegan en orden, dos veces al día, cada una con lo esencial.</p>
       <div class="a-horas">
-        <label>Ciclo de la mañana<input type="time" id="b-h1" step="300" value="08:00"></label>
-        <label>Ciclo de la tarde<input type="time" id="b-h2" step="300" value="19:00"></label>
+        <label>Ciclo de la mañana<input type="time" id="b-h1" step="300" value="10:00"></label>
+        <label>Ciclo de la tarde<input type="time" id="b-h2" step="300" value="13:00"></label>
       </div>
       <button class="boton b-activar" type="button" id="b-avisos">Activar avisos en este equipo</button>
       <p class="b-nota" id="b-nota" hidden></p>
@@ -403,7 +403,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=20" defer></script>
+<script src="/app.js?v=21" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

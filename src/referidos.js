@@ -7,6 +7,7 @@ export const LIGA = "https://noticias.capitaltorreon.com/r/";
 export const codigoValido = (c) => typeof c === "string" && /^[A-Z0-9]{5,12}$/.test(c);
 const MEDIA_HORA = 30 * 60_000;
 import { llavesDe, avisarA } from "./empuje.js";
+const AVISAR_PADRINO = false;   // se ve al abrir la app («Entraron N personas con tu liga»), ya no como notificación
 
 // RLR · invitar desbloquea: cada persona que entra con su liga le suma 2 medios propios y 3 personas por seguir (hasta +30 y +45)
 export const POR_INVITADO = { medios: 2, seguidas: 3 }, TOPE_EXTRA = { medios: 30, seguidas: 45 };
@@ -21,7 +22,7 @@ async function avisarPadrino(env, padrino, titulo) {
   const x = await extrasDe(env, padrino);
   const premio = x.llegaron * POR_INVITADO.medios <= TOPE_EXTRA.medios ? ` Ya puedes agregar ${POR_INVITADO.medios} medios y seguir a ${POR_INVITADO.seguidas} personas más.` : "";
   const b = (x.llegaron === 1 ? "Es la primera persona que llega por ti." : `Ya van ${x.llegaron} personas que llegaron por ti.`) + premio;
-  await avisarA(env, await llavesDe(env), padrino, { t: titulo, b, u: "/?ajustes=invitar", e: "invitar" }).catch(() => {});
+  if (AVISAR_PADRINO) await avisarA(env, await llavesDe(env), padrino, { t: titulo, b, u: "/?ajustes=invitar", e: "invitar" }).catch(() => {});
 }
 
 // El código: las primeras letras del correo (antes de la @) y una cola que sale de la huella del correo completo
@@ -74,7 +75,7 @@ export async function adoptarReferido(env, cuenta, equipo, nombre) {
   const ya = await db.prepare("SELECT 1 FROM referidos WHERE quien = ?").bind(cuenta).first();
   if (!ya && r.padrino !== cuenta && !(await cuentaVieja(db, cuenta, r.llego - 60_000))) {
     await db.prepare("INSERT OR IGNORE INTO referidos (quien, codigo, padrino, llego, cuenta, visto) VALUES (?, ?, ?, ?, ?, ?)").bind(cuenta, r.codigo, r.padrino, r.llego, Date.now(), r.visto ?? null).run();
-    if (nombre) await avisarA(env, await llavesDe(env), r.padrino, { t: `${primerNombre(nombre)} ya tiene cuenta`, b: "Entró con tu liga y ya es parte de Noticias.", u: "/?ajustes=invitar", e: "invitar" }).catch(() => {});
+    if (nombre) if (AVISAR_PADRINO) await avisarA(env, await llavesDe(env), r.padrino, { t: `${primerNombre(nombre)} ya tiene cuenta`, b: "Entró con tu liga y ya es parte de Noticias.", u: "/?ajustes=invitar", e: "invitar" }).catch(() => {});
   }
   await db.prepare("DELETE FROM referidos WHERE quien = ?").bind(equipo).run();
 }

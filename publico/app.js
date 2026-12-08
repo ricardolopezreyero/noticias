@@ -83,7 +83,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v20", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v21", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -284,7 +284,7 @@
     const v = crea("div", "vacio"), boton = (t, fn) => { const b = crea("button", "boton principal", t); b.type = "button"; b.onclick = fn; v.append(b); };
     if (ajustes.ver === "personas") {
       const hay = !!(E.yo && E.yo.seguidas && E.yo.seguidas.length);
-      v.append(crea("h2", "", hay ? "Todavía no sale nada nuevo" : "Sigue a quien te importa"), crea("p", "", hay ? "En cuanto se publique algo de ellas, aparece aquí y te llega al instante." : "Escribe su nombre y te llega todo lo que se publique de esa persona."));
+      v.append(crea("h2", "", hay ? "Todavía no sale nada nuevo" : "Sigue a quien te importa"), crea("p", "", hay ? "En cuanto se publique algo de ellas, aparece aquí y te llega en tu próximo aviso." : "Escribe su nombre y te llega todo lo que se publique de esa persona."));
       boton(hay ? "Seguir a alguien más" : "Seguir a alguien", () => abrirAjustes("personas"));
     } else if (ajustes.ver === "guardadas") {
       v.append(crea("h2", "", "Aún no tienes favoritas"), crea("p", "", "Toca el corazón de una noticia: aquí se queda, y te busco más como esa."));
@@ -607,8 +607,9 @@
   const borrarInsignia = () => { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); };
   borrarInsignia();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { sondear(); borrarInsignia(); } });
-  async function recargar() {
-    USO.ev("recargar", ajustes.ver || "para-ti");
+  async function recargar(solo) {
+    solo = solo === true;
+    USO.ev("recargar", solo ? "sola al volver" : ajustes.ver || "para-ti");
     if (ajustes.ver) { ajustes.ver = ""; aplicar(); }
     if (E.buscando) { aviso("Ya estoy buscando. Las noticias van llegando solas."); return; }
     if (!navigator.onLine) { aviso("Sin conexión. Cuando vuelva la señal, toca Recargar y salgo a buscar."); return; }
@@ -616,8 +617,8 @@
     try {
       const e = await api("recargar", {});
       if (e.recargas && E.yo) { E.yo.recargas = e.recargas; guarda.pon(PERFIL, E.yo); }
-      if (e.sinSaldo) { btnRecargar.classList.remove("gira"); USO.ev("compra", "sin recargas"); abrirCompra("sin"); return; }
-      if (e.tope) { btnRecargar.classList.remove("gira"); aviso("Hoy ya buscamos muchas veces. Mañana salimos por más."); return; }
+      if (e.sinSaldo) { btnRecargar.classList.remove("gira"); if (solo) return; USO.ev("compra", "sin recargas"); abrirCompra("sin"); return; }
+      if (e.tope) { btnRecargar.classList.remove("gira"); if (!solo) aviso("Hoy ya buscamos muchas veces. Mañana salimos por más."); return; }
       E.paraTiVisto = 0; $("#busca-avance").style.width = "0%";
       // RLR · la recarga nueva no te mueve: sigues en la que estás leyendo. Solo si no había nada que leer, se ve en vivo
       const antes = E.lote;
@@ -627,14 +628,30 @@
       const v = vivoDe(), avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
       const q = e.recargas && !e.recargas.libre ? e.recargas.quedan : null, resta = q == null ? "" : q === 0 ? " Era tu última recarga." : q <= 5 ? " Te quedan " + q + (q === 1 ? " recarga." : " recargas.") : "";
       const base = !v || viendoVivo() ? "Son 5 minutos: lo nuevo va saliendo aquí." : "Son 5 minutos. Sigue leyendo: arriba aparece tu recarga " + v.n + " cuando esté lista.";
+      if (solo) { aviso(v && !viendoVivo() ? "Pasó un rato: ya salí por lo nuevo. Tu recarga " + v.n + " aparece a la izquierda." : "Pasó un rato: ya salí por lo nuevo y va saliendo aquí.", null, null, 6000); return; }
       aviso(base + (avisa ? " Si te sales, te aviso al terminar." : "") + resta, q === 0 ? "Comprar más" : null, q === 0 ? () => abrirCompra() : null, 7000);
     } catch { btnRecargar.classList.remove("gira"); aviso("No pude salir a buscar. Intenta otra vez."); }
   }
-  btnRecargar.onclick = recargar;
+  btnRecargar.onclick = () => recargar();
+  // RLR · al volver después de un rato: si su última recarga ya tiene más de 3 horas (o nunca ha hecho una), sale sola por
+  // lo nuevo. No lo saca de lo que está leyendo: la nueva aparece a la izquierda con su puntito. Una vez por hora, a lo más.
+  const RATO = 3 * 3600_000, SOLA = "noticias_recarga_sola";
+  function recargaSola() {
+    if (E.buscando || ajustes.ver || !navigator.onLine || document.hidden || hoja.open || lector.open) return;
+    if ((ajustes.bienvenida || 0) < VERSION_B) return;
+    if (Date.now() - guarda.lee(SOLA, 0) < 3600_000) return;
+    const l = E.lotes || [];
+    if (l.some((x) => x.vivo)) return;
+    const ultima = l.reduce((m, x) => Math.max(m, x.fin || 0), 0);
+    if (ultima && Date.now() - ultima < RATO) return;
+    guarda.pon(SOLA, Date.now()); recargar(true);
+  }
+  let escondida = 0;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) escondida = Date.now(); else if (escondida && Date.now() - escondida > 20 * 60_000) setTimeout(recargaSola, 2500); });
   $("#detener").onclick = async () => { USO.ev("detener"); try { const d = await api("detener", {}); tomarLotes(d.lotes); } catch {} E.buscando = false; E.rc = null; $("#recarga").hidden = true; busca.hidden = true; $("#carga").hidden = true; btnRecargar.classList.remove("gira"); clearTimeout(relojSondeo); altoCabeza(); traerNuevas(); };
   pildora.onclick = () => { pildora.hidden = true; scrollTo({ top: 0, behavior: "smooth" }); cargar(true); };
 
-  // RLR · las recargas: la última y las dos anteriores, arriba a la derecha. Cada una es su propio lote:
+  // RLR · las recargas: la última y las dos anteriores, junto al botón Recargar, la más nueva a la izquierda. Cada una es su propio lote:
   // la nueva no te saca de la que estás leyendo; aparece con su puntito y entras cuando quieras, justo donde te quedaste
   const lotesNav = $("#lotes"), ABIERTOS = "noticias_lotes_abiertos", LOTE = "noticias_lote";
   const vivoDe = () => (E.lotes || []).find((x) => x.vivo);
@@ -661,7 +678,7 @@
   function pintarLotes() {
     const l = E.lotes || [], abiertos = guarda.lee(ABIERTOS, []);
     lotesNav.hidden = !l.length || !!ajustes.ver;
-    lotesNav.replaceChildren(...l.map((x) => {
+    lotesNav.replaceChildren(...l.slice().reverse().map((x) => {
       const on = x.n === E.lote, nuevo = !x.vivo && !on && !abiertos.includes(x.n);
       const b = crea("button", [on ? "on" : "", x.vivo ? "vivo" : "", nuevo ? "nuevo" : ""].filter(Boolean).join(" "));
       b.type = "button"; b.dataset.n = x.n; b.setAttribute("aria-pressed", on ? "true" : "false");
@@ -671,8 +688,10 @@
       b.onclick = () => verLote(x.n);
       return b;
     }));
-    const on = lotesNav.querySelector(".on") || lotesNav.lastElementChild;
-    if (on && lotesNav.scrollWidth > lotesNav.clientWidth) lotesNav.scrollLeft = on.offsetLeft - lotesNav.clientWidth + on.offsetWidth + 8;
+    // Si no caben, se recorre hasta la que está leyendo (la nueva ya está a la vista, a la izquierda)
+    const on = lotesNav.querySelector(".on");
+    if (on && lotesNav.scrollWidth > lotesNav.clientWidth) { const a = lotesNav.getBoundingClientRect(), b = on.getBoundingClientRect(); if (b.left < a.left || b.right > a.right) lotesNav.scrollLeft += b.left - a.left - 8; }
+    else lotesNav.scrollLeft = 0;
     altoCabeza();
   }
   function verLote(n) {
@@ -1149,7 +1168,7 @@
   function horasTexto(a) { return aHora(a.hora1) + " y a las " + aHora(a.hora2); }
 
   async function pintarAvisos() {
-    const a = (E.yo && E.yo.avisos) || { resumen: 1, personas: 1, hora1: 480, hora2: 1140 };
+    const a = (E.yo && E.yo.avisos) || { resumen: 1, personas: 1, hora1: 600, hora2: 780 };
     const hero = $("#av-hero"), filas = $("#av-filas"), nota = $("#av-nota"), btn = $("#av-activar");
     const sub = await suscripcion();
     btn.hidden = false; btn.disabled = false;
@@ -1161,7 +1180,7 @@
       return;
     }
     hero.hidden = false; filas.hidden = true;
-    nota.textContent = "A las " + horasTexto(a) + ", cada una con lo esencial. Y al instante si sale algo de las personas que sigues.";
+    nota.textContent = "A las " + horasTexto(a) + ": la noticia que más te importa, con lo esencial. Si sale algo de las personas que sigues, va primero.";
     btn.textContent = "Activar avisos"; btn.onclick = activarAvisos;
     if (IOS && !COMO_APP) { nota.textContent = "En iPhone los avisos llegan a la app. Instálala primero en tu pantalla de inicio; toma diez segundos."; btn.textContent = "Ver cómo instalarla"; btn.onclick = () => panel("app"); }
     else if (!PUEDE_AVISAR) { nota.textContent = "Este navegador no recibe avisos. Ábrela en Chrome, Edge o Safari."; btn.hidden = true; }
@@ -1179,7 +1198,7 @@
       let sub = await r.pushManager.getSubscription();
       if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llaveDe(E.yo.llave) });
       const a = Object.assign({}, E.yo.avisos || {}, horas || {});
-      const res = await api("avisos", { sub: sub.toJSON(), zona: zona(), hora1: a.hora1 ?? 480, hora2: a.hora2 ?? 1140, resumen: 1, personas: a.personas ?? 1 });
+      const res = await api("avisos", { sub: sub.toJSON(), zona: zona(), hora1: a.hora1 ?? 600, hora2: a.hora2 ?? 780, resumen: 1, personas: a.personas ?? 1 });
       E.yo.avisos = res.avisos; ajustes.avisos = res.avisos; ponAjustes(); guarda.pon("noticias_avisos_aqui", true);
       aviso("Listo. Tus ciclos llegan a las " + horasTexto(res.avisos) + ".");
       return true;
@@ -1326,7 +1345,7 @@
   // Al volver a abrirla, todo lo que ya contestó está puesto: solo cambia lo que quiera, y cerrar no toca nada
   function abrirBienvenida(paso) {
     if (bien.open) return;
-    const a = (E.yo && E.yo.avisos) || { hora1: 480, hora2: 1140 };
+    const a = (E.yo && E.yo.avisos) || { hora1: 600, hora2: 780 };
     $("#b-texto").value = (E.yo && E.yo.gustos) || ""; $("#b-h1").value = aHora(a.hora1); $("#b-h2").value = aHora(a.hora2);
     horasB = { hora1: a.hora1, hora2: a.hora2 }; vioLugar = false;
     const yaContesto = !!(E.yo && (E.yo.propio || E.yo.lugar || (E.yo.medios || []).length || (E.yo.seguidas || []).length));
@@ -1346,7 +1365,7 @@
     if (!PUEDE_AVISAR) { b.hidden = true; nota.hidden = false; nota.textContent = "Este navegador no recibe avisos; tus noticias te esperan aquí."; return; }
     if (Notification.permission === "denied") { b.hidden = true; nota.hidden = false; nota.textContent = "Los avisos están bloqueados para esta página. Se pueden permitir en los ajustes del navegador."; }
   }
-  const horasDeB = () => { const h1 = aMin($("#b-h1").value), h2 = aMin($("#b-h2").value); return { hora1: h1 ?? 480, hora2: h2 ?? 1140 }; };
+  const horasDeB = () => { const h1 = aMin($("#b-h1").value), h2 = aMin($("#b-h2").value); return { hora1: h1 ?? 600, hora2: h2 ?? 780 }; };
   $("#b-avisos").onclick = async () => { if (await suscribir($("#b-avisos"), horasDeB())) horasB = horasDeB(); pintarAvisosB(); };
   async function terminarBienvenida() {
     USO.ev("bienvenida", "terminó", null, pasoB);
@@ -1511,7 +1530,7 @@
     if (alEntrar || DE_RECARGA || ajustes.ver || !restaurar()) await cargar(true);
     else if (hoy.length) { E.hoy = []; ponerArriba(hoy); }
     if (DE_RECARGA && !alEntrar) scrollTo(0, 0);
-    sondear(); cuidarAvisos(); pintarRed(); setTimeout(() => precargar(), 2500);
+    sondear(); cuidarAvisos(); pintarRed(); setTimeout(() => precargar(), 2500); setTimeout(recargaSola, 3500);
     if (hoja.open) panel(ajustes.panel);
     // La bienvenida nueva (con dónde vive): quien ya la había hecho entra directo a la pregunta nueva, con todo lo demás puesto
     if ((ajustes.bienvenida || 0) < VERSION_B && !lector.open && navigator.onLine) {
@@ -1527,7 +1546,7 @@
     else if (!ajustes.saludo && !E.yo.propio) { ajustes.saludo = true; ponAjustes(); suave(() => aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", () => abrirAjustes("gustos"))); }
     else if (!COMO_APP && (IOS || ANDROID) && !ajustes.invitoApp && ajustes.visitas >= 3) { ajustes.invitoApp = true; ponAjustes(); suave(() => aviso("Ten Noticias en tu pantalla de inicio.", "Cómo", () => abrirAjustes("app"))); }
     else if (E.yo.invitacion && E.yo.invitacion.codigo && !ajustes.invitoAmigos && ajustes.visitas >= 4) { ajustes.invitoAmigos = true; ponAjustes(); suave(() => aviso("¿Alguien más debería leer esto? Ya tienes tu liga para invitar.", "Ver mi liga", () => abrirAjustes("invitar"))); }
-    else if (COMO_APP && PUEDE_AVISAR && !ajustes.invitoAvisos && Notification.permission === "default") { ajustes.invitoAvisos = true; ponAjustes(); suave(() => aviso("¿Te llegan tus 3 noticias dos veces al día?", "Activar", () => abrirAjustes("avisos"))); }
+    else if (COMO_APP && PUEDE_AVISAR && !ajustes.invitoAvisos && Notification.permission === "default") { ajustes.invitoAvisos = true; ponAjustes(); suave(() => aviso("¿Te llega la noticia que más te importa, dos veces al día?", "Activar", () => abrirAjustes("avisos"))); }
   }
   registrar();
   let sesion = !!(window.LoginCT && LoginCT.pase && LoginCT.pase());

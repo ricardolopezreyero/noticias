@@ -491,12 +491,12 @@ async function api(req, env, ctx, url) {
     return json({ avisos: await avisosDe(env, quien.id) });
   }
 
-  // Uno de muestra, con sus tres noticias de este momento
+  // Uno de muestra: la que más le importa en este momento
   if (ruta === "avisos/prueba") {
     if (!(await gastar(env, quien.id + "#p", 10))) return json({ ok: false, tope: true });
     const llaves = await llavesDe(env), persona = await personaDe(env, quien.id), a = await avisosDe(env, quien.id), ahora = Date.now();
     let r = await mandarResumen(env, llaves, { quien: quien.id, gustos: persona?.gustos, perfil: persona?.perfil }, armarFeed, ahora, relojDe(a.zona, ahora).min, false);
-    if (!r.noticias) r = await avisarA(env, llaves, quien.id, { t: "Así te van a llegar", b: "Tus tres noticias, dos veces al día.", u: "/", e: "resumen" });
+    if (!r.noticias) r = await avisarA(env, llaves, quien.id, { t: "Así te van a llegar", b: "La que más te importa, dos veces al día.", u: "/", e: "resumen" });
     return json({ ok: r.enviados > 0, equipos: r.equipos || 0, ...(env.LOCAL === "1" ? { estados: r.estados, error: r.error } : {}) });
   }
 

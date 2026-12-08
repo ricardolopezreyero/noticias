@@ -3,6 +3,7 @@
 // y un solo recordatorio al día, a la hora en que esa persona suele leer y solo si hay algo que valga la pena.
 import { PORTADA, CORTE } from "./puntaje.js";
 import { llavesDe, avisarA } from "./empuje.js";
+const RECORDAR = false;   // Ricardo, 8-dic-2026: «solamente dos avisos al día»
 
 const DIA = 864e5;
 const fechaValida = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -73,6 +74,7 @@ export async function nuevasDeEquipo(env, equipo) {
 // solo si lleva al menos 2 días, hoy no ha leído, hay al menos 5 noticias nuevas para él, no es de noche
 // y no choca con su resumen (90 minutos antes o después)
 export async function recordarRachas(env, t = Date.now()) {
+  if (!RECORDAR) return 0;   // los únicos avisos son los dos del resumen
   const db = env.DB, ayer = new Date(t - DIA).toISOString().slice(0, 10), haceDos = new Date(t - 2 * DIA).toISOString().slice(0, 10);
   const r = await db.prepare(`SELECT r.quien, r.dias, r.dia, r.aviso, v.zona, v.hora1, v.hora2, v.resumen
       FROM rachas r JOIN avisos v ON v.quien = r.quien

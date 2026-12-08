@@ -6,6 +6,7 @@ import { leerFeed, claveTitulo, idDe } from "./rss.js";
 import { clavesDe, parecidas } from "./puntaje.js";
 import { fotoDe, descripcionDe, textoDe } from "./articulo.js";
 import { avisarA } from "./empuje.js";
+const AL_INSTANTE = false;   // Ricardo, 8-dic-2026: «solamente dos avisos al día»
 import { FOTO_SQL } from "./fotos.js";
 import { FIRMA_SQL, conFirma } from "./reporteros.js";
 import { avisoDeNoticia, cuerpoDe } from "./redaccion.js";
@@ -106,7 +107,8 @@ export async function revisarNombre(env, v, llaves) {
       if (recientes.some((r) => parecidas(k, r))) continue;
       recientes.push(k); frescas.push(f);
     }
-    if (frescas.length) {
+    // RLR · ya no se avisa al instante: lo de las personas que sigue entra en su aviso de las dos horas (avisos.js)
+    if (frescas.length && AL_INSTANTE) {
       const siguen = (await db.prepare("SELECT s.quien FROM seguidas s JOIN avisos a ON a.quien = s.quien AND a.personas = 1 WHERE s.clave = ? AND EXISTS (SELECT 1 FROM dispositivos d WHERE d.quien = s.quien) LIMIT 200").bind(v.clave).all()).results;
       const marca = db.prepare("INSERT OR IGNORE INTO avisadas (quien, art, creado) VALUES (?, ?, ?)");
       // El texto se redacta una vez por nota, aunque la sigan muchas personas

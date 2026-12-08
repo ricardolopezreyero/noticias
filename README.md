@@ -59,7 +59,7 @@ Cada noticia se guarda una sola vez para todos: imagen, título, descripción co
 
 ## Cada recarga, su lote
 
-Cada recarga que pide la persona es su propio lote. Arriba a la derecha (en el celular, en su propia fila) se ven las tres últimas y la que va corriendo.
+Cada recarga que pide la persona es su propio lote. Junto al botón Recargar (en el celular, en su propia fila) se ven las tres últimas y la que va corriendo, **la más nueva a la izquierda**. Al abrir la app (o volver después de 20 minutos), si su última recarga tiene más de 3 horas, sale una sola por lo nuevo, a lo más una por hora; no lo saca de lo que está leyendo.
 
 | Qué | Cómo |
 |---|---|
@@ -134,7 +134,7 @@ Cada cuenta tiene su código de invitación. Sale de su correo (las primeras let
 | **Quién invitó a quién** | `referidos`: la primera liga es la que cuenta, nunca la propia. Si una cuenta ya andaba por aquí antes de la liga, no cuenta como invitada. Al entrar con su cuenta, la invitación del equipo pasa a la cuenta. |
 | **Al compartir** | El botón Invitar comparte la liga. Las noticias compartidas también la llevan, al final del texto. |
 | **El tablero** | «Quién invita» (cuántos llegaron, cuántos tienen cuenta, cuántos volvieron) y «Quién llegó invitado». |
-| **Aviso al que invita** | Cuando alguien entra con su liga le llega un aviso («Alguien entró con tu liga», o el nombre si ya tiene cuenta), y otro cuando esa persona crea su cuenta. |
+| **Aviso al que invita** | Al abrir la app ve «Entraron N personas con tu liga». Ya no llega como notificación (solo hay dos avisos al día). |
 | **Invitar sube los límites** | Cada persona que llega con su liga le da 2 medios propios y 3 personas seguidas más (hasta 30 y 45 extra). Al abrir la app ve «Entraron N personas con tu liga…» una sola vez. |
 
 ## Lo que hace volver
@@ -143,7 +143,7 @@ Cada cuenta tiene su código de invitación. Sale de su correo (las primeras let
 |---|---|
 | **Racha** | Un día cuenta si abrió al menos una nota o vio diez tarjetas. Se ve en el saludo («llevas 6 días seguidos al día»), al terminar la lista y en un aviso corto el día que sube (`rachas`, `POST /api/racha`). Al entrar con cuenta se queda la más larga. |
 | **Número en el ícono** | Cuántas noticias nuevas pasan su corte desde la última vez que abrió (`GET /api/nuevas`, hasta 99). Se pone con cada aviso y cada hora en segundo plano donde el navegador lo permite; se borra al abrir la app. |
-| **Un recordatorio al día, bien puesto** | Solo si lleva 2 días o más, hoy no ha leído y hay al menos 5 noticias nuevas para él. Llega a la hora en que suele leer (la que más se repite en sus visitas), nunca de noche, nunca a 90 minutos de su resumen; si su hora pasó, a las 8 de la noche. Si la racha ya se rompió, no se le persigue. |
+| **Recordatorio de racha** | Apagado (`RECORDAR` en `src/racha.js`): solo hay dos avisos al día. La racha se sigue viendo en el saludo. |
 
 ## Fotos v2
 
@@ -175,8 +175,8 @@ Se guarda en la tabla `capas` (`src/capa.js`), una fila por persona; con cuenta 
 
 | Qué | Cómo |
 |---|---|
-| **Resumen** | El reloj de la casa corre cada cinco minutos. A cada quien le toca a sus dos horas, en su zona horaria; media hora antes, si tiene gustos propios, sale una búsqueda corta para que llegue fresco. Van las tres de mayor puntaje de las últimas 30 horas que no ha visto ni se le han avisado, de asuntos distintos si se puede. |
-| **Personas** | Cada nombre se vigila una sola vez para toda la casa, con el nombre completo entre comillas en dos buscadores de noticias. Lo que ya existía al seguirla se guarda sin avisar; lo nuevo se avisa al instante, una vez por historia aunque la cuenten varios medios, y solo si el nombre (o sus dos apellidos) viene en el titular o la entrada. |
+| **Resumen** | El reloj de la casa corre cada cinco minutos. Dos al día, a las **10:00 y 13:00** en su zona (se cambian en Ajustes → Avisos); media hora antes, si tiene gustos propios, sale una búsqueda corta para que llegue fresco. **Uno por vuelta**: si salió algo de una persona que sigue, ese; si no, la de mayor relevancia de las últimas 30 horas (72 si no hay) que no ha visto ni se le avisó: su puntaje más un empujón por parecerse (tema y medio) a lo que marcó con corazón. Dice cuántas más hay para él y tocarlo abre la app con esa y las dos siguientes arriba. Fuera de esas dos horas solo llega el aviso de la recarga que él mismo pidió. |
+| **Personas** | Cada nombre se vigila una sola vez para toda la casa, con el nombre completo entre comillas en dos buscadores de noticias. Lo que ya existía al seguirla se guarda sin avisar; lo nuevo entra en su próximo aviso de las dos horas (ya no al instante; `AL_INSTANTE` en `src/personas.js`), una vez por historia aunque la cuenten varios medios, y solo si el nombre (o sus dos apellidos) viene en el titular o la entrada. |
 | **Texto del aviso** | Se redacta una vez por noticia a partir de la nota completa: título informativo (sin preguntas ni intriga) y el dato central en una o dos oraciones, con el medio al final. Se guarda en `articulos.aviso`. Si el editor no contesta, va el titular y la descripción del medio, nunca un texto inventado. |
 | **Entrega** | Avisos web estándar (RFC 8291 y 8292), cifrados para cada equipo; la mitad privada de la llave vive en la bóveda de la cuenta. Solo se entrega a los servicios de aviso de los navegadores. |
 | **Topes** | 25 personas con cuenta (5 sin cuenta), 12 medios favoritos, hasta 8 equipos por persona, 10 avisos de prueba, 40 dictados y 20 archivos al día. |

@@ -1,11 +1,12 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
-// El resumen: dos avisos al día, a las horas que la persona eligió, con las tres noticias que más le importan.
+// El resumen: dos avisos al día (10:00 y 13:00 si no eligió otras horas), UNO por vuelta: la noticia que más le importa
+// según sus corazones y su feed. Nada más llega fuera de esas dos horas (ni personas al instante, ni rachas, ni invitaciones).
 import { avisarA } from "./empuje.js";
 import { avisoDeNoticia, cuerpoDe } from "./redaccion.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const HORA = 36e5;
-export const DE_CASA = { resumen: 1, personas: 1, hora1: 480, hora2: 1140, zona: "America/Monterrey" };
+export const DE_CASA = { resumen: 1, personas: 1, hora1: 600, hora2: 780, zona: "America/Monterrey" };
 const VENTANA = 120;   // minutos después de la hora en que todavía se manda (por si el reloj se saltó una vuelta)
 
 export const zonaValida = (z) => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return typeof z === "string" && z.length < 64; } catch { return false; } };
@@ -63,24 +64,40 @@ async function dePersonas(env, quien, ahora) {
     ORDER BY a.publicado DESC LIMIT 2`).bind(quien, ahora - 30 * HORA, ahora - 30 * HORA).all()).results;
 }
 
-// RLR · un aviso por noticia: el título correcto arriba y lo esencial abajo; se manda de la última a la primera
-// para que la más importante quede hasta arriba en el teléfono
+// Sus corazones: de qué temas y medios son las que marcó (las 300 más recientes), para subir lo que se les parece
+async function corazonesDe(env, quien) {
+  const r = (await env.DB.prepare("SELECT tema, dominio FROM senales WHERE quien = ? AND tipo = 1 ORDER BY creado DESC LIMIT 300").bind(quien).all().catch(() => ({ results: [] }))).results;
+  const tema = {}, medio = {};
+  for (const x of r) { if (x.tema) tema[x.tema] = (tema[x.tema] || 0) + 1; if (x.dominio) medio[x.dominio] = (medio[x.dominio] || 0) + 1; }
+  return { n: r.length, tema, medio };
+}
+
+// RLR · UN aviso por vuelta: la de máxima relevancia. Si salió algo de una persona que sigue, esa va; si no, la de mejor
+// puntaje para él, con un empujón para lo que se parece a lo que marcó con corazón. Tocarlo abre la app con esa y las
+// dos que siguen hasta arriba.
 export async function mandarResumen(env, llaves, fila, armarFeed, ahora, min, marcar = true) {
-  const tres = await tresDe(env, fila, armarFeed, ahora);
-  const personas = await dePersonas(env, fila.quien, ahora).catch(() => []);
-  const lista = personas.map((p) => ({ id: p.id, persona: p.nombre, foto: p.foto })).concat(tres.filter((f) => !personas.some((p) => p.id === f.id)).map((f) => ({ id: f.id, foto: f.foto })));
-  if (!lista.length) return { enviados: 0, noticias: 0 };
-  const textos = await Promise.all(lista.map((x) => avisoDeNoticia(env, x.id, x.persona || "").catch(() => null)));
-  let enviados = 0, equipos = 0, estados = [];
-  for (let i = lista.length - 1; i >= 0; i--) {
-    const x = textos[i]; if (!x) continue;
-    const r = await avisarA(env, llaves, fila.quien, { t: x.t, b: cuerpoDe(x), u: x.u, e: "n-" + lista[i].id, i: lista[i].foto ? "/foto/" + lista[i].id : "" }, { vigencia: 6 * 3600 });
-    enviados += r.enviados || 0; equipos = Math.max(equipos, r.equipos || 0); estados = estados.concat(r.estados || []);
-    if (!r.equipos) break;
-    if (i) await espera(1200);
-  }
-  if (marcar && enviados) await env.DB.batch(lista.map((x) => env.DB.prepare("INSERT OR IGNORE INTO avisadas (quien, art, creado) VALUES (?, ?, ?)").bind(fila.quien, x.id, ahora)));
-  return { enviados, equipos, estados, noticias: lista.length };
+  let perfil = null; try { perfil = JSON.parse(fila.perfil || "null"); } catch {}
+  const [r, personas, cor, ya] = await Promise.all([
+    armarFeed(env, { id: fila.quien, cuenta: true }, !!fila.gustos, perfil, { tono: "", temas: [], t0: ahora, desde: 0, n: 40, guardadas: false, porDia: true }),
+    dePersonas(env, fila.quien, ahora).catch(() => []),
+    corazonesDe(env, fila.quien),
+    env.DB.prepare("SELECT art FROM avisadas WHERE quien = ? AND creado > ?").bind(fila.quien, ahora - 96 * HORA).all().then((x) => new Set(x.results.map((y) => y.art))),
+  ]);
+  const nuevas = (h) => r.fichas.filter((f) => !f.visto && !ya.has(f.id) && f.p > ahora - h * HORA);
+  let libres = nuevas(30); if (!libres.length) libres = nuevas(72);   // si hoy no salió nada para él, lo mejor de estos días
+  const valor = (f) => (f.pts || 0) + (cor.n ? 14 * ((cor.tema[f.tema] || 0) / cor.n) + 10 * ((cor.medio[f.d] || 0) / cor.n) : 0);
+  const orden = libres.map((f) => ({ f, v: valor(f) })).sort((a, b) => b.v - a.v || b.f.p - a.f.p).map((x) => x.f);
+  const p = personas[0];
+  const mejor = p ? { id: p.id, persona: p.nombre, foto: p.foto } : orden[0] ? { id: orden[0].id, foto: orden[0].foto } : null;
+  if (!mejor) return { enviados: 0, noticias: 0 };
+  const x = await avisoDeNoticia(env, mejor.id, mejor.persona || "").catch(() => null);
+  if (!x) return { enviados: 0, noticias: 0 };
+  const siguen = orden.filter((f) => f.id !== mejor.id).slice(0, 2).map((f) => f.id);
+  const mas = Math.max(0, orden.length - (p ? 0 : 1));
+  const b = cuerpoDe(x) + (mas >= 2 ? (mas > 20 ? " · Y más de 20 para ti en tu feed." : ` · Y ${mas} más para ti en tu feed.`) : "");
+  const r2 = await avisarA(env, llaves, fila.quien, { t: x.t, b, u: "/?hoy=" + [mejor.id, ...siguen].join("."), e: "resumen", i: mejor.foto ? "/foto/" + mejor.id : "" }, { vigencia: 6 * 3600 });
+  if (marcar && r2.enviados) await env.DB.prepare("INSERT OR IGNORE INTO avisadas (quien, art, creado) VALUES (?, ?, ?)").bind(fila.quien, mejor.id, ahora).run();
+  return { enviados: r2.enviados || 0, equipos: r2.equipos || 0, estados: r2.estados || [], noticias: 1, titulo: x.t, cuerpo: b, liga: "/?hoy=" + [mejor.id, ...siguen].join(".") };
 }
 
 // RLR · la vuelta del reloj: a quién le toca su resumen ahora, y a quién hay que salir a buscarle noticias media hora antes
