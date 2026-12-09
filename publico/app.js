@@ -86,7 +86,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v25", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v26", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -1657,7 +1657,7 @@
   function pintarInvitar(fresco) {
     const v = (E.yo && E.yo.invitacion) || {}, hay = !!v.codigo;
     $("#inv-caja").hidden = !hay; $("#inv-botones").hidden = !hay; $("#inv-entrar").hidden = hay;
-    $("#inv-nota").textContent = hay ? "Comparte tu liga. Cada persona que entre con ella queda anotada como tu invitada." : "Entra con tu cuenta y te damos tu código para invitar. Es tuyo y no cambia.";
+    $("#inv-nota").textContent = hay ? "Comparte tu liga. Cada persona que entre con ella queda anotada como tu invitada." : "Haz login y te damos tu código para invitar. Es tuyo y no cambia.";
     if (hay) { $("#inv-codigo").textContent = v.codigo; $("#inv-liga").textContent = v.liga.replace(/^https:\/\//, ""); }
     const n = v.llegaron || 0, c = v.cuentas || 0;
     $("#inv-cuenta").hidden = !hay;
@@ -1879,7 +1879,7 @@
     }));
     $("#c-cuantas").textContent = cifra(n * s.porJuego) + " recargas";
     $("#c-monto").textContent = pesos(n * s.precio) + " MXN";
-    const p = $("#c-pagar"); if (!p.disabled) p.textContent = conSesion() ? "Pagar " + pesos(n * s.precio) : "Entra con Google para pagar";
+    const p = $("#c-pagar"); if (!p.disabled) p.textContent = conSesion() ? "Pagar " + pesos(n * s.precio) : "Login para pagar";
   }
   function abrirCompra(motivo) { if (saldo().libre) { aviso("La compra de recargas llega muy pronto. Por ahora, recarga cuanto quieras."); return; } motivoCompra = motivo || ""; juegos = 1; pintarCompra(); if (!compra.open) compra.showModal(); USO.ev("compra", "abrió" + (motivo ? " · " + motivo : "")); }
   compra.querySelector("[data-cerrar]").onclick = () => compra.close();

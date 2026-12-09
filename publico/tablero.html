@@ -145,7 +145,7 @@ addEventListener("DOMContentLoaded", () => {
   async function cargar() {
     try { datos = await pedir("dias=" + dias); pintar(); }
     catch (e) {
-      if (e.codigo === "entra") estado("Entra con tu cuenta", "Este tablero es privado. Toca el botón de arriba a la derecha para entrar.");
+      if (e.codigo === "entra") estado("Haz login", "Este tablero es privado. Toca «Login», arriba a la derecha.");
       else if (e.codigo === "no") estado("Este tablero es privado", "Tu cuenta no tiene acceso.");
       else estado("No se pudo cargar", "Revisa la conexión e intenta otra vez.");
     }
