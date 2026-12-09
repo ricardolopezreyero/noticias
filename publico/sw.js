@@ -1,6 +1,6 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-23";
-const BASE = ["/", "/app.css?v=21", "/app.js?v=22", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
+const VERSION = "noticias-24";
+const BASE = ["/", "/app.css?v=22", "/app.js?v=23", "/marca.svg", "/marca-claro.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
 // Lo descargado para leer sin internet sobrevive a las versiones nuevas de la app
 const FOTOS = "noticias-fotos", NOTAS = "noticias-notas", FUERA = "noticias-fuera", QUEDAN = [VERSION, FOTOS, NOTAS, FUERA, "noticias-equipo"];
 const TOPE = { [FOTOS]: 420, [NOTAS]: 420 };
@@ -36,8 +36,8 @@ self.addEventListener("fetch", (e) => {
   if (r.mode === "navigate") { e.respondWith(redOGuardada(r, VERSION, 3500, "/").then((res) => res || caches.match("/"))); return; }
   if (u.pathname.startsWith("/foto/") || u.pathname.startsWith("/medio/") || u.pathname.startsWith("/firma/")) {
     e.respondWith(caches.open(FOTOS).then(async (x) => {
-      // La original y la de la casa (?m=1) se guardan aparte: el botón de la tarjeta cambia entre las dos
-      const llave = u.pathname + (u.searchParams.get("m") === "1" ? "?m=1" : "");
+      // La original, la de la casa (?m=1) y cada foto de la galería (?n=…) se guardan aparte
+      const llave = u.pathname + (u.searchParams.get("m") === "1" ? "?m=1" : u.searchParams.get("n") ? "?n=" + u.searchParams.get("n") : "");
       const ya = await x.match(llave); if (ya) return ya;
       const res = await fetch(r);
       if (res.ok) { x.put(llave, res.clone()); recortar(FOTOS); }

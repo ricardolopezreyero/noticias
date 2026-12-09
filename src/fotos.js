@@ -1,16 +1,16 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
-// Fotos v2: la casa controla cómo se ve cada tarjeta.
-// 1) Se busca una versión más grande de la misma foto (la del medio en su tamaño completo o la de su página).
-// 2) Una revisión con visión mira la foto: qué tan nítida está, si hay personas, qué es y dónde está lo importante.
-// 3) Factor de decisión: si la del autor ya es buena, se respeta tal cual (solo se centra). Si no:
-//    con personas, se mejora la misma foto (más nítida, sin inventar caras); sin personas, se recrea igualita en alta;
-//    si lo que traía era un logo o un texto (o nada), y es de ciencia o tecnología, se hace una ilustración.
+// Fotos v3: la foto de la nota siempre manda.
+// 1) Se busca la foto del medio en su mejor tamaño: la del feed, sus versiones grandes y, si no trae, la de su página.
+// 2) Una revisión con visión mira la foto: qué tan nítida está y dónde está lo importante (para centrarla).
+// 3) Si la del medio ya se ve bien, se respeta tal cual. Si es chica o borrosa, se amplía la misma foto (sin inventar nada).
+//    Solo cuando la nota de verdad no trae ninguna, y es de ciencia o tecnología, se hace una ilustración.
+// 4) Las demás fotos que el medio puso dentro de la nota se guardan como galería (hasta cuatro más).
 // Siempre se puede volver a la original con un botón en la tarjeta.
 import { CORTE } from "./puntaje.js";
 import { bajar } from "./fuentes.js";
-import { fotoDe } from "./articulo.js";
+import { fotoDe, fotoDeclarada, fotosDe } from "./articulo.js";
 
-const DIA = 864e5, TOPE_DIA = 400, POR_VUELTA = 3;
+const DIA = 864e5, TOPE_DIA = 400, POR_VUELTA = 3, GALERIAS_POR_VUELTA = 6, EXTRAS = 4;
 const VISION = "@cf/meta/llama-4-scout-17b-16e-instruct", PINTOR = "@cf/black-forest-labs/flux-2-klein-9b";
 const NAVEGADOR = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 // Donde «cosas extrañas» se ven mejor con detalle: ahí sí se ilustra cuando no hay foto que sirva
@@ -38,16 +38,16 @@ export function variantes(u) {
   return out;
 }
 
-export async function traer(u, ms = 7000) {
+export async function traer(u, ms = 7000, tope = 9_000_000) {
   let x; try { x = new URL(u); } catch { return null; }
   if (!/^https?:$/.test(x.protocol)) return null;
   x.protocol = "https:";
-  const r = await fetch(x.toString(), { headers: { "user-agent": NAVEGADOR, accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8" }, signal: AbortSignal.timeout(ms), cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
+  const r = await fetch(x.toString(), { headers: { "user-agent": NAVEGADOR, accept: "image/webp,image/png,image/jpeg,image/*;q=0.8" }, signal: AbortSignal.timeout(ms), cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
   if (!r?.ok) return null;
   const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(tipo)) return null;
   const b = await r.arrayBuffer().catch(() => null);
-  return b && b.byteLength > 500 && b.byteLength < 9_000_000 ? b : null;
+  return b && b.byteLength > 500 && b.byteLength < tope ? b : null;
 }
 
 const flujo = (b) => new Response(b).body;
@@ -66,20 +66,54 @@ function base64(b) {
 const deBase64 = (s) => Uint8Array.from(atob(s.replace(/^data:[^,]+,/, "")), (c) => c.charCodeAt(0));
 
 // La foto más grande que se encuentre de la misma nota
-async function mejorFuente(env, art) {
+async function mejorFuente(env, art, html) {
   const vistas = [];
   const prueba = async (u) => { if (!u || vistas.some((v) => v.u === u)) return; const b = await traer(u); if (!b) return; const m = await medidas(env, b); if (m) vistas.push({ u, b, ...m }); };
-  await prueba(art.imagen);
-  for (const v of variantes(art.imagen)) await prueba(v);
+  const conVariantes = async (u) => { if (!u) return; await prueba(u); for (const v of variantes(u)) await prueba(v); };
+  await conVariantes(art.imagen);
   const ancho = () => Math.max(0, ...vistas.map((v) => Math.min(v.w, v.h * 1.6)));
-  // Si aún queda chica, la de la página de la nota (la que el medio eligió para compartir)
-  if (ancho() < 900 && !/(^|\.)news\.google\.com$/i.test(art.dominio || "")) {
-    const html = await bajar(art.url, 6500, 450_000).catch(() => "");
-    const og = html ? fotoDe(html, art.url) : "";
-    if (og) { await prueba(og); for (const v of variantes(og)) await prueba(v); }
+  // Si no trae o queda chica, la de la página de la nota: la que el medio eligió para compartir, la que declara en sus datos…
+  if (ancho() < 900 && html) {
+    await conVariantes(fotoDe(html, art.url));
+    if (!vistas.length) await conVariantes(fotoDeclarada(html, art.url));
+    // …y, si ni así, la primera foto de verdad dentro del texto
+    if (!vistas.length) for (const f of fotosDe(html, art.url).slice(0, 3)) { await prueba(f.u); if (ancho() >= 500) break; }
   }
   if (!vistas.length) return null;
   return vistas.sort((a, b) => Math.min(b.w, b.h * 1.6) - Math.min(a.w, a.h * 1.6))[0];
+}
+
+// RLR · la galería: las demás fotos que el medio puso dentro de la nota, medidas una por una.
+// Dos ligas a la misma foto (en otro tamaño) cuentan como una sola.
+export function llaveFoto(u) {
+  try {
+    const x = new URL(u), partes = decodeURIComponent(x.pathname).toLowerCase().replace(/-\d{2,4}x\d{2,4}(?=\.\w+$)/, "").replace(/-scaled(?=\.\w+$)/, "").replace(/(\.(?:jpe?g|png|webp|avif))[^/]+$/, "$1").split("/").filter(Boolean);
+    const archivo = partes.pop() || "";
+    // Medios que nombran el archivo por su tamaño (…/foto-3/1366_2000.jpeg): la foto es la carpeta
+    if (/^[\dx_-]+\.\w+$/.test(archivo) || archivo.replace(/\.\w+$/, "").length < 6) return x.hostname + "/" + (partes.pop() || "") + (/^[\dx_-]+\.\w+$/.test(archivo) ? "" : "/" + archivo);
+    return archivo;
+  } catch { return u; }
+}
+async function huella(b) { const h = new Uint8Array(await crypto.subtle.digest("SHA-1", b)); let s = ""; for (let i = 0; i < 8; i++) s += h[i].toString(16).padStart(2, "0"); return s; }
+
+export async function galeria(env, html, art, portada) {
+  if (!html) return [];
+  const vistos = new Set(), bytes = new Set(), out = [];
+  for (const u of [portada?.u, art.imagen, fotoDe(html, art.url), fotoDeclarada(html, art.url)]) if (u) vistos.add(llaveFoto(u));
+  if (portada?.b) bytes.add(await huella(portada.b));
+  let intentos = 0;
+  for (const f of fotosDe(html, art.url)) {
+    if (out.length >= EXTRAS || intentos >= 7) break;
+    const k = llaveFoto(f.u); if (vistos.has(k)) continue; vistos.add(k);
+    intentos++;
+    let u = f.u, b = await traer(u, 5000, 4_500_000), m = b && await medidas(env, b);
+    // Si la del texto viene chica, se pide su versión grande
+    if (!m || m.w < 900) for (const v of variantes(f.u)) { const b2 = await traer(v, 5000, 4_500_000), m2 = b2 && await medidas(env, b2); if (m2 && (!m || m2.w > m.w)) { u = v; b = b2; m = m2; break; } }
+    if (!m || m.w < 600 || m.h < 320 || m.w / m.h > 2.6 || m.w / m.h < 0.65) continue;
+    const h = await huella(b); if (bytes.has(h)) continue; bytes.add(h);
+    out.push({ u, w: m.w, h: m.h });
+  }
+  return out;
 }
 
 const ESQUEMA = {
@@ -139,42 +173,28 @@ export async function mejorar(env, b, w) {
 
 async function procesar(env, art) {
   const info = { t: Date.now() };
-  const fuente = art.imagen ? await mejorFuente(env, art).catch(() => null) : null;
-  // La nota no trae foto que se pueda bajar: solo se ilustra lo de ciencia y tecnología; lo demás queda con su color
+  const html = /(^|\.)news\.google\.com$/i.test(art.dominio || "") ? "" : await bajar(art.url, 7000, 900_000).catch(() => "");
+  const fuente = await mejorFuente(env, art, html).catch(() => null);
+  // La nota de verdad no trae foto que se pueda bajar: solo se ilustra lo de ciencia y tecnología; lo demás queda con su color
   if (!fuente) {
-    if (!TEMAS_ILUSTRABLES.has(art.tema) || (art.calidad ?? 0) < 6) return { v: 0, info: { ...info, por: "sin foto" } };
+    if (!TEMAS_ILUSTRABLES.has(art.tema) || (art.calidad ?? 0) < 6) return { v: 0, fotos: [], info: { ...info, por: "sin foto" } };
     const pintada = await pintar(env, ilustracion(art), null);
-    return pintada ? { v: 5, c: "50,50", jpg: await aJpeg(env, pintada, { width: 1280 }), info: { ...info, por: "ilustración sin foto" } } : { v: 0, info };
+    return pintada ? { v: 5, c: "50,50", fotos: [], jpg: await aJpeg(env, pintada, { width: 1280 }), info: { ...info, por: "ilustración sin foto" } } : { v: 0, fotos: [], info };
   }
-  if (fuente.u !== art.imagen) info.antes = art.imagen;
-  info.w = fuente.w; info.h = fuente.h;
+  const fotos = await galeria(env, html, art, fuente).catch(() => []);
+  if (fuente.u !== art.imagen) info.antes = art.imagen || "";
+  info.w = fuente.w; info.h = fuente.h; if (fotos.length) info.mas = fotos.length;
   const chica = await aJpeg(env, fuente.b, { width: 511, height: 511, fit: "scale-down" }, 82);
   const rev = await revisar(env, chica).catch(() => null);
-  if (!rev) return { v: 1, imagen: fuente.u, info: { ...info, por: "sin revisión" } };
+  if (!rev) return { v: 1, imagen: fuente.u, fotos, info: { ...info, por: "sin revisión" } };
   const factor = factorDe(fuente.w, fuente.h, rev), c = rev.cx + "," + rev.cy;
   Object.assign(info, { factor, nitidez: rev.nitidez, tipo: rev.tipo, personas: rev.personas });
-  // La del autor ya está bien: se respeta, solo se centra
-  if (factor >= 68) return { v: 1, imagen: fuente.u, c, info };
-  const ancho = Math.min(fuente.w, fuente.h * 1.6), queda = { v: 1, imagen: fuente.u, c, info };
-  const mejorada = async () => { const jpg = await mejorar(env, fuente.b, fuente.w).catch(() => null); return jpg ? { v: 2, imagen: fuente.u, c, jpg, info } : queda; };
-  // Un logo, un texto o una captura chicos o borrosos no dicen nada de la nota: en ciencia y tecnología se ilustra.
-  // Si se ven bien (una foto profesional de una marca, por ejemplo), son del autor y se quedan.
-  if (["logo", "texto", "captura"].includes(rev.tipo)) {
-    if (rev.personas || !TEMAS_ILUSTRABLES.has(art.tema) || factorDe(fuente.w, fuente.h, rev, true) >= 60) return queda;
-    const pintada = await pintar(env, ilustracion(art), null).catch(() => null);
-    return pintada ? { v: 4, imagen: fuente.u, c: "50,50", jpg: await aJpeg(env, pintada, { width: 1280 }), info } : queda;
-  }
-  // Ya es grande: lo que le falte de nitidez no lo arregla nada sin inventar; se respeta
-  if (ancho >= 1100) return queda;
-  // Con personas nunca se recrea una cara, y un gráfico o un mapa traen datos y letras que no se deben inventar:
-  // se mejora la misma imagen (más grande y nítida). Igual si es tan chica que recrearla sería imaginarla.
-  if (rev.personas || rev.tipo === "grafico" || ancho < 320) return ancho >= 150 ? mejorada() : queda;
-  // Sin personas: la misma foto, recreada en alta definición, con la misma composición
-  const rara = TEMAS_ILUSTRABLES.has(art.tema);
-  const prompt = `Recreate image 0 as the same photograph in high definition: same subject, same composition and framing, same colors and lighting. ${rev.escena} Sharp focus, crisp fine detail${rara ? ", rich scientific and technical detail" : ""}, photorealistic, natural. No text, no letters, no watermark, no logos, no borders.`;
-  const pintada = await pintar(env, prompt, chica).catch(() => null);
-  if (!pintada) return mejorada();
-  return { v: 3, imagen: fuente.u, c, jpg: await aJpeg(env, pintada, { width: 1280 }), info };
+  const ancho = Math.min(fuente.w, fuente.h * 1.6), queda = { v: 1, imagen: fuente.u, c, fotos, info };
+  // La del medio ya se ve bien, o ya es grande (lo que le falte de nitidez no se arregla sin inventar): se respeta, solo se centra
+  if (factor >= 68 || ancho >= 1100 || ancho < 150) return queda;
+  // Chica o borrosa: la misma foto, más grande y nítida. Nunca se recrea ni se cambia por otra.
+  const jpg = await mejorar(env, fuente.b, fuente.w).catch(() => null);
+  return jpg ? { v: 2, imagen: fuente.u, c, fotos, jpg, info } : queda;
 }
 
 function ilustracion(art) {
@@ -184,6 +204,31 @@ function ilustracion(art) {
 // RLR · cada vuelta del reloj revisa unas cuantas de las que están saliendo en el feed (las más nuevas primero), con tope diario
 export async function mejorarFotos(env, n = POR_VUELTA) {
   if (!env.IMAGES || !env.FOTOS) return 0;
+  const hechas = await fotosNuevas(env, n).catch(() => 0);
+  await galeriasPendientes(env).catch(() => 0);
+  return hechas;
+}
+
+// Las notas que ya tenían su foto desde antes: solo se les busca la galería (no gasta revisión ni ampliación)
+export async function galeriasPendientes(env, n = GALERIAS_POR_VUELTA) {
+  const db = env.DB;
+  const r = await db.prepare(`SELECT a.id, a.url, a.imagen, a.dominio FROM articulos a
+      WHERE a.fotos IS NULL AND a.imagen IS NOT NULL AND a.imagen <> '' AND a.titulo IS NOT NULL AND a.creado > ? AND COALESCE(a.foto_v, 1) >= 1
+        AND a.dominio NOT LIKE '%news.google.com'
+        AND EXISTS (SELECT 1 FROM afinidad s WHERE s.art = a.id AND COALESCE(s.fino, s.puntaje) >= ?)
+      ORDER BY a.creado DESC LIMIT ?`).bind(Date.now() - 2 * DIA, CORTE, n).all();
+  if (!r.results.length) return 0;
+  await db.batch(r.results.map((a) => db.prepare("UPDATE articulos SET fotos = '[]' WHERE id = ? AND fotos IS NULL").bind(a.id)));
+  const listas = await Promise.all(r.results.map(async (a) => {
+    const html = await bajar(a.url, 7000, 900_000).catch(() => "");
+    return { id: a.id, fotos: await galeria(env, html, a, { u: a.imagen }).catch(() => []) };
+  }));
+  const con = listas.filter((x) => x.fotos.length);
+  if (con.length) await db.batch(con.map((x) => db.prepare("UPDATE articulos SET fotos = ? WHERE id = ?").bind(JSON.stringify(x.fotos), x.id)));
+  return r.results.length;
+}
+
+async function fotosNuevas(env, n) {
   const db = env.DB, dia = new Date().toISOString().slice(0, 10);
   const uso = await db.prepare("SELECT n FROM fotos_uso WHERE dia = ?").bind(dia).first().catch(() => null);
   if ((uso?.n || 0) >= TOPE_DIA) return 0;
@@ -201,8 +246,8 @@ export async function mejorarFotos(env, n = POR_VUELTA) {
       try { await env.FOTOS.put(llaveMejorada(a.id), res.jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } }); }
       catch { res = { v: res.imagen ? 1 : 0, imagen: res.imagen, c: res.c, info: { ...res.info, error: "r2" } }; }
     }
-    await db.prepare("UPDATE articulos SET foto_v = ?, foto_c = ?, foto_info = ?, imagen = COALESCE(NULLIF(?, ''), imagen) WHERE id = ?")
-      .bind(res.v, res.c || null, JSON.stringify(res.info || {}), res.imagen || "", a.id).run();
+    await db.prepare("UPDATE articulos SET foto_v = ?, foto_c = ?, foto_info = ?, imagen = COALESCE(NULLIF(?, ''), imagen), fotos = ? WHERE id = ?")
+      .bind(res.v, res.c || null, JSON.stringify(res.info || {}), res.imagen || "", JSON.stringify(res.fotos || []), a.id).run();
     return res.v;
   }));
   const cuenta = (v) => hechos.filter((x) => (Array.isArray(v) ? v.includes(x) : x === v)).length;
@@ -213,4 +258,5 @@ export async function mejorarFotos(env, n = POR_VUELTA) {
 }
 
 // La columna que viaja a las tarjetas: 0 sin foto, 1 la del autor, 2-5 la de la casa (y su centro)
-export const FOTO_SQL = "CASE WHEN a.foto_v >= 2 THEN a.foto_v WHEN a.imagen IS NOT NULL AND a.imagen <> '' THEN 1 ELSE 0 END AS foto, a.foto_c AS fc";
+// fn = cuántas fotos más trae la nota (la galería)
+export const FOTO_SQL = "CASE WHEN a.foto_v >= 2 THEN a.foto_v WHEN a.imagen IS NOT NULL AND a.imagen <> '' THEN 1 ELSE 0 END AS foto, a.foto_c AS fc, CASE WHEN a.fotos IS NOT NULL AND a.fotos <> '[]' THEN json_array_length(a.fotos) ELSE 0 END AS fn";

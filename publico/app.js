@@ -84,7 +84,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v22", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v23", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -209,6 +209,41 @@
     b.title = orig ? "Ver la versión de Noticias" : "Ver la foto original del medio";
     b.setAttribute("aria-label", b.title); b.classList.toggle("orig", orig);
   }
+  // RLR · la galería: cuando la nota trae más fotos, la portada se vuelve un carrusel con puntitos.
+  // Se desliza con el dedo; en computadora salen flechas al pasar el cursor. Las demás fotos se piden hasta que hacen falta.
+  const veGalerias = "IntersectionObserver" in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { veGalerias.unobserve(e.target); e.target._pide && e.target._pide(1); } }, { rootMargin: "300px" }) : null;
+  function galeriaEn(caja, f, portada) {
+    caja.querySelectorAll(".puntos,.g-fl").forEach((x) => x.remove()); caja.classList.remove("otra", "con-mas", "al-inicio", "al-final");
+    const vieja = caja.querySelector(".tira"); if (vieja) { vieja.replaceWith(portada); }
+    if (!f.foto || !f.fn || !portada.parentNode) return;
+    const tira = crea("div", "tira"); tira.setAttribute("role", "group"); tira.setAttribute("aria-label", "Fotos de la noticia");
+    portada.replaceWith(tira); tira.append(portada);
+    const puntos = crea("div", "puntos"); puntos.setAttribute("aria-hidden", "true"); puntos.append(crea("i", "on"));
+    for (let k = 1; k <= Math.min(f.fn, 4); k++) {
+      const img = new Image(); img.alt = ""; img.decoding = "async"; img.className = "mas"; img.dataset.src = "/foto/" + f.id + "?n=" + k;
+      const fuera = () => { const i = [...tira.children].indexOf(img); img.remove(); puntos.children[i]?.remove(); if (tira.children.length < 2) { puntos.remove(); caja.querySelectorAll(".g-fl").forEach((x) => x.remove()); caja.classList.remove("con-mas", "otra"); } marca(); };
+      img.onload = () => { if (img.naturalWidth < 300) fuera(); else img.classList.add("ya"); };
+      img.onerror = fuera;
+      tira.append(img); puntos.append(crea("i"));
+    }
+    const va = () => Math.max(0, Math.min(tira.children.length - 1, Math.round(tira.scrollLeft / (tira.clientWidth || 1))));
+    const pide = (k) => { const img = tira.children[k]; if (img && img.dataset.src) { img.src = img.dataset.src; delete img.dataset.src; } };
+    let vista = false;
+    function marca() {
+      const k = va(); [...puntos.children].forEach((p, i) => p.classList.toggle("on", i === k));
+      caja.classList.toggle("otra", k > 0); caja.classList.toggle("al-inicio", k === 0); caja.classList.toggle("al-final", k >= tira.children.length - 1);
+      pide(k); pide(k + 1);
+      if (k > 0 && !vista) { vista = true; USO.ev("foto", "galería", f.id); }
+    }
+    tira.addEventListener("scroll", marca, { passive: true });
+    const flecha = (paso, nombre) => { const b = crea("button", "g-fl " + (paso < 0 ? "g-ant" : "g-sig")); b.type = "button"; b.title = nombre; b.setAttribute("aria-label", nombre); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (paso < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7") + '"/></svg>';
+      b.onclick = (ev) => { ev.stopPropagation(); ev.preventDefault(); pide(va() + paso); tira.scrollTo({ left: (va() + paso) * tira.clientWidth, behavior: "smooth" }); }; return b; };
+    caja.append(puntos, flecha(-1, "Foto anterior"), flecha(1, "Foto siguiente")); caja.classList.add("con-mas", "al-inicio");
+    // La segunda foto se pide cuando la tarjeta ya está cerca de verse (o al tocarla), para que deslizar no espere
+    tira._pide = pide; if (veGalerias) veGalerias.observe(tira); else pide(1);
+    caja.addEventListener("pointerenter", () => pide(1), { once: true });
+  }
+
   // RLR · el reportero de la nota (cuando el medio lo firma): su cara y su nombre, que llevan a su página con todo lo que ha escrito
   function firmaDe(f) {
     if (!f.as || !f.au) return null;
@@ -223,7 +258,7 @@
   }
   function fotoDe(f, perezosa) {
     const caja = crea("div", "foto");
-    const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector("img")?.remove(); caja.querySelector(".v-foto")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", f.persona ? f.por.split(" · ")[0] : (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
+    const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector(".tira")?.remove(); caja.querySelectorAll(".puntos,.g-fl").forEach((x) => x.remove()); caja.classList.remove("con-mas", "otra"); caja.querySelector("img")?.remove(); caja.querySelector(".v-foto")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", f.persona ? f.por.split(" · ")[0] : (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
     if (f.foto) {
       const img = new Image(); img.alt = ""; img.decoding = "async"; if (perezosa) img.loading = "lazy";
       img.onload = () => { if (img.naturalWidth < 80) sinFoto(); else img.classList.add("ya"); };
@@ -237,6 +272,7 @@
         caja.append(b);
       }
       pintarFoto(caja, f);
+      galeriaEn(caja, f, img);
     } else sinFoto();
     // (Sin etiqueta de «Buena noticia»: eso ya lo dice el filtro de arriba)
     if (f.pts) { const p = crea("span", "pts" + (f.pts >= 85 ? " alto" : "")); p.title = "Puntaje para ti: " + f.pts + " de 100"; p.append(crea("b", "", String(f.pts)), " pts"); caja.append(p); }
@@ -478,6 +514,7 @@
     E.abierta = id; USO.pausa(); USO.s.lector++; USO.ev("lector", f.t, id, E.fichas.indexOf(f));
     const foto = $("#l-foto"), img = $("#l-img");
     foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { if (/\?m=1$/.test(img.src) && f.foto <= 4) img.src = "/foto/" + f.id; else foto.hidden = true; }; img.style.objectPosition = ""; img.src = urlFoto(f); centrar(img, f); }
+    galeriaEn(foto, f, img);
     fuenteDe(f, $("#l-fuente")); metaDe(f, $("#l-meta"));
     $("#l-titulo").textContent = f.t; $("#l-resumen").textContent = f.r || ""; { const c = $("#l-firma"), x = firmaDe(f); c.textContent = ""; if (x) c.append(x); c.hidden = !x; }
     $("#l-dato").hidden = true; $("#l-porque").hidden = true;

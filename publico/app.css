@@ -662,3 +662,25 @@ body.con-voz{padding-bottom:96px}
   .voz-b{width:40px}
   .voz-foto{width:38px;height:38px}
 }
+
+/* RLR · la galería de la nota: carrusel con puntitos */
+div.foto .tira,.l-foto .tira{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+div.foto .tira::-webkit-scrollbar,.l-foto .tira::-webkit-scrollbar{display:none}
+div.foto .tira img,.l-foto .tira img{flex:0 0 100%;width:100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.ficha:hover div.foto .tira img{transform:none}
+.l-foto{position:relative}
+.l-foto .tira img.mas{opacity:0;transition:opacity .3s}.l-foto .tira img.mas.ya{opacity:1}
+.puntos{position:absolute;left:0;right:0;bottom:11px;z-index:2;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.puntos i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 .5px rgba(0,0,0,.25),0 1px 4px rgba(0,0,0,.45);transition:transform .2s,background .2s}
+.puntos i.on{background:#fff;transform:scale(1.35)}
+.g-fl{position:absolute;top:50%;z-index:2;width:34px;height:34px;margin-top:-17px;border:0;border-radius:50%;background:rgba(11,12,16,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;display:none;place-items:center;opacity:0;transition:opacity .15s,background .15s}
+.g-fl svg{width:16px;height:16px;stroke-width:2.4}
+.g-ant{left:10px}.g-sig{right:10px}
+.g-fl:hover{background:rgba(11,12,16,.85)}
+@media (hover:hover) and (pointer:fine){
+  .g-fl{display:grid}
+  .con-mas:hover .g-fl,.g-fl:focus-visible{opacity:1}
+  .con-mas.al-inicio .g-ant,.con-mas.al-final .g-sig{opacity:0;pointer-events:none}
+}
+/* En las demás fotos no aplica el botón de «Original / Mejorada»: es solo de la portada */
+.foto.otra .v-foto{display:none}

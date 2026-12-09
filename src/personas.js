@@ -179,7 +179,7 @@ export async function feedPersonas(env, quien, desde, n) {
     FROM seguidas s JOIN menciones m ON m.clave = s.clave AND m.vale = 1 JOIN articulos a ON a.id = m.art
     LEFT JOIN afinidad u ON u.art = a.id AND u.quien = s.quien
     WHERE s.quien = ? AND COALESCE(u.voto, 0) >= 0 GROUP BY a.id ORDER BY a.publicado DESC LIMIT ? OFFSET ?`).bind(quien, n + 1, desde).all();
-  const fichas = r.results.slice(0, n).map((a) => conFirma({ id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts: 0, por: String(a.quienes || "").split(",").join(" · "), medios: 1, persona: 1 }, a.firma));
+  const fichas = r.results.slice(0, n).map((a) => conFirma({ id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts: 0, por: String(a.quienes || "").split(",").join(" · "), medios: 1, persona: 1 }, a.firma));
   return { fichas, sigue: r.results.length > n };
 }
 

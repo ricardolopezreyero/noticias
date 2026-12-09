@@ -180,7 +180,7 @@ async function fichasDeCorte(env, yo, pagina) {
   const porId = new Map(det.results.map((x) => [x.id, x]));
   return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 }, a.firma);
+    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 }, a.firma);
   }).filter(Boolean);
 }
 
@@ -195,7 +195,7 @@ async function fichasDe(env, quien, ids) {
   const porId = new Map(r.results.map((x) => [x.id, x]));
   return ids.map((id) => porId.get(id)).filter(Boolean).map((a) => {
     const suya = a.pu != null && a.pu > 0, base = suya ? a.pu : a.pp;
-    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
+    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
       pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1, ...conFirma({}, a.firma) };
   });
 }
@@ -302,13 +302,18 @@ async function foto(req, env, ctx, url) {
     const o = await env.FOTOS.get(llaveMejorada(id));
     if (o) return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", etag: o.httpEtag, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
   }
-  const llave = new Request(url.origin + "/foto/" + id), cache = caches.default;
+  // ?n=1…: las demás fotos de la nota (la galería), en su orden
+  const n = Math.floor(Number(url.searchParams.get("n")) || 0);
+  if (n < 0 || n > 8) return nada();
+  const llave = new Request(url.origin + "/foto/" + id + (n ? "?n=" + n : "")), cache = caches.default;
   const guardada = await cache.match(llave);
   if (guardada) return guardada;
-  const a = await env.DB.prepare("SELECT imagen FROM articulos WHERE id = ?").bind(id).first();
-  if (!a?.imagen) return nada();
+  const a = await env.DB.prepare(n ? "SELECT fotos FROM articulos WHERE id = ?" : "SELECT imagen FROM articulos WHERE id = ?").bind(id).first();
+  let liga = a?.imagen || "";
+  if (n) { try { liga = JSON.parse(a?.fotos || "[]")[n - 1]?.u || ""; } catch { liga = ""; } }
+  if (!liga) return nada();
   let u;
-  try { u = new URL(a.imagen); } catch { return nada(); }
+  try { u = new URL(liga); } catch { return nada(); }
   if (!/^https?:$/.test(u.protocol)) return nada();
   u.protocol = "https:";
   if (/(^|\.)bing\.(com|net)$/i.test(u.hostname) && u.pathname === "/th") { u.searchParams.set("w", "800"); u.searchParams.set("h", "500"); u.searchParams.set("c", "14"); u.searchParams.set("rs", "2"); }

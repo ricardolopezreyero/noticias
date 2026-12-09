@@ -157,19 +157,22 @@ Cada cuenta tiene su código de invitación. Sale de su correo (las primeras let
 | **Número en el ícono** | Cuántas noticias nuevas pasan su corte desde la última vez que abrió (`GET /api/nuevas`, hasta 99). Se pone con cada aviso y cada hora en segundo plano donde el navegador lo permite; se borra al abrir la app. |
 | **Recordatorio de racha** | Apagado (`RECORDAR` en `src/racha.js`): solo hay dos avisos al día. La racha se sigue viendo en el saludo. |
 
-## Fotos v2
+## Fotos v3: la foto de la nota manda
 
-Cada foto que va a salir en el feed pasa por un factor de decisión (cron, 3 por vuelta, tope de 400 al día; `src/fotos.js`):
+Cada noticia que va a salir en el feed pasa por aquí (cron, 3 por vuelta, tope de 400 al día; `src/fotos.js`):
 
-1. **Versión 2 de la misma foto.** Se prueba la liga en tamaño completo (sin `-300x200`, con `w=1600`, `/800a/` en lugar de `/tmb/`, Bing a 1600) y, si sigue chica, la de la página de la nota. Si sale más grande, esa queda como la del autor.
-2. **Revisión.** Un modelo de visión ve la foto: nitidez (1–10), si hay personas, qué es (foto, gráfico, logo, texto, captura) y dónde está lo importante.
+1. **La foto del medio, en su mejor tamaño.** Se prueba la del feed en tamaño completo (sin `-300x200`, con `w=1600`, `/800a/` en lugar de `/tmb/`, Bing a 1600). Si no trae o queda chica, se baja la página de la nota y se toma la que el medio eligió para compartir, la que declara en sus datos o la primera foto de verdad dentro del texto.
+2. **Revisión.** Un modelo de visión ve la foto: nitidez (1–10) y dónde está lo importante, para centrarla.
 3. **Factor (0–100)**: mitad tamaño real (a 900 px ya llena una tarjeta), mitad nitidez.
-   - 68 o más: **la del autor se queda**, solo se centra.
-   - Con personas, gráficos o fotos muy chicas: **mejorada** (la misma imagen, más grande y nítida con IA; nunca se inventa una cara ni un dato).
-   - Sin personas: **recreada** en alta con la misma composición.
-   - Un logo, texto o captura chicos o borrosos en ciencia y tecnología: **ilustración**. Si se ven bien, se quedan.
+   - 68 o más, o ya es grande: **la del medio se queda tal cual**, solo se centra.
+   - Chica o borrosa: **mejorada** (la misma imagen, más grande y nítida; nunca se inventa nada).
+   - Ya **no se recrean** fotos ni se cambian por una ilustración cuando el medio sí trae la suya.
+   - Solo cuando la nota de verdad no trae ninguna (o el medio no deja bajarla) y es de ciencia o tecnología: **ilustración**.
+4. **La galería.** Las demás fotos que el medio puso dentro de la nota (hasta cuatro más) se guardan en `articulos.fotos`, medidas una por una (600 px de ancho o más). Con cuidado: solo las que están dentro del texto de la nota; fuera quedan logos, caras de autores, anuncios y miniaturas de otras notas. Las notas que ya tenían su foto reciben su galería aparte (6 por vuelta, sin gastar revisión).
 
-Cada foto queda centrada en lo importante (`object-position`). La de la casa vive en R2 (`/foto/<id>?m=1`) y la tarjeta trae un botón («Mejorada», «Recreada» o «Ilustración») que cambia a la original y se recuerda por noticia. La etiqueta «Buena noticia» ya no sale en las tarjetas (eso lo dice el filtro de arriba).
+En la tarjeta y en el lector, una nota con más fotos se vuelve un **carrusel con puntitos**: se desliza con el dedo y en computadora salen flechas al pasar el cursor. Las demás fotos se piden hasta que hacen falta (`/foto/<id>?n=1…4`).
+
+Cada foto queda centrada en lo importante (`object-position`). La de la casa vive en R2 (`/foto/<id>?m=1`) y la tarjeta trae un botón («Mejorada» o «Ilustración») que cambia a la original y se recuerda por noticia.
 
 ## Tu ritmo (Ajustes → Tu ritmo)
 
