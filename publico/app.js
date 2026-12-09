@@ -86,7 +86,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v27", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v28", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -1832,7 +1832,9 @@
     if (recorrido > 48) recoger(true);
     else if (recorrido < -56) recoger(false);
   }
-  addEventListener("scroll", () => { if (!mirando) { mirando = true; requestAnimationFrame(mirarScroll); } }, { passive: true });
+  addEventListener("scroll", () => { if (scrollY < 120) recoger(false); if (!mirando) { mirando = true; requestAnimationFrame(mirarScroll); } }, { passive: true });
+  // Seguro: si la página se acorta o cambia de tamaño y quedas hasta arriba sin haber movido el dedo, las barras vuelven
+  try { new ResizeObserver(() => { if (scrollY < 120) recoger(false); }).observe(feed); } catch {}
   addEventListener("resize", altoCabeza);
 
   // RLR · sin internet (en el avión): las noticias, sus fotos y «Lo importante» quedan descargadas en el teléfono
