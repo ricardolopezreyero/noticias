@@ -124,6 +124,17 @@ Cada página pública se arma en el servidor, ya llena, para que Google la lea s
 | **Sitemaps vivos** | `/sitemap.xml` es un índice que se arma de la base al momento (una hora en caché). De ahí salen: `sitemap-paginas.xml` (portada, temas, medios, reporteros), `sitemap-news.xml` (Google Noticias: fichas de las últimas 48 h, máx. 1,000), `sitemap-medios.xml`, `sitemap-reporteros.xml` (con su foto) y `sitemap-noticias-N.xml` (fichas en tramos de 5,000, con su foto). Al crecer el almacén aparecen tramos nuevos solos. |
 | **Search Console** | El dominio `capitaltorreon.com` ya está verificado (propiedad de dominio, cubre el subdominio). Se da de alta `https://noticias.capitaltorreon.com/sitemap.xml` en Sitemaps. |
 
+## El almacén: toda noticia que se enseña queda completa
+
+En cuanto una noticia sale en el feed de alguien (o se abre), se le terminan **todos sus elementos** y quedan guardados para siempre: la siguiente persona que la vea, y las páginas del medio y del reportero, ya la encuentran lista.
+
+- **Qué es estar completa:** lo importante con sus negritas, la foto en su mejor calidad, la galería y la firma del reportero.
+- **Cuándo se hace:** al enseñarse. La noticia entra a una fila (`por_completar`) y un proceso aparte (`Almacen`, en `src/completa.js`) la completa de seis en seis, las de más arriba en pantalla primero. En la práctica tarda menos de un minuto.
+- **Si algo falla:** se intenta otra vez a los pocos minutos, hasta tres veces; después queda marcada «con lo que se pudo» y el tablero lo cuenta.
+- **La voz** se hace la primera vez que alguien le pica «Escuchar» y de ahí queda guardada. Puede hacerse sola al exponer subiendo `NARRAR_AL_EXPONER` en `src/completa.js` (narraciones por día); está en 0 porque cada narración gasta unos 1,150 caracteres del plan de voz.
+- **Nada se borra:** toda noticia redactada se queda, con su audio y sus fotos.
+- En el tablero, «El almacén de noticias» dice cuántas hay redactadas, completas, a medias, en fila y narradas.
+
 ## Tu fila de noticias (escuchar varias seguidas)
 
 Si ya suena una noticia y le picas «Escuchar» a otra, la primera **no se interrumpe**: la nueva se forma en la fila. Así, mientras haces scroll, armas tu propio programa con las que te interesaron y se van oyendo una tras otra.

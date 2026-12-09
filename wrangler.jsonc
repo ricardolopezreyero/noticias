@@ -13,8 +13,8 @@
   "preview_urls": false,
   "d1_databases": [{ "binding": "DB", "database_name": "noticias-db", "database_id": "3cbf5d42-37b8-47a7-b8ca-a3c0d18f40d9", "migrations_dir": "migraciones" }],
   // Un buscador por persona: sale por noticias durante cinco minutos y va dejando lo que encuentra
-  "durable_objects": { "bindings": [{ "name": "BUSCADOR", "class_name": "Buscador" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buscador"] }],
+  "durable_objects": { "bindings": [{ "name": "BUSCADOR", "class_name": "Buscador" }, { "name": "ALMACEN", "class_name": "Almacen" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buscador"] }, { "tag": "v2", "new_sqlite_classes": ["Almacen"] }],
   "ai": { "binding": "AI" },
   // Fotos v2: la revisión, la mejora y el encuadre (Images) y las versiones de la casa guardadas (R2)
   "images": { "binding": "IMAGES", "remote": true },   // remote: en la computadora también usa el servicio real (la mejora con IA no existe en local)

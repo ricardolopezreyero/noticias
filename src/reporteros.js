@@ -164,9 +164,11 @@ async function completarPerfil(env, r) {
 }
 
 // RLR · cada vuelta del reloj: se leen notas que aún no se leen (las nuevas primero, y así hasta repasar todo el almacén)
-export async function repasarFirmas(env, n = POR_VUELTA) {
+// Con `ids`: justo esas noticias (las que se le están enseñando a alguien)
+export async function repasarFirmas(env, n = POR_VUELTA, ids = null) {
   const db = env.DB;
-  const r = await db.prepare("SELECT id, url, dominio, fuente FROM articulos WHERE autor_rev IS NULL AND titulo IS NOT NULL ORDER BY creado DESC LIMIT ?").bind(n).all();
+  const r = ids?.length ? await db.prepare(`SELECT id, url, dominio, fuente FROM articulos WHERE id IN (${ids.map(() => "?").join(",")}) AND autor_rev IS NULL AND titulo IS NOT NULL`).bind(...ids).all()
+    : await db.prepare("SELECT id, url, dominio, fuente FROM articulos WHERE autor_rev IS NULL AND titulo IS NOT NULL ORDER BY creado DESC LIMIT ?").bind(n).all();
   const filas = r.results;
   if (filas.length) {
     const nolee = filas.filter((a) => NO_SE_LEEN.test(a.dominio || "") || !/^https?:\/\//.test(a.url || ""));
@@ -184,6 +186,7 @@ export async function repasarFirmas(env, n = POR_VUELTA) {
     };
     await Promise.all(Array.from({ length: A_LA_VEZ }, trabaja));
   }
+  if (ids?.length) return filas.length;
   // Sus fotos y perfiles, de los que tienen página de autor y aún no se visita (los que más escriben, primero)
   const p = await db.prepare("SELECT id, nombre, perfil FROM reporteros WHERE perfil IS NOT NULL AND perfil_rev IS NULL ORDER BY total DESC LIMIT ?").bind(PERFILES_POR_VUELTA).all();
   await Promise.all(p.results.map((x) => completarPerfil(env, x).catch(() => db.prepare("UPDATE reporteros SET perfil_rev = 2 WHERE id = ?").bind(x.id).run())));

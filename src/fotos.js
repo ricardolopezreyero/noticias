@@ -202,17 +202,21 @@ function ilustracion(art) {
 }
 
 // RLR · cada vuelta del reloj revisa unas cuantas de las que están saliendo en el feed (las más nuevas primero), con tope diario
-export async function mejorarFotos(env, n = POR_VUELTA) {
+// Con `ids`: justo esas noticias (las que se le están enseñando a alguien), sin los filtros de «las que van saliendo»
+export async function mejorarFotos(env, n = POR_VUELTA, ids = null) {
   if (!env.IMAGES || !env.FOTOS) return 0;
-  const hechas = await fotosNuevas(env, n).catch(() => 0);
-  await galeriasPendientes(env).catch(() => 0);
+  const hechas = await fotosNuevas(env, n, ids).catch(() => 0);
+  await galeriasPendientes(env, ids ? ids.length : undefined, ids).catch(() => 0);
   return hechas;
 }
 
 // Las notas que ya tenían su foto desde antes: solo se les busca la galería (no gasta revisión ni ampliación)
-export async function galeriasPendientes(env, n = GALERIAS_POR_VUELTA) {
+export async function galeriasPendientes(env, n = GALERIAS_POR_VUELTA, ids = null) {
   const db = env.DB;
-  const r = await db.prepare(`SELECT a.id, a.url, a.imagen, a.dominio FROM articulos a
+  const r = ids?.length ? await db.prepare(`SELECT a.id, a.url, a.imagen, a.dominio FROM articulos a
+      WHERE a.id IN (${ids.map(() => "?").join(",")}) AND a.fotos IS NULL AND a.imagen IS NOT NULL AND a.imagen <> '' AND a.foto_v IS NOT NULL
+        AND a.dominio NOT LIKE '%news.google.com'`).bind(...ids).all()
+  : await db.prepare(`SELECT a.id, a.url, a.imagen, a.dominio FROM articulos a
       WHERE a.fotos IS NULL AND a.imagen IS NOT NULL AND a.imagen <> '' AND a.titulo IS NOT NULL AND a.creado > ? AND COALESCE(a.foto_v, 1) >= 1
         AND a.dominio NOT LIKE '%news.google.com'
         AND EXISTS (SELECT 1 FROM afinidad s WHERE s.art = a.id AND COALESCE(s.fino, s.puntaje) >= ?)
@@ -228,11 +232,14 @@ export async function galeriasPendientes(env, n = GALERIAS_POR_VUELTA) {
   return r.results.length;
 }
 
-async function fotosNuevas(env, n) {
+async function fotosNuevas(env, n, ids = null) {
   const db = env.DB, dia = new Date().toISOString().slice(0, 10);
   const uso = await db.prepare("SELECT n FROM fotos_uso WHERE dia = ?").bind(dia).first().catch(() => null);
-  if ((uso?.n || 0) >= TOPE_DIA) return 0;
-  const r = await db.prepare(`SELECT a.id, a.url, a.imagen, a.titulo, a.resumen, a.tema, a.calidad, a.dominio FROM articulos a
+  // Las que ya se están enseñando tienen su propio margen sobre el tope del día
+  if ((uso?.n || 0) >= TOPE_DIA + (ids?.length ? 300 : 0)) return 0;
+  const r = ids?.length ? await db.prepare(`SELECT a.id, a.url, a.imagen, a.titulo, a.resumen, a.tema, a.calidad, a.dominio FROM articulos a
+      WHERE a.id IN (${ids.map(() => "?").join(",")}) AND a.foto_v IS NULL AND a.titulo IS NOT NULL`).bind(...ids).all()
+  : await db.prepare(`SELECT a.id, a.url, a.imagen, a.titulo, a.resumen, a.tema, a.calidad, a.dominio FROM articulos a
       WHERE a.foto_v IS NULL AND a.titulo IS NOT NULL AND a.creado > ? AND a.calidad >= 3
         AND EXISTS (SELECT 1 FROM afinidad s WHERE s.art = a.id AND COALESCE(s.fino, s.puntaje) >= ?)
       ORDER BY a.creado DESC LIMIT ?`).bind(Date.now() - 1.5 * DIA, CORTE, n).all();

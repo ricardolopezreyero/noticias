@@ -311,6 +311,16 @@ addEventListener("DOMContentLoaded", () => {
     ], rf.lista) : crea("p", "vacio", "Todavía no hay invitados."));
     rj.append(c12);
 
+    // RLR · el almacén: noticias que ya quedaron con todos sus elementos (se completan al enseñarse y se guardan para siempre)
+    if (d.almacen) {
+      const al = d.almacen, c13 = caja("El almacén de noticias", "Cada noticia que se enseña queda completa: lo importante, negritas, foto, galería y firma", "media");
+      c13.append(tabla([
+        { t: "Redactadas", num: 1, v: (f) => n(f.redactadas) }, { t: "Completas", num: 1, v: (f) => n(f.completas) },
+        { t: "Con lo que se pudo", num: 1, v: (f) => n(f.incompletas) }, { t: "En fila", num: 1, v: (f) => n(f.enFila) }, { t: "Narradas", num: 1, v: (f) => n(f.narradas) },
+      ], [al]));
+      rj.append(c13);
+    }
+
     const c10 = caja("Visitas recientes", "Las últimas 80, con todo lo que se sabe de cada una", "toda");
     c10.append(tabla([
       { t: "Cuándo", v: (f) => dos(fecha(f.inicio), dur(f.visible_ms) + " en pantalla") },

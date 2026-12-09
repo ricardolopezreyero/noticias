@@ -18,8 +18,10 @@ import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
 import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema } from "./sitios.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
-import { marcarClaves, marcarUna, CLAVES_SQL, clavesEn } from "./claves.js";
+import { marcarClaves, CLAVES_SQL, clavesEn } from "./claves.js";
 import qrcode from "qrcode-generator";
+import { exponer, despertarAlmacen, estadoAlmacen } from "./completa.js";
+export { Almacen } from "./completa.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
 import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
@@ -399,7 +401,9 @@ async function api(req, env, ctx, url) {
     const temas = (q.get("temas") || "").split(",").filter((t) => TEMAS[t]).slice(0, 16);
     const t0 = Math.min(Date.now(), Number(q.get("t0")) || Date.now());
     const desde = Math.max(0, Math.min(600, Number(q.get("desde")) || 0));
-    if (q.get("personas") === "1") return json({ ...(quien.id ? await feedPersonas(env, quien.id, desde, 12) : { fichas: [], sigue: false }), t0 });
+    // RLR · toda noticia que se enseña queda completa (lo importante, negritas, foto, galería y firma) y guardada para siempre
+    const expone = (r) => { ctx.waitUntil(exponer(env, (r.fichas || []).map((f) => f.id)).catch((e) => console.warn("exponer", e?.message || e))); return r; };
+    if (q.get("personas") === "1") return json({ ...expone(quien.id ? await feedPersonas(env, quien.id, desde, 12) : { fichas: [], sigue: false }), t0 });
     const persona = await personaDe(env, quien.id), guardadas = q.get("guardadas") === "1";
     // RLR · el feed de una recarga en particular (sus noticias congeladas, o la que va corriendo)
     const n = Number(q.get("lote")) || 0;
@@ -408,13 +412,15 @@ async function api(req, env, ctx, url) {
     // Si viene de su resumen, esas tres van hasta arriba
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
-    return json({ ...r, t0 });
+    return json({ ...expone(r), t0 });
   }
 
   // Unas cuantas por su id (las de su ciclo, al tocar el aviso): entran arriba sin rehacer la lista
   if (ruta === "fichas" && metodo === "GET") {
     const ids = (url.searchParams.get("ids") || "").split(".").filter(esId).slice(0, 6);
-    return json({ fichas: await fichasDe(env, quien, ids) });
+    const fichas = await fichasDe(env, quien, ids);
+    ctx.waitUntil(exponer(env, fichas.map((f) => f.id)).catch(() => {}));
+    return json({ fichas });
   }
 
   if (ruta === "lotes" && metodo === "GET") return json({ lotes: quien.id ? await lotesVista(env, quien) : [] });
@@ -428,8 +434,8 @@ async function api(req, env, ctx, url) {
     const id = ruta.slice(5);
     if (!esId(id)) return json({ error: "no" }, 404);
     const r = await importanteDe(env, id);
-    // Una noticia redactada antes de las negritas: se le marcan por detrás para la próxima vez que se abra
-    if (r && !Array.isArray(r.claves)) ctx.waitUntil(marcarUna(env, id).catch(() => null));
+    // Al abrirla se termina de completar por detrás (negritas, foto, galería, firma) si algo le faltaba
+    if (r) ctx.waitUntil(exponer(env, [id]).catch(() => null));
     return r ? json(r) : json({ error: "sin" }, 503);
   }
 
@@ -456,7 +462,7 @@ async function api(req, env, ctx, url) {
   if (ruta === "tablero" && metodo === "GET") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
     const p = String(url.searchParams.get("p") || "").slice(0, 160), t = await tablero(env, Number(url.searchParams.get("dias")) || 30, p);
-    if (!p) t.referidos = await referidosTablero(env).catch(() => null);
+    if (!p) { t.referidos = await referidosTablero(env).catch(() => null); t.almacen = await estadoAlmacen(env).catch(() => null); }
     return json(t);
   }
 
@@ -780,7 +786,7 @@ export default {
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
-      tareas.push(mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
+      tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },
