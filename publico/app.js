@@ -86,7 +86,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v26", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v27", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -789,7 +789,7 @@
       const d = await pedirVoz(id);
       if (VOZ.id !== id) return;
       VOZ.datos = d; VOZ.w = []; for (const p of d.partes) for (const x of p.w) VOZ.w.push({ a: x[1], b: x[2], el: null });
-      audio.src = "/voz/" + id + ".mp3";
+      audio.src = "/voz/" + id + ".mp3" + (d.m ? "?m=" + d.m : "");   // la voz con la que se hizo va en la liga: si se rehace, no suena la guardada
       if ("mediaSession" in navigator && window.MediaMetadata) {
         navigator.mediaSession.metadata = new MediaMetadata({ title: f.t, artist: String(f.f || "").split(" · ")[0], album: "Noticias", artwork: f.foto ? [{ src: location.origin + "/foto/" + f.id, sizes: "512x512" }] : [{ src: location.origin + "/icono-512.png", sizes: "512x512", type: "image/png" }] });
         const m = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch {} };
@@ -820,7 +820,7 @@
   function cerrarVoz(callada) {
     if (!VOZ.id) return;
     if (!callada) USO.ev("voz", "cerró · " + reloj(audio.currentTime) + " de " + reloj(VOZ.datos ? VOZ.datos.dur : 0) + (VOZ.fila.length ? " · " + VOZ.fila.length + " en fila" : ""), VOZ.id);
-    VOZ.fila = []; $("#voz-lista").hidden = true;
+    VOZ.fila = []; $("#voz-lista").hidden = true; verVelocidades(false);
     soltarVoz(); pintarVoz();
   }
   // Suelta la que suena. `sigue`: viene otra enseguida, así que el reproductor del teléfono se queda abierto
@@ -898,10 +898,26 @@
 
   $("#l-oir").onclick = () => { if (E.abierta) oir(E.abierta); };
   $("#voz-pausa").onclick = () => { if (VOZ.id) oir(VOZ.id); };
-  $("#voz-cuantas").onclick = () => { const l = $("#voz-lista"); l.hidden = !l.hidden; $("#voz-cuantas").setAttribute("aria-expanded", String(!l.hidden)); pintarFila(); };
+  $("#voz-cuantas").onclick = () => { const l = $("#voz-lista"); l.hidden = !l.hidden; if (!l.hidden) verVelocidades(false); $("#voz-cuantas").setAttribute("aria-expanded", String(!l.hidden)); pintarFila(); };
   $("#voz-sig").onclick = () => siguienteVoz(true);
   $("#voz-atras").onclick = () => brincar(-15);
   $("#voz-adelante").onclick = () => brincar(15);
+  // RLR · la velocidad de la voz, de 1x a 2x. La que elijas se queda para todas las noticias que siguen: vive en
+  // tus ajustes (y con tu cuenta viaja a tus otros equipos). Se cambia aquí, en el reproductor, o en Ajustes.
+  const VELOCIDADES = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2];
+  const velocidad = () => { const v = Math.round(Number(ajustes.velocidad) * 10) / 10; return VELOCIDADES.includes(v) ? v : 1; };
+  function aplicarVelocidad() { const v = velocidad(); try { audio.preservesPitch = true; audio.webkitPreservesPitch = true; if (audio.defaultPlaybackRate !== v) audio.defaultPlaybackRate = v; if (audio.playbackRate !== v) audio.playbackRate = v; } catch {} }
+  function pintarVelocidad() {
+    const v = velocidad(), b = $("#voz-vel");
+    b.querySelector("b").textContent = v + "x"; b.classList.toggle("on", v !== 1); b.setAttribute("aria-label", "Velocidad de la voz: " + v + "x");
+    document.querySelectorAll("[data-vels] button").forEach((x) => { const on = Number(x.dataset.v) === v; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+  }
+  function ponVelocidad(v) { ajustes.velocidad = v; ponAjustes(); aplicarVelocidad(); pintarVelocidad(); USO.ev("velocidad", v + "x"); }
+  const verVelocidades = (si) => { $("#voz-vels").hidden = !si; $("#voz-vel").setAttribute("aria-expanded", String(si)); if (si) { $("#voz-lista").hidden = true; $("#voz-cuantas").setAttribute("aria-expanded", "false"); } };
+  document.querySelectorAll("[data-vels]").forEach((caja) => { for (const v of VELOCIDADES) { const x = crea("button", "", v + "x"); x.type = "button"; x.dataset.v = v; x.onclick = () => { ponVelocidad(v); if (caja.closest("#voz-vels")) verVelocidades(false); }; caja.append(x); } });
+  $("#voz-vel").onclick = () => verVelocidades($("#voz-vels").hidden);
+  ["loadedmetadata", "play"].forEach((e) => audio.addEventListener(e, aplicarVelocidad));   // al cambiar de audio el teléfono regresa a 1x
+  aplicarVelocidad(); pintarVelocidad();
   $("#voz-cerrar").onclick = () => cerrarVoz();
   $("#voz-nota").onclick = () => {
     if (!VOZ.id) return;
@@ -1968,7 +1984,7 @@
     const antes = [ajustes.ver, claveFiltro()].join("#");
     ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); if ((ajustes.bienvenida || 0) >= VERSION_B && bien.open) bien.close();
     if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = "";
-    ponerTema(ajustes.tema); pintarFiltros();
+    ponerTema(ajustes.tema); pintarFiltros(); aplicarVelocidad(); pintarVelocidad();
     if ([ajustes.ver, claveFiltro()].join("#") !== antes) aplicar();
   });
   arrancar(false);

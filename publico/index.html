@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=25">
+<link rel="stylesheet" href="/app.css?v=26">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 <noscript><nav aria-label="Secciones"><a href="/temas">Temas</a> · <a href="/medios">Medios</a> · <a href="/reporteros">Reporteros</a></nav></noscript>
@@ -291,6 +291,9 @@
         <button type="button" data-tema="oscuro"><span class="muestra oscuro" aria-hidden="true"><i></i><i></i></span>Oscuro</button>
       </div>
       <p class="a-nota a-tema-nota" id="tema-nota" hidden></p>
+      <div class="a-rotulo" id="vel-t">Velocidad de la voz</div>
+      <p class="a-nota">Así se oyen todas las noticias. También la puedes cambiar desde el reproductor, mientras escuchas.</p>
+      <div class="vels" data-vels role="group" aria-labelledby="vel-t"></div>
       <div class="a-hero">
         <span class="a-icono marca-app"><img data-icono src="/icono-192.png?v=3" alt="" width="56" height="56"></span>
         <b id="app-titulo">Noticias en tu pantalla de inicio</b>
@@ -429,6 +432,10 @@
     <div class="vl-cabeza"><b>En fila</b><button type="button" id="voz-sig">Pasar a la siguiente <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5v13l9-6.5z" fill="currentColor"/><path d="M18 5v14"/></svg></button></div>
     <ol id="voz-lista-ol"></ol>
   </div>
+  <div class="voz-vels" id="voz-vels" hidden>
+    <div class="vl-cabeza"><b>Velocidad de la voz</b></div>
+    <div class="vels" data-vels role="group" aria-label="Velocidad de la voz"></div>
+  </div>
   <div class="voz-avance" id="voz-linea" role="slider" aria-label="Avance de la narración" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><i id="voz-avance"></i></div>
   <button class="voz-nota" type="button" id="voz-nota" title="Abrir esta noticia">
     <span class="voz-foto"><img id="voz-img" alt=""></span>
@@ -438,13 +445,14 @@
   <button class="voz-b" type="button" id="voz-atras" title="Regresar 15 segundos" aria-label="Regresar 15 segundos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5v5h5"/><path d="M4.2 14.5A8 8 0 1 0 5.6 7.2L3.5 9.5"/><text x="12" y="15.6" text-anchor="middle">15</text></svg></button>
   <button class="voz-b voz-pausa" type="button" id="voz-pausa" title="Pausar" aria-label="Pausar"><svg class="i-pausa" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="i-sigue" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><i class="voz-giro"></i></button>
   <button class="voz-b" type="button" id="voz-adelante" title="Adelantar 15 segundos" aria-label="Adelantar 15 segundos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 4.5v5h-5"/><path d="M19.8 14.5A8 8 0 1 1 18.4 7.2l2.1 2.3"/><text x="12" y="15.6" text-anchor="middle">15</text></svg></button>
+  <button class="voz-vel" type="button" id="voz-vel" aria-expanded="false" aria-controls="voz-vels" title="Velocidad de la voz" aria-label="Velocidad de la voz: 1x"><b>1x</b></button>
   <button class="voz-b" type="button" id="voz-cerrar" title="Cerrar el audio" aria-label="Cerrar el audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 <audio id="voz-audio" preload="auto"></audio>
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=26" defer></script>
+<script src="/app.js?v=27" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

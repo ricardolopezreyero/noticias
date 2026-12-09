@@ -6,8 +6,12 @@ import { importanteDe } from "./buscador.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const CAMILA = "spPXlKT5a4JMfbhPRAzA";               // la voz de la casa para narrar (biblioteca de ElevenLabs, mexicana)
-const MODELO = "eleven_multilingual_v2";
-const AJUSTES = { stability: 0.6, similarity_boost: 0.85, style: 0, use_speaker_boost: true, speed: 1 };
+// El modelo más nuevo de ElevenLabs en su versión turbo (cuesta la mitad por carácter que el anterior). En esta
+// generación solo cuentan dos ajustes: estabilidad (alta = entrega pareja, de noticiero) y parecido a la voz.
+// El tono se le pide con una indicación entre corchetes al principio del guion: no se lee en voz alta.
+const MODELO = "eleven_v4_turbo";
+const AJUSTES = { stability: 0.8, similarity_boost: 0.8 };
+const TONO = "[calm, warm news anchor narration, smooth and steady]";
 const TOPE_CARACTERES = 1800;                          // una narración nunca pasa de aquí (unos dos minutos)
 export const NUEVAS_AL_DIA = { persona: 25, casa: 120 };   // narraciones NUEVAS por día (las ya hechas no cuentan)
 const secreto = async (x) => (typeof x === "string" ? x : x && typeof x.get === "function" ? await x.get().catch(() => "") : "");
@@ -33,9 +37,9 @@ function partesDe(a, n) {
 // El texto que oye ElevenLabs: cada parte termina en punto y va en su propio párrafo (respira entre una y otra).
 // Se anota dónde empieza cada parte para regresar del tiempo por carácter al tiempo por palabra.
 function guionDe(partes) {
-  let texto = "";
+  let texto = TONO + "\n";
   for (const p of partes) {
-    if (texto) texto += "\n\n";
+    if (texto.length > TONO.length + 1) texto += "\n\n";
     p.desde = texto.length;
     texto += p.x + (/[.!?…:»"”)]$/.test(p.x) ? "" : ".");
   }
@@ -76,7 +80,10 @@ export async function vozDe(env, id, puede) {
   const db = env.DB, r2 = env.FOTOS;
   const lista = async () => { const o = await r2.get(llaveDe(id, "json")); return o ? await o.json() : null; };
   let v = await lista();
-  if (v) { db.prepare("UPDATE voces SET oidas = oidas + 1 WHERE art = ?").bind(id).run().catch(() => {}); return v; }
+  // Las narraciones hechas con una voz anterior se rehacen una sola vez, la siguiente vez que alguien las pide,
+  // para que todas las noticias suenen igual. Si no se puede (tope del día, falla), se sirve la que ya había.
+  const vieja = v && v.m !== MODELO ? v : null;
+  if (v && !vieja) { db.prepare("UPDATE voces SET oidas = oidas + 1 WHERE art = ?").bind(id).run().catch(() => {}); return v; }
   // ¿Alguien más la está haciendo en este momento? Se le espera (hasta 40 s) en lugar de pagarla dos veces
   const ahora = Date.now();
   const fila = await db.prepare("SELECT estado, creado FROM voces WHERE art = ?").bind(id).first();
@@ -84,9 +91,9 @@ export async function vozDe(env, id, puede) {
     for (let i = 0; i < 20; i++) { await espera(2000); if ((v = await lista())) return v; }
     return { error: "tarda" };
   }
-  if (!(await puede())) return { error: "tope" };
+  if (!(await puede())) return vieja || { error: "tope" };
   const a = await db.prepare("SELECT id, titulo, titulo_orig, resumen FROM articulos WHERE id = ? AND titulo IS NOT NULL").bind(id).first();
-  if (!a) return { error: "no" };
+  if (!a) return vieja || { error: "no" };
   await db.prepare("INSERT INTO voces (art, estado, creado) VALUES (?, 0, ?) ON CONFLICT (art) DO UPDATE SET estado = 0, creado = excluded.creado").bind(id, ahora).run();
   try {
     const n = await importanteDe(env, id).catch(() => null);
@@ -95,14 +102,15 @@ export async function vozDe(env, id, puede) {
     const al = j.alignment;
     if (!j.audio_base64 || !al?.character_start_times_seconds?.length) throw new Error("voz sin tiempos");
     const dur = Math.round(al.character_end_times_seconds.at(-1) * 100) / 100;
-    v = { id, dur, partes: tiempos(partes, texto, al) };
+    v = { id, dur, m: MODELO, partes: tiempos(partes, texto, al) };
     await r2.put(llaveDe(id, "mp3"), deBase64(j.audio_base64), { httpMetadata: { contentType: "audio/mpeg" } });
     await r2.put(llaveDe(id, "json"), JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
-    await db.prepare("UPDATE voces SET estado = 1, caracteres = ?, dur = ?, modelo = ?, oidas = 1 WHERE art = ?").bind(texto.length, dur, MODELO, id).run();
+    await db.prepare("UPDATE voces SET estado = 1, caracteres = ?, dur = ?, modelo = ?, oidas = oidas + 1 WHERE art = ?").bind(texto.length, dur, MODELO, id).run();
     return v;
   } catch (e) {
-    await db.prepare("DELETE FROM voces WHERE art = ? AND estado = 0").bind(id).run().catch(() => {});
     console.error("voz", id, e?.message || e);
+    if (vieja) { await db.prepare("UPDATE voces SET estado = 1 WHERE art = ?").bind(id).run().catch(() => {}); return vieja; }
+    await db.prepare("DELETE FROM voces WHERE art = ? AND estado = 0").bind(id).run().catch(() => {});
     return { error: "fallo" };
   }
 }
