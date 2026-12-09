@@ -9,6 +9,7 @@
     corazon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
     tacha: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     compartir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>',
+    oir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>',
   };
   const TINTES = { tecnologia: "#27406b", ia: "#4a2f73", ciencia: "#1f5a52", espacio: "#2b2f6e", negocios: "#5a4a1f", bitcoin: "#6b4413", mexico: "#1f5a35", mundo: "#234a63", salud: "#5a2440", energia: "#3d5a1f", educacion: "#23506b", deportes: "#6b2a22", cultura: "#5a2a5f", autos: "#3a4150", juegos: "#3a2a6b", otros: "#2f3440" };
   const IDEAS = ["Inteligencia artificial", "Robots", "Espacio", "Bitcoin", "Energía limpia", "Autos eléctricos", "Salud y longevidad", "Startups", "Educación", "Ping pong", "Torreón y La Laguna", "Videojuegos", "Cine y series", "Solo buenas noticias", "Nada de política"];
@@ -83,7 +84,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v21", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v22", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -261,10 +262,13 @@
     const cuerpo = crea("div", "cuerpo"), fuente = crea("div", "fuente"), meta = crea("div", "meta"); fuenteDe(f, fuente); metaDe(f, meta);
     const pie = crea("div", "pie");
     const boton = (clase, svg, titulo, fn) => { const b = crea("button", "icono " + clase); b.type = "button"; b.innerHTML = svg; b.title = titulo; b.setAttribute("aria-label", titulo); b.onclick = (ev) => { ev.stopPropagation(); fn(b); }; return b; };
-    const leer = crea("button", "leer"); leer.type = "button"; leer.textContent = "Lo importante"; leer.title = "Leer lo importante aquí mismo"; leer.onclick = (ev) => { ev.stopPropagation(); abrir(f.id); };
+    const leer = crea("button", "leer"); leer.type = "button"; leer.textContent = "Leer más"; leer.title = "Leer lo importante aquí mismo"; leer.onclick = (ev) => { ev.stopPropagation(); abrir(f.id); };
+    // Escuchar: abre la noticia y la empieza a leer con la voz de la casa
+    const oye = crea("button", "oir" + (VOZ.id === f.id ? " on" : "")); oye.type = "button"; oye.innerHTML = SVG.oir + "<span>Escuchar</span>"; oye.title = "Escuchar la noticia"; oye.setAttribute("aria-label", "Escuchar la noticia: " + f.t);
+    oye.onclick = (ev) => { ev.stopPropagation(); oir(f.id, false); abrir(f.id); };
     const gusta = boton("gusta" + (f.voto > 0 ? " on" : ""), SVG.corazon, f.voto > 0 ? "En favoritas" : "Favorita", () => votar(f, f.voto > 0 ? 0 : 1));
-    if (/(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""))) leer.hidden = true;
-    pie.append(leer, crea("span", "esp"), gusta, boton("", SVG.compartir, "Compartir", () => compartir(f)));
+    if (/(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""))) leer.hidden = oye.hidden = true;
+    pie.append(leer, oye, crea("span", "esp"), gusta, boton("", SVG.compartir, "Compartir", () => compartir(f)));
     // La tachita: la quita del feed y enseña qué no le interesa
     if (ajustes.ver !== "guardadas") { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(f, -1); }; a.append(x); }
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
@@ -483,6 +487,8 @@
     const k = E.fichas.findIndex((x) => x.id === id); $("#l-sig").hidden = k < 0 || k >= E.fichas.length - 1;
     if (!lector.open) { lector.showModal(); if (!sinHistoria) history.pushState({ lector: 1 }, ""); }
     lector.querySelector("article").scrollTop = 0;
+    $("#l-oir").hidden = /(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""));
+    ubicarVoz(); pintarVoz(); vestir();
     if (!E.vistos.has(id)) { E.vistos.add(id); E.cola.push(id); }
     contarHoy(id);
     feed.querySelector('[data-id="' + id + '"]')?.classList.add("vista");
@@ -492,13 +498,14 @@
       puntos.replaceChildren(...n.puntos.map((p) => crea("li", "", p)));
       if (n.dato) { $("#l-dato").textContent = n.dato; $("#l-dato").hidden = false; }
       if (n.porque) { $("#l-porque").querySelector("span").textContent = n.porque; $("#l-porque").hidden = false; }
+      vestir();
     } catch {
       if (E.abierta !== id) return;
       puntos.replaceChildren(crea("li", "nota", navigator.onLine ? "No pude sacar lo importante de esta nota. Ábrela completa con el botón de abajo." : "Esta no alcanzó a descargarse. Con señal, la abres completa con el botón de abajo."));
     }
   }
   function cerrarLector() { if (!lector.open) return; if (history.state && history.state.lector) history.back(); else lector.close(); }
-  lector.addEventListener("close", () => { USO.reanudar(); E.abierta = null; $("#l-img").removeAttribute("src"); });
+  lector.addEventListener("close", () => { USO.reanudar(); E.abierta = null; $("#l-img").removeAttribute("src"); ubicarVoz(); });
   lector.addEventListener("cancel", (ev) => { ev.preventDefault(); cerrarLector(); });
   lector.addEventListener("click", (ev) => { if (ev.target === lector) cerrarLector(); });
   addEventListener("popstate", () => { if (lector.open) lector.close(); });
@@ -508,6 +515,168 @@
   $("#l-gusta").onclick = () => { const f = E.porId.get(E.abierta); if (f) votar(f, f.voto > 0 ? 0 : 1); };
   $("#l-menos").onclick = () => { const f = E.porId.get(E.abierta); if (f) votar(f, -1); };
   $("#l-compartir").onclick = () => { const f = E.porId.get(E.abierta); if (f) compartir(f); };
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // RLR · la noticia narrada: la voz de la casa lee el título y la noticia como la contamos nosotros.
+  // La palabra que va se pinta en amarillo. Si cierras la noticia, el audio sigue en la barra de abajo:
+  // pausa, 15 s atrás, 15 s adelante y cerrar; tocar la barra vuelve a abrir esa noticia.
+  const VOZ = { id: null, f: null, datos: null, w: [], k: -1, manual: 0 };
+  const audio = $("#voz-audio"), vozBarra = $("#voz");
+  // Un instante de silencio: se toca dentro del clic para que el teléfono deje sonar el audio cuando llegue
+  const SILENCIO = (() => { const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), t = (o, x) => { for (let i = 0; i < x.length; i++) b[o + i] = x.charCodeAt(i); };
+    t(0, "RIFF"); v.setUint32(4, 36 + n, true); t(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); t(36, "data"); v.setUint32(40, n, true); b.fill(128, 44);
+    try { return URL.createObjectURL(new Blob([b], { type: "audio/wav" })); } catch { return ""; } })();
+  const reloj = (x) => { x = Math.max(0, Math.round(x || 0)); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); };
+  const sonando = () => !!VOZ.datos && !audio.paused && !audio.ended;
+
+  // La barra vive donde se vea: dentro del lector si está abierto, si no, pegada abajo de la página
+  function ubicarVoz() {
+    const destino = lector.open ? lector : document.body;
+    if (vozBarra.parentNode !== destino) destino.append(vozBarra);
+    document.body.classList.toggle("con-voz", !vozBarra.hidden);
+    lector.classList.toggle("con-voz", !vozBarra.hidden);
+  }
+  function pintarVoz() {
+    const activa = !!VOZ.id, espera = activa && !VOZ.datos, pausada = activa && !espera && !sonando();
+    vozBarra.hidden = !activa; vozBarra.classList.toggle("espera", espera); vozBarra.classList.toggle("pausada", pausada);
+    const bp = $("#voz-pausa"), t = espera ? "Preparando la voz" : pausada ? "Seguir escuchando" : "Pausar"; bp.title = t; bp.setAttribute("aria-label", t);
+    if (activa) {
+      $("#voz-titulo").textContent = VOZ.f.t;
+      const img = $("#voz-img"), caja = img.parentNode, src = VOZ.f.foto ? urlFoto(VOZ.f) : "";
+      caja.classList.toggle("sin", !src); if (src && img.getAttribute("src") !== src) { img.onerror = () => caja.classList.add("sin"); img.src = src; }
+      if (espera) $("#voz-tiempo").textContent = "Preparando la voz…";
+    }
+    // El botón del lector
+    const b = $("#l-oir"), mia = activa && E.abierta === VOZ.id;
+    b.classList.toggle("on", mia && !espera && !pausada); b.classList.toggle("espera", mia && espera);
+    b.querySelector("span").textContent = !mia ? "Escuchar la noticia" : espera ? "Preparando la voz…" : pausada ? "Seguir escuchando" : "Pausar";
+    b.querySelector("path").setAttribute("d", mia && !espera && !pausada ? "M8 5v14M16 5v14" : "M8 5.5v13l11-6.5z");
+    b.querySelector("svg").style.cssText = mia && !espera && !pausada ? "fill:none;stroke:currentColor;stroke-width:2.6" : "";
+    // Y el de su tarjeta
+    feed.querySelectorAll(".oir.on").forEach((x) => x.classList.remove("on"));
+    if (activa) feed.querySelector('[data-id="' + VOZ.id + '"] .oir')?.classList.add("on");
+    ubicarVoz(); tic();
+  }
+
+  // Empezar (o pausar/seguir, si es la que ya suena y `alterna` no es false)
+  async function oir(id, alterna) {
+    const f = E.porId.get(id); if (!f) return;
+    if (VOZ.id === id) {
+      if (!VOZ.datos) return;
+      if (audio.paused) audio.play().catch(() => {}); else if (alterna !== false) audio.pause();
+      return;
+    }
+    if (!navigator.onLine) { aviso("Sin conexión. La voz necesita señal."); return; }
+    cerrarVoz(true);
+    VOZ.id = id; VOZ.f = f; VOZ.datos = null; VOZ.w = []; VOZ.k = -1;
+    if (SILENCIO) { audio.src = SILENCIO; audio.play().catch(() => {}); }   // dentro del toque: el teléfono ya deja sonar lo que sigue
+    pintarVoz();
+    USO.ev("voz", f.t, id, E.fichas.indexOf(f), { f: f.f });
+    try {
+      const d = await api("voz/" + id);
+      if (VOZ.id !== id) return;
+      VOZ.datos = d; VOZ.w = []; for (const p of d.partes) for (const x of p.w) VOZ.w.push({ a: x[1], b: x[2], el: null });
+      audio.src = "/voz/" + id + ".mp3";
+      if ("mediaSession" in navigator && window.MediaMetadata) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: f.t, artist: String(f.f || "").split(" · ")[0], album: "Noticias", artwork: f.foto ? [{ src: location.origin + "/foto/" + f.id, sizes: "512x512" }] : [{ src: location.origin + "/icono-512.png", sizes: "512x512", type: "image/png" }] });
+        const m = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch {} };
+        m("play", () => audio.play()); m("pause", () => audio.pause()); m("stop", () => cerrarVoz());
+        m("seekbackward", () => brincar(-15)); m("seekforward", () => brincar(15)); m("previoustrack", () => brincar(-15)); m("nexttrack", () => brincar(15));
+      }
+      vestir(); pintarVoz();
+      await audio.play().catch(() => { pintarVoz(); });   // si el navegador no la deja arrancar sola, queda en pausa con su botón
+    } catch (e) {
+      if (VOZ.id !== id) return;
+      cerrarVoz();
+      aviso(/429/.test(String(e && e.message)) ? "Hoy ya narramos muchas noticias nuevas. Mañana seguimos." : "No pude preparar la voz de esta noticia. Intenta otra vez.");
+    }
+  }
+  function brincar(s) { if (!VOZ.datos) return; audio.currentTime = Math.max(0, Math.min((audio.duration || VOZ.datos.dur) - 0.2, audio.currentTime + s)); tic(); }
+  function cerrarVoz(callada) {
+    if (!VOZ.id) return;
+    if (!callada) USO.ev("voz", "cerró · " + reloj(audio.currentTime) + " de " + reloj(VOZ.datos ? VOZ.datos.dur : 0), VOZ.id);
+    try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch {}
+    desvestir();
+    VOZ.id = null; VOZ.f = null; VOZ.datos = null; VOZ.w = []; VOZ.k = -1;
+    if ("mediaSession" in navigator) { try { navigator.mediaSession.metadata = null; } catch {} }
+    $("#voz-avance").style.width = "0%";
+    pintarVoz();
+  }
+
+  // Vestir el lector: cada palabra en su propio pedazo, para poder pintar la que va (y tocarla para brincar ahí)
+  const zonasDeVoz = () => ({ t: [$("#l-titulo")], r: [$("#l-resumen")], h: [$("#l-h3")], p: [...$("#l-puntos").querySelectorAll("li:not(.hueso-l):not(.nota)")], qh: [$("#l-porque").querySelector("b")], q: [$("#l-porque").querySelector("span")] });
+  function vestir() {
+    if (!VOZ.datos || !lector.open || E.abierta !== VOZ.id) return;
+    const z = zonasDeVoz(), va = { t: 0, r: 0, h: 0, p: 0, qh: 0, q: 0 };
+    let n = 0;
+    for (const p of VOZ.datos.partes) {
+      const el = z[p.k] && z[p.k][va[p.k]++];
+      if (!el) { n += p.w.length; continue; }
+      const fr = document.createDocumentFragment();
+      p.w.forEach((x, i) => { const sp = crea("span", "w", x[0]); sp.dataset.k = n; if (VOZ.w[n]) VOZ.w[n].el = sp; n++; if (i) fr.append(" "); fr.append(sp); });
+      el.replaceChildren(fr);
+    }
+    VOZ.k = -1; tic();
+  }
+  function desvestir() {
+    for (const x of VOZ.w) x.el = null;
+    lector.querySelectorAll(".w").forEach((sp) => { const el = sp.parentNode; if (el && el.querySelector(".w")) el.textContent = el.textContent; });
+  }
+  lector.addEventListener("click", (ev) => { const sp = ev.target.closest && ev.target.closest(".w"); if (!sp || !VOZ.datos) return; const x = VOZ.w[Number(sp.dataset.k)]; if (!x) return; audio.currentTime = x.a + 0.01; if (audio.paused) audio.play().catch(() => {}); tic(); });
+  { const art = lector.querySelector("article"), movio = () => { VOZ.manual = Date.now(); }; art.addEventListener("wheel", movio, { passive: true }); art.addEventListener("touchmove", movio, { passive: true }); }
+
+  // El paso del tiempo: la línea de avance, el reloj y la palabra que va
+  let cuadroVoz = 0;
+  function tic() {
+    cancelAnimationFrame(cuadroVoz);
+    if (!VOZ.datos) return;
+    const t = audio.currentTime || 0, dur = audio.duration && isFinite(audio.duration) ? audio.duration : VOZ.datos.dur;
+    $("#voz-avance").style.width = Math.min(100, (t / dur) * 100) + "%";
+    $("#voz-linea").setAttribute("aria-valuenow", String(Math.round((t / dur) * 100)));
+    $("#voz-tiempo").textContent = reloj(t) + " / " + reloj(dur);
+    const w = VOZ.w;
+    let k = VOZ.k;
+    if (k < 0 || k >= w.length || w[k].a > t || (w[k + 1] && w[k + 1].a <= t)) {   // búsqueda de la palabra que suena en t
+      let a = 0, b = w.length - 1; k = -1;
+      while (a <= b) { const m = (a + b) >> 1; if (w[m].a <= t) { k = m; a = m + 1; } else b = m - 1; }
+    }
+    if (k !== VOZ.k) {
+      const antes = w[VOZ.k], ahora = w[k];
+      if (antes && antes.el) antes.el.classList.remove("va");
+      if (ahora && ahora.el) { ahora.el.classList.add("va"); seguirPalabra(ahora.el); }
+      VOZ.k = k;
+    }
+    if (sonando()) cuadroVoz = requestAnimationFrame(tic);
+  }
+  // La palabra que va siempre queda a la vista (salvo que la persona esté moviendo la página)
+  function seguirPalabra(el) {
+    if (!lector.open || Date.now() - VOZ.manual < 3500) return;
+    const art = lector.querySelector("article"), c = art.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < c.top + 70 || r.bottom > c.bottom - 130) art.scrollTo({ top: Math.max(0, art.scrollTop + (r.top - c.top) - art.clientHeight * 0.32), behavior: "smooth" });
+  }
+  ["play", "playing", "pause", "seeked", "timeupdate", "durationchange"].forEach((e) => audio.addEventListener(e, () => { if (!VOZ.datos) return; if (e === "timeupdate") { if (!cuadroVoz || !sonando()) tic(); } else pintarVoz(); }));
+  audio.addEventListener("ended", () => { if (VOZ.datos) { USO.ev("voz", "terminó", VOZ.id); cerrarVoz(true); } });
+  audio.addEventListener("error", () => { if (VOZ.datos && audio.src && !audio.src.startsWith("blob:")) { cerrarVoz(true); aviso("Se cortó la voz. Intenta otra vez."); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && VOZ.datos) tic(); });
+
+  $("#l-oir").onclick = () => { if (E.abierta) oir(E.abierta); };
+  $("#voz-pausa").onclick = () => { if (VOZ.id) oir(VOZ.id); };
+  $("#voz-atras").onclick = () => brincar(-15);
+  $("#voz-adelante").onclick = () => brincar(15);
+  $("#voz-cerrar").onclick = () => cerrarVoz();
+  $("#voz-nota").onclick = () => {
+    if (!VOZ.id) return;
+    if (!E.porId.has(VOZ.id)) E.porId.set(VOZ.id, VOZ.f);
+    if (E.abierta !== VOZ.id) abrir(VOZ.id, lector.open);
+    else { VOZ.manual = 0; const x = VOZ.w[VOZ.k]; if (x && x.el) seguirPalabra(x.el); }
+  };
+  // Tocar o arrastrar la línea de avance lleva la voz a ese punto
+  { const linea = $("#voz-linea"); let jala = false;
+    const a = (ev) => { if (!VOZ.datos) return; const r = linea.getBoundingClientRect(), dur = audio.duration && isFinite(audio.duration) ? audio.duration : VOZ.datos.dur; audio.currentTime = Math.max(0, Math.min(dur - 0.2, ((ev.clientX - r.left) / r.width) * dur)); tic(); };
+    linea.addEventListener("pointerdown", (ev) => { jala = true; try { linea.setPointerCapture(ev.pointerId); } catch {} a(ev); });
+    linea.addEventListener("pointermove", (ev) => { if (jala) a(ev); });
+    ["pointerup", "pointercancel"].forEach((e) => linea.addEventListener(e, () => { jala = false; }));
+    linea.addEventListener("keydown", (ev) => { if (ev.key === "ArrowLeft") brincar(-5); else if (ev.key === "ArrowRight") brincar(5); }); }
 
   // RLR · la búsqueda de cinco minutos
   const busca = $("#busca"), btnRecargar = $("#recargar"), pildora = $("#nuevas");

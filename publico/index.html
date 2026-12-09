@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=20">
+<link rel="stylesheet" href="/app.css?v=21">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 <noscript><nav aria-label="Secciones"><a href="/temas">Temas</a> · <a href="/medios">Medios</a> · <a href="/reporteros">Reporteros</a></nav></noscript>
@@ -115,9 +115,10 @@
       <div class="meta" id="l-meta"></div>
       <h1 id="l-titulo"></h1>
       <div id="l-firma"></div>
+      <button class="l-oir" type="button" id="l-oir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span>Escuchar la noticia</span></button>
       <p class="l-resumen" id="l-resumen"></p>
       <div class="l-dato" id="l-dato" hidden></div>
-      <h3>Lo importante</h3>
+      <h3 id="l-h3">Lo importante</h3>
       <ul class="l-puntos" id="l-puntos"></ul>
       <div class="l-porque" id="l-porque" hidden><b>Por qué importa</b><span></span></div>
       <div class="l-pie">
@@ -400,10 +401,23 @@
   </div>
 </dialog>
 
+<!-- RLR · la noticia narrada: se queda pegada abajo mientras sigues viendo el feed -->
+<div class="voz" id="voz" role="region" aria-label="Noticia narrada" hidden>
+  <div class="voz-avance" id="voz-linea" role="slider" aria-label="Avance de la narración" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><i id="voz-avance"></i></div>
+  <button class="voz-nota" type="button" id="voz-nota" title="Abrir esta noticia">
+    <span class="voz-foto"><img id="voz-img" alt=""></span>
+    <span class="voz-tx"><b id="voz-titulo"></b><small id="voz-tiempo">Preparando la voz…</small></span>
+  </button>
+  <button class="voz-b" type="button" id="voz-atras" title="Regresar 15 segundos" aria-label="Regresar 15 segundos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5v5h5"/><path d="M4.2 14.5A8 8 0 1 0 5.6 7.2L3.5 9.5"/><text x="12" y="15.6" text-anchor="middle">15</text></svg></button>
+  <button class="voz-b voz-pausa" type="button" id="voz-pausa" title="Pausar" aria-label="Pausar"><svg class="i-pausa" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="i-sigue" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><i class="voz-giro"></i></button>
+  <button class="voz-b" type="button" id="voz-adelante" title="Adelantar 15 segundos" aria-label="Adelantar 15 segundos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 4.5v5h-5"/><path d="M19.8 14.5A8 8 0 1 1 18.4 7.2l2.1 2.3"/><text x="12" y="15.6" text-anchor="middle">15</text></svg></button>
+  <button class="voz-b" type="button" id="voz-cerrar" title="Cerrar el audio" aria-label="Cerrar el audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<audio id="voz-audio" preload="auto"></audio>
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=21" defer></script>
+<script src="/app.js?v=22" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

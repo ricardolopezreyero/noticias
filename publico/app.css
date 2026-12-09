@@ -600,3 +600,65 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .inv-botones{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .inv-botones .boton{justify-content:center}
 .inv-cuenta{margin:0;text-align:center;font-weight:600}
+
+/* RLR · la noticia narrada (voz de Camila) */
+/* En la tarjeta: «Leer más» ya se ve como botón, y a su lado el de escuchar */
+.pie .leer{padding:0 13px;height:34px;border:1px solid var(--borde2);border-radius:999px;color:var(--tx);font-size:13px;transition:border-color .15s,background .15s}
+.pie .leer:hover{color:var(--tx);border-color:var(--te);background:color-mix(in srgb,var(--tx) 6%,transparent)}
+.pie .oir{display:inline-flex;align-items:center;gap:6px;height:34px;margin-left:6px;padding:0 13px 0 10px;border:1px solid color-mix(in srgb,var(--ac) 55%,var(--borde));border-radius:999px;background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac-suave);font-weight:600;font-size:13px;transition:background .15s,border-color .15s}
+.pie .oir:hover{background:color-mix(in srgb,var(--ac) 22%,transparent);border-color:var(--ac)}
+.pie .oir svg{width:14px;height:14px;fill:currentColor;stroke:none}
+.pie .oir.on{background:var(--ac);border-color:var(--ac);color:var(--ac-tx)}
+.pie .oir[hidden]{display:none}
+@media (max-width:699px){.pie .leer,.pie .oir{height:38px}}
+@media (max-width:359px){.pie .oir span{display:none}.pie .oir{padding:0 11px}}
+
+/* En el lector */
+.l-oir{display:inline-flex;align-items:center;gap:8px;height:42px;margin:6px 0 4px;padding:0 18px 0 14px;border:1px solid color-mix(in srgb,var(--ac) 55%,var(--borde));border-radius:999px;background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac-suave);font-weight:600;font-size:14.5px;transition:background .15s}
+.l-oir:hover{background:color-mix(in srgb,var(--ac) 22%,transparent)}
+.l-oir svg{width:16px;height:16px;fill:currentColor;stroke:none}
+.l-oir.on{background:var(--ac);border-color:var(--ac);color:var(--ac-tx)}
+.l-oir.espera{opacity:.75;pointer-events:none}
+/* La palabra que va, en amarillo; tocar una palabra lleva la voz hasta ahí */
+.lector .w{border-radius:5px;padding:1px 2px;margin:-1px -2px;cursor:pointer;transition:background .08s,color .08s;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.lector .w.va{background:#ffd60a;color:#151515}
+.lector .w.dicha{color:inherit}
+.lector.con-voz .l-cuerpo{padding-bottom:104px}
+
+/* El reproductor, pegado abajo */
+.voz{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;width:min(640px,calc(100vw - 24px));display:flex;align-items:center;gap:4px;padding:10px 8px 8px 10px;border-radius:18px;border:1px solid var(--borde2);background:color-mix(in srgb,var(--carta) 94%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 12px 40px var(--sombra);overflow:hidden;animation:vozSube .28s cubic-bezier(.2,.8,.2,1) both}
+.voz[hidden]{display:none}
+@keyframes vozSube{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+.voz-avance{position:absolute;left:0;right:0;top:0;height:12px;cursor:pointer;touch-action:none}
+.voz-avance::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:color-mix(in srgb,var(--tx) 12%,transparent)}
+.voz-avance i{position:absolute;left:0;top:0;height:3px;width:0;background:#ffd60a;border-radius:0 3px 3px 0}
+.voz-nota{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;color:inherit;text-align:left;padding:0}
+.voz-foto{flex:none;width:42px;height:42px;border-radius:10px;overflow:hidden;background:var(--foto-bg)}
+.voz-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.voz-foto.sin{display:none}
+.voz-tx{min-width:0;display:grid;gap:3px}
+.voz-tx b{font:600 14px/1.2 var(--titulos);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voz-tx small{font-size:12px;line-height:1;color:var(--te);font-variant-numeric:tabular-nums}
+.voz-b{position:relative;flex:none;width:42px;height:42px;border:0;border-radius:50%;background:none;color:var(--su);display:grid;place-items:center;transition:background .15s,color .15s,transform .1s}
+.voz-b:hover{background:color-mix(in srgb,var(--tx) 8%,transparent);color:var(--tx)}
+.voz-b:active{transform:scale(.94)}
+.voz-b svg{width:24px;height:24px;stroke-width:1.7}
+.voz-b text{font:700 7.4px/1 var(--cuerpo);fill:currentColor;stroke:none}
+.voz-pausa{background:var(--tx);color:var(--bg)}
+.voz-pausa:hover{background:var(--tx);color:var(--bg)}
+.voz-pausa svg{width:20px;height:20px;stroke-width:2.4}
+.voz-pausa .i-sigue{fill:currentColor;stroke:none;display:none}
+.voz.pausada .voz-pausa .i-sigue{display:block}.voz.pausada .voz-pausa .i-pausa{display:none}
+.voz-giro{display:none;position:absolute;inset:9px;border-radius:50%;border:2.4px solid color-mix(in srgb,var(--bg) 30%,transparent);border-top-color:var(--bg);animation:vozGira .8s linear infinite}
+.voz.espera .voz-giro{display:block}.voz.espera .voz-pausa svg{display:none}
+@keyframes vozGira{to{transform:rotate(360deg)}}
+body.con-voz{padding-bottom:96px}
+/* Dentro del lector va pegado a su orilla de abajo */
+.lector .voz{position:absolute;left:12px;right:12px;bottom:12px;width:auto;transform:none;animation:none}
+@media (max-width:699px){
+  .voz{bottom:calc(72px + env(safe-area-inset-bottom));width:calc(100vw - 16px);border-radius:16px;padding:10px 4px 8px 8px;gap:0}
+  body.con-voz{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  .lector .voz{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}
+  .voz-b{width:40px}
+  .voz-foto{width:38px;height:38px}
+}

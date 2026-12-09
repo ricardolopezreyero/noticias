@@ -124,6 +124,18 @@ Cada página pública se arma en el servidor, ya llena, para que Google la lea s
 | **Sitemaps vivos** | `/sitemap.xml` es un índice que se arma de la base al momento (una hora en caché). De ahí salen: `sitemap-paginas.xml` (portada, temas, medios, reporteros), `sitemap-news.xml` (Google Noticias: fichas de las últimas 48 h, máx. 1,000), `sitemap-medios.xml`, `sitemap-reporteros.xml` (con su foto) y `sitemap-noticias-N.xml` (fichas en tramos de 5,000, con su foto). Al crecer el almacén aparecen tramos nuevos solos. |
 | **Search Console** | El dominio `capitaltorreon.com` ya está verificado (propiedad de dominio, cubre el subdominio). Se da de alta `https://noticias.capitaltorreon.com/sitemap.xml` en Sitemaps. |
 
+## La noticia narrada
+
+Cada noticia se puede escuchar con la voz de la casa (Camila). Lee el título y la noticia **como la contamos nosotros**: titular, entrada, «Lo importante» y «Por qué importa». Nunca el texto del autor.
+
+| Qué | Cómo |
+|---|---|
+| **En la tarjeta** | «Leer más» (abre lo importante) y, a su lado, «Escuchar»: abre la noticia y empieza a leerla. |
+| **Amarillo sincronizado** | La palabra que va sonando se pinta en amarillo y la página la sigue. Tocar una palabra lleva la voz hasta ahí. |
+| **El reproductor** | Al cerrar la noticia, el audio sigue en una barra pegada abajo mientras se recorre el feed: regresar 15 s, pausa, adelantar 15 s y cerrar. Tocar la barra vuelve a abrir esa noticia. La línea de arriba se puede arrastrar. También responde a los controles del teléfono (pantalla bloqueada, audífonos). |
+| **Cómo se hace** | `GET /api/voz/<id>` (`src/voz.js`): ElevenLabs con tiempos por carácter, que se convierten en tiempos por palabra. Se hace **una sola vez por noticia**: el audio (`voz/<id>.mp3`) y los tiempos (`voz/<id>.json`) quedan en R2 y de ahí salen para todos. La primera vez tarda unos 8 a 10 segundos; después, al instante. El audio se sirve por pedazos (`/voz/<id>.mp3`, con `Range`). |
+| **Topes** | Una narración nunca pasa de 1,800 caracteres (unos dos minutos). Narraciones nuevas por día: 25 por persona y 120 en toda la casa; las ya hechas no cuentan. Tabla `voces`: caracteres, duración y cuántas veces se oyó. |
+
 ## Invitar (Ajustes → Invitar)
 
 Cada cuenta tiene su código de invitación. Sale de su correo (las primeras letras y una cola de su huella), se guarda la primera vez y nunca cambia. Su liga es `noticias.capitaltorreon.com/r/CÓDIGO`.
@@ -208,6 +220,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | Personas que se siguen | `src/personas.js` |
 | Medios favoritos | `src/medios.js` |
 | Los reporteros (firma, fecha, foto y perfiles) | `src/reporteros.js` |
+| La noticia narrada (voz y tiempos por palabra) | `src/voz.js` |
 | El texto de cada aviso | `src/redaccion.js` |
 | Los dos correos de bienvenida | `src/correos.js` |
 | Envío de avisos (cifrado y firma) | `src/empuje.js` |

@@ -14,6 +14,7 @@ import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
+import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
 import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema } from "./sitios.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
@@ -423,6 +424,14 @@ async function api(req, env, ctx, url) {
     return r ? json(r) : json({ error: "sin" }, 503);
   }
 
+  // RLR · la noticia narrada (voz de Camila): los tiempos de cada palabra; el audio sale de /voz/<id>.mp3
+  if (ruta.startsWith("voz/") && metodo === "GET") {
+    const id = ruta.slice(4);
+    if (!esId(id)) return json({ error: "no" }, 404);
+    const v = await vozDe(env, id, async () => !!quien.id && (await nuevasHoy(env)) < NUEVAS_AL_DIA.casa && (await gastar(env, quien.id + "#v", NUEVAS_AL_DIA.persona)));
+    return json(v, v.error ? (v.error === "tope" ? 429 : v.error === "no" ? 404 : 503) : 200);
+  }
+
   // RLR · la racha: un día que contó (abrió una noticia o vio 10 tarjetas)
   if (ruta === "racha" && metodo === "POST") return json({ racha: await marcarDia(env, quien.id, String(cuerpo.dia || "")) });
   // RLR · el número del ícono: cuántas noticias nuevas para este equipo (lo pide la app en segundo plano, sin sesión)
@@ -717,6 +726,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
+      if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
       if (url.pathname.startsWith("/medio/")) return await iconoMedio(req, env, ctx, url);
       // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores

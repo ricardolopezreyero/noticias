@@ -7,7 +7,7 @@
   "account_id": "93695b987a7460c681c06ca4df901ef4",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
-  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/api/*", "/foto/*", "/medio/*", "/r/*", "/medios", "/medios/*", "/reporteros", "/reporteros/*", "/firma/*", "/sitemap*", "/noticia/*", "/temas", "/temas/*", "/", "/index.html", "/manifest.webmanifest"] },
+  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/api/*", "/foto/*", "/medio/*", "/r/*", "/medios", "/medios/*", "/reporteros", "/reporteros/*", "/firma/*", "/voz/*", "/sitemap*", "/noticia/*", "/temas", "/temas/*", "/", "/index.html", "/manifest.webmanifest"] },
   "routes": [{ "pattern": "noticias.capitaltorreon.com", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
@@ -29,7 +29,8 @@
   "secrets_store_secrets": [
     { "binding": "DEEPSEEK_API_KEY", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "DEEPSEEK_API_KEY" },
     { "binding": "VAPID_PRIVADA", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "NOTICIAS_VAPID_PRIVADA" },
-    { "binding": "RESEND_API_KEY", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "RESEND_API_KEY" }
+    { "binding": "RESEND_API_KEY", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "RESEND_API_KEY" },
+    { "binding": "ELEVENLABS_API_KEY", "store_id": "308dac6355cb4d7a8bef6cc8ef7ee035", "secret_name": "ELEVENLABS_API_KEY" }
   ],
   "observability": { "enabled": true }
 }
