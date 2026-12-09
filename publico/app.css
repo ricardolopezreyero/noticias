@@ -754,3 +754,20 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 /* El pie de la tarjeta con cinco acciones: que quepa sin partir renglones */
 .pie .leer,.pie .oir{white-space:nowrap;flex:none}
 @media (max-width:699px){.pie{gap:0}.pie .leer{padding:0 11px}.pie .oir{margin-left:5px;padding:0 11px 0 8px}.pie .icono{width:36px;height:38px}}
+
+/* RLR · en el teléfono, al bajar se esconden la barra de arriba y el menú de abajo: toda la pantalla es para leer.
+   Al subir, vuelven. La barra no se puede mover entera (encerraría al menú de abajo, que vive dentro de ella):
+   se mueven su fondo y sus piezas. Abierta como app queda la franja del reloj, para que el texto no pase por debajo. */
+@media (max-width:699px){
+  .barra{background:none}
+  .barra::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--bg)}
+  .barra::before,.barra>:not(.secciones),.secciones{transition:transform .34s cubic-bezier(.22,.8,.24,1);will-change:transform}
+  .voz{transition:bottom .34s cubic-bezier(.22,.8,.24,1)}
+  .baja .barra{pointer-events:none}
+  .baja .barra::before{transform:translate3d(0,calc(env(safe-area-inset-top) - 100%),0)}
+  .baja .barra>:not(.secciones),.baja .sub{transform:translate3d(0,calc(-1 * var(--alto-cabeza,120px)),0)}
+  .baja .secciones{transform:translate3d(0,110%,0)}
+  body.baja>.voz{bottom:calc(10px + env(safe-area-inset-bottom))}
+  body.baja:not(.con-voz) .aviso{bottom:calc(22px + env(safe-area-inset-bottom))}
+  .baja .nuevas{top:calc(env(safe-area-inset-top) + 10px)}
+}

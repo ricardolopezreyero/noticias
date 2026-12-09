@@ -294,3 +294,7 @@ npm run desplegar    # publica
 Para agregar un medio: una línea en `MEDIOS` de `src/fuentes.js` (nombre, dirección del RSS, tema, idioma) y `npm run fuentes` para confirmar que trae noticias con fecha.
 
 — Ing. Ricardo López Reyero · CapitalTorreon
+
+## Pantalla completa al leer (teléfono)
+
+En el teléfono, al bajar se esconden la barra de arriba y el menú de abajo, y la noticia ocupa toda la pantalla. Al subir un poco, vuelven las dos. Cerca del inicio siempre están. Abierta como app queda solo la franja del reloj. El reproductor de audio no se esconde: baja al borde. En computadora sigue igual (solo se recogen los filtros).
