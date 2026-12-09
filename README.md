@@ -300,3 +300,7 @@ Para agregar un medio: una línea en `MEDIOS` de `src/fuentes.js` (nombre, direc
 ## Pantalla completa al leer (teléfono)
 
 En el teléfono, al bajar se esconden la barra de arriba y el menú de abajo, y la noticia ocupa toda la pantalla. Al subir un poco, vuelven las dos. Cerca del inicio siempre están. Abierta como app queda solo la franja del reloj. El reproductor de audio no se esconde: baja al borde. En computadora sigue igual (solo se recogen los filtros).
+
+## Abrir y cerrar una noticia
+
+Al tocar «Leer más», la noticia sube con calma (en el teléfono, como hoja desde abajo; en computadora crece un poco) y el fondo se oscurece de a poco. «Lo importante» ya no aparece de golpe: la lista crece a su tamaño y cada renglón entra uno tras otro. Al cerrar, la hoja baja, el fondo se aclara y quedas exactamente en el punto de la lista donde estabas. Si una recarga termina mientras lees, la lista no se rehace debajo: espera a que cierres.

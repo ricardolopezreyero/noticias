@@ -86,7 +86,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v28", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v29", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -643,8 +643,32 @@
   // RLR · el lector: lo importante de una noticia
   const lector = $("#lector");
   function pintarVotoLector(f) { const b = $("#l-gusta"); b.classList.toggle("on", f.voto > 0); b.querySelector("span").textContent = f.voto > 0 ? "En favoritas" : "Favorita"; }
+  // RLR · abrir y cerrar con calma. Al abrir se anota en qué punto de la página estabas; al cerrar, la hoja baja
+  // (o se desvanece, en computadora), el velo se aclara y quedas exactamente en ese punto.
+  const sinMovimiento = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("ct-quieto"); } catch { return false; } };
+  let cerrando = false, yAlAbrir = 0;
+  function cerrarYa() { cerrando = false; lector.classList.remove("cierra"); if (lector.open) lector.close(); }
+  function cerrarSuave() {
+    if (!lector.open || cerrando) return;
+    if (Math.abs(scrollY - yAlAbrir) > 2) scrollTo(0, yAlAbrir);     // detrás de la hoja, antes de que se vaya: no se ve el ajuste
+    if (sinMovimiento()) return cerrarYa();
+    cerrando = true; lector.classList.add("cierra");
+    const fin = (ev) => { if (ev && ev.target !== lector) return; lector.removeEventListener("animationend", fin); if (cerrando) cerrarYa(); };
+    lector.addEventListener("animationend", fin); setTimeout(fin, 460);
+  }
+  // Lo que llega después de abrir (los puntos, el dato, el porqué) entra sin brinco: la lista crece a su tamaño y
+  // cada renglón aparece uno tras otro
+  function llegarSuave(puntos, altoAntes, extras) {
+    if (sinMovimiento() || !puntos.animate) return;
+    const curva = "cubic-bezier(.16,1,.3,1)", alto = puntos.offsetHeight;
+    try {
+      if (Math.abs(alto - altoAntes) > 4) { puntos.style.overflow = "hidden"; const a = puntos.animate([{ height: altoAntes + "px" }, { height: alto + "px" }], { duration: 460, easing: curva }); a.onfinish = a.oncancel = () => { puntos.style.overflow = ""; }; }
+      [...puntos.children, ...extras.filter((x) => !x.hidden)].forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 480, delay: 40 + i * 55, easing: curva, fill: "backwards" }));
+    } catch {}
+  }
   async function abrir(id, sinHistoria) {
     const f = E.porId.get(id); if (!f) return;
+    if (cerrando) cerrarYa();
     E.abierta = id; USO.pausa(); USO.s.lector++; USO.ev("lector", f.t, id, E.fichas.indexOf(f));
     const foto = $("#l-foto"), img = $("#l-img");
     foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { if (/\?m=1$/.test(img.src) && f.foto <= 4) img.src = "/foto/" + f.id; else foto.hidden = true; }; img.style.objectPosition = ""; img.src = urlFoto(f); centrar(img, f); }
@@ -656,7 +680,7 @@
     pintarVotoLector(f);
     const puntos = $("#l-puntos"); puntos.replaceChildren(...[92, 100, 84, 96].map((w) => { const li = crea("li", "hueso-l"); li.style.width = w + "%"; return li; }));
     const k = E.fichas.findIndex((x) => x.id === id); $("#l-sig").hidden = k < 0 || k >= E.fichas.length - 1;
-    if (!lector.open) { lector.showModal(); if (!sinHistoria) history.pushState({ lector: 1 }, ""); }
+    if (!lector.open) { yAlAbrir = scrollY; lector.showModal(); if (!sinHistoria) history.pushState({ lector: 1 }, ""); }
     lector.querySelector("article").scrollTop = 0;
     $("#l-oir").hidden = /(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""));
     ubicarVoz(); pintarVoz(); vestir();
@@ -664,23 +688,25 @@
     contarHoy(id);
     feed.querySelector('[data-id="' + id + '"]')?.classList.add("vista");
     try {
-      const n = f.nota || (f.nota = await api("nota/" + id));
+      const yaEstaba = !!f.nota, n = f.nota || (f.nota = await api("nota/" + id));
       if (E.abierta !== id) return;
+      const altoAntes = puntos.offsetHeight;
       puntos.replaceChildren(...n.puntos.map((p) => crea("li", "", p)));
       if (n.dato) { $("#l-dato").textContent = n.dato; $("#l-dato").hidden = false; }
       if (n.porque) { $("#l-porque").querySelector("span").textContent = n.porque; $("#l-porque").hidden = false; }
       negritasLector(f);
       vestir();
+      if (!yaEstaba) llegarSuave(puntos, altoAntes, [$("#l-dato"), $("#l-porque")]);
     } catch {
       if (E.abierta !== id) return;
       puntos.replaceChildren(crea("li", "nota", navigator.onLine ? "No pude sacar lo importante de esta nota. Ábrela completa con el botón de abajo." : "Esta no alcanzó a descargarse. Con señal, la abres completa con el botón de abajo."));
     }
   }
-  function cerrarLector() { if (!lector.open) return; if (history.state && history.state.lector) history.back(); else lector.close(); }
+  function cerrarLector() { if (!lector.open) return; if (history.state && history.state.lector) history.back(); else cerrarSuave(); }
   lector.addEventListener("close", () => { USO.reanudar(); E.abierta = null; $("#l-img").removeAttribute("src"); ubicarVoz(); });
   lector.addEventListener("cancel", (ev) => { ev.preventDefault(); cerrarLector(); });
   lector.addEventListener("click", (ev) => { if (ev.target === lector) cerrarLector(); });
-  addEventListener("popstate", () => { if (lector.open) lector.close(); });
+  addEventListener("popstate", () => { if (lector.open) cerrarSuave(); });
   lector.querySelector("[data-cerrar]").onclick = cerrarLector;
   function vecina(paso) { const k = E.fichas.findIndex((x) => x.id === E.abierta); const f = E.fichas[k + paso]; if (f) abrir(f.id, true); if (k + paso >= E.fichas.length - 3) cargar(false); }
   $("#l-sig").onclick = () => vecina(1);
@@ -1048,7 +1074,8 @@
       const antes = E.lote;
       tomarLotes(e.lotes, !E.lote || !E.fichas.length);
       pintarBusca(e); sondear();
-      if (E.lote !== antes) { pintarFiltros(); scrollTo({ top: 0 }); cargar(true); }
+      // Si estás leyendo una noticia, la lista no se rehace debajo de ti: espera a que la cierres
+      if (E.lote !== antes) { const pon = () => { pintarFiltros(); scrollTo({ top: 0 }); cargar(true); }; if (lector.open) lector.addEventListener("close", pon, { once: true }); else pon(); }
       const v = vivoDe(), avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
       const q = e.recargas && !e.recargas.libre ? e.recargas.quedan : null, resta = q == null ? "" : q === 0 ? " Era tu última recarga." : q <= 5 ? " Te quedan " + q + (q === 1 ? " recarga." : " recargas.") : "";
       const base = !v || viendoVivo() ? "Son 5 minutos: lo nuevo va saliendo aquí." : "Son 5 minutos. Sigue leyendo: arriba aparece tu recarga " + v.n + " cuando esté lista.";
