@@ -19,6 +19,7 @@ import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros,
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
 import { marcarClaves, marcarUna, CLAVES_SQL, clavesEn } from "./claves.js";
+import qrcode from "qrcode-generator";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
 import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
@@ -736,6 +737,15 @@ export default {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
+      // RLR · el código QR de una noticia (para la imagen que se comparte): lleva a su página, con el código de quien invita
+      if (url.pathname.startsWith("/qr/")) {
+        const m = url.pathname.match(/^\/qr\/([0-9a-f]{18})\.svg$/), ref = String(url.searchParams.get("ref") || "").toUpperCase();
+        if (!m) return new Response(null, { status: 404 });
+        const q = qrcode(0, "M"); q.addData("https://noticias.capitaltorreon.com/noticia/" + m[1] + (codigoValido(ref) ? "?ref=" + ref : "")); q.make();
+        const n = q.getModuleCount(); let d = "";
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += "M" + (x + 2) + " " + (y + 2) + "h1v1h-1z";
+        return new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="${(n + 4) * 12}" height="${(n + 4) * 12}" viewBox="0 0 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0b0c10"/></svg>`, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=604800", "x-content-type-options": "nosniff" } });
+      }
       if (url.pathname.startsWith("/medio/")) return await iconoMedio(req, env, ctx, url);
       // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores
       if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));

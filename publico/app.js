@@ -10,6 +10,8 @@
     tacha: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     compartir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>',
     oir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    liga: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></svg>',
+    listo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg>',
   };
   const TINTES = { tecnologia: "#27406b", ia: "#4a2f73", ciencia: "#1f5a52", espacio: "#2b2f6e", negocios: "#5a4a1f", bitcoin: "#6b4413", mexico: "#1f5a35", mundo: "#234a63", salud: "#5a2440", energia: "#3d5a1f", educacion: "#23506b", deportes: "#6b2a22", cultura: "#5a2a5f", autos: "#3a4150", juegos: "#3a2a6b", otros: "#2f3440" };
   const IDEAS = ["Inteligencia artificial", "Robots", "Espacio", "Bitcoin", "Energía limpia", "Autos eléctricos", "Salud y longevidad", "Startups", "Educación", "Ping pong", "Torreón y La Laguna", "Videojuegos", "Cine y series", "Solo buenas noticias", "Nada de política"];
@@ -84,7 +86,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v24", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v25", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -140,6 +142,8 @@
   let relojAviso = 0;
   function aviso(texto, accion, alTocar, ms) {
     const a = $("#aviso"); a.textContent = texto;
+    // Con una hoja o el lector abiertos, el aviso va dentro (lo de afuera queda detrás del velo)
+    const arriba = [...document.querySelectorAll("dialog[open]")].pop() || document.body; if (a.parentNode !== arriba) arriba.append(a);
     if (accion) { const b = crea("button", "", accion); b.type = "button"; b.onclick = () => { a.hidden = true; alTocar(); }; a.append(b); }
     a.hidden = false; a.style.animation = "none"; void a.offsetWidth; a.style.animation = "";
     clearTimeout(relojAviso); relojAviso = setTimeout(() => { a.hidden = true; }, ms || (accion ? 6500 : 3200));
@@ -326,11 +330,12 @@
     const boton = (clase, svg, titulo, fn) => { const b = crea("button", "icono " + clase); b.type = "button"; b.innerHTML = svg; b.title = titulo; b.setAttribute("aria-label", titulo); b.onclick = (ev) => { ev.stopPropagation(); fn(b); }; return b; };
     const leer = crea("button", "leer"); leer.type = "button"; leer.textContent = "Leer más"; leer.title = "Leer lo importante aquí mismo"; leer.onclick = (ev) => { ev.stopPropagation(); abrir(f.id); };
     // Escuchar: abre la noticia y la empieza a leer con la voz de la casa
-    const oye = crea("button", "oir" + (VOZ.id === f.id ? " on" : "")); oye.type = "button"; oye.innerHTML = SVG.oir + "<span>Escuchar</span>"; oye.title = "Escuchar la noticia"; oye.setAttribute("aria-label", "Escuchar la noticia: " + f.t);
-    oye.onclick = (ev) => { ev.stopPropagation(); oir(f.id, false); abrir(f.id); };
+    const oye = crea("button", "oir" + (VOZ.id === f.id ? " on" : enFila(f.id) >= 0 ? " fila" : "")); oye.type = "button"; oye.innerHTML = SVG.oir + "<span>" + (enFila(f.id) >= 0 ? "En fila" : "Escuchar") + "</span>"; oye.title = "Escuchar la noticia"; oye.setAttribute("aria-label", "Escuchar la noticia: " + f.t);
+    // La primera abre la noticia y empieza a leerla; si ya suena otra, esta se forma en la fila y la persona sigue viendo su feed
+    oye.onclick = (ev) => { ev.stopPropagation(); const otra = VOZ.id && VOZ.id !== f.id; oir(f.id, false); if (!otra) abrir(f.id); };
     const gusta = boton("gusta" + (f.voto > 0 ? " on" : ""), SVG.corazon, f.voto > 0 ? "En favoritas" : "Favorita", () => votar(f, f.voto > 0 ? 0 : 1));
     if (/(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""))) leer.hidden = oye.hidden = true;
-    pie.append(leer, oye, crea("span", "esp"), gusta, boton("", SVG.compartir, "Compartir", () => compartir(f)));
+    pie.append(leer, oye, crea("span", "esp"), gusta, boton("", SVG.liga, "Copiar la liga", (b) => copiarLiga(f, b)), boton("", SVG.compartir, "Compartir", () => compartir(f)));
     // La tachita: la quita del feed y enseña qué no le interesa
     if (ajustes.ver !== "guardadas") { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(f, -1); }; a.append(x); }
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
@@ -523,13 +528,116 @@
     try { await api("voto", { id: f.id, voto: v }); } catch { aviso("No se pudo guardar. Intenta otra vez."); }
   }
 
-  async function compartir(f) {
+// RLR · compartir: la liga de la noticia aquí en Noticias (con el código de quien la manda, para que quien llegue cuente como su invitado),
+  // copiar con un toque y una imagen para WhatsApp: la foto, el resumen y un código QR que lleva a la noticia.
+  const codigoMio = () => (E.yo && E.yo.invitacion && E.yo.invitacion.codigo) || "";
+  const ligaDe = (f) => "https://noticias.capitaltorreon.com/noticia/" + f.id + (codigoMio() ? "?ref=" + codigoMio() : "");
+  async function alPortapapeles(texto) {
+    try { await navigator.clipboard.writeText(texto); return true; } catch {}
+    try { const t = crea("textarea"); t.value = texto; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0;left:-999px"; (document.querySelector("dialog[open]") || document.body).append(t); t.select(); const ok = document.execCommand("copy"); t.remove(); return ok; } catch { return false; }
+  }
+  function hecho(b, ms) { if (!b) return; const antes = b.innerHTML; b.classList.add("hecho"); const sv = b.querySelector("svg"); if (sv) sv.outerHTML = SVG.listo; clearTimeout(b._r); b._r = setTimeout(() => { b.classList.remove("hecho"); b.innerHTML = b._antes || antes; }, ms || 1600); if (!b._antes) b._antes = antes; }
+  async function copiarLiga(f, b) {
+    USO.ev("compartir", "copió la liga · " + f.t, f.id);
+    if (await alPortapapeles(f.t + "\n" + ligaDe(f))) { hecho(b); aviso("Liga copiada. Pégala donde quieras."); } else aviso("No pude copiar. Mantén presionada la liga para copiarla.");
+  }
+
+  // La imagen: 1080 × 1440 (se ve completa en WhatsApp). Arriba la foto, luego el medio, el título y el resumen; abajo el QR y las marcas.
+  const cargarImg = (src) => new Promise((ok) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i.naturalWidth > 20 ? i : null); i.onerror = () => ok(null); i.src = src; });
+  async function imagenDe(f) {
+    const W = 1080, H = 1440, M = 64, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"), TIT = '"Space Grotesk", system-ui, sans-serif', CUE = 'Inter, system-ui, -apple-system, sans-serif';
+    if (document.fonts && document.fonts.load) await Promise.all(['700 60px "Space Grotesk"', "400 33px Inter", "600 33px Inter"].map((t) => document.fonts.load(t).catch(() => {})));
+    const [foto, qr, marca, torre] = await Promise.all([f.foto ? cargarImg(urlFoto(f)) : null, cargarImg("/qr/" + f.id + ".svg" + (codigoMio() ? "?ref=" + codigoMio() : "")), cargarImg("/marca.svg"), cargarImg("/capitaltorreon.svg")]);
+    const caja = (px, py, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(px, py, w, h, r); else x.rect(px, py, w, h); };
+    x.fillStyle = "#0b0c10"; x.fillRect(0, 0, W, H);
+    // Primero se mide el texto: la foto se queda con todo el alto que sobra (así nunca queda un hueco)
+    const partir = (texto, fuente, ancho, max) => { x.font = fuente; const out = []; let r = ""; for (const p of String(texto).split(/\s+/)) { const t = r ? r + " " + p : p; if (x.measureText(t).width > ancho && r) { out.push(r); r = p; } else r = t; } if (r) out.push(r); if (out.length > max) { out.length = max; let u = out[max - 1]; while (u && x.measureText(u + "…").width > ancho) u = u.replace(/\s*\S+$/, ""); out[max - 1] = u + "…"; } return out; };
+    const BY = H - 300, FT = "700 58px " + TIT, FR = "400 32px " + CUE, FN = "600 32px " + CUE, altoT = 66, alto = 46;
+    const titulo = partir(f.t, FT, W - 2 * M, 4);
+    const texto = String(f.r || ""), tr = tramos(texto, clavesDe(f)), palabras = []; { const re = /\S+/g; let m; while ((m = re.exec(texto))) palabras.push({ t: m[0], n: tr.some((q) => m.index < q[1] && m.index + m[0].length > q[0]) }); }
+    x.font = FR; const esp = x.measureText(" ").width, lineas = [[]]; { let w = 0; for (const p of palabras) { x.font = p.n ? FN : FR; p.w = x.measureText(p.t).width; if (w + p.w > W - 2 * M && lineas[lineas.length - 1].length) { lineas.push([]); w = 0; } lineas[lineas.length - 1].push(p); w += p.w + esp; } }
+    const corta = lineas.length > 5; if (corta) lineas.length = 5; if (!palabras.length) lineas.length = 0;
+    const altoTexto = 52 + 26 + altoT * titulo.length + (lineas.length ? 30 + alto * lineas.length : 0);
+    const FH = Math.max(500, Math.min(790, BY - 40 - altoTexto));
+    // La foto, recortada donde está lo importante
+    if (foto) {
+      const e = Math.max(W / foto.naturalWidth, FH / foto.naturalHeight), sw = W / e, sh = FH / e, fc = String(f.fc || "50,45").split(",").map(Number);
+      const sx = Math.max(0, Math.min(foto.naturalWidth - sw, (foto.naturalWidth * (fc[0] >= 0 ? fc[0] : 50)) / 100 - sw / 2)), sy = Math.max(0, Math.min(foto.naturalHeight - sh, (foto.naturalHeight * (fc[1] >= 0 ? fc[1] : 45)) / 100 - sh / 2));
+      x.drawImage(foto, sx, sy, sw, sh, 0, 0, W, FH);
+    } else { const g = x.createRadialGradient(0, 0, 0, 0, 0, W * 1.1); g.addColorStop(0, TINTES[f.tema] || TINTES.otros); g.addColorStop(1, "#12141a"); x.fillStyle = g; x.fillRect(0, 0, W, FH); }
+    { const g = x.createLinearGradient(0, FH - 150, 0, FH); g.addColorStop(0, "rgba(11,12,16,0)"); g.addColorStop(1, "#0b0c10"); x.fillStyle = g; x.fillRect(0, FH - 150, W, 151); }
+    // De dónde viene
+    let y = FH + 52; x.textBaseline = "alphabetic";
+    x.font = "600 28px " + CUE; x.fillStyle = "#f7931a";
+    const tema = (E.yo && E.yo.temas && E.yo.temas[f.tema]) || "", medio = String(f.f || "").split(" · ")[0];
+    x.fillText((medio + (tema && f.tema !== "otros" ? "  ·  " + tema : "")).toUpperCase().slice(0, 52), M, y);
+    // El título (hasta 4 renglones)
+    y += 26;
+    for (const r of titulo) { y += altoT; x.font = FT; x.fillStyle = "#f2f3f5"; x.fillText(r, M, y); }
+    // El resumen, con sus ideas centrales en blanco y negrita
+    if (lineas.length) {
+      y += 30;
+      lineas.forEach((l, i) => { y += alto; let px = M; if (corta && i === lineas.length - 1) { let tot = l.reduce((a, p) => a + p.w + esp, 0); while (l.length > 1 && tot + 30 > W - 2 * M) { tot -= l.pop().w + esp; } l[l.length - 1] = { ...l[l.length - 1], t: l[l.length - 1].t.replace(/[.,;:]$/, "") + "…" }; }
+        for (const p of l) { x.font = p.n ? FN : FR; x.fillStyle = p.n ? "#f2f3f5" : "#b3b8c4"; x.fillText(p.t, px, y); px += x.measureText(p.t).width + esp; } });
+    }
+    // La franja de abajo: el QR, a dónde lleva y las marcas
+    caja(M - 24, BY, W - 2 * (M - 24), 300 - 44, 30); x.fillStyle = "#15171d"; x.fill(); x.lineWidth = 2; x.strokeStyle = "rgba(255,255,255,.09)"; x.stroke();
+    const Q = 204, qx = M, qy = BY + 26;
+    caja(qx, qy, Q, Q, 18); x.fillStyle = "#fff"; x.fill();
+    if (qr) { x.imageSmoothingEnabled = false; x.drawImage(qr, qx + 8, qy + 8, Q - 16, Q - 16); x.imageSmoothingEnabled = true; }
+    const tx = qx + Q + 34;
+    x.fillStyle = "#f2f3f5"; x.font = "600 34px " + CUE; x.fillText("Escanea y lee la noticia", tx, qy + 44);
+    x.fillStyle = "#8a909c"; x.font = "400 26px " + CUE; x.fillText("noticias.capitaltorreon.com", tx, qy + 86);
+    let bx = tx; const by = qy + Q - 52;
+    if (marca) { x.drawImage(marca, bx, by, 52, 52); bx += 66; }
+    x.fillStyle = "#f2f3f5"; x.font = "700 34px " + TIT; x.fillText("Noticias", bx, by + 38); bx += x.measureText("Noticias").width + 22;
+    x.fillStyle = "rgba(255,255,255,.18)"; x.fillRect(bx, by + 8, 2, 36); bx += 22;
+    if (torre) { x.drawImage(torre, bx, by + 6, 40, 40); bx += 50; }
+    x.fillStyle = "#c9ced8"; x.font = "600 30px " + TIT; x.fillText("CapitalTorreon", bx, by + 37);
+    return new Promise((ok) => c.toBlob((b) => ok(b), "image/jpeg", 0.92));
+  }
+
+  const comparte = $("#comparte"); let cpImg = null;   // { id, blob, url, file }
+  comparte.querySelector("[data-cerrar]").onclick = () => comparte.close();
+  comparte.addEventListener("click", (ev) => { if (ev.target === comparte) comparte.close(); });
+  comparte.addEventListener("close", () => { if (cpImg && cpImg.url) URL.revokeObjectURL(cpImg.url); cpImg = null; $("#cp-img").removeAttribute("src"); });
+  const nombreArchivo = (f) => "noticia-" + (String(f.t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || f.id) + ".jpg";
+  function compartir(f) {
     USO.ev("compartir", f.t, f.id);
-    try {
-      const liga = E.yo && E.yo.invitacion && E.yo.invitacion.liga, pie = liga ? "\n\nLa leí en Noticias CapitalTorreon: " + liga : "";
-      if (navigator.share) await navigator.share({ title: f.t, text: f.t + pie, url: f.u });
-      else { await navigator.clipboard.writeText(f.t + "\n" + f.u + pie); aviso("Liga copiada."); }
-    } catch {}
+    const liga = ligaDe(f), frase = f.t + "\n" + liga, enc = encodeURIComponent;
+    const resumen = f.t + "\n\n" + (f.r ? f.r + "\n\n" : "") + liga;
+    comparte._f = f; $("#cp-vista").classList.remove("lista"); $("#cp-bajar").disabled = true; $("#cp-imagen").hidden = true; $("#cp-peso").textContent = "JPG";
+    $("#cp-dir").textContent = liga.replace(/^https:\/\//, ""); $("#cp-dir").href = liga;
+    $("#cp-wa").href = "https://wa.me/?text=" + enc(frase);
+    $("#cp-tg").href = "https://t.me/share/url?url=" + enc(liga) + "&text=" + enc(f.t);
+    $("#cp-x").href = "https://x.com/intent/post?text=" + enc(f.t) + "&url=" + enc(liga);
+    $("#cp-fb").href = "https://www.facebook.com/sharer/sharer.php?u=" + enc(liga);
+    $("#cp-correo").href = "mailto:?subject=" + enc(f.t) + "&body=" + enc(resumen);
+    $("#cp-otras").hidden = !navigator.share;
+    $("#cp-liga").onclick = async () => { USO.ev("compartir", "copió la liga · " + f.t, f.id); if (await alPortapapeles(frase)) { hecho($("#cp-liga")); aviso("Liga copiada."); } else aviso("No pude copiar la liga."); };
+    $("#cp-texto").onclick = async () => { USO.ev("compartir", "copió el resumen · " + f.t, f.id); if (await alPortapapeles(resumen)) { hecho($("#cp-texto")); aviso("Resumen copiado, con su liga."); } else aviso("No pude copiar el resumen."); };
+    $("#cp-otras").onclick = () => { navigator.share({ title: f.t, text: f.t, url: liga }).then(() => USO.ev("compartir", "mandó la liga · " + f.t, f.id)).catch(() => {}); };
+    for (const [id, red] of [["cp-wa", "WhatsApp"], ["cp-tg", "Telegram"], ["cp-x", "X"], ["cp-fb", "Facebook"], ["cp-correo", "correo"]]) $("#" + id).onclick = () => USO.ev("compartir", red + " · " + f.t, f.id);
+    $("#cp-bajar").onclick = () => {
+      if (!cpImg || cpImg.id !== f.id) return;
+      const a = crea("a"); a.href = cpImg.url; a.download = cpImg.file.name; comparte.append(a); a.click(); a.remove();
+      USO.ev("compartir", "descargó la imagen · " + f.t, f.id); hecho($("#cp-bajar")); aviso("Imagen descargada. Ya puedes mandarla.");
+    };
+    $("#cp-imagen").onclick = () => {
+      if (!cpImg || cpImg.id !== f.id) return;
+      navigator.share({ files: [cpImg.file], title: f.t, text: frase }).then(() => { USO.ev("compartir", "mandó la imagen · " + f.t, f.id); aviso("Listo, compartida."); }).catch(() => {});
+    };
+    if (!comparte.open) comparte.showModal();
+    imagenDe(f).then((blob) => {
+      if (!blob || comparte._f !== f || !comparte.open) return;
+      const file = new File([blob], nombreArchivo(f), { type: "image/jpeg" });
+      cpImg = { id: f.id, blob, file, url: URL.createObjectURL(blob) };
+      $("#cp-img").src = cpImg.url; $("#cp-vista").classList.add("lista"); $("#cp-bajar").disabled = false;
+      $("#cp-peso").textContent = "JPG · " + (blob.size > 1048576 ? (blob.size / 1048576).toFixed(1) + " MB" : Math.round(blob.size / 1024) + " KB");
+      let puede = false; try { puede = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch {}
+      $("#cp-imagen").hidden = !puede;
+    }).catch(() => { $("#cp-espera").textContent = "No pude armar la imagen. La liga sí funciona."; });
   }
 
   // RLR · el lector: lo importante de una noticia
@@ -584,7 +692,11 @@
   // RLR · la noticia narrada: la voz de la casa lee el título y la noticia como la contamos nosotros.
   // La palabra que va se pinta en amarillo. Si cierras la noticia, el audio sigue en la barra de abajo:
   // pausa, 15 s atrás, 15 s adelante y cerrar; tocar la barra vuelve a abrir esa noticia.
-  const VOZ = { id: null, f: null, datos: null, w: [], k: -1, manual: 0 };
+  const VOZ = { id: null, f: null, datos: null, w: [], k: -1, manual: 0, fila: [], listas: new Map() };
+  // La fila: si ya suena una y la persona le pica a otra, no se interrumpe: se forma. Así arma su propio programa de noticias.
+  const enFila = (id) => VOZ.fila.findIndex((x) => x.id === id);
+  // Cada voz se pide una sola vez; la de la que sigue en la fila se pide por adelantado para que arranque sin esperar
+  const pedirVoz = (id) => { let p = VOZ.listas.get(id); if (!p) { p = api("voz/" + id); VOZ.listas.set(id, p); p.catch(() => VOZ.listas.delete(id)); if (VOZ.listas.size > 30) VOZ.listas.delete(VOZ.listas.keys().next().value); } return p; };
   const audio = $("#voz-audio"), vozBarra = $("#voz");
   // Un instante de silencio: se toca dentro del clic para que el teléfono deje sonar el audio cuando llegue
   const SILENCIO = (() => { const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), t = (o, x) => { for (let i = 0; i < x.length; i++) b[o + i] = x.charCodeAt(i); };
@@ -610,19 +722,41 @@
       caja.classList.toggle("sin", !src); if (src && img.getAttribute("src") !== src) { img.onerror = () => caja.classList.add("sin"); img.src = src; }
       if (espera) $("#voz-tiempo").textContent = "Preparando la voz…";
     }
+    pintarFila();
     // El botón del lector
     const b = $("#l-oir"), mia = activa && E.abierta === VOZ.id;
     b.classList.toggle("on", mia && !espera && !pausada); b.classList.toggle("espera", mia && espera);
-    b.querySelector("span").textContent = !mia ? "Escuchar la noticia" : espera ? "Preparando la voz…" : pausada ? "Seguir escuchando" : "Pausar";
+    const formada = !mia && E.abierta ? enFila(E.abierta) : -1;
+    b.classList.toggle("fila", formada >= 0);
+    b.querySelector("span").textContent = formada >= 0 ? "En fila · quitar" : !mia ? (activa ? "Escuchar después" : "Escuchar la noticia") : espera ? "Preparando la voz…" : pausada ? "Seguir escuchando" : "Pausar";
     b.querySelector("path").setAttribute("d", mia && !espera && !pausada ? "M8 5v14M16 5v14" : "M8 5.5v13l11-6.5z");
     b.querySelector("svg").style.cssText = mia && !espera && !pausada ? "fill:none;stroke:currentColor;stroke-width:2.6" : "";
     // Y el de su tarjeta
-    feed.querySelectorAll(".oir.on").forEach((x) => x.classList.remove("on"));
+    feed.querySelectorAll(".oir.on,.oir.fila").forEach((x) => { x.classList.remove("on", "fila"); x.querySelector("span").textContent = "Escuchar"; });
     if (activa) feed.querySelector('[data-id="' + VOZ.id + '"] .oir')?.classList.add("on");
+    for (const x of VOZ.fila) { const o = feed.querySelector('[data-id="' + x.id + '"] .oir'); if (o) { o.classList.add("fila"); o.querySelector("span").textContent = "En fila"; } }
     ubicarVoz(); tic();
   }
 
-  // Empezar (o pausar/seguir, si es la que ya suena y `alterna` no es false)
+  // La fila, a la vista: cuántas faltan y cuáles (se abre desde el botón de la barra)
+  function pintarFila() {
+    const n = VOZ.fila.length, b = $("#voz-cuantas"), lista = $("#voz-lista");
+    b.hidden = !n; b.querySelector("b").textContent = n; b.title = n === 1 ? "1 noticia en fila" : n + " noticias en fila"; b.setAttribute("aria-label", b.title);
+    vozBarra.classList.toggle("con-fila", n > 0);
+    if (!n) { lista.hidden = true; b.setAttribute("aria-expanded", "false"); }
+    if (lista.hidden) return;
+    const ol = $("#voz-lista-ol"); ol.textContent = "";
+    VOZ.fila.forEach((f, i) => {
+      const li = crea("li"), ya = crea("button", "vl-nota"), fuera = crea("button", "vl-x");
+      ya.type = "button"; ya.title = "Escucharla ahora"; ya.append(crea("i", "", String(i + 1)), crea("span", "", f.t));
+      ya.onclick = () => { VOZ.fila.splice(enFila(f.id), 1); VOZ.fila.unshift(f); siguienteVoz(true); };
+      fuera.type = "button"; fuera.title = "Quitar de la fila"; fuera.setAttribute("aria-label", "Quitar de la fila: " + f.t); fuera.innerHTML = SVG.tacha;
+      fuera.onclick = () => { VOZ.fila.splice(enFila(f.id), 1); pintarVoz(); };
+      li.append(ya, fuera); ol.append(li);
+    });
+  }
+
+  // Empezar; pausar o seguir si es la que ya suena (y `alterna` no es false); formarla en la fila si ya suena otra
   async function oir(id, alterna) {
     const f = E.porId.get(id); if (!f) return;
     if (VOZ.id === id) {
@@ -631,13 +765,28 @@
       return;
     }
     if (!navigator.onLine) { aviso("Sin conexión. La voz necesita señal."); return; }
-    cerrarVoz(true);
+    if (VOZ.id) {
+      const k = enFila(id);
+      if (k >= 0) { VOZ.fila.splice(k, 1); aviso("Quitada de la fila."); }
+      else {
+        VOZ.fila.push(f); pedirVoz(id).catch(() => {});
+        USO.ev("voz", "en fila · " + f.t, id, E.fichas.indexOf(f), { f: f.f });
+        if ($("#voz-lista").hidden) aviso(VOZ.fila.length === 1 ? "En fila: sigue después de la que suena." : "En fila: " + VOZ.fila.length + " noticias por escuchar.", "Ver fila", () => { $("#voz-lista").hidden = false; $("#voz-cuantas").setAttribute("aria-expanded", "true"); pintarFila(); }, 3200);
+      }
+      pintarVoz(); return;
+    }
+    empezarVoz(f, true);
+  }
+  // `conToque`: viene de un toque de la persona (hay que destrabar el audio del teléfono); las de la fila ya lo tienen destrabado
+  async function empezarVoz(f, conToque) {
+    const id = f.id;
+    soltarVoz(true);
     VOZ.id = id; VOZ.f = f; VOZ.datos = null; VOZ.w = []; VOZ.k = -1;
-    if (SILENCIO) { audio.src = SILENCIO; audio.play().catch(() => {}); }   // dentro del toque: el teléfono ya deja sonar lo que sigue
+    if (conToque && SILENCIO) { audio.src = SILENCIO; audio.play().catch(() => {}); }   // dentro del toque: el teléfono ya deja sonar lo que sigue
     pintarVoz();
     USO.ev("voz", f.t, id, E.fichas.indexOf(f), { f: f.f });
     try {
-      const d = await api("voz/" + id);
+      const d = await pedirVoz(id);
       if (VOZ.id !== id) return;
       VOZ.datos = d; VOZ.w = []; for (const p of d.partes) for (const x of p.w) VOZ.w.push({ a: x[1], b: x[2], el: null });
       audio.src = "/voz/" + id + ".mp3";
@@ -645,21 +794,39 @@
         navigator.mediaSession.metadata = new MediaMetadata({ title: f.t, artist: String(f.f || "").split(" · ")[0], album: "Noticias", artwork: f.foto ? [{ src: location.origin + "/foto/" + f.id, sizes: "512x512" }] : [{ src: location.origin + "/icono-512.png", sizes: "512x512", type: "image/png" }] });
         const m = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch {} };
         m("play", () => audio.play()); m("pause", () => audio.pause()); m("stop", () => cerrarVoz());
-        m("seekbackward", () => brincar(-15)); m("seekforward", () => brincar(15)); m("previoustrack", () => brincar(-15)); m("nexttrack", () => brincar(15));
+        m("seekbackward", () => brincar(-15)); m("seekforward", () => brincar(15)); m("previoustrack", () => brincar(-15));
+        m("nexttrack", () => { if (VOZ.fila.length) siguienteVoz(true); else brincar(15); });
       }
+      if (VOZ.fila[0]) pedirVoz(VOZ.fila[0].id).catch(() => {});
       vestir(); pintarVoz();
       await audio.play().catch(() => { pintarVoz(); });   // si el navegador no la deja arrancar sola, queda en pausa con su botón
     } catch (e) {
       if (VOZ.id !== id) return;
-      cerrarVoz();
-      aviso(/429/.test(String(e && e.message)) ? "Hoy ya narramos muchas noticias nuevas. Mañana seguimos." : "No pude preparar la voz de esta noticia. Intenta otra vez.");
+      const tope = /429/.test(String(e && e.message));
+      aviso(tope ? "Hoy ya narramos muchas noticias nuevas. Mañana seguimos." : "No pude preparar la voz de esta noticia.");
+      if (VOZ.fila.length && !tope) siguienteVoz(); else cerrarVoz(true);
     }
   }
+  // Pasa a la siguiente de la fila; si ya no hay, se cierra el reproductor
+  function siguienteVoz(pedida) {
+    const f = VOZ.fila.shift();
+    if (!f) { cerrarVoz(true); return; }
+    if (pedida && VOZ.id) USO.ev("voz", "saltó a la siguiente", VOZ.id);
+    $("#voz-lista").hidden = !VOZ.fila.length || $("#voz-lista").hidden;
+    empezarVoz(f, !!pedida);
+  }
   function brincar(s) { if (!VOZ.datos) return; audio.currentTime = Math.max(0, Math.min((audio.duration || VOZ.datos.dur) - 0.2, audio.currentTime + s)); tic(); }
+  // Cerrar cancela todo: la que suena y las que estaban en fila
   function cerrarVoz(callada) {
     if (!VOZ.id) return;
-    if (!callada) USO.ev("voz", "cerró · " + reloj(audio.currentTime) + " de " + reloj(VOZ.datos ? VOZ.datos.dur : 0), VOZ.id);
-    try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch {}
+    if (!callada) USO.ev("voz", "cerró · " + reloj(audio.currentTime) + " de " + reloj(VOZ.datos ? VOZ.datos.dur : 0) + (VOZ.fila.length ? " · " + VOZ.fila.length + " en fila" : ""), VOZ.id);
+    VOZ.fila = []; $("#voz-lista").hidden = true;
+    soltarVoz(); pintarVoz();
+  }
+  // Suelta la que suena. `sigue`: viene otra enseguida, así que el reproductor del teléfono se queda abierto
+  function soltarVoz(sigue) {
+    if (!VOZ.id) return;
+    try { audio.pause(); if (!sigue) { audio.removeAttribute("src"); audio.load(); } } catch {}
     desvestir();
     VOZ.id = null; VOZ.f = null; VOZ.datos = null; VOZ.w = []; VOZ.k = -1;
     if ("mediaSession" in navigator) { try { navigator.mediaSession.metadata = null; } catch {} }
@@ -725,12 +892,14 @@
     if (r.top < c.top + 70 || r.bottom > c.bottom - 130) art.scrollTo({ top: Math.max(0, art.scrollTop + (r.top - c.top) - art.clientHeight * 0.32), behavior: "smooth" });
   }
   ["play", "playing", "pause", "seeked", "timeupdate", "durationchange"].forEach((e) => audio.addEventListener(e, () => { if (!VOZ.datos) return; if (e === "timeupdate") { if (!cuadroVoz || !sonando()) tic(); } else pintarVoz(); }));
-  audio.addEventListener("ended", () => { if (VOZ.datos) { USO.ev("voz", "terminó", VOZ.id); cerrarVoz(true); } });
-  audio.addEventListener("error", () => { if (VOZ.datos && audio.src && !audio.src.startsWith("blob:")) { cerrarVoz(true); aviso("Se cortó la voz. Intenta otra vez."); } });
+  audio.addEventListener("ended", () => { if (VOZ.datos) { USO.ev("voz", "terminó", VOZ.id); siguienteVoz(); } });
+  audio.addEventListener("error", () => { if (VOZ.datos && audio.src && !audio.src.startsWith("blob:")) { aviso("Se cortó la voz de esta noticia."); if (VOZ.fila.length) siguienteVoz(); else cerrarVoz(true); } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && VOZ.datos) tic(); });
 
   $("#l-oir").onclick = () => { if (E.abierta) oir(E.abierta); };
   $("#voz-pausa").onclick = () => { if (VOZ.id) oir(VOZ.id); };
+  $("#voz-cuantas").onclick = () => { const l = $("#voz-lista"); l.hidden = !l.hidden; $("#voz-cuantas").setAttribute("aria-expanded", String(!l.hidden)); pintarFila(); };
+  $("#voz-sig").onclick = () => siguienteVoz(true);
   $("#voz-atras").onclick = () => brincar(-15);
   $("#voz-adelante").onclick = () => brincar(15);
   $("#voz-cerrar").onclick = () => cerrarVoz();

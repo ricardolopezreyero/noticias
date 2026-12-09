@@ -124,6 +124,31 @@ Cada página pública se arma en el servidor, ya llena, para que Google la lea s
 | **Sitemaps vivos** | `/sitemap.xml` es un índice que se arma de la base al momento (una hora en caché). De ahí salen: `sitemap-paginas.xml` (portada, temas, medios, reporteros), `sitemap-news.xml` (Google Noticias: fichas de las últimas 48 h, máx. 1,000), `sitemap-medios.xml`, `sitemap-reporteros.xml` (con su foto) y `sitemap-noticias-N.xml` (fichas en tramos de 5,000, con su foto). Al crecer el almacén aparecen tramos nuevos solos. |
 | **Search Console** | El dominio `capitaltorreon.com` ya está verificado (propiedad de dominio, cubre el subdominio). Se da de alta `https://noticias.capitaltorreon.com/sitemap.xml` en Sitemaps. |
 
+## Tu fila de noticias (escuchar varias seguidas)
+
+Si ya suena una noticia y le picas «Escuchar» a otra, la primera **no se interrumpe**: la nueva se forma en la fila. Así, mientras haces scroll, armas tu propio programa con las que te interesaron y se van oyendo una tras otra.
+
+- El botón de la tarjeta cambia a «En fila» (tocarlo otra vez la quita) y sale un aviso con cuántas llevas.
+- En el reproductor de abajo aparece el contador de la fila. Al tocarlo se abre la lista: puedes escuchar una ya, quitarla o pasar a la siguiente.
+- Al terminar una empieza la que sigue; la voz de la siguiente se prepara por adelantado para que no haya espera.
+- Cerrar el reproductor (la tacha) cancela también la fila.
+- En el teléfono, el botón «siguiente» de la pantalla de bloqueo y de los audífonos pasa a la siguiente de la fila.
+
+## Compartir, copiar y la imagen con código QR
+
+El pie de cada tarjeta trae cinco acciones: leer más, escuchar, favorita, **copiar la liga** y **compartir**. Cada una contesta con un aviso.
+
+- **La liga que se comparte** es la de la noticia aquí en Noticias (`/noticia/<id>?ref=CÓDIGO`), con el código de invitación de quien la manda: quien llega por ella cuenta como su invitado.
+- **Compartir** abre una hoja con: compartir la imagen (donde el equipo lo permite, sale la hoja del sistema con la imagen lista para WhatsApp), WhatsApp, copiar la liga, copiar el resumen, **descargar la imagen** (JPG, con su peso a la vista) y Telegram, X, Facebook y correo.
+- **La imagen** (1080 × 1440) se arma en el equipo de la persona: arriba la foto, luego el medio, el título y el resumen con sus ideas en negrita, y abajo el código QR que lleva a la noticia con las marcas de Noticias y CapitalTorreon. Es una vista previa, no la nota completa.
+- El código QR lo sirve `/qr/<id>.svg?ref=CÓDIGO`.
+
+## Substack y Medium
+
+El catálogo incluye boletines de autor de Substack (entre ellos Whitepaper) y temas y publicaciones de Medium; están al final de `MEDIOS` en `src/fuentes.js`. Se leen igual que cualquier medio: su feed y la página pública de cada texto.
+
+De lo que es de paga **solo se lee la parte que el autor deja abierta**; el resumen se escribe con eso y la tarjeta lleva a la nota original. No se brincan muros de pago.
+
 ## La noticia narrada
 
 Cada noticia se puede escuchar con la voz de la casa (Camila). Lee el título y la noticia **como la contamos nosotros**: titular, entrada, «Lo importante» y «Por qué importa». Nunca el texto del autor.

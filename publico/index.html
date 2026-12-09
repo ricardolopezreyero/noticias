@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=23">
+<link rel="stylesheet" href="/app.css?v=24">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 <noscript><nav aria-label="Secciones"><a href="/temas">Temas</a> · <a href="/medios">Medios</a> · <a href="/reporteros">Reporteros</a></nav></noscript>
@@ -401,13 +401,40 @@
   </div>
 </dialog>
 
+<!-- RLR · compartir una noticia: la imagen con su código QR, la liga y a dónde mandarla -->
+<dialog class="hoja comparte" id="comparte" aria-labelledby="cp-titulo">
+  <div class="a-caja">
+    <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="cp-titulo">Compartir</h2>
+    <div class="cp-cuerpo">
+      <div class="cp-vista" id="cp-vista"><img id="cp-img" alt="Así se ve la imagen para compartir: la foto, el resumen y el código QR de la noticia"><span class="cp-espera" id="cp-espera">Armando la imagen…</span></div>
+      <div class="cp-acciones">
+        <button class="boton principal" type="button" id="cp-imagen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg><span>Compartir la imagen</span></button>
+        <a class="boton cp-wa" id="cp-wa" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4.2A8 8 0 1 1 8.4 19z"/><path d="M9 9.2c.3 2.6 2.3 4.800 5 5.600l1.200-1.400"/></svg><span>WhatsApp</span></a>
+        <button class="boton" type="button" id="cp-liga"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></svg><span>Copiar la liga</span></button>
+        <button class="boton" type="button" id="cp-texto"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.500"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copiar el resumen</span></button>
+        <button class="boton" type="button" id="cp-bajar" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg><span>Descargar la imagen</span><small id="cp-peso">JPG</small></button>
+        <div class="cp-mas">
+          <a id="cp-tg" target="_blank" rel="noopener">Telegram</a><a id="cp-x" target="_blank" rel="noopener">X</a><a id="cp-fb" target="_blank" rel="noopener">Facebook</a><a id="cp-correo">Correo</a><button type="button" id="cp-otras" hidden>Más opciones…</button>
+        </div>
+        <a class="cp-dir" id="cp-dir" target="_blank" rel="noopener" title="Abrir la noticia"></a>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <!-- RLR · la noticia narrada: se queda pegada abajo mientras sigues viendo el feed -->
 <div class="voz" id="voz" role="region" aria-label="Noticia narrada" hidden>
+  <div class="voz-lista" id="voz-lista" hidden>
+    <div class="vl-cabeza"><b>En fila</b><button type="button" id="voz-sig">Pasar a la siguiente <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5v13l9-6.5z" fill="currentColor"/><path d="M18 5v14"/></svg></button></div>
+    <ol id="voz-lista-ol"></ol>
+  </div>
   <div class="voz-avance" id="voz-linea" role="slider" aria-label="Avance de la narración" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><i id="voz-avance"></i></div>
   <button class="voz-nota" type="button" id="voz-nota" title="Abrir esta noticia">
     <span class="voz-foto"><img id="voz-img" alt=""></span>
     <span class="voz-tx"><b id="voz-titulo"></b><small id="voz-tiempo">Preparando la voz…</small></span>
   </button>
+  <button class="voz-cuantas" type="button" id="voz-cuantas" aria-expanded="false" aria-controls="voz-lista" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M17 14.5v5l4-2.5z" fill="currentColor"/></svg><b>0</b></button>
   <button class="voz-b" type="button" id="voz-atras" title="Regresar 15 segundos" aria-label="Regresar 15 segundos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5v5h5"/><path d="M4.2 14.5A8 8 0 1 0 5.6 7.2L3.5 9.5"/><text x="12" y="15.6" text-anchor="middle">15</text></svg></button>
   <button class="voz-b voz-pausa" type="button" id="voz-pausa" title="Pausar" aria-label="Pausar"><svg class="i-pausa" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="i-sigue" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><i class="voz-giro"></i></button>
   <button class="voz-b" type="button" id="voz-adelante" title="Adelantar 15 segundos" aria-label="Adelantar 15 segundos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 4.5v5h-5"/><path d="M19.8 14.5A8 8 0 1 1 18.4 7.2l2.1 2.3"/><text x="12" y="15.6" text-anchor="middle">15</text></svg></button>
@@ -417,7 +444,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=24" defer></script>
+<script src="/app.js?v=25" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

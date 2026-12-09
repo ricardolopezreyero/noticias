@@ -689,3 +689,68 @@ div.foto .tira img,.l-foto .tira img{flex:0 0 100%;width:100%;min-width:0;scroll
 strong.cl,.lector .w.cl{font-weight:600;color:var(--tx)}
 .lector .l-puntos strong.cl,.lector .l-puntos .w.cl,.lector #l-resumen strong.cl,.lector #l-resumen .w.cl,.l-porque span strong.cl,.l-porque span .w.cl{font-weight:700}
 .lector .w.cl.va{color:#151515}
+
+/* RLR · la fila de audio: tu propio programa de noticias */
+.voz{flex-wrap:wrap;overflow:visible}
+.voz-avance{left:14px;right:14px}
+.voz-avance::before,.voz-avance i{border-radius:3px}
+.voz-cuantas{flex:none;display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 10px 0 8px;margin-right:2px;border:1px solid color-mix(in srgb,var(--ac) 55%,var(--borde));border-radius:999px;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac-suave);font:600 13px/1 var(--cuerpo)}
+.voz-cuantas[hidden]{display:none}
+.voz-cuantas svg{width:17px;height:17px}
+.voz-cuantas[aria-expanded=true]{background:var(--ac);border-color:var(--ac);color:var(--ac-tx)}
+.voz-lista{order:-1;flex:0 0 100%;min-width:0;margin:4px 2px 8px;padding:0 0 8px;border-bottom:1px solid var(--borde);max-height:min(42vh,300px);overflow-y:auto;overscroll-behavior:contain}
+.voz-lista[hidden]{display:none}
+.vl-cabeza{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 4px 6px 6px}
+.vl-cabeza b{font:600 12px/1 var(--cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--te)}
+.vl-cabeza button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:0;border-radius:999px;background:color-mix(in srgb,var(--tx) 8%,transparent);color:var(--tx);font:600 12.5px/1 var(--cuerpo)}
+.vl-cabeza button svg{width:14px;height:14px}
+.voz-lista ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.voz-lista li{display:flex;align-items:center;gap:2px}
+.vl-nota{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 6px;border:0;border-radius:10px;background:none;color:var(--tx);text-align:left;font:500 14px/1.25 var(--cuerpo)}
+.vl-nota:hover{background:color-mix(in srgb,var(--tx) 6%,transparent)}
+.vl-nota i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac-suave);font:600 12px/1 var(--cuerpo);font-style:normal}
+.vl-nota span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vl-x{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:none;color:var(--te);display:grid;place-items:center}
+.vl-x:hover{background:color-mix(in srgb,var(--tx) 8%,transparent);color:var(--tx)}
+.vl-x svg{width:16px;height:16px}
+/* En la tarjeta y en el lector: la que ya está formada */
+.pie .oir.fila,.l-oir.fila{background:none;border-style:dashed;color:var(--ac-suave)}
+@media (max-width:699px){.voz.con-fila .voz-foto{display:none}.voz-cuantas{padding:0 8px 0 6px}}
+/* El aviso nunca tapa el reproductor */
+body.con-voz .aviso{bottom:calc(98px + env(safe-area-inset-bottom))}
+@media (max-width:699px){body.con-voz .aviso{bottom:calc(152px + env(safe-area-inset-bottom))}}
+
+/* RLR · compartir una noticia */
+.comparte{width:min(720px,100vw)}
+.cp-cuerpo{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:20px;align-items:start}
+.cp-vista{position:relative;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:var(--carta2);border:1px solid var(--borde)}
+.cp-vista img{width:100%;height:100%;object-fit:cover;display:block}
+.cp-vista img:not([src]){visibility:hidden}
+.cp-espera{position:absolute;inset:0;display:grid;place-items:center;color:var(--te);font-size:13.5px}
+.cp-vista.lista .cp-espera{display:none}
+.cp-acciones{display:grid;gap:9px;min-width:0}
+.cp-acciones .boton{justify-content:flex-start;gap:10px;width:100%;min-height:46px}
+.cp-acciones .boton[hidden]{display:none}
+.cp-acciones .boton small{margin-left:auto;color:var(--te);font-size:12px;font-weight:500}
+.cp-acciones .boton.hecho{border-color:var(--verde,#3ecf8e);color:var(--verde,#3ecf8e)}
+.cp-acciones .boton:disabled{opacity:.55}
+.cp-wa svg{color:#25d366}
+.cp-mas{display:flex;flex-wrap:wrap;gap:6px 14px;padding:4px 2px 0;font-size:13.5px}
+.cp-mas a,.cp-mas button{border:0;background:none;padding:4px 0;color:var(--su);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cp-mas a:hover,.cp-mas button:hover{color:var(--tx)}
+.cp-mas [hidden]{display:none}
+.cp-dir{display:block;margin:2px 2px 0;font-size:12.5px;color:var(--te);word-break:break-all;text-decoration:none}
+.cp-dir:hover{color:var(--su);text-decoration:underline}
+@media (max-width:699px){
+  .cp-cuerpo{grid-template-columns:1fr;gap:14px}
+  .cp-vista{width:min(46vw,190px);margin:0 auto}
+}
+/* El aviso dentro de una hoja o del lector (lo de afuera queda detrás del velo) */
+dialog .aviso{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom))}
+dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
+/* En la tarjeta: copiar la liga */
+.icono.hecho{color:var(--verde,#3ecf8e)}
+@media (max-width:699px){.cp-acciones .boton span{display:inline}}
+/* El pie de la tarjeta con cinco acciones: que quepa sin partir renglones */
+.pie .leer,.pie .oir{white-space:nowrap;flex:none}
+@media (max-width:699px){.pie{gap:0}.pie .leer{padding:0 11px}.pie .oir{margin-left:5px;padding:0 11px 0 8px}.pie .icono{width:36px;height:38px}}
