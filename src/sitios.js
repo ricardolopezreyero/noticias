@@ -93,8 +93,8 @@ ${cabeza || ""}
 <link rel="apple-touch-icon" sizes="180x180" href="/icono-180.png?v=3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=22">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css?v=23">
 <link rel="stylesheet" href="/medios.css?v=3">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
@@ -309,6 +309,17 @@ export async function sitioReportero(req, env, ctx, url, claro) {
 // así cada página que Google ve tiene texto propio, no solo un titular.
 const slugDe = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").split("-").slice(0, 10).join("-").slice(0, 80).replace(/-+$/, "") || "noticia";
 export const ligaNoticia = (a) => `/noticia/${slugDe(a.titulo || a.titulo_orig)}-${a.id}`;
+// Las ideas centrales (lo que va en negrita) y cómo se pintan en el HTML de la página
+const clavesDe = (imp) => { try { const o = JSON.parse(imp || "null"); return Array.isArray(o?.claves) ? o.claves.filter((c) => typeof c === "string" && c) : []; } catch { return []; } };
+function conNegritas(texto, claves) {
+  texto = String(texto || ""); const t = [];
+  for (const c of claves) { const i = texto.indexOf(c); if (i >= 0 && !t.some((x) => i < x[1] && i + c.length > x[0])) t.push([i, i + c.length]); }
+  if (!t.length) return esc(texto);
+  t.sort((a, b) => a[0] - b[0]);
+  let out = "", k = 0;
+  for (const [a, b] of t) { out += esc(texto.slice(k, a)) + "<strong>" + esc(texto.slice(a, b)) + "</strong>"; k = b; }
+  return out + esc(texto.slice(k));
+}
 const puntosDe = (imp) => { try { const o = JSON.parse(imp || "null"); return (Array.isArray(o) ? o : o?.puntos || []).map((x) => String(typeof x === "string" ? x : x?.texto || "").trim()).filter(Boolean).slice(0, 8); } catch { return []; } };
 
 export async function sitioNoticia(req, env, ctx, url, claro) {
@@ -325,7 +336,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
     tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL ORDER BY a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio).all().then((x) => x.results).catch(() => []) : [],
   ]);
-  const puntos = puntosDe(a.importante), entrada = a.resumen || a.desc_orig || "";
+  const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   const firmas = reps.map((r) => `<a class="s-de s-firma" href="/reporteros/${esc(r.id)}">${avatar(r.id, r.nombre, r.foto)}Por ${esc(r.nombre)}</a>`).join("");
   const foto = a.imagen ? BASE + "/foto/" + a.id : null;
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i>${tema ? `<a href="/temas/${tema}">${esc(TEMAS_NOMBRE[tema])}</a><i>›</i>` : ""}<a href="/medios/${esc(a.dominio)}">${esc(nombre)}</a></nav>
@@ -334,8 +345,8 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     <h1>${esc(t)}</h1>
     ${firmas ? `<p class="s-pies">${firmas}</p>` : ""}
     ${foto ? `<figure class="s-foto-grande"><img src="/foto/${esc(a.id)}" alt="${esc(t)}" decoding="async" fetchpriority="high"${centro(a.foto_c)} onerror="this.parentNode.remove()"></figure>` : ""}
-    ${entrada ? `<p class="s-entrada">${esc(entrada)}</p>` : ""}
-    ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}
+    ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
+    ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
   </article>

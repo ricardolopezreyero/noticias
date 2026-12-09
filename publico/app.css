@@ -684,3 +684,8 @@ div.foto .tira img,.l-foto .tira img{flex:0 0 100%;width:100%;min-width:0;scroll
 }
 /* En las demás fotos no aplica el botón de «Original / Mejorada»: es solo de la portada */
 .foto.otra .v-foto{display:none}
+
+/* RLR · las ideas centrales de la noticia, en negrita (para quien solo escanea) */
+strong.cl,.lector .w.cl{font-weight:600;color:var(--tx)}
+.lector .l-puntos strong.cl,.lector .l-puntos .w.cl,.lector #l-resumen strong.cl,.lector #l-resumen .w.cl,.l-porque span strong.cl,.l-porque span .w.cl{font-weight:700}
+.lector .w.cl.va{color:#151515}

@@ -84,7 +84,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v23", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v24", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -209,6 +209,32 @@
     b.title = orig ? "Ver la versión de Noticias" : "Ver la foto original del medio";
     b.setAttribute("aria-label", b.title); b.classList.toggle("orig", orig);
   }
+  // RLR · las ideas centrales, en negrita: las cuatro o cinco frases en las que todo se amarra, para quien solo escanea.
+  // Las marca el editor al redactar; aquí solo se pintan donde aparecen, tal cual.
+  function tramos(texto, claves) {
+    const t = [];
+    for (const c of claves || []) { if (!c) continue; const i = texto.indexOf(c); if (i >= 0 && !t.some((x) => i < x[1] && i + c.length > x[0])) t.push([i, i + c.length]); }
+    return t.sort((a, b) => a[0] - b[0]);
+  }
+  function resaltar(el, texto, claves) {
+    texto = String(texto || ""); const t = tramos(texto, claves);
+    if (!t.length) { el.textContent = texto; return el; }
+    const fr = document.createDocumentFragment(); let k = 0;
+    for (const [a, b] of t) { if (a > k) fr.append(texto.slice(k, a)); fr.append(crea("strong", "cl", texto.slice(a, b))); k = b; }
+    if (k < texto.length) fr.append(texto.slice(k));
+    el.replaceChildren(fr); return el;
+  }
+  const clavesDe = (f) => (f && f.nota && f.nota.claves) || (f && f.cl) || [];
+  // El lector, con sus negritas: la entrada, cada punto y el «por qué importa»
+  function negritasLector(f) {
+    if (!f) return; const cl = clavesDe(f), n = f.nota;
+    resaltar($("#l-resumen"), f.r || "", cl);
+    if (!n) return;
+    const lis = [...$("#l-puntos").querySelectorAll("li:not(.hueso-l):not(.nota)")];
+    (n.puntos || []).forEach((p, i) => { if (lis[i]) resaltar(lis[i], p, cl); });
+    if (n.porque) resaltar($("#l-porque").querySelector("span"), n.porque, cl);
+  }
+
   // RLR · la galería: cuando la nota trae más fotos, la portada se vuelve un carrusel con puntitos.
   // Se desliza con el dedo; en computadora salen flechas al pasar el cursor. Las demás fotos se piden hasta que hacen falta.
   const veGalerias = "IntersectionObserver" in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { veGalerias.unobserve(e.target); e.target._pide && e.target._pide(1); } }, { rootMargin: "300px" }) : null;
@@ -311,7 +337,7 @@
     liga.onclick = (ev) => { ev.stopPropagation(); if (!navigator.onLine) { ev.preventDefault(); abrir(f.id); return; } anotarClic(f); };
     const h = crea("h2"); h.append(liga);
     const firma = firmaDe(f);
-    cuerpo.append(fuente); if (!meta.hidden) cuerpo.append(meta); cuerpo.append(h); if (firma) cuerpo.append(firma); if (f.r) cuerpo.append(crea("p", "", f.r)); cuerpo.append(pie);
+    cuerpo.append(fuente); if (!meta.hidden) cuerpo.append(meta); cuerpo.append(h); if (firma) cuerpo.append(firma); if (f.r) cuerpo.append(resaltar(crea("p", ""), f.r, f.cl)); cuerpo.append(pie);
     a.append(fotoDe(f, k > 2), cuerpo);
     a.onclick = (ev) => { if (ev.target.closest("a,button")) return; liga.click(); };
     ojo.observe(a); USO.ver(a);
@@ -516,7 +542,7 @@
     foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { if (/\?m=1$/.test(img.src) && f.foto <= 4) img.src = "/foto/" + f.id; else foto.hidden = true; }; img.style.objectPosition = ""; img.src = urlFoto(f); centrar(img, f); }
     galeriaEn(foto, f, img);
     fuenteDe(f, $("#l-fuente")); metaDe(f, $("#l-meta"));
-    $("#l-titulo").textContent = f.t; $("#l-resumen").textContent = f.r || ""; { const c = $("#l-firma"), x = firmaDe(f); c.textContent = ""; if (x) c.append(x); c.hidden = !x; }
+    $("#l-titulo").textContent = f.t; resaltar($("#l-resumen"), f.r || "", clavesDe(f)); { const c = $("#l-firma"), x = firmaDe(f); c.textContent = ""; if (x) c.append(x); c.hidden = !x; }
     $("#l-dato").hidden = true; $("#l-porque").hidden = true;
     const liga = $("#l-liga"); liga.href = f.u; liga.firstChild.textContent = "Leer la nota completa en " + f.f; liga.onclick = () => anotarClic(f);
     pintarVotoLector(f);
@@ -535,6 +561,7 @@
       puntos.replaceChildren(...n.puntos.map((p) => crea("li", "", p)));
       if (n.dato) { $("#l-dato").textContent = n.dato; $("#l-dato").hidden = false; }
       if (n.porque) { $("#l-porque").querySelector("span").textContent = n.porque; $("#l-porque").hidden = false; }
+      negritasLector(f);
       vestir();
     } catch {
       if (E.abierta !== id) return;
@@ -650,7 +677,12 @@
       const el = z[p.k] && z[p.k][va[p.k]++];
       if (!el) { n += p.w.length; continue; }
       const fr = document.createDocumentFragment();
-      p.w.forEach((x, i) => { const sp = crea("span", "w", x[0]); sp.dataset.k = n; if (VOZ.w[n]) VOZ.w[n].el = sp; n++; if (i) fr.append(" "); fr.append(sp); });
+      const sps = [];
+      p.w.forEach((x, i) => { const sp = crea("span", "w", x[0]); sp.dataset.k = n; if (VOZ.w[n]) VOZ.w[n].el = sp; n++; if (i) fr.append(" "); fr.append(sp); sps.push(sp); });
+      if ("rpq".includes(p.k[0]) && p.k !== "qh") {
+        const texto = p.w.map((x) => x[0]).join(" "), t = tramos(texto, clavesDe(VOZ.f));
+        if (t.length) { let pos = 0; p.w.forEach((x, i) => { const a = pos, b = pos + x[0].length; pos = b + 1; if (t.some((y) => a < y[1] && b > y[0])) sps[i].classList.add("cl"); }); }
+      }
       el.replaceChildren(fr);
     }
     VOZ.k = -1; tic();
@@ -658,6 +690,7 @@
   function desvestir() {
     for (const x of VOZ.w) x.el = null;
     lector.querySelectorAll(".w").forEach((sp) => { const el = sp.parentNode; if (el && el.querySelector(".w")) el.textContent = el.textContent; });
+    if (lector.open && E.abierta) negritasLector(E.porId.get(E.abierta));
   }
   lector.addEventListener("click", (ev) => { const sp = ev.target.closest && ev.target.closest(".w"); if (!sp || !VOZ.datos) return; const x = VOZ.w[Number(sp.dataset.k)]; if (!x) return; audio.currentTime = x.a + 0.01; if (audio.paused) audio.play().catch(() => {}); tic(); });
   { const art = lector.querySelector("article"), movio = () => { VOZ.manual = Date.now(); }; art.addEventListener("wheel", movio, { passive: true }); art.addEventListener("touchmove", movio, { passive: true }); }

@@ -18,6 +18,7 @@ import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
 import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema } from "./sitios.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
+import { marcarClaves, marcarUna, CLAVES_SQL, clavesEn } from "./claves.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
 import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
@@ -174,13 +175,13 @@ async function armarFeed(env, quien, propio, perfil, o) {
 // RLR · de [id, puntaje, interés, medios] a la tarjeta, con lo que la persona ya hizo con ella (lo que quitó ya no sale)
 async function fichasDeCorte(env, yo, pagina) {
   if (!pagina.length) return [];
-  const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista,
+  const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista, ${CLAVES_SQL},
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
   const porId = new Map(det.results.map((x) => [x.id, x]));
   return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 }, a.firma);
+    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, cl: clavesEn(a.claves, a.resumen), lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 }, a.firma);
   }).filter(Boolean);
 }
 
@@ -188,14 +189,14 @@ async function fichasDeCorte(env, yo, pagina) {
 async function fichasDe(env, quien, ids) {
   if (!ids.length) return [];
   const r = await env.DB.prepare(`SELECT a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS t, COALESCE(a.resumen, a.desc_orig, '') AS r, a.fuente, a.dominio, a.publicado, a.tema, a.tono, a.calidad,
-      ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista, u.puntaje AS pu, u.fino AS fu, p.puntaje AS pp, p.fino AS fp,
+      ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista, ${CLAVES_SQL}, u.puntaje AS pu, u.fino AS fu, p.puntaje AS pp, p.fino AS fp,
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
     WHERE a.id IN (${marcas(ids.length)}) AND COALESCE(u.voto, 0) >= 0`).bind(quien.id || "nadie", ...ids).all();
   const porId = new Map(r.results.map((x) => [x.id, x]));
   return ids.map((id) => porId.get(id)).filter(Boolean).map((a) => {
     const suya = a.pu != null && a.pu > 0, base = suya ? a.pu : a.pp;
-    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
+    return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, cl: clavesEn(a.claves, a.r), lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
       pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1, ...conFirma({}, a.firma) };
   });
 }
@@ -426,6 +427,8 @@ async function api(req, env, ctx, url) {
     const id = ruta.slice(5);
     if (!esId(id)) return json({ error: "no" }, 404);
     const r = await importanteDe(env, id);
+    // Una noticia redactada antes de las negritas: se le marcan por detrás para la próxima vez que se abra
+    if (r && !Array.isArray(r.claves)) ctx.waitUntil(marcarUna(env, id).catch(() => null));
     return r ? json(r) : json({ error: "sin" }, 503);
   }
 
@@ -767,7 +770,7 @@ export default {
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
-      tareas.push(mejorarFotos(env), repasarFirmas(env));
+      tareas.push(mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },

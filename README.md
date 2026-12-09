@@ -136,6 +136,17 @@ Cada noticia se puede escuchar con la voz de la casa (Camila). Lee el título y 
 | **Cómo se hace** | `GET /api/voz/<id>` (`src/voz.js`): ElevenLabs con tiempos por carácter, que se convierten en tiempos por palabra. Se hace **una sola vez por noticia**: el audio (`voz/<id>.mp3`) y los tiempos (`voz/<id>.json`) quedan en R2 y de ahí salen para todos. La primera vez tarda unos 8 a 10 segundos; después, al instante. El audio se sirve por pedazos (`/voz/<id>.mp3`, con `Range`). |
 | **Topes** | Una narración nunca pasa de 1,800 caracteres (unos dos minutos). Narraciones nuevas por día: 25 por persona y 120 en toda la casa; las ya hechas no cuentan. Tabla `voces`: caracteres, duración y cuántas veces se oyó. |
 
+## Las ideas centrales, en negrita
+
+Para quien solo escanea: en cada noticia van en **negrita** las cuatro o cinco frases en las que todo se amarra (el hecho, la cifra con su unidad, quién, lo que sigue). Leyendo solo eso, la persona se lleva la noticia; si le interesa, lee el resto.
+
+| Qué | Cómo |
+|---|---|
+| **Quién las elige** | El mismo editor que redacta «Lo importante» (`loImportante` en `src/ia.js`): devuelve `claves`, fragmentos de 3 a 9 palabras copiados tal cual de la ficha y de los puntos. |
+| **Revisión** | `clavesValidas`: cada una tiene que estar en el texto letra por letra, completa (sin cortar palabras), sin repetirse, máximo cinco y nunca más de cuatro de cada diez letras en negrita. Si no pasa, no se pinta. |
+| **Dónde salen** | En la tarjeta (las que caen en su resumen), al abrir la noticia (entrada, puntos y «por qué importa»), mientras se narra (la palabra que va sigue en amarillo) y en la página pública `/noticia/…` (`<strong>`). |
+| **Las ya redactadas** | `src/claves.js`: el reloj les marca sus ideas centrales sin tocar el texto (20 por vuelta, las más nuevas primero). Una noticia vieja que alguien abre se marca por detrás para la siguiente vez. |
+
 ## Invitar (Ajustes → Invitar)
 
 Cada cuenta tiene su código de invitación. Sale de su correo (las primeras letras y una cola de su huella), se guarda la primera vez y nunca cambia. Su liga es `noticias.capitaltorreon.com/r/CÓDIGO`.
@@ -224,6 +235,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | Medios favoritos | `src/medios.js` |
 | Los reporteros (firma, fecha, foto y perfiles) | `src/reporteros.js` |
 | La noticia narrada (voz y tiempos por palabra) | `src/voz.js` |
+| Las ideas centrales en negrita | `src/claves.js` |
 | El texto de cada aviso | `src/redaccion.js` |
 | Los dos correos de bienvenida | `src/correos.js` |
 | Envío de avisos (cifrado y firma) | `src/empuje.js` |
