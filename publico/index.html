@@ -57,9 +57,6 @@
       <button type="button" data-ajustes class="solo-movil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span></button>
     </nav>
     <span class="esp"></span>
-    <button class="boton principal" id="recargar" type="button" title="Buscar noticias nuevas (R)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Recargar</span>
-    </button>
     <button class="boton solo-escritorio" id="abrir-ajustes" type="button" title="Ajustes (G)" data-ajustes>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span>
     </button>
@@ -74,7 +71,7 @@
       <button type="button" data-tono="mala"><i class="punto mala"></i>Malas</button>
     </div>
     <nav class="temas" id="temas" aria-label="Temas"></nav>
-    <nav class="lotes" id="lotes" aria-label="Tus recargas" hidden></nav>
+    <nav class="lotes" id="lotes" aria-label="Tus ediciones del día" hidden></nav>
   </div>
   <section class="busca" id="busca" hidden>
     <div class="busca-linea">
@@ -82,7 +79,7 @@
       <b id="busca-fase">Buscando lo mejor para ti</b>
       <span class="busca-cifras" id="busca-cifras"></span>
       <span class="esp"></span>
-      <time id="busca-reloj">5:00</time>
+      <time id="busca-reloj">10:00</time>
       <button type="button" id="detener">Detener</button>
     </div>
   </section>
@@ -92,8 +89,8 @@
 </header>
 
 <p class="saludo" id="saludo" hidden></p>
-<section class="recarga" id="recarga" hidden aria-label="Tu recarga">
-  <div class="rc-cabeza"><b id="rc-titulo">Preparando tu feed</b><time id="rc-reloj">5:00</time></div>
+<section class="recarga" id="recarga" hidden aria-label="Tu edición de hoy">
+  <div class="rc-cabeza"><b id="rc-titulo">Armando tu edición de hoy</b><time id="rc-reloj">10:00</time></div>
   <div class="rc-barra" aria-hidden="true"><i id="rc-avance"></i></div>
   <ol class="rc-pasos" id="rc-pasos"></ol>
   <p class="rc-pie" id="rc-pie"></p>
@@ -283,8 +280,8 @@
     </div>
 
     <div class="a-panel" data-panel="app" hidden>
-      <div class="a-rotulo">Tus recargas</div>
-      <div class="a-recargas"><span id="app-recargas">Te quedan 33 recargas</span><button class="boton" type="button" id="app-comprar">Comprar más</button></div>
+      <div class="a-rotulo">Tu edición del día</div>
+      <div class="a-recargas"><span id="app-recargas">Cada mañana, a las 5:00, revisamos unas 1,000 noticias y te dejamos las 100 mejores, en orden.</span><button class="boton" type="button" id="app-comprar" hidden>Comprar más</button></div>
       <div class="a-rotulo">Apariencia</div>
       <div class="a-tema" id="a-tema" role="group" aria-label="Apariencia">
         <button type="button" data-tema="claro"><span class="muestra claro" aria-hidden="true"><i></i><i></i></span>Claro</button>
@@ -452,7 +449,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=29" defer></script>
+<script src="/app.js?v=30" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

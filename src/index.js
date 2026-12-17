@@ -1,19 +1,19 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon · noticias.capitaltorreon.com
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
-import { Buscador, importanteDe } from "./buscador.js";
+import { Buscador, importanteDe, SEGUNDOS_EDICION } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
 import { TEMAS } from "./fuentes.js";
 import { PAISES, lugarDe, ponerLugar, sugeridoDe, conLugar, esDeSuCiudad } from "./lugar.js";
 import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 import { llavesDe, subValida, avisarA } from "./empuje.js";
-import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe } from "./avisos.js";
+import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe, DE_CASA } from "./avisos.js";
 import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
 import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
-import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes } from "./lotes.js";
+import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
 import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema } from "./sitios.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
@@ -24,14 +24,13 @@ import { exponer, despertarAlmacen, estadoAlmacen } from "./completa.js";
 export { Almacen } from "./completa.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
-import { saldoDe, gastarRecarga, devolverRecarga, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
+import { saldoDe, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const DIA = 864e5, HORA = 36e5;
-const BUSQUEDAS_AL_DIA = { cuenta: 40, equipo: 8 };
 
 const json = (datos, estado = 200) => new Response(JSON.stringify(datos), { status: estado, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const marcas = (n) => Array(n).fill("?").join(",");
@@ -77,6 +76,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   // RLR · el lote: solo sus noticias (congelado) o todo lo que no salió en las dos recargas anteriores (en curso)
   if (o.en) { cond.push("a.id IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(o.en)); }
   if (o.fuera?.length) { cond.push("a.id NOT IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(o.fuera)); }
+  if (o.edicion) cond.push("COALESCE(a.tono, '') <> 'mala'");                // la edición del día: puras buenas (y neutras)
   if (mez) cond.push("a.tono IN ('buena', 'mala')");
   else if (o.tono) { cond.push("a.tono = ?"); args.push(o.tono); }
   if (o.temas.length) { cond.push(`a.tema IN (${marcas(o.temas.length)})`); args.push(...o.temas); }
@@ -115,9 +115,10 @@ async function armarFeed(env, quien, propio, perfil, o) {
       if (x.cerca) pts += x.cerca === 2 ? 8 : 4;                                                // de su ciudad (o de su país): le toca de cerca
       pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
       if (!o.tono && x.tono === "mala") pts -= 6;                                              // en «Todas», lo malo necesita más mérito
+      if (o.edicion && x.tono === "buena") pts += 4;                                            // en la edición, lo bueno va primero
       // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: la cuentan muchos medios a la vez, o varios y es de portada
       const cobertura = x.grupo.medios.size, cmax = x.grupo.cmax, quitoParecida = aprendido(modelo, x) < -10;
-      x.mundo = x.lugar === 0 && !quitoParecida && (o.tono !== "buena" || (mez && x.tono === "mala")) && ((cmax >= 6 && cobertura >= 5) || (cmax >= 7 && cobertura >= 3) || (cmax >= 9 && cobertura >= 2)) ? 1 : 0;
+      x.mundo = !o.edicion && x.lugar === 0 && !quitoParecida && (o.tono !== "buena" || (mez && x.tono === "mala"))   // la edición es solo de lo suyo && ((cmax >= 6 && cobertura >= 5) || (cmax >= 7 && cobertura >= 3) || (cmax >= 9 && cobertura >= 2)) ? 1 : 0;
       if (x.mundo) pts = Math.max(pts, Math.min(x.gusto >= 45 ? 90 : 81, 70 + cmax + 2 * cobertura)); // si no es de sus temas, entra pero sin acaparar
       // RLR · las malas que aceptó para hoy se llenan con las más importantes (no con las que más le gustarían: casi nunca le gustan)
       if (mez && x.tono === "mala" && x.lugar === 0 && !quitoParecida && (cmax >= 6 || x.mundo)) pts = Math.max(pts, Math.min(84, 72 + cmax + 2 * cobertura));
@@ -128,10 +129,13 @@ async function armarFeed(env, quien, propio, perfil, o) {
     lista = o.en ? filas : filas.filter((x) => x.pts >= corte);   // lo que entró a un lote ya no sale de él
     // Las malas que acepta en «Buenas» son solo las que importan: de portada o que cuentan muchos medios
     if (mez) lista = lista.filter((x) => x.tono !== "mala" || x.cal >= 6 || x.mundo);
+    if (o.edicion) lista = lista.filter((x) => x.lugar === 0);                                // en la edición, cada historia una sola vez (la mejor contada)
     for (const x of lista) {
       const horas = Math.max(0, (o.t0 - x.pub) / HORA);
       x.s = x.pts * (0.5 + 0.5 * Math.exp(-horas / 26)) * (x.yaVista ? 0.3 : 1);
     }
+    // RLR · la edición sale en el orden en que se escogió en la mañana, todo el día
+    if (o.fijo) { const pos = new Map(o.en.map((id, i) => [id, i])); for (const x of lista) x.s = -(pos.get(x.id) ?? 1e6); }
   }
   lista.sort((a, b) => b.s - a.s);
 
@@ -142,7 +146,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   const cabe = (x) => !mez || x.tono !== "mala" || (malas + 1) <= (mez / 100) * (orden.length + 1);
   while (resto.length && orden.length < hasta) {
     let k = 0;
-    if (!o.guardadas) {
+    if (!o.guardadas && !o.fijo) {
       const ultimos = orden.slice(-3).map((x) => x.d), cerca = orden.slice(-14);
       const repite = (x) => cerca.some((y) => y.grupo === x.grupo || parecidas(x.k, y.k));
       const mira = resto.slice(0, 24);
@@ -212,14 +216,6 @@ async function gastar(env, llave, tope) {
   return true;
 }
 
-async function gastarBusqueda(env, quien) {
-  const dia = new Date().toISOString().slice(0, 10), tope = quien.cuenta ? BUSQUEDAS_AL_DIA.cuenta : BUSQUEDAS_AL_DIA.equipo;
-  const hoy = await env.DB.prepare("SELECT n FROM cuotas WHERE quien = ? AND dia = ?").bind(quien.id, dia).first();
-  if ((hoy?.n || 0) >= tope) return false;
-  await env.DB.prepare("INSERT INTO cuotas (quien, dia, n) VALUES (?, ?, 1) ON CONFLICT (quien, dia) DO UPDATE SET n = n + 1").bind(quien.id, dia).run();
-  return true;
-}
-
 // RLR · quien no ha dicho sus gustos comparte la búsqueda de la casa; quien sí, tiene la suya
 // RLR · qué buscador le toca: el suyo si dijo sus gustos o si ya enseñó lo suficiente con el uso; si no, el de la casa
 async function planDe(env, quien, apr) {
@@ -232,10 +228,15 @@ async function planDe(env, quien, apr) {
 
 // RLR · qué noticias entran a un lote al congelarlo: lo que hoy pasa su corte y no salió en sus recargas anteriores (las últimas 8).
 // Si casi no hubo nada distinto, se completa con lo que no alcanzó a ver de esas.
-async function miembrosDe(env, quien, previos) {
+async function miembrosDe(env, quien, previos, dia) {
   const persona = await personaDe(env, quien.id), propio = !!persona?.gustos, perfil = perfilGuardado(persona);
   const fuera = [...new Set(previos.flat())];
   const o = { tono: "", temas: [], t0: Date.now(), desde: 0, n: 299, guardadas: false, soloIds: true };
+  // RLR · la edición del día: hasta 100, sin malas, sin lo que ya vio ni lo de las ediciones anteriores; si pasan menos, salen menos
+  if (dia) {
+    const a = (await armarFeed(env, quien, propio, perfil, { ...o, fuera, edicion: true })).ids.filter((x) => !x[1]).map((x) => x[0]);
+    return { ids: a.slice(0, EDICION), nuevas: Math.min(EDICION, a.length) };
+  }
   const a = (await armarFeed(env, quien, propio, perfil, { ...o, fuera })).ids;
   const ids = a.map((x) => x[0]), nuevas = ids.length;
   if (ids.length < 24 && fuera.length) {
@@ -244,36 +245,54 @@ async function miembrosDe(env, quien, previos) {
   }
   return { ids: ids.slice(0, 300), nuevas };
 }
-const lotesVista = async (env, quien) => vistaLotes(await lotesDe(env, quien.id, (previos) => miembrosDe(env, quien, previos)));
+const lotesVista = async (env, quien) => vistaLotes(await lotesDe(env, quien.id, (previos, dia) => miembrosDe(env, quien, previos, dia)));
 
+// RLR · qué día es para la persona (en su zona; si no la dijo, la de la casa)
+async function diaDe(env, quien) {
+  const a = quien ? await env.DB.prepare("SELECT zona FROM avisos WHERE quien = ?").bind(quien).first().catch(() => null) : null;
+  return relojDe(a?.zona || DE_CASA.zona, Date.now()).dia;
+}
+
+// RLR · la edición del día (antes, la recarga): una al día por persona. Si ya la tiene, armada o armándose, no se vuelve a salir;
+// si no, se sale a buscar diez minutos, se escogen unas 1,000 candidatas y al terminar se congelan las 100 mejores, en orden.
 async function lanzar(env, ctx, quien, forzar = false) {
+  if (!quien.id) return { activa: false };
+  const dia = await diaDe(env, quien.id), ya = await edicionDe(env, quien.id, dia);
+  if (ya && !forzar) { const { stub } = await planDe(env, quien); return { ...(await stub.estado(true)), yaHoy: true, dia, lotes: await lotesVista(env, quien) }; }
   // Lo que enseñó desde la última vez (corazón, clics, tachita) se vuelve a leer antes de salir: si tarda, va con lo de antes
   const alDia = ponerAlDia(env, quien.id, (await personaDe(env, quien.id))?.gustos || "").catch(() => undefined);
   ctx.waitUntil(alDia);
   const apr = await Promise.race([alDia, new Promise((ok) => setTimeout(() => ok(undefined), 6000))]);
   const { persona, lugar, suyo, stub, apr: aprendido } = await planDe(env, quien, apr);
   const e = await stub.estado(true);
-  if (e.activa && (suyo ? !forzar : e.restante > 150)) { await abrirLote(env, quien.id, e.inicio, e.total); return { ...e, recargas: await saldoDe(env, quien.id), lotes: await lotesVista(env, quien) }; }
-  // RLR · cada recarga nueva gasta una de su saldo (33 gratis; luego, juegos de 33 por $99). Unirse a una que ya va no gasta.
-  // Con el cobro apagado (COBRO_ACTIVO) se cuentan igual, pero no hay tope.
-  if (!quien.id) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, "") };
-  if (COBRO_ACTIVO && (await saldoDe(env, quien.id)).quedan <= 0) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
-  if (!(await gastarBusqueda(env, quien))) return { activa: false, tope: true };
-  if (!(await gastarRecarga(env, quien.id))) return { activa: false, sinSaldo: true, recargas: await saldoDe(env, quien.id) };
-  try {
-    const r = await iniciarRecarga(env, quien, suyo, stub, persona, lugar, forzar, aprendido);
-    if (r && r.nueva === false) await devolverRecarga(env, quien.id);   // se unió a una que ya iba: no cuenta
-    // Antes de abrir el lote nuevo se congela el anterior (si terminó y nadie lo pidió todavía)
-    await lotesDe(env, quien.id, (previos) => miembrosDe(env, quien, previos)).catch(() => {});
-    if (r?.activa) await abrirLote(env, quien.id, r.inicio, r.total);
-    return { ...r, recargas: await saldoDe(env, quien.id), lotes: await lotesVista(env, quien).catch(() => []) };
-  }
-  catch (err) { await devolverRecarga(env, quien.id); throw err; }
+  // Si ya va una edición (la suya, o la de la casa para quien no tiene buscador propio), esa es la de hoy
+  if (e.activa && (suyo ? e.edicion : e.restante > 150)) { await abrirLote(env, quien.id, e.inicio, e.total, dia); return { ...e, dia, lotes: await lotesVista(env, quien) }; }
+  const r = await iniciarRecarga(env, quien, suyo, stub, persona, lugar, true, aprendido, true);
+  // Antes de abrir la edición nueva se congela lo anterior (si terminó y nadie lo pidió todavía)
+  await lotesDe(env, quien.id, (previos, d) => miembrosDe(env, quien, previos, d)).catch(() => {});
+  if (r?.activa) await abrirLote(env, quien.id, r.inicio, r.total, dia);
+  return { ...r, dia, lotes: await lotesVista(env, quien).catch(() => []) };
 }
 
-async function iniciarRecarga(env, quien, suyo, stub, persona, lugar, forzar, aprendido) {
-  if (!suyo) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 300, alargar: true });
-  return stub.iniciar({ quien: quien.id, gustos: conCapa(conLugar(persona?.gustos || GUSTOS_DE_CASA, lugar), await capaDe(env, quien.id)), perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos: 300, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: true, lugar, seguidas: (await seguidasDe(env, quien.id).catch(() => [])).map((x) => x.nombre) });
+// RLR · el reloj arma la edición de cada quien a las 5:00 de su zona (a quien usó la app en las últimas dos semanas), dos por vuelta.
+// Esa no manda aviso (sería de madrugada); la que se arma al abrir la app, sí, por si se sale antes de que termine.
+const HORA_EDICION = 5 * 60;
+async function edicionesDelDia(env, ctx) {
+  const r = await env.DB.prepare("SELECT quien FROM lotes WHERE creado > ? GROUP BY quien").bind(Date.now() - 14 * DIA).all();
+  let n = 0;
+  for (const { quien: id } of r.results) {
+    if (n >= 2) break;
+    const a = await env.DB.prepare("SELECT zona FROM avisos WHERE quien = ?").bind(id).first().catch(() => null);
+    const reloj = relojDe(a?.zona || DE_CASA.zona, Date.now());
+    if (reloj.min < HORA_EDICION || (await edicionDe(env, id, reloj.dia))) continue;
+    n++; await lanzar(env, ctx, { id, cuenta: id.startsWith("g:"), reloj: true }).catch((e) => console.warn("edición", id.slice(0, 8), e?.message || e));
+  }
+}
+
+async function iniciarRecarga(env, quien, suyo, stub, persona, lugar, forzar, aprendido, edicion = false) {
+  const segundos = edicion ? SEGUNDOS_EDICION : 300;
+  if (!suyo) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos, alargar: true });
+  return stub.iniciar({ quien: quien.id, gustos: conCapa(conLugar(persona?.gustos || GUSTOS_DE_CASA, lugar), await capaDe(env, quien.id)), perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: !quien.reloj, lugar, seguidas: (await seguidasDe(env, quien.id).catch(() => [])).map((x) => x.nombre), edicion });
 }
 
 // Media hora antes de su resumen, quien tiene gustos propios recibe una búsqueda corta para que llegue fresco
@@ -407,8 +426,8 @@ async function api(req, env, ctx, url) {
     const persona = await personaDe(env, quien.id), guardadas = q.get("guardadas") === "1";
     // RLR · el feed de una recarga en particular (sus noticias congeladas, o la que va corriendo)
     const n = Number(q.get("lote")) || 0;
-    const lote = n && !guardadas && quien.id ? filtroDeLote(await lotesDe(env, quien.id, (previos) => miembrosDe(env, quien, previos)), n) : null;
-    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas, corte: true, ...(lote ? { en: lote.en, fuera: lote.fuera, lote: lote.clave } : {}) });
+    const lote = n && !guardadas && quien.id ? filtroDeLote(await lotesDe(env, quien.id, (previos, dia) => miembrosDe(env, quien, previos, dia)), n) : null;
+    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas, corte: true, ...(lote ? { en: lote.en, fuera: lote.fuera, lote: lote.clave, fijo: lote.fijo } : {}) });
     // Si viene de su resumen, esas tres van hasta arriba
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
@@ -786,6 +805,7 @@ export default {
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
+      tareas.push(edicionesDelDia(env, ctx));
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());

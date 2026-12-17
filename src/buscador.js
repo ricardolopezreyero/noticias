@@ -29,6 +29,10 @@ export const ETAPAS = [["mundo", 0.12], ["eu", 0.22], ["pais", 0.34], ["ciudad",
 const DE_FUENTES = ETAPAS.slice(0, 5).map((e) => e[0]);
 const etapaDe = (st, ahora = Date.now()) => { const x = (ahora - st.inicio) / Math.max(1, st.fin - st.inicio), k = ETAPAS.findIndex((e) => x < e[1]); return k < 0 ? ETAPAS.length - 1 : k; };
 const cuentasVacias = () => ({ mundo: { f: 0, n: 0, nuevas: 0, ya: 0 }, eu: { f: 0, n: 0, nuevas: 0, ya: 0 }, pais: { f: 0, n: 0, nuevas: 0, ya: 0 }, ciudad: { f: 0, n: 0, nuevas: 0, ya: 0 }, perfil: { f: 0, n: 0, nuevas: 0, ya: 0 }, ranking: { ev: 0, ahorro: 0 }, revision: { red: 0, fotos: 0 }, publicar: {} });
+// RLR · la edición del día: del almacén (unas 3,000 de las últimas 36 horas, sin malas) un filtro sin costo escoge
+// las 1,000 más cercanas a la persona; esas pasan por el editor en tandas y la segunda vuelta compara las mejores
+const SIEMBRA_EDICION = 3000, CUPO_EDICION = 1000, TANDA_EDICION = 300, HORAS_EDICION = 36;
+export const SEGUNDOS_EDICION = 600;
 const CUPO_CERCA = 180;          // recarga seguida (menos de una hora): más del almacén, lo más cercano a sus favoritas
 const CERCA = 60 * 60_000;
 // RLR · lo que tienen en común sus favoritas (y lo que abrió): las palabras que pesan, para medir qué tan cerca está otra nota
@@ -114,7 +118,8 @@ export class Buscador extends DurableObject {
     if (!st) return { activa: false, restante: 0, total: 0, fase: "", fuentes: 0, revisadas: 0, paraTi: 0, inicio: 0 };
     const activa = !!st.activa && ahora < st.fin + 90_000;
     return { activa, restante: activa ? Math.max(0, Math.ceil((st.fin - ahora) / 1000)) : 0, total: st.total, fase: activa ? st.fase : "", fuentes: st.fuentes, revisadas: st.revisadas, paraTi: st.paraTi, inicio: st.inicio,
-      etapa: activa ? etapaDe(st, ahora) : ETAPAS.length, pasos: st.et || null, donde: st.donde || null, ya: st.ya || 0, ahorro: st.ahorro || 0 };
+      etapa: activa ? etapaDe(st, ahora) : ETAPAS.length, pasos: st.et || null, donde: st.donde || null, ya: st.ya || 0, ahorro: st.ahorro || 0,
+      edicion: !!st.edicion, candidatas: st.candidatas || 0 };
   }
 
   // Mientras la persona tiene la app abierta, la página pregunta cada pocos segundos: así se sabe si sigue ahí
@@ -127,7 +132,7 @@ export class Buscador extends DurableObject {
   }
 
   // RLR · arranca una búsqueda (o entrega la que ya va corriendo)
-  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false, medios = [], aprendido = null, avisar = false, lugar = null, seguidas = [] }) {
+  async iniciar({ quien, gustos, perfil, segundos = 300, forzar = false, alargar = false, medios = [], aprendido = null, avisar = false, lugar = null, seguidas = [], edicion = false }) {
     const previa = await this.leer(), ahora = Date.now();
     const vuelta = ((await this.ctx.storage.get("vuelta")) || 0) + 1;
     const esPortada = quien === PORTADA;
@@ -137,7 +142,7 @@ export class Buscador extends DurableObject {
     const larga = esPortada && segundos >= 240;
     const st = {
       quien, gustos: gustos || GUSTOS_DE_CASA, temas: p.temas || [], intereses: p.intereses || [], activa: true, inicio: ahora, fin: ahora + segundos * 1000, total: segundos, larga,
-      cerca: !esPortada && previa?.quien === quien && ahora - (previa.inicio || 0) < CERCA,
+      cerca: !edicion && !esPortada && previa?.quien === quien && ahora - (previa.inicio || 0) < CERCA, edicion: !!edicion,
       cola: armarCola(p, esPortada, vuelta, larga, medios, aprendido?.consultas || [], lugar, seguidas), usadas: (p.consultas || []).concat(aprendido?.consultas || []).map((c) => c.q), avisar, pend: [], conocidas: [], hechas: [], sembrado: false,
       fuentes: 0, revisadas: 0, calificadas: 0, afinadas: 0, paraTi: 0, ronda: 0, mas: 0, fallos: 0, fase: "mundo", votos: null, id: ahora,
       et: cuentasVacias(), ya: 0, ahorro: 0, saltadas: 0, donde: { pais: lugar?.pais && PAISES[lugar.pais] ? PAISES[lugar.pais][0] : "México", ciudad: (!esPortada && lugar?.ciudad) || "" },
@@ -162,8 +167,9 @@ export class Buscador extends DurableObject {
     // RLR · si la pidió y ya no está viendo la app, le llega un aviso: sus noticias están listas
     if (st.avisar && st.paraTi > 0 && Date.now() - (this.mira || 0) > 25_000) {
       const top = await db.prepare("SELECT a.titulo FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND u.creado >= ? AND u.visto = 0 AND a.titulo IS NOT NULL ORDER BY COALESCE(u.fino, u.puntaje) DESC LIMIT 1").bind(st.quien, st.inicio).first().catch(() => null);
-      const n = st.paraTi;
-      await avisarA(this.env, await llavesDe(this.env), st.quien, { t: n === 1 ? "Tu noticia nueva está lista" : `Tus ${n} noticias nuevas están listas`, b: top?.titulo ? "La primera: " + top.titulo : "Ya están en tu feed, en orden.", u: "/?recarga=1", e: "recarga" }, { vigencia: 6 * 3600 }).catch((e) => console.warn("aviso de recarga", e?.message || e));
+      const n = st.edicion ? Math.min(100, st.paraTi) : st.paraTi;
+      const t = st.edicion ? "Tu edición de hoy está lista" : n === 1 ? "Tu noticia nueva está lista" : `Tus ${n} noticias nuevas están listas`;
+      await avisarA(this.env, await llavesDe(this.env), st.quien, { t, b: top?.titulo ? "La primera: " + top.titulo : "Ya están en tu feed, en orden.", u: "/?recarga=1", e: "recarga" }, { vigencia: 6 * 3600 }).catch((e) => console.warn("aviso de recarga", e?.message || e));
     }
   }
 
@@ -209,10 +215,12 @@ export class Buscador extends DurableObject {
       if (!toma.length && !st.pend.length && k === DE_FUENTES.length - 1 && finPaso - ahora > 25_000 && (st.quien !== PORTADA || st.larga) && st.mas < 6) tareas.push(this.ampliar(st));
     } else if (ETAPAS[k][0] === "ranking") {
       if (!st.rankeado) { st.rankeado = true; tareas.push(this.calificarConocidas(st)); }
+      else if (st.edicion && st.porCalificar?.length) tareas.push(this.calificarConocidas(st));
       if (st.pend.length) tareas.push(this.calificarLote(st));
-      else if (st.rankeado) tareas.push(this.afinar(st, 1));
+      else if (st.rankeado) tareas.push(...this.afinarVarias(st));
     } else if (ETAPAS[k][0] === "revision") {
-      tareas.push(this.redactar(st).then((n) => { st.et.revision.red += n; return n; }), this.afinar(st, 1));
+      if (st.edicion && st.porCalificar?.length) tareas.push(this.calificarConocidas(st));
+      tareas.push(this.redactar(st).then((n) => { st.et.revision.red += n; return n; }), ...this.afinarVarias(st));
     }
     if (!tareas.length) return false;
     return (await Promise.all(tareas)).some((x) => x);
@@ -264,11 +272,12 @@ export class Buscador extends DurableObject {
   // el resto se queda fuera sin gastar (el filtro mira sus temas, sus intereses en el titular, lo que la casa ya calificó, la calidad y la frescura)
   async calificarConocidas(st) {
     const env = this.conGasto(st), db = env.DB, ahora = Date.now();
+    if (st.edicion && st.porCalificar) return this.calificarTanda(st);
     const ids = [...new Set(st.conocidas)]; st.conocidas = [];
     if (!ids.length) return 0;
     const filas = [];
     for (const g of trozos(ids, 90)) {
-      const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.tema, a.calidad, a.publicado, COALESCE(p.fino, p.puntaje) AS casa FROM articulos a
+      const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.tema, a.tono, a.calidad, a.publicado, COALESCE(p.fino, p.puntaje) AS casa FROM articulos a
         LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}' LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ?
         WHERE a.id IN (${marcas(g.length)}) AND a.titulo IS NOT NULL AND a.calidad >= 3 AND u.art IS NULL`).bind(st.quien, ...g).all();
       filas.push(...r.results);
@@ -279,9 +288,16 @@ export class Buscador extends DurableObject {
       const t = " " + plano(f.titulo + " " + (f.resumen || ""));
       const toca = claves.filter((l) => l.some((w) => t.includes(" " + w))).length;
       f.s = (f.casa ?? 50) * 0.4 + (temas.has(f.tema) ? 18 : 0) + Math.min(36, 18 * toca) + 2 * (f.calidad ?? 5) - Math.min(20, (ahora - f.publicado) / 144e5)
-        + Math.min(st.cerca ? 40 : 24, 6 * cercania(pesos, f.titulo + " " + (f.resumen || "")));   // qué tan cerca está de sus favoritas
+        + Math.min(st.cerca ? 40 : 24, 6 * cercania(pesos, f.titulo + " " + (f.resumen || "")))   // qué tan cerca está de sus favoritas
+        + (st.edicion ? (f.tono === "buena" ? 10 : f.tono === "mala" ? -40 : 0) : 0);             // la edición es de buenas noticias
     }
     filas.sort((a, b) => b.s - a.s);
+    // RLR · la edición: las 1,000 mejores candidatas quedan apartadas y pasan por el editor en tandas
+    if (st.edicion) {
+      st.porCalificar = filas.slice(0, CUPO_EDICION).map((f) => f.id); st.candidatas = st.porCalificar.length;
+      const sobran = filas.length - st.porCalificar.length; st.ahorro = (st.ahorro || 0) + sobran; st.et.ranking.ahorro += sobran;
+      return this.calificarTanda(st);
+    }
     const van = filas.slice(0, st.cerca ? CUPO_CERCA : CUPO_CONOCIDAS), sobran = filas.length - van.length;
     st.ahorro = (st.ahorro || 0) + sobran; st.et.ranking.ahorro += sobran;
     const grupos = trozos(van, LOTE_CONOCIDAS);
@@ -301,6 +317,37 @@ export class Buscador extends DurableObject {
     return van.length;
   }
 
+  // RLR · una tanda de la edición: unas 300 candidatas, en grupos de 30 al mismo tiempo
+  async calificarTanda(st) {
+    const env = this.conGasto(st), db = env.DB, ahora = Date.now();
+    const ids = st.porCalificar.splice(0, TANDA_EDICION);
+    if (!ids.length) return 0;
+    const filas = [];
+    for (const g of trozos(ids, 90)) {
+      const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.tema, a.calidad FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(g.length)}) AND a.titulo IS NOT NULL AND u.art IS NULL`).bind(st.quien, ...g).all();
+      const porId = new Map(r.results.map((x) => [x.id, x]));
+      for (const id of g) if (porId.has(id)) filas.push(porId.get(id));
+    }
+    const grupos = trozos(filas, LOTE_CONOCIDAS);
+    const resp = await Promise.all(grupos.map((g) => soloAfinidad(env, st.gustos, st.votos, g, st.intereses).catch(() => null)));
+    const punto = db.prepare("INSERT INTO afinidad (quien, art, puntaje, interes, creado) VALUES (?, ?, ?, ?, ?) ON CONFLICT (quien, art) DO UPDATE SET puntaje = excluded.puntaje, interes = excluded.interes, fino = NULL");
+    const ordenes = [];
+    grupos.forEach((g, k) => {
+      const r = resp[k]; if (!r) { st.fallos++; return; }
+      g.forEach((f, i) => {
+        const c = r[i]; if (!c) return;
+        ordenes.push(punto.bind(st.quien, f.id, c.afinidad, c.interes, ahora));
+        st.calificadas++; st.et.ranking.ev++;
+        if (puntajeBase(gustoDe(c.afinidad, null), f.calidad) >= CORTE) st.paraTi++;
+      });
+    });
+    for (const g of trozos(ordenes, 60)) await db.batch(g);
+    return filas.length;
+  }
+
+  // En la edición, la segunda vuelta va de tres en tres grupos (cada uno con otras 30 candidatas)
+  afinarVarias(st) { return st.edicion ? [0, 1, 2].map((k) => this.afinar(st, 1, k)) : [this.afinar(st, 1)]; }
+
   // RLR · las que sí van a salir se leen completas y se redacta su ficha exacta: título correcto y lo esencial,
   // para que la persona se entere sin abrirla (y para el lector «Lo importante», que queda listo y sin internet)
   async redactar(st) {
@@ -318,11 +365,11 @@ export class Buscador extends DurableObject {
   }
 
   // RLR · la segunda vuelta: las candidatas de la persona se comparan entre sí y cada una recibe su puntaje fino
-  async afinar(st, minimo) {
+  async afinar(st, minimo, parte = 0) {
     const env = this.conGasto(st), db = env.DB, ahora = Date.now();
     const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.calidad, u.puntaje FROM afinidad u JOIN articulos a ON a.id = u.art
       WHERE u.quien = ? AND u.fino IS NULL AND u.puntaje >= ? AND u.visto = 0 AND u.voto = 0 AND a.titulo IS NOT NULL AND a.calidad >= 3 AND a.publicado > ?
-      ORDER BY u.puntaje DESC, a.publicado DESC LIMIT ${LOTE_FINO}`).bind(st.quien, CANDIDATA, ahora - DIAS * 864e5).all();
+      ORDER BY u.puntaje DESC, a.publicado DESC LIMIT ${LOTE_FINO} OFFSET ${parte * LOTE_FINO}`).bind(st.quien, CANDIDATA, ahora - DIAS * 864e5).all();
     const filas = r.results;
     if (filas.length < minimo) return 0;
     const p = await afinar(env, st.gustos, st.votos, filas, ahora).catch(() => null);
@@ -348,6 +395,12 @@ export class Buscador extends DurableObject {
   // Lo que la casa ya tiene leído de los temas de la persona entra primero: resultados en segundos
   async sembrar(st) {
     if (st.quien === PORTADA) return;
+    // La edición del día: todo lo reciente del almacén que no es mala noticia entra a la cuenta; el filtro escoge las 1,000
+    if (st.edicion) {
+      const r = await this.env.DB.prepare("SELECT a.id FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.titulo IS NOT NULL AND a.publicado > ? AND a.calidad >= 3 AND COALESCE(a.tono, '') <> 'mala' AND u.art IS NULL ORDER BY a.publicado DESC LIMIT ?").bind(st.quien, Date.now() - HORAS_EDICION * 36e5, SIEMBRA_EDICION).all();
+      st.conocidas.push(...r.results.map((x) => x.id));
+      return;
+    }
     // Recarga seguida: las fuentes casi no traen nada nuevo, así que entra todo lo reciente del almacén y el filtro escoge lo más cercano a sus favoritas
     if (st.cerca) {
       const r = await this.env.DB.prepare("SELECT a.id FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.titulo IS NOT NULL AND a.publicado > ? AND a.calidad >= 4 AND u.art IS NULL ORDER BY a.publicado DESC LIMIT 900").bind(st.quien, Date.now() - 4 * 864e5).all();
@@ -395,7 +448,7 @@ export class Buscador extends DurableObject {
     }
     faltan.sort((a, b) => (b.publicado || 0) - (a.publicado || 0));
     st.pend = faltan.filter((x) => !x.fichada).map((x) => x.id).concat(st.pend).slice(0, 700);
-    st.conocidas = st.conocidas.concat(faltan.filter((x) => x.fichada).map((x) => x.id)).slice(-900);
+    st.conocidas = st.conocidas.concat(faltan.filter((x) => x.fichada).map((x) => x.id)).slice(st.edicion ? -SIEMBRA_EDICION - 500 : -900);
   }
 
   async calificarLote(st) {
