@@ -18,6 +18,7 @@ import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
 import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
+import { angulos } from "./angulos.js";
 import { capitalAlDia } from "./capital.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
@@ -795,6 +796,8 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
+      // Prensa SuperLeads: los temas de educación que más publican los medios (src/angulos.js). Público, solo lectura.
+      if (url.pathname === "/api/angulos" && req.method === "GET") return await angulos(env, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
