@@ -141,3 +141,26 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
   .s-autor .s-av.grande{width:110px;height:110px;font-size:34px}
   .s-filtros{top:calc(53px + env(safe-area-inset-top))}
 }
+
+/* RLR · /temas: «De qué se escribe», todas las etiquetas de la que más notas tiene a la que menos, de izquierda a derecha */
+.s-grafica .s-cuenta{max-width:70ch}
+.s-barras{display:flex;align-items:flex-end;gap:4px;height:auto;padding:8px 2px 0;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--borde)}
+.s-barra{flex:0 0 30px;height:auto;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-decoration:none;color:var(--su);position:relative}
+.s-barra-b{width:100%;height:calc(var(--h) * 2.2px);min-height:3px;border-radius:4px 4px 0 0;background:#5b8def;transition:filter .2s}
+.s-barra.edu .s-barra-b{background:#f7931a}
+.s-barra:hover .s-barra-b,.s-barra:focus-visible .s-barra-b{filter:brightness(1.25)}
+.s-barra-n{font:700 11px/1.1 Inter,system-ui,sans-serif;color:var(--tx);font-variant-numeric:tabular-nums;margin-bottom:3px;text-align:center;white-space:nowrap}
+.s-barra-n small{display:block;font-weight:500;color:var(--te);font-size:9.5px}
+.s-barra:not(:nth-child(-n+10)) .s-barra-n small{display:none}
+.s-barra-l{height:205px;flex:none;writing-mode:vertical-rl;transform:rotate(180deg);font-size:11.5px;line-height:1.1;padding-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}
+.s-barra-l i{font-style:normal;color:var(--te);font-variant-numeric:tabular-nums}
+.s-barra.edu .s-barra-l{color:#f7931a;font-weight:600}
+.s-tabla{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px;font-variant-numeric:tabular-nums}
+.s-tabla caption{text-align:left;color:var(--te);font-size:13px;padding-bottom:6px}
+.s-tabla th,.s-tabla td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--borde)}
+.s-tabla th:nth-child(n+4),.s-tabla td:nth-child(n+4){text-align:right}
+.s-tabla th{color:var(--te);font-weight:600;font-size:12.5px}
+.s-tabla a{color:var(--tx);text-decoration:none}
+.s-tabla a:hover{text-decoration:underline}
+.s-tabla tr.edu td{color:#f7931a}.s-tabla tr.edu a{color:#f7931a;font-weight:600}
+.s-chips-et{margin-top:-6px}

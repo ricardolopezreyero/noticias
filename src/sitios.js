@@ -6,6 +6,7 @@
 import { TEMAS } from "./fuentes.js";
 import { FIRMA_SQL, idValido, esPersona } from "./reporteros.js";
 import { COLOR_TEMA } from "./tarjeta.js";
+import { ETIQUETAS } from "./etiquetas.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -98,7 +99,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=27">
-<link rel="stylesheet" href="/medios.css?v=4">
+<link rel="stylesheet" href="/medios.css?v=5">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -435,33 +436,57 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
 
 // RLR · /temas y /temas/<tema>: lo de cada tema, de todos los medios, de lo más nuevo a lo más viejo
 export async function directorioTemas(req, env, url, claro) {
-  const r = await env.DB.prepare("SELECT tema, COUNT(*) AS n, MAX(publicado) AS ultima FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
+  const db = env.DB;
+  const [r, et, tot] = await Promise.all([
+    db.prepare("SELECT tema, COUNT(*) AS n, MAX(publicado) AS ultima FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []),
+    db.prepare("SELECT etiqueta, COUNT(*) AS n FROM etiquetas WHERE orden = 0 GROUP BY etiqueta ORDER BY n DESC").all().then((x) => x.results).catch(() => []),
+    db.prepare("SELECT COUNT(*) AS n, SUM(etiquetas IS NOT NULL AND etiquetas <> '') AS con FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null),
+  ]);
   const de = Object.fromEntries(r.map((x) => [x.tema, x]));
   const lista = Object.entries(TEMAS).map(([k, v]) => `<li><a href="/temas/${k}"><span class="s-mtx"><b>${esc(v)}</b><small>${de[k]?.ultima ? esc(hace(de[k].ultima)) : "sin noticias aún"}</small></span><span class="s-mnum"><b>${cifra(de[k]?.n)}</b><small>noticias</small></span></a></li>`).join("");
+  // RLR · de qué se escribe: todas las etiquetas finas, de la que más notas tiene a la que menos (de izquierda a derecha)
+  const conEt = et.filter((x) => ETIQUETAS[x.etiqueta]), suma = conEt.reduce((a, x) => a + x.n, 0), max = conEt[0]?.n || 1;
+  const pct = (n) => (100 * n / (suma || 1)).toLocaleString("es-MX", { maximumFractionDigits: n / (suma || 1) < 0.01 ? 1 : 0 }) + " %";
+  const barras = conEt.map((x, i) => { const [nombre, tema] = ETIQUETAS[x.etiqueta]; return `<a class="s-barra${tema === "educacion" ? " edu" : ""}" href="/temas/${tema}?etiqueta=${x.etiqueta}" style="--h:${Math.max(1.5, 100 * x.n / max).toFixed(1)}" title="${esc(nombre)}: ${cifra(x.n)} noticias (${pct(x.n)})"><span class="s-barra-n">${cifra(x.n)}<small>${pct(x.n)}</small></span><span class="s-barra-b"></span><span class="s-barra-l"><i>${i + 1}</i>${esc(nombre)}</span></a>`; }).join("");
+  const grafica = conEt.length ? `<section class="s-bloque s-grafica" aria-labelledby="s-g">
+    <h2 class="s-h2" id="s-g">De qué se escribe</h2>
+    <p class="s-cuenta">Cada noticia lleva una etiqueta principal de ${cifra(Object.keys(ETIQUETAS).length)} posibles. Van de la que más notas tiene a la que menos; las de educación, en naranja. ${tot?.con < tot?.n ? `Llevamos ${cifra(tot.con)} de ${cifra(tot.n)} noticias etiquetadas.` : `Son las ${cifra(tot?.n)} noticias.`} Toca una barra para ver sus noticias.</p>
+    <div class="s-barras" role="list">${barras}</div>
+    <table class="s-tabla"><caption>Noticias por etiqueta principal</caption><thead><tr><th>#</th><th>Etiqueta</th><th>Tema</th><th>Noticias</th><th>Parte</th></tr></thead><tbody>${conEt.map((x, i) => `<tr${ETIQUETAS[x.etiqueta][1] === "educacion" ? ' class="edu"' : ""}><td>${i + 1}</td><td><a href="/temas/${ETIQUETAS[x.etiqueta][1]}?etiqueta=${x.etiqueta}">${esc(ETIQUETAS[x.etiqueta][0])}</a></td><td>${esc(TEMAS_NOMBRE[ETIQUETAS[x.etiqueta][1]])}</td><td>${cifra(x.n)}</td><td>${pct(x.n)}</td></tr>`).join("")}</tbody></table>
+  </section>` : "";
   const cuerpo = `<section class="s-hero"><h1>Temas</h1><p>Las noticias de todos los medios, ordenadas por tema. Cada una te lleva a su medio.</p></section>
-  <section class="s-bloque" aria-label="Todos los temas"><ul class="s-medios">${lista}</ul></section>`;
-  return new Response(pagina({ titulo: "Temas · Noticias CapitalTorreon", descripcion: "Tecnología, inteligencia artificial, ciencia, México, negocios y más: las noticias de todos los medios, ordenadas por tema y con su fecha.", canonica: BASE + "/temas", migas: [["Temas", BASE + "/temas"]], claro, cuerpo }), { headers: cabeceras() });
+  ${grafica}
+  <section class="s-bloque" aria-label="Todos los temas"><h2 class="s-h2">Los temas</h2><ul class="s-medios">${lista}</ul></section>`;
+  return new Response(pagina({ titulo: "Temas · de qué se escribe · Noticias CapitalTorreon", descripcion: "De qué se escribe en el día a día: las noticias de todos los medios por tema y por etiqueta, de la que más notas tiene a la que menos.", canonica: BASE + "/temas", migas: [["Temas", BASE + "/temas"]], claro, cuerpo }), { headers: cabeceras() });
 }
 
 export async function sitioTema(req, env, ctx, url, claro) {
   const tema = decodeURIComponent(url.pathname.slice(7)).toLowerCase().replace(/\/+$/, "");
-  if (!TEMAS[tema]) return null;
-  const db = env.DB, antes = Number(url.searchParams.get("antes")) || 0, nombre = TEMAS[tema];
-  const [r, tot] = await Promise.all([
-    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.titulo IS NOT NULL ${antes ? "AND a.publicado < ?" : ""} ORDER BY a.publicado DESC LIMIT ${POR_PAGINA + 1}`).bind(...(antes ? [tema, antes] : [tema])).all().catch(() => ({ results: [] })),
-    db.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT dominio) AS medios FROM articulos WHERE tema = ? AND titulo IS NOT NULL").bind(tema).first().catch(() => null),
+  if (!TEMAS_NOMBRE[tema]) return null;
+  const db = env.DB, antes = Number(url.searchParams.get("antes")) || 0, nombre = TEMAS_NOMBRE[tema];
+  // Con ?etiqueta= salen las de esa etiqueta (de cualquier tema: una nota de IA en colegios cuenta en educación también)
+  const etq = ETIQUETAS[url.searchParams.get("etiqueta")] ? url.searchParams.get("etiqueta") : "";
+  const deEtiqueta = Object.entries(ETIQUETAS).filter(([, [, t]]) => t === tema).map(([k]) => k);
+  const [r, tot, cuentas] = await Promise.all([
+    etq ? db.prepare(`SELECT ${COLUMNAS} FROM etiquetas e JOIN articulos a ON a.id = e.art WHERE e.etiqueta = ? AND a.titulo IS NOT NULL ${antes ? "AND a.publicado < ?" : ""} ORDER BY a.publicado DESC LIMIT ${POR_PAGINA + 1}`).bind(...(antes ? [etq, antes] : [etq])).all().catch(() => ({ results: [] }))
+      : db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.titulo IS NOT NULL ${antes ? "AND a.publicado < ?" : ""} ORDER BY a.publicado DESC LIMIT ${POR_PAGINA + 1}`).bind(...(antes ? [tema, antes] : [tema])).all().catch(() => ({ results: [] })),
+    etq ? db.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT a.dominio) AS medios FROM etiquetas e JOIN articulos a ON a.id = e.art WHERE e.etiqueta = ? AND a.titulo IS NOT NULL").bind(etq).first().catch(() => null)
+      : db.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT dominio) AS medios FROM articulos WHERE tema = ? AND titulo IS NOT NULL").bind(tema).first().catch(() => null),
+    deEtiqueta.length ? db.prepare(`SELECT etiqueta, COUNT(*) AS n FROM etiquetas WHERE etiqueta IN (${deEtiqueta.map(() => "?").join(",")}) GROUP BY etiqueta ORDER BY n DESC`).bind(...deEtiqueta).all().then((x) => x.results).catch(() => []) : [],
   ]);
   const filas = r.results.slice(0, POR_PAGINA), mas = r.results.length > POR_PAGINA;
   const chips = Object.entries(TEMAS).map(([k, v]) => `<a class="s-chip${k === tema ? " on" : ""}" href="/temas/${k}">${esc(v)}</a>`).join("");
-  const cuerpo = `<section class="s-hero"><h1>${esc(nombre)}</h1><p>${cifra(tot?.n)} noticias de ${esc(nombre.toLowerCase())} de ${cifra(tot?.medios)} medios, de la más nueva a la más vieja. Cada una te lleva a su medio.</p></section>
-  <nav class="s-chips" aria-label="Temas">${chips}</nav>
+  const etChips = cuentas.length ? `<nav class="s-chips s-chips-et" aria-label="Etiquetas de ${esc(nombre)}"><a class="s-chip${etq ? "" : " on"}" href="/temas/${tema}">Todo ${esc(nombre.toLowerCase())}</a>${cuentas.map((x) => `<a class="s-chip${x.etiqueta === etq ? " on" : ""}" href="/temas/${tema}?etiqueta=${x.etiqueta}">${esc(ETIQUETAS[x.etiqueta][0])} <small>${cifra(x.n)}</small></a>`).join("")}</nav>` : "";
+  const titulo = etq ? ETIQUETAS[etq][0] : nombre;
+  const cuerpo = `<section class="s-hero"><h1>${esc(titulo)}</h1><p>${cifra(tot?.n)} noticias de ${esc(titulo.toLowerCase())} de ${cifra(tot?.medios)} medios, de la más nueva a la más vieja. Cada una te lleva a su medio.</p></section>
+  <nav class="s-chips" aria-label="Temas">${chips}</nav>${etChips}
   <section class="s-bloque" aria-label="Noticias de ${esc(nombre)}">
     <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
-    ${mas ? `<a class="boton s-mas" href="/temas/${tema}?antes=${filas[filas.length - 1].publicado}">Ver más antiguas</a>` : ""}
+    ${mas ? `<a class="boton s-mas" href="/temas/${tema}?${etq ? "etiqueta=" + etq + "&" : ""}antes=${filas[filas.length - 1].publicado}">Ver más antiguas</a>` : ""}
   </section>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · Noticias", url: BASE + "/temas/" + tema, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: filas.slice(0, 20).map((a, i) => ({ "@type": "ListItem", position: i + 1, url: a.imp ? BASE + ligaNoticia(a) : a.url, name: corto(a.titulo || a.titulo_orig, 110) })) } };
-  return new Response(pagina({ titulo: `${nombre}: noticias de hoy de todos los medios · Noticias CapitalTorreon`, descripcion: `Las noticias de ${nombre.toLowerCase()} de ${cifra(tot?.medios)} medios en un solo lugar, de la más nueva a la más vieja y con su fecha. Toca una y vas directo a su medio.`, canonica: BASE + "/temas/" + tema, robots: antes ? NO_INDEXAR : INDEXAR, migas: [["Temas", BASE + "/temas"], [nombre, BASE + "/temas/" + tema]], claro, cuerpo, ld }), { headers: cabeceras() });
+  return new Response(pagina({ titulo: `${nombre}: noticias de hoy de todos los medios · Noticias CapitalTorreon`, descripcion: `Las noticias de ${nombre.toLowerCase()} de ${cifra(tot?.medios)} medios en un solo lugar, de la más nueva a la más vieja y con su fecha. Toca una y vas directo a su medio.`, canonica: BASE + "/temas/" + tema, robots: antes || etq ? NO_INDEXAR : INDEXAR, migas: [["Temas", BASE + "/temas"], [nombre, BASE + "/temas/" + tema]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
