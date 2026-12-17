@@ -278,6 +278,12 @@ async function lanzar(env, ctx, quien, forzar = false) {
 // Esa no manda aviso (sería de madrugada); la que se arma al abrir la app, sí, por si se sale antes de que termine.
 const HORA_EDICION = 5 * 60;
 async function edicionesDelDia(env, ctx) {
+  // La que ya terminó de buscar se congela de una vez: sus 100 y su orden quedan escogidos antes de que la persona abra la app
+  const listas = await env.DB.prepare("SELECT quien FROM lotes WHERE dia IS NOT NULL AND ids IS NULL AND fin < ? GROUP BY quien LIMIT 5").bind(Date.now() - 5000).all();
+  for (const { quien: id } of listas.results) {
+    const q = { id, cuenta: id.startsWith("g:"), reloj: true };
+    await lotesDe(env, id, (previos, d) => miembrosDe(env, q, previos, d)).catch((e) => console.warn("congelar edición", id.slice(0, 8), e?.message || e));
+  }
   const r = await env.DB.prepare("SELECT quien FROM lotes WHERE creado > ? GROUP BY quien").bind(Date.now() - 14 * DIA).all();
   let n = 0;
   for (const { quien: id } of r.results) {
