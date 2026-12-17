@@ -17,6 +17,7 @@ import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes,
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
 import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
+import { leerRondas } from "./rondas.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
@@ -842,7 +843,8 @@ export default {
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
       tareas.push(edicionesDelDia(env, ctx));
-      tareas.push(etiquetarPendientes(env));   // las etiquetas finas: las nuevas y, poco a poco, todas las viejas
+      tareas.push(etiquetarPendientes(env));
+      tareas.push(leerRondas(env));   // las rondas de levantamiento de capital que traen las noticias   // las etiquetas finas: las nuevas y, poco a poco, todas las viejas
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
