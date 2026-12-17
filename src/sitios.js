@@ -7,6 +7,7 @@ import { TEMAS } from "./fuentes.js";
 import { FIRMA_SQL, idValido, esPersona } from "./reporteros.js";
 import { COLOR_TEMA } from "./tarjeta.js";
 import { ETIQUETAS } from "./etiquetas.js";
+import { SECTOR_SLUG } from "./capital.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -99,14 +100,14 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=27">
-<link rel="stylesheet" href="/medios.css?v=5">
+<link rel="stylesheet" href="/medios.css?v=6">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
 <body class="sitio" data-author="RLR" data-k="eye" data-rev="181218">
 <header class="s-cabeza">
   <a class="s-marca" href="/" aria-label="Noticias, inicio"><img src="${claro ? "/marca-claro.svg" : "/marca.svg"}" alt="" width="28" height="28"><b>Noticias</b></a>
-  <nav class="s-ruta" aria-label="Secciones"><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a></nav>
+  <nav class="s-ruta" aria-label="Secciones"><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a><a href="/capital">Capital</a></nav>
   <span class="esp"></span>
   <a class="boton principal" href="/">Mis noticias</a>
 </header>
@@ -360,7 +361,7 @@ A.forEach(function(a){var si=ve(a);if(si)n++;if(si===!a.hidden)return;if(!si&&an
 S.forEach(function(s){s.hidden=!s.querySelector('.s-nota:not([hidden])')});
 T.forEach(function(b){var on=b.dataset.tema===t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});M.forEach(function(b){var on=b.dataset.medio===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
 todos.classList.toggle('on',!t&&!m);todos.setAttribute('aria-pressed',!t&&!m);
-cuantas.textContent=t||m?n+(n===1?' noticia':' noticias')+' con este filtro':'';
+var U=(cuantas.dataset.u||'noticia|noticias').split('|');cuantas.textContent=t||m?n+' '+(n===1?U[0]:U[1])+' con este filtro':'';
 if(animar&&!quieto)A.concat(S).forEach(function(e){if(e.hidden)return;var y=antes.get(e);if(y===undefined){e.animate([{opacity:0,transform:'translateY(10px) scale(.98)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'})}else{var dy=y-e.getBoundingClientRect().top;if(Math.abs(dy)>1)e.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'})}});
 var u=new URLSearchParams();if(t)u.set('tema',t);if(m)u.set('medio',m);history.replaceState(null,'',location.pathname+(u.toString()?'?'+u:''))}
 function cambia(fn){var fuera=A.filter(function(a){return !a.hidden});fn();var van=fuera.filter(function(a){return !ve(a)});if(!van.length||quieto)return pinta(true);van.forEach(function(a){a.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.96)'}],{duration:160,easing:'ease-in',fill:'forwards'})});setTimeout(function(){van.forEach(function(a){a.getAnimations().forEach(function(x){x.cancel()})});pinta(true)},150)}
@@ -506,14 +507,14 @@ export async function mapaDelSitio(env, url) {
       db.prepare("SELECT MAX(creado) AS t FROM articulos").first().catch(() => null),
     ]);
     const tramos = Math.max(1, Math.ceil((mx?.r || 0) / TRAMO)), t = ult?.t ? new Date(ult.t).toISOString() : "";
-    const mapas = ["/sitemap-paginas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
+    const mapas = ["/sitemap-paginas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
     return xmlResp(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapas.map((m) => `<sitemap><loc>${BASE}${m}</loc>${t ? `<lastmod>${t}</lastmod>` : ""}</sitemap>`).join("\n")}\n</sitemapindex>`);
   }
   if (p === "/sitemap-paginas.xml") {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/reporteros", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-medios.xml") {
     const r = await db.prepare("SELECT dominio, ultima FROM medios WHERE total >= 3 ORDER BY total DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);
@@ -522,6 +523,10 @@ export async function mapaDelSitio(env, url) {
   if (p === "/sitemap-reporteros.xml") {
     const r = (await db.prepare("SELECT id, nombre, ultima, foto IS NOT NULL AS foto FROM reporteros WHERE total >= 2 ORDER BY total DESC LIMIT 40000").all().then((x) => x.results).catch(() => [])).filter((x) => esPersona(x.nombre));
     return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/reporteros/" + x.id, x.ultima, `<image:image><image:loc>${BASE}/og/reportero/${esc(x.id)}.png</image:loc></image:image>`)).join("\n")));
+  }
+  if (p === "/sitemap-capital.xml") {
+    const r = await db.prepare("SELECT id, ultima FROM fondos WHERE rondas >= 1 ORDER BY rondas DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);
+    return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/capital/" + x.id, x.ultima ? x.ultima + "T12:00:00Z" : null)).join("\n")));
   }
   if (p === "/sitemap-news.xml") {   // Google Noticias: solo las fichas de las últimas 48 horas (máximo 1,000)
     const r = await db.prepare(`SELECT a.id, a.titulo, a.titulo_orig, a.publicado, a.escrito, a.creado FROM articulos a WHERE ${FICHA_INDEXABLE} AND a.creado > ? ORDER BY a.creado DESC LIMIT 1000`).bind(Date.now() - 48 * 3600_000).all().then((x) => x.results).catch(() => []);
@@ -534,4 +539,152 @@ export async function mapaDelSitio(env, url) {
     return xmlResp(conjunto(r.map((a) => urlXml(BASE + ligaNoticia(a), a.modificado || a.escrito || a.publicado, a.img ? `<image:image><image:loc>${BASE}/foto/${a.id}</image:loc></image:image>` : "")).join("\n")));
   }
   return null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RLR · Capital: /capital (quién está poniendo dinero, en qué temas y las rondas más recientes) y /capital/<fondo> (su ficha:
+// quién es, quién lo encabeza, dónde pone su dinero, con quién invierte y TODAS sus rondas con las notas que las publicaron).
+// Cada ronda cuenta una vez aunque la publiquen diez medios; se llena solo con cada noticia nueva (src/capital.js).
+const usdM = (x) => !x ? "monto no dicho" : "US$" + (x >= 1e6 ? Math.round(x / 1e6).toLocaleString("es-MX") : (x / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 1 })) + " M";
+const dominioDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const tonoDe = (s) => { let h = 0; for (const c of String(s || "")) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const caraFondo = (f, grande) => { const d = dominioDe(f.sitio); return d ? icono(d, f.nombre, grande) : `<span class="medio-ic s-ic${grande ? " grande" : ""}" data-l="${esc(iniciales(f.nombre) || f.nombre.charAt(0))}" style="--tono:${tonoDe(f.id)}"></span>`; };
+const fechaDia = (s) => s ? new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(new Date(s + "T12:00:00Z")).replace(/\./g, "") : "";
+const ROL = { 1: "Lidera", 0: "Participa", 2: "Su propio fondo" };
+const barrasH = (filas, max, liga) => `<div class="c-barras" role="list">${filas.map((x, i) => `<a class="c-barra" role="listitem" href="${esc(liga(x))}" style="--w:${Math.max(1.2, 100 * x.v / (max || 1)).toFixed(1)};--tono:${tonoDe(x.k)}"><span class="c-l"><i>${i + 1}</i>${esc(x.l)}</span><span class="c-b"><b></b></span><span class="c-n">${x.n}</span></a>`).join("")}</div>`;
+
+async function notasDeRondas(db, ids) {
+  if (!ids.length) return new Map();
+  const r = await db.prepare(`SELECT DISTINCT rn.ronda, a.id, a.titulo, a.titulo_orig, a.url, a.fuente, a.dominio, a.importante IS NOT NULL AS imp, COALESCE(a.escrito, a.publicado) AS t FROM ronda_notas rn JOIN articulos a ON a.id = rn.art WHERE rn.ronda IN (${ids.map(() => "?").join(",")}) ORDER BY t DESC`).bind(...ids).all().then((x) => x.results).catch(() => []);
+  const m = new Map(); for (const a of r) { if (!m.has(a.ronda)) m.set(a.ronda, []); m.get(a.ronda).push(a); } return m;
+}
+async function fondosDeRondas(db, ids) {
+  if (!ids.length) return new Map();
+  const r = await db.prepare(`SELECT rf.ronda, rf.lidera, f.id, f.nombre FROM ronda_fondos rf JOIN fondos f ON f.id = rf.fondo WHERE rf.ronda IN (${ids.map(() => "?").join(",")}) ORDER BY rf.lidera DESC, f.rondas DESC`).bind(...ids).all().then((x) => x.results).catch(() => []);
+  const m = new Map(); for (const x of r) { if (!m.has(x.ronda)) m.set(x.ronda, []); m.get(x.ronda).push(x); } return m;
+}
+// Una ronda: empresa, monto, etapa, tema, quién la puso y las notas que la publicaron
+function tarjetaRonda(r, fondos, notas, rolPropio, sinFondo) {
+  const tema = SECTOR_SLUG[r.sector] || "otro";
+  const otros = (fondos || []).filter((x) => x.id !== sinFondo);
+  return `<article class="s-nota c-ronda" data-tema="${tema}" data-medio="">
+  <div class="c-ronda-tx">
+    <p class="s-meta"><time datetime="${esc(r.fecha)}">${esc(fechaDia(r.fecha))}</time><i>·</i><span>${esc(r.sector || "Otro")}</span>${r.etapa && r.etapa !== "Sin decir" ? `<i>·</i><span>${esc(r.etapa)}</span>` : ""}${r.pais ? `<i>·</i><span>${esc(r.pais)}</span>` : ""}${rolPropio != null ? `<i>·</i><b class="c-rol c-rol-${rolPropio}">${ROL[rolPropio]}</b>` : ""}</p>
+    <h2>${esc(r.empresa)}${r.tipo === "fondo" ? " <small>cierra un fondo para invertir</small>" : ""}</h2>
+    <p class="c-monto"><b>${esc(usdM(r.usd))}</b>${r.monto_orig && !/ USD$/.test(r.monto_orig) ? ` <small>(${esc(r.monto_orig)})</small>` : ""}${r.valuacion_usd ? ` <small>· vale ${esc(usdM(r.valuacion_usd))}</small>` : ""}</p>
+    ${otros.length ? `<p class="c-quien">${otros.slice(0, 14).map((x) => `<a class="c-f${x.lidera === 1 ? " lid" : ""}" href="/capital/${esc(x.id)}" title="${ROL[x.lidera]}">${esc(x.nombre)}</a>`).join("")}${otros.length > 14 ? `<small>y ${otros.length - 14} más</small>` : ""}</p>` : ""}
+  </div>
+  ${(notas || []).length ? `<details class="c-notas"><summary>${notas.length === 1 ? "La publicó 1 medio" : `La publicaron ${notas.length} notas`}</summary><ul>${notas.slice(0, 12).map((a) => `<li><a href="${esc(a.imp ? ligaNoticia(a) : a.url)}"${a.imp ? "" : ' target="_blank" rel="noopener"'}><b>${esc(nombreMedio(a.fuente, a.dominio))}</b> ${esc(a.titulo || a.titulo_orig)}</a></li>`).join("")}</ul></details>` : ""}
+</article>`;
+}
+
+export async function directorioCapital(req, env, url, claro) {
+  const db = env.DB;
+  const sectores0 = await db.prepare("SELECT sector, COUNT(*) AS n, SUM(usd) AS usd FROM rondas WHERE tipo = 'ronda' GROUP BY sector ORDER BY usd DESC").all().then((x) => x.results).catch(() => []);
+  const porSlug = Object.fromEntries(Object.entries(SECTOR_SLUG).map(([k, v]) => [v, k]));
+  const tema = porSlug[url.searchParams.get("tema")] ? url.searchParams.get("tema") : "", sector = porSlug[tema] || "";
+  const [tot, fondos, recientes, mayores, propios] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS n, SUM(usd) AS usd, SUM(notas) AS notas, MIN(fecha) AS desde, MAX(fecha) AS hasta FROM rondas WHERE tipo = 'ronda'${sector ? " AND sector = ?" : ""}`).bind(...(sector ? [sector] : [])).first().catch(() => null),
+    sector ? db.prepare("SELECT f.id, f.nombre, f.tipo, f.sitio, COUNT(*) AS rondas, SUM(rf.lidera = 1) AS lidera, SUM(r.usd) AS usd, f.notas FROM ronda_fondos rf JOIN rondas r ON r.id = rf.ronda JOIN fondos f ON f.id = rf.fondo WHERE r.tipo = 'ronda' AND r.sector = ? GROUP BY f.id ORDER BY rondas DESC, f.notas DESC, usd DESC LIMIT 800").bind(sector).all().then((x) => x.results).catch(() => [])
+      : db.prepare("SELECT id, nombre, tipo, sitio, rondas, lidera, usd, notas, propios FROM fondos WHERE rondas > 0 OR propios > 0 ORDER BY rondas DESC, notas DESC, usd DESC LIMIT 1500").all().then((x) => x.results).catch(() => []),
+    db.prepare(`SELECT * FROM rondas WHERE tipo = 'ronda'${sector ? " AND sector = ?" : ""} ORDER BY fecha DESC, usd DESC LIMIT 40`).bind(...(sector ? [sector] : [])).all().then((x) => x.results).catch(() => []),
+    db.prepare(`SELECT * FROM rondas WHERE tipo = 'ronda'${sector ? " AND sector = ?" : ""} ORDER BY usd DESC LIMIT 10`).bind(...(sector ? [sector] : [])).all().then((x) => x.results).catch(() => []),
+    sector ? [] : db.prepare("SELECT * FROM rondas WHERE tipo = 'fondo' ORDER BY fecha DESC LIMIT 12").all().then((x) => x.results).catch(() => []),
+  ]);
+  const ids = [...new Set([...recientes, ...mayores, ...propios].map((r) => r.id))];
+  const [fz, nz] = await Promise.all([fondosDeRondas(db, ids), notasDeRondas(db, ids)]);
+  const total = sectores0.reduce((a, x) => a + (x.usd || 0), 0) || 1;
+  const grafTemas = barrasH(sectores0.map((x) => ({ k: x.sector, l: x.sector, v: x.usd || 0, n: `${usdM(x.usd)} · ${Math.round(100 * (x.usd || 0) / total)} % · ${cifra(x.n)} ${x.n === 1 ? "ronda" : "rondas"}` })), sectores0[0]?.usd, (x) => "/capital?tema=" + (SECTOR_SLUG[x.k] || "otro"));
+  const top = fondos.slice(0, 20);
+  const grafFondos = barrasH(top.map((f) => ({ k: f.id, l: f.nombre, v: f.rondas, n: `${cifra(f.rondas)} ${f.rondas === 1 ? "ronda" : "rondas"} · lidera ${cifra(f.lidera || 0)} · ${usdM(f.usd)}` })), top[0]?.rondas, (f) => "/capital/" + f.id);
+  const chips = `<nav class="s-chips" aria-label="Temas"><a class="s-chip${tema ? "" : " on"}" href="/capital">Todos</a>${sectores0.map((x) => `<a class="s-chip${x.sector === sector ? " on" : ""}" href="/capital?tema=${SECTOR_SLUG[x.sector] || "otro"}">${esc(x.sector)} <small>${cifra(x.n)}</small></a>`).join("")}</nav>`;
+  const filas = fondos.map((f, i) => `<tr data-n="${esc(sinAcentosTx(f.nombre))}"><td>${i + 1}</td><td><a class="c-tf" href="/capital/${esc(f.id)}">${caraFondo(f)}<span><b>${esc(f.nombre)}</b>${f.tipo ? `<small>${esc(f.tipo)}</small>` : ""}</span></a></td><td>${cifra(f.rondas)}</td><td>${cifra(f.lidera || 0)}</td><td>${cifra(f.notas)}</td><td>${esc(usdM(f.usd))}</td></tr>`).join("");
+  const nombreTema = sector || "todos los temas";
+  const cuerpo = `<section class="s-hero">
+    <h1>Capital${sector ? ` · ${esc(sector)}` : ""}</h1>
+    <p>Quién está poniendo dinero y en qué. ${cifra(tot?.n)} rondas de levantamiento de capital${sector ? ` de ${esc(sector.toLowerCase())}` : ""} por ${esc(usdM(tot?.usd))}, sacadas de ${cifra(tot?.notas)} noticias${tot?.desde ? ` del ${esc(fechaDia(tot.desde))} al ${esc(fechaDia(tot.hasta))}` : ""}. Cada ronda cuenta una vez, aunque la publiquen diez medios. Se actualiza solo con cada noticia nueva.</p>
+  </section>
+  ${chips}
+  ${sector ? "" : `<section class="s-bloque" aria-labelledby="c-g1"><h2 class="s-h2" id="c-g1">Cuánto se levanta por tema</h2>${grafTemas}</section>`}
+  <section class="s-bloque" aria-labelledby="c-g2"><h2 class="s-h2" id="c-g2">Los fondos en más rondas${sector ? ` de ${esc(sector.toLowerCase())}` : ""}</h2><p class="s-cuenta">La cifra en dólares es lo que suman las rondas en las que entró (la ronda completa, no lo que puso ese fondo: casi nunca se publica).</p>${top.length ? grafFondos : `<p class="s-cuenta">Todavía no hay fondos aquí.</p>`}</section>
+  <section class="s-bloque" aria-labelledby="c-rec"><h2 class="s-h2" id="c-rec">Las rondas más recientes</h2><div class="s-lista">${recientes.map((r) => tarjetaRonda(r, fz.get(r.id), nz.get(r.id))).join("") || `<p class="s-cuenta">Todavía no hay rondas.</p>`}</div></section>
+  ${mayores.length ? `<section class="s-bloque" aria-labelledby="c-may"><h2 class="s-h2" id="c-may">Las más grandes</h2><div class="s-lista">${mayores.map((r) => tarjetaRonda(r, fz.get(r.id), nz.get(r.id))).join("")}</div></section>` : ""}
+  ${propios.length ? `<section class="s-bloque" aria-labelledby="c-pro"><h2 class="s-h2" id="c-pro">Fondos que levantaron dinero para invertir</h2><div class="s-lista">${propios.map((r) => tarjetaRonda(r, fz.get(r.id), nz.get(r.id))).join("")}</div></section>` : ""}
+  <section class="s-bloque" aria-labelledby="c-todos">
+    <div class="s-fila"><h2 class="s-h2" id="c-todos">Todos los fondos e inversionistas · ${cifra(fondos.length)}</h2><input class="s-filtro" type="search" placeholder="Buscar fondo" aria-label="Buscar fondo por nombre" oninput="var v=this.value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();document.querySelectorAll('.c-tabla tbody tr').forEach(function(l){l.hidden=v&&l.dataset.n.indexOf(v)<0})"></div>
+    <div class="c-tabla-caja"><table class="s-tabla c-tabla"><thead><tr><th>#</th><th>Fondo</th><th>Rondas</th><th>Lidera</th><th>Notas</th><th>Suman las rondas</th></tr></thead><tbody>${filas}</tbody></table></div>
+  </section>`;
+  const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Capital · quién está poniendo dinero", url: BASE + "/capital", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
+    mainEntity: { "@type": "ItemList", itemListElement: top.map((f, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/capital/" + f.id, name: f.nombre })) } };
+  return new Response(pagina({ titulo: `Capital${sector ? " · " + sector : ""} · quién está levantando y quién pone el dinero · Noticias CapitalTorreon`, descripcion: `${cifra(tot?.n)} rondas de levantamiento de capital en ${nombreTema} por ${usdM(tot?.usd)}: los fondos que más invierten, cuánto se levanta por tema y cada ronda con las notas que la publicaron.`,
+    canonica: BASE + "/capital", robots: tema ? NO_INDEXAR : INDEXAR, migas: [["Capital", BASE + "/capital"]], claro, cuerpo, ld }), { headers: cabeceras() });
+}
+const sinAcentosTx = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+export async function sitioFondo(req, env, ctx, url, claro) {
+  const id = decodeURIComponent(url.pathname.slice(9)).toLowerCase().replace(/\/+$/, "");
+  if (!/^[a-z0-9-]{1,80}$/.test(id)) return null;
+  const db = env.DB, f = await db.prepare("SELECT * FROM fondos WHERE id = ?").bind(id).first();
+  if (!f) return null;
+  const [rondas, personas, socios] = await Promise.all([
+    db.prepare("SELECT r.*, rf.lidera AS rol FROM ronda_fondos rf JOIN rondas r ON r.id = rf.ronda WHERE rf.fondo = ? ORDER BY r.fecha DESC, r.usd DESC LIMIT 600").bind(id).all().then((x) => x.results).catch(() => []),
+    db.prepare("SELECT nombre, MAX(cargo) AS cargo, COUNT(*) AS n FROM capital_personas WHERE fondo = ? GROUP BY nombre ORDER BY n DESC LIMIT 20").bind(id).all().then((x) => x.results).catch(() => []),
+    db.prepare("SELECT g.id, g.nombre, COUNT(*) AS n FROM ronda_fondos a JOIN ronda_fondos b ON b.ronda = a.ronda AND b.fondo <> a.fondo JOIN fondos g ON g.id = b.fondo WHERE a.fondo = ? GROUP BY g.id ORDER BY n DESC, g.rondas DESC LIMIT 14").bind(id).all().then((x) => x.results).catch(() => []),
+  ]);
+  if (!rondas.length && !f.investigado) return null;
+  ctx.waitUntil(db.prepare("UPDATE fondos SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
+  const ids = rondas.map((r) => r.id);
+  const [fz, nz] = await Promise.all([fondosDeRondas(db, ids), notasDeRondas(db, ids)]);
+  const soloRondas = rondas.filter((r) => r.tipo === "ronda");
+  const cuenta = {}; for (const r of soloRondas) { const k = r.sector || "Otro"; cuenta[k] = cuenta[k] || { n: 0, usd: 0 }; cuenta[k].n++; cuenta[k].usd += r.usd || 0; }
+  const temas = Object.entries(cuenta).sort((a, b) => b[1].n - a[1].n || b[1].usd - a[1].usd);
+  const fTema = Object.values(SECTOR_SLUG).includes(url.searchParams.get("tema")) ? url.searchParams.get("tema") : "";
+  const canonica = BASE + "/capital/" + id;
+  // Las rondas, agrupadas por mes
+  let grupos = "", mes = "", abierto = false;
+  for (const r of rondas) {
+    const k = (r.fecha || "").slice(0, 7);
+    if (k !== mes) { if (abierto) grupos += `</div></section>`; const t = new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(k + "-15T12:00:00Z")); grupos += `<section class="s-dia"><h2 class="s-dia-t">${esc(t.charAt(0).toUpperCase() + t.slice(1))}</h2><div class="s-lista">`; mes = k; abierto = true; }
+    grupos += tarjetaRonda(r, fz.get(r.id), nz.get(r.id), r.rol, id);
+  }
+  if (abierto) grupos += `</div></section>`;
+  const ligas = [[f.sitio, "Sitio"], [f.linkedin, "LinkedIn"], [f.x, "X"]].filter(([u]) => /^https?:\/\//.test(u || ""));
+  const detalle = [f.tipo, f.sede, f.fundado ? "desde " + f.fundado : ""].filter(Boolean).join(" · ");
+  const cifras = [[cifra(soloRondas.length), soloRondas.length === 1 ? "ronda" : "rondas"], [cifra(f.lidera), "las encabeza"], [usdM(f.usd), "suman sus rondas"], [cifra(f.notas), f.notas === 1 ? "nota lo nombra" : "notas lo nombran"]];
+  if (f.propios) cifras.push([cifra(f.propios), f.propios === 1 ? "fondo propio" : "fondos propios"]);
+  const chipTema = ([k, v]) => { const s = SECTOR_SLUG[k] || "otro"; return `<button type="button" class="s-chip s-tema${s === fTema ? " on" : ""}" data-tema="${s}" aria-pressed="${s === fTema}" style="--c:hsl(${tonoDe(k)} 60% 52%)"><i aria-hidden="true"></i>${esc(k)} <small>${cifra(v.n)}</small></button>`; };
+  const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/capital">Capital</a><i>›</i><span>${esc(f.nombre)}</span></nav>
+  <section class="s-autor c-fondo">
+    ${caraFondo(f, true)}
+    <div class="s-autor-tx">
+      <h1>${esc(f.nombre)}</h1>
+      ${detalle ? `<p class="s-autor-donde">${esc(detalle)}</p>` : ""}
+      ${f.descripcion ? `<p class="s-bio">${esc(f.descripcion)}</p>` : ""}
+      ${f.promotor ? `<p class="c-promotor">Lo encabeza <b>${esc(f.promotor)}</b>${f.promotor_cargo ? `, ${esc(f.promotor_cargo.charAt(0).toLowerCase() + f.promotor_cargo.slice(1))}` : ""}${/^https?:\/\//.test(f.promotor_linkedin || "") ? ` · <a href="${esc(f.promotor_linkedin)}" target="_blank" rel="noopener nofollow">su LinkedIn</a>` : ""}</p>` : ""}
+      <dl class="s-cifras">${cifras.map(([n, t]) => `<div><dt>${esc(t)}</dt><dd>${esc(n)}</dd></div>`).join("")}</dl>
+      <div class="s-acciones">
+        <button type="button" class="boton principal s-comp-autor" data-u="${canonica}" data-t="${esc(f.nombre)} · sus rondas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Compartir</button>
+        <button type="button" class="boton s-copiar" data-u="${canonica}">Copiar liga</button>
+        ${ligas.map(([u, t]) => `<a class="s-chip" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(t)}</a>`).join("")}
+      </div>
+    </div>
+  </section>
+  ${temas.length ? `<section class="s-bloque" aria-labelledby="c-donde"><h2 class="s-h2" id="c-donde">Dónde pone su dinero</h2>${barrasH(temas.map(([k, v]) => ({ k, l: k, v: v.n, n: `${cifra(v.n)} ${v.n === 1 ? "ronda" : "rondas"} · ${usdM(v.usd)}` })), temas[0][1].n, () => "#c-rondas")}</section>` : ""}
+  ${socios.length ? `<section class="s-bloque" aria-labelledby="c-con"><h2 class="s-h2" id="c-con">Con quién invierte</h2><nav class="s-chips">${socios.map((s) => `<a class="s-chip" href="/capital/${esc(s.id)}">${esc(s.nombre)} <small>${cifra(s.n)}</small></a>`).join("")}</nav></section>` : ""}
+  ${personas.length ? `<section class="s-bloque" aria-labelledby="c-per"><h2 class="s-h2" id="c-per">Quiénes de ${esc(f.nombre)} salen en las noticias</h2><ul class="c-personas">${personas.map((p) => `<li><b>${esc(p.nombre)}</b>${p.cargo ? `<small>${esc(p.cargo)}</small>` : ""}<span>${cifra(p.n)} ${p.n === 1 ? "nota" : "notas"}</span></li>`).join("")}</ul></section>` : ""}
+  <div class="s-filtros" id="c-rondas" role="group" aria-label="Filtrar las rondas por tema">
+    <div class="s-chips s-chips-temas"><button type="button" class="s-chip s-todos${fTema ? "" : " on"}" aria-pressed="${!fTema}">Todas <small>${cifra(rondas.length)}</small></button>${temas.map(chipTema).join("")}</div>
+    <p class="s-cuenta s-cuantas" data-u="ronda|rondas" aria-live="polite"></p>
+  </div>
+  <div class="s-notas" aria-label="Rondas de ${esc(f.nombre)}">${grupos || `<p class="s-cuenta">Todavía no aparece en ninguna ronda.</p>`}</div>
+  <p class="s-cuenta">Cada ronda cuenta una vez aunque la publiquen varios medios. «Suman sus rondas» es el tamaño completo de cada ronda donde entró, no lo que puso ${esc(f.nombre)}.${f.investigado && f.fuentes && f.fuentes !== "[]" ? " Sitio, LinkedIn y quién lo encabeza: de su propio sitio y fuentes públicas." : ""}</p>
+  <div class="s-aviso" role="status" hidden></div>
+  <script>${FILTRO_JS}</script>`;
+  const persona = /Persona/.test(f.tipo || "");
+  const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": canonica, url: canonica, name: f.nombre + " · sus rondas", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
+    mainEntity: { "@type": persona ? "Person" : "Organization", name: f.nombre, ...(f.sitio ? { url: f.sitio } : {}), ...(f.descripcion ? { description: f.descripcion } : {}), ...(ligas.length ? { sameAs: ligas.map((x) => x[0]) } : {}),
+      ...(f.promotor && !persona ? { [/fundador/i.test(f.promotor_cargo || "") ? "founder" : "employee"]: { "@type": "Person", name: f.promotor, ...(f.promotor_cargo ? { jobTitle: f.promotor_cargo } : {}) } } : {}) } };
+  const descripcion = `${f.nombre}${detalle ? " (" + detalle + ")" : ""}: ${cifra(soloRondas.length)} rondas en las noticias${temas.length ? ", sobre todo en " + lista3(temas.slice(0, 2).map(([k]) => k.toLowerCase())) : ""}. Cada ronda con su monto, con quién invirtió y las notas que la publicaron.`;
+  return new Response(pagina({ titulo: `${f.nombre} · sus rondas de inversión · Capital · Noticias CapitalTorreon`, descripcion, canonica, robots: soloRondas.length < 1 || [...url.searchParams.keys()].length ? NO_INDEXAR : INDEXAR, tipo: "profile",
+    migas: [["Capital", BASE + "/capital"], [f.nombre, canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
 }

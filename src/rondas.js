@@ -12,7 +12,7 @@ export const SECTORES = ["IA", "Software empresarial", "Fintech y pagos", "Cript
   "Agro y alimentos", "Logística", "Medios y entretenimiento", "Telecomunicaciones", "Otro"];
 
 const SISTEMA = `Eres analista de capital de riesgo. Te doy una noticia. Devuelve SOLO un objeto JSON con esta forma:
-{"tipo":"ronda|fondo|resumen|otro","rondas":[{"empresa":"","pais":"","sector":"","etapa":"","monto":0,"moneda":"USD","fecha":"AAAA-MM-DD","lideres":[""],"inversionistas":[""],"valuacion":0}]}
+{"tipo":"ronda|fondo|resumen|otro","rondas":[{"empresa":"","pais":"","sector":"","etapa":"","monto":0,"moneda":"USD","fecha":"AAAA-MM-DD","lideres":[""],"inversionistas":[""],"valuacion":0}],"personas":[{"nombre":"","cargo":"","firma":""}]}
 - tipo: "ronda" si una o más empresas levantan capital (semilla, serie A/B/C…, deuda de riesgo, ronda estratégica, extensión); "fondo" si un fondo o firma de inversión cierra o lanza un fondo nuevo para invertir; "resumen" si son cifras agregadas de un mercado o de varias rondas sin detalle; "otro" si no trata de levantar capital (compras de empresas, salidas a bolsa, resultados, inversión de un gobierno, inversión de una empresa en su propia planta, etc.). Con "resumen" u "otro", "rondas" va vacío.
 - Una entrada por cada ronda o fondo concreto que la noticia describa con nombre. En "fondo", "empresa" es la firma que levanta el fondo y "lideres" va vacío.
 - empresa: el nombre propio de la empresa, como se escribe oficialmente (sin «Inc.», «S.A.», «la startup»).
@@ -22,8 +22,11 @@ const SISTEMA = `Eres analista de capital de riesgo. Te doy una noticia. Devuelv
 - monto: la cifra de ESTA ronda como número completo (25 millones = 25000000), en la moneda en que lo dice la nota; 0 si no lo dice. moneda: código ISO (USD, MXN, EUR, GBP, BRL, INR, CNY, JPY, CAD, CHF, COP, CLP, ARS…).
 - fecha: la del anuncio de la ronda si la nota la dice; si no, "".
 - lideres: los inversionistas que encabezan la ronda. inversionistas: los demás que participan. Nombres oficiales de fondos, firmas o personas, completos y sin abreviar (a16z → Andreessen Horowitz, YC → Y Combinator, GV → GV, Softbank → SoftBank Vision Fund si así lo dice). Nunca inventes: solo los que la nota nombra.
+- personas: la gente de los FONDOS o firmas que invierten que la nota nombra (socios, directores, quien habla por el fondo), con su cargo y la firma a la que pertenece, escrita igual que en "lideres" o "inversionistas". No incluyas a los fundadores ni empleados de la empresa que levanta. Vacío si no nombra a nadie.
 - valuacion: la valuación que dice la nota tras la ronda (número completo, misma moneda); 0 si no la dice.`;
 
+// v2 (17-dic-2026): además de las rondas, las personas de los fondos que salen en la nota. Las de ronda o fondo con v1 se vuelven a leer.
+export const VERSION = 2;
 const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) : s; };
 const BUSCA = ["levant", "recaud", "ronda", "serie a", "serie b", "serie c", "series a", "series b", "series c", "raise", "funding", "seed", "capital de riesgo", "venture", "valuaci", "valoraci", "inversionistas", "investors", "fondo de"];
 const COINCIDE = BUSCA.map((w) => `lower(a.titulo || ' ' || COALESCE(a.resumen, '') || ' ' || COALESCE(a.titulo_orig, '')) LIKE '%${w}%'`).join(" OR ");
@@ -48,7 +51,10 @@ async function extraer(env, a) {
     inversionistas: (Array.isArray(r.inversionistas) ? r.inversionistas : []).filter((x) => typeof x === "string" && x.trim()).map((x) => recorta(x, 80)).slice(0, 25),
     valuacion: Number(r.valuacion) > 0 ? Number(r.valuacion) : 0,
   }));
-  await env.DB.prepare("INSERT OR REPLACE INTO rondas_notas (art, tipo, datos, publicada, creado) VALUES (?, ?, ?, ?, ?)").bind(a.id, recorta(o.tipo, 10), JSON.stringify(rondas), fecha, Date.now()).run();
+  const personas = (Array.isArray(o.personas) ? o.personas : []).filter((p) => p && typeof p.nombre === "string" && p.nombre.trim().split(/\s+/).length >= 2 && typeof p.firma === "string" && p.firma.trim())
+    .slice(0, 12).map((p) => ({ nombre: recorta(p.nombre, 70), cargo: recorta(p.cargo, 80), firma: recorta(p.firma, 80) }));
+  await env.DB.prepare("INSERT OR REPLACE INTO rondas_notas (art, tipo, datos, publicada, creado, version, personas) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(a.id, recorta(o.tipo, 10), JSON.stringify(rondas), fecha, Date.now(), VERSION, JSON.stringify(personas)).run();
   return true;
 }
 
@@ -59,7 +65,7 @@ export async function leerRondas(env0, cuantas = 480, aLaVez = 24) {
   let hechas = 0;
   while (hechas < cuantas && Date.now() < fin) {
     const r = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.titulo_orig, a.desc_orig, a.resumen, a.importante, a.fuente, a.dominio, a.publicado, a.escrito FROM articulos a
-      WHERE a.titulo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rondas_notas x WHERE x.art = a.id)
+      WHERE a.titulo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rondas_notas x WHERE x.art = a.id AND (x.version >= ${VERSION} OR x.tipo NOT IN ('ronda', 'fondo')))
         AND (EXISTS (SELECT 1 FROM etiquetas e WHERE e.art = a.id AND e.etiqueta = 'levantamiento-capital') OR ${COINCIDE})
       ORDER BY a.creado DESC LIMIT ?`).bind(aLaVez).all();
     if (!r.results.length) break;
