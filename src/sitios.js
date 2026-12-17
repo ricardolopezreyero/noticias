@@ -4,7 +4,8 @@
 // Tocar una noticia lleva a la nota en su medio: aquí se junta todo, y cada quien se va a su medio.
 
 import { TEMAS } from "./fuentes.js";
-import { FIRMA_SQL, idValido } from "./reporteros.js";
+import { FIRMA_SQL, idValido, esPersona } from "./reporteros.js";
+import { COLOR_TEMA } from "./tarjeta.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -58,7 +59,7 @@ const SITIO = { "@type": "WebSite", "@id": BASE + "/#sitio", name: "Noticias Cap
   potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: BASE + "/medios?q={q}" }, "query-input": "required name=q" } };
 const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
-function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, tipo, migas, cabeza }) {
+function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tarjeta, tipo, migas, cabeza }) {
   descripcion = corto(descripcion, 158);
   const grafo = [CASA, SITIO, ...(migas?.length ? [{ "@type": "BreadcrumbList", itemListElement: [["Noticias", BASE + "/"], ...migas].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) }] : [])];
   const img = imagen || BASE + "/og.jpg?v=1";
@@ -83,11 +84,13 @@ function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imag
 <meta property="og:title" content="${esc(titulo)}">
 <meta property="og:description" content="${esc(descripcion)}">
 <meta property="og:url" content="${esc(canonica)}">
-<meta property="og:image" content="${esc(img)}">
+<meta property="og:image" content="${esc(img)}">${tarjeta || !imagen ? `\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:type" content="${tarjeta ? "image/png" : "image/jpeg"}">` : ""}
+<meta property="og:image:alt" content="${esc(imagenAlt || titulo)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(titulo)}">
 <meta name="twitter:description" content="${esc(descripcion)}">
 <meta name="twitter:image" content="${esc(img)}">
+<meta name="twitter:image:alt" content="${esc(imagenAlt || titulo)}">
 ${cabeza || ""}
 <link rel="icon" type="image/svg+xml" href="/marca.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="/icono-180.png?v=3">
@@ -95,7 +98,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=27">
-<link rel="stylesheet" href="/medios.css?v=3">
+<link rel="stylesheet" href="/medios.css?v=4">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -129,12 +132,13 @@ const avatar = (id, nombre, foto, grande) => {
 };
 
 // Una noticia: su foto (si tiene), su fecha completa, el título, lo importante en dos líneas y la liga a su medio
-function noticia(a, conMedio, sinFirma) {
+function noticia(a, conMedio, sinFirma, filtrable) {
   const t = a.titulo || a.titulo_orig, r = a.resumen || a.desc_orig || "", nombre = nombreMedio(a.fuente, a.dominio);
   const [rid, rnombre] = String(a.firma || "").split("|"), cuando = a.escrito || a.publicado;
   const seccion = (String(a.fuente || "").split(" · ")[1] || "").trim();
   const tema = TEMAS_NOMBRE[a.tema] || "";
-  return `<article class="s-nota">
+  const compartir = filtrable ? `<button class="s-de s-comp" type="button" data-u="${esc(a.imp ? BASE + ligaNoticia(a) : a.url)}" data-t="${esc(t)}" aria-label="Compartir: ${esc(t)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Compartir</button>` : "";
+  return `<article class="s-nota"${filtrable ? ` data-tema="${esc(a.tema || "otros")}" data-medio="${esc(a.dominio)}"` : ""}>
   <a class="s-nota-liga" href="${esc(a.url)}" target="_blank" rel="noopener">
     ${a.imagen ? `<span class="s-foto"><img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async"${centro(a.foto_c)} onerror="this.parentNode.remove()"></span>` : ""}
     <span class="s-texto">
@@ -143,7 +147,7 @@ function noticia(a, conMedio, sinFirma) {
       ${r ? `<p>${esc(r)}</p>` : ""}
     </span>
   </a>
-  ${(rid && !sinFirma) || conMedio || a.imp ? `<span class="s-pies">${rid && !sinFirma ? `<a class="s-de s-firma" href="/reporteros/${esc(rid)}">${avatar(rid, rnombre, String(a.firma).endsWith("|1"))}Por ${esc(rnombre)}</a>` : ""}${a.imp ? `<a class="s-de" href="${esc(ligaNoticia(a))}">Lo importante</a>` : ""}${conMedio ? `<a class="s-de" href="/medios/${esc(a.dominio)}">Más de ${esc(nombre)}</a>` : ""}</span>` : ""}
+  ${(rid && !sinFirma) || conMedio || a.imp || compartir ? `<span class="s-pies">${rid && !sinFirma ? `<a class="s-de s-firma" href="/reporteros/${esc(rid)}">${avatar(rid, rnombre, String(a.firma).endsWith("|1"))}Por ${esc(rnombre)}</a>` : ""}${a.imp ? `<a class="s-de" href="${esc(ligaNoticia(a))}">Lo importante</a>` : ""}${conMedio ? `<a class="s-de" href="/medios/${esc(a.dominio)}">Más de ${esc(nombre)}</a>` : ""}${compartir}</span>` : ""}
 </article>`;
 }
 
@@ -247,6 +251,7 @@ export async function directorioReporteros(req, env, url, claro) {
     db.prepare("SELECT id, nombre, foto IS NOT NULL AS foto, total, medios, ultima FROM reporteros WHERE total > 0 ORDER BY total DESC, ultima DESC LIMIT 3000").all().then((x) => x.results).catch(() => []),
     db.prepare("SELECT COUNT(*) AS n, SUM(total) AS notas FROM reporteros WHERE total > 0").first().catch(() => null),
   ]);
+  r.splice(0, r.length, ...r.filter((x) => esPersona(x.nombre)));
   const lista = r.map((x) => `<li data-n="${esc(x.nombre.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))}"><a href="/reporteros/${esc(x.id)}">${avatar(x.id, x.nombre, x.foto)}<span class="s-mtx"><b>${esc(x.nombre)}</b><small>${x.medios > 1 ? cifra(x.medios) + " medios" : "1 medio"}</small></span><span class="s-mnum"><b>${cifra(x.total)}</b><small>${x.ultima ? esc(hace(x.ultima)) : ""}</small></span></a></li>`).join("");
   const cuerpo = `<section class="s-hero">
     <h1>Reporteros</h1>
@@ -259,50 +264,111 @@ export async function directorioReporteros(req, env, url, claro) {
   return new Response(pagina({ titulo: "Reporteros · Noticias CapitalTorreon", descripcion: `${cifra(tot?.n)} reporteros con su página y todas sus notas, en el medio que sea.`, canonica: BASE + "/reporteros", migas: [["Reporteros", BASE + "/reporteros"]], claro, cuerpo }), { headers: cabeceras() });
 }
 
-// RLR · /reporteros/<nombre>: quién es (lo que publica su medio), dónde escribe y todas sus notas, de la más nueva a la más vieja
+// RLR · /reporteros/<nombre>: su página de autor (su «book»). Quién es, dónde escribe, sus cifras, sus temas arriba para
+// filtrar (con movimiento: las que no son se van y las demás se acomodan) y TODAS sus noticias, de cualquier medio,
+// de la más nueva a la más vieja y agrupadas por día. Con su imagen propia para cuando comparte su liga.
+const TOPE_NOTAS = 1500;
+const diaLargo = (t) => { const x = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(t)); return x.charAt(0).toUpperCase() + x.slice(1); };
+const diaClave = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date(t));
+const lista3 = (xs) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1];
 export async function sitioReportero(req, env, ctx, url, claro) {
   const id = decodeURIComponent(url.pathname.slice(12)).toLowerCase().replace(/\/+$/, "");
   if (!idValido(id)) return null;
   const db = env.DB, rep = await db.prepare("SELECT * FROM reporteros WHERE id = ?").bind(id).first();
   if (!rep || !rep.total) return null;
-  const medio = String(url.searchParams.get("medio") || "").toLowerCase().slice(0, 80), antes = Number(url.searchParams.get("antes")) || 0;
-  const donde = ["n.reportero = ?", "a.titulo IS NOT NULL"], args = [id];
-  if (medio && dominioValido(medio)) { donde.push("a.dominio = ?"); args.push(medio); }
-  if (antes) { donde.push("COALESCE(a.escrito, a.publicado) < ?"); args.push(antes); }
   const [r, medios] = await Promise.all([
-    db.prepare(`SELECT ${COLUMNAS} FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE ${donde.join(" AND ")} ORDER BY COALESCE(a.escrito, a.publicado) DESC LIMIT ${POR_PAGINA + 1}`).bind(...args).all().catch(() => ({ results: [] })),
+    db.prepare(`SELECT ${COLUMNAS} FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ? AND a.titulo IS NOT NULL ORDER BY COALESCE(a.escrito, a.publicado) DESC LIMIT ${TOPE_NOTAS}`).bind(id).all().then((x) => x.results).catch(() => []),
     db.prepare("SELECT n.dominio, MAX(a.fuente) AS fuente, COUNT(*) AS n, MAX(n.perfil) AS perfil FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ? AND a.titulo IS NOT NULL GROUP BY n.dominio ORDER BY n DESC").bind(id).all().then((x) => x.results).catch(() => []),
   ]);
+  if (!r.length) return null;
   ctx.waitUntil(db.prepare("UPDATE reporteros SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
-  const filas = r.results.slice(0, POR_PAGINA), mas = r.results.length > POR_PAGINA;
-  const liga = (extra) => { const p = new URLSearchParams(); if (medio) p.set("medio", medio); for (const [k, v] of Object.entries(extra || {})) v ? p.set(k, v) : p.delete(k); const q = p.toString(); return "/reporteros/" + id + (q ? "?" + q : ""); };
-  const chips = medios.length > 1 ? medios.map((m) => { const n = nombreMedio(m.fuente, m.dominio); return `<a class="s-chip${m.dominio === medio ? " on" : ""}" href="${esc(liga({ medio: m.dominio === medio ? "" : m.dominio, antes: "" }))}">${esc(n)} <small>${cifra(m.n)}</small></a>`; }).join("") : "";
+  const total = r.length, persona = esPersona(rep.nombre);
+  // Sus temas, de los que más escribe a los que menos
+  const cuenta = {}; for (const a of r) { const k = TEMAS_NOMBRE[a.tema] ? a.tema : "otros"; cuenta[k] = (cuenta[k] || 0) + 1; }
+  const temas = Object.entries(cuenta).sort((x, y) => (x[0] === "otros") - (y[0] === "otros") || y[1] - x[1]);   // «Otros» siempre al final
+  const dias = new Set(r.map((a) => diaClave(a.escrito || a.publicado))).size;
+  const primera = r[r.length - 1].escrito || r[r.length - 1].publicado, ultima = r[0].escrito || r[0].publicado;
   const dondeEscribe = medios.map((m) => nombreMedio(m.fuente, m.dominio));
+  const temasTexto = temas.filter(([k]) => k !== "otros").slice(0, 3).map(([k]) => TEMAS_NOMBRE[k].toLowerCase());
+  // Lo que se pide por la liga (?tema=ia&medio=xataka.com) ya sale filtrado
+  const fTema = cuenta[url.searchParams.get("tema")] ? url.searchParams.get("tema") : "", fMedio = medios.some((m) => m.dominio === url.searchParams.get("medio")) ? url.searchParams.get("medio") : "";
   // Sus perfiles públicos: su página de autor en cada medio, X y LinkedIn (lo que publica su medio)
   const perfiles = [
-    ...medios.filter((m) => /^https?:\/\//.test(m.perfil || "")).slice(0, 6).map((m) => [m.perfil, "En " + nombreMedio(m.fuente, m.dominio)]),
+    ...medios.filter((m) => /^https?:\/\//.test(m.perfil || "")).slice(0, 6).map((m) => [m.perfil, "Su página en " + nombreMedio(m.fuente, m.dominio)]),
     ...(/^https?:\/\//.test(rep.x || "") ? [[rep.x, "X"]] : []),
     ...(/^https?:\/\//.test(rep.linkedin || "") ? [[rep.linkedin, "LinkedIn"]] : []),
   ];
-  const cuerpo = `<section class="s-hero s-hero-medio">
+  const canonica = BASE + "/reporteros/" + id;
+  const chipTema = ([k, n]) => `<button type="button" class="s-chip s-tema${k === fTema ? " on" : ""}" data-tema="${k}" aria-pressed="${k === fTema}" style="--c:${COLOR_TEMA[k] || "var(--te)"}"><i aria-hidden="true"></i>${esc(TEMAS_NOMBRE[k])} <small>${cifra(n)}</small></button>`;
+  const chipMedio = (m) => `<button type="button" class="s-chip s-cmedio${m.dominio === fMedio ? " on" : ""}" data-medio="${esc(m.dominio)}" aria-pressed="${m.dominio === fMedio}">${esc(nombreMedio(m.fuente, m.dominio))} <small>${cifra(m.n)}</small></button>`;
+  // Las noticias, agrupadas por día
+  let grupos = "", dia = "", abierto = false;
+  for (const a of r) {
+    const t = a.escrito || a.publicado, k = diaClave(t);
+    if (k !== dia) { if (abierto) grupos += `</div></section>`; grupos += `<section class="s-dia" data-dia="${k}"><h2 class="s-dia-t"><time datetime="${k}">${esc(diaLargo(t))}</time></h2><div class="s-lista">`; dia = k; abierto = true; }
+    grupos += noticia(a, true, true, true);
+  }
+  if (abierto) grupos += `</div></section>`;
+  const cifras = [[cifra(total), total === 1 ? "noticia" : "noticias"], [cifra(medios.length), medios.length === 1 ? "medio" : "medios"], [cifra(temas.length), temas.length === 1 ? "tema" : "temas"], [cifra(dias), dias === 1 ? "día con notas" : "días con notas"]];
+  const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/reporteros">Reporteros</a><i>›</i><span>${esc(rep.nombre)}</span></nav>
+  <section class="s-autor">
     ${avatar(id, rep.nombre, !!rep.foto, true)}
-    <div class="s-hero-tx">
+    <div class="s-autor-tx">
       <h1>${esc(rep.nombre)}</h1>
-      <p>${cifra(rep.total)} ${rep.total === 1 ? "noticia" : "noticias"} en ${dondeEscribe.length > 1 ? cifra(dondeEscribe.length) + " medios" : esc(dondeEscribe[0] || "")}${rep.primera ? ` · desde el ${esc(fecha(rep.primera, false))}` : ""}${rep.ultima ? ` · la más reciente ${esc(hace(rep.ultima))}` : ""}</p>
+      <p class="s-autor-donde">Periodista${dondeEscribe.length ? " · " + esc(lista3(dondeEscribe.slice(0, 4))) + (dondeEscribe.length > 4 ? ` y ${dondeEscribe.length - 4} más` : "") : ""}</p>
       ${rep.bio ? `<p class="s-bio">${esc(rep.bio)}</p>` : ""}
-      ${perfiles.length ? `<div class="s-perfiles">${perfiles.map(([u, t]) => `<a class="s-chip" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(t)}</a>`).join("")}</div>` : ""}
+      <dl class="s-cifras">${cifras.map(([n, t]) => `<div><dt>${esc(t)}</dt><dd>${n}</dd></div>`).join("")}</dl>
+      <p class="s-autor-rango">De ${esc(fecha(primera, false))} a ${esc(fecha(ultima, false))} · la más reciente ${esc(hace(ultima))}</p>
+      <div class="s-acciones">
+        <button type="button" class="boton principal s-comp-autor" data-u="${canonica}" data-t="${esc(rep.nombre)} · sus noticias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Compartir su página</button>
+        <button type="button" class="boton s-copiar" data-u="${canonica}">Copiar liga</button>
+        ${perfiles.map(([u, t]) => `<a class="s-chip" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(t)}</a>`).join("")}
+      </div>
     </div>
   </section>
-  ${chips ? `<nav class="s-chips" aria-label="Dónde escribe ${esc(rep.nombre)}">${chips}</nav>` : ""}
-  <section class="s-bloque" aria-label="Noticias de ${esc(rep.nombre)}">
-    <div class="s-lista">${filas.map((a) => noticia(a, true, true)).join("")}</div>
-    ${mas ? `<a class="boton s-mas" href="${esc(liga({ antes: filas[filas.length - 1].escrito || filas[filas.length - 1].publicado }))}">Ver más antiguas</a>` : ""}
-  </section>`;
-  const ld = { "@context": "https://schema.org", "@type": "ProfilePage", name: rep.nombre, url: BASE + "/reporteros/" + id,
-    mainEntity: { "@type": "Person", name: rep.nombre, jobTitle: "Periodista", ...(rep.foto ? { image: BASE + "/firma/" + id } : {}), ...(rep.bio ? { description: rep.bio } : {}), ...(perfiles.length ? { sameAs: perfiles.map((x) => x[0]) } : {}), worksFor: medios.slice(0, 5).map((m) => ({ "@type": "NewsMediaOrganization", name: nombreMedio(m.fuente, m.dominio), url: "https://" + m.dominio })) },
-    hasPart: filas.slice(0, 20).map((a) => ({ "@type": "NewsArticle", headline: corto(a.titulo || a.titulo_orig, 110), url: a.imp ? BASE + ligaNoticia(a) : a.url, datePublished: new Date(a.escrito || a.publicado).toISOString(), author: { "@type": "Person", name: rep.nombre } })) };
-  return new Response(pagina({ titulo: `${rep.nombre} · sus noticias · Noticias CapitalTorreon`, descripcion: `Las ${cifra(rep.total)} noticias de ${rep.nombre}${dondeEscribe.length ? " en " + dondeEscribe.slice(0, 3).join(", ") : ""}, de la más nueva a la más vieja, cada una con su fecha.`, canonica: BASE + "/reporteros/" + id, robots: medio || antes || rep.total < 2 ? NO_INDEXAR : INDEXAR, tipo: "profile", imagen: rep.foto ? BASE + "/firma/" + id : null, migas: [["Reporteros", BASE + "/reporteros"], [rep.nombre, BASE + "/reporteros/" + id]], claro, cuerpo, ld }), { headers: cabeceras() });
+  <div class="s-filtros" role="group" aria-label="Filtrar las noticias de ${esc(rep.nombre)}">
+    <div class="s-chips s-chips-temas"><button type="button" class="s-chip s-todos${fTema || fMedio ? "" : " on"}" aria-pressed="${!fTema && !fMedio}">Todas <small>${cifra(total)}</small></button>${temas.map(chipTema).join("")}</div>
+    ${medios.length > 1 ? `<div class="s-chips s-chips-medios">${medios.map(chipMedio).join("")}</div>` : ""}
+    <p class="s-cuenta s-cuantas" aria-live="polite"></p>
+  </div>
+  <div class="s-notas" aria-label="Noticias de ${esc(rep.nombre)}">${grupos}</div>
+  ${total >= TOPE_NOTAS ? `<p class="s-cuenta">Aquí están sus ${cifra(TOPE_NOTAS)} noticias más recientes.</p>` : ""}
+  <div class="s-aviso" role="status" hidden></div>
+  <script>${FILTRO_JS}</script>`;
+  const temasLd = temas.filter(([k]) => k !== "otros").slice(0, 6).map(([k]) => TEMAS_NOMBRE[k]);
+  const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": canonica, url: canonica, name: rep.nombre + " · sus noticias", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
+    dateCreated: new Date(primera).toISOString(), dateModified: new Date(ultima).toISOString(),
+    mainEntity: { "@type": "Person", "@id": canonica + "#persona", name: rep.nombre, url: canonica, jobTitle: "Periodista", image: rep.foto ? BASE + "/firma/" + id : `${BASE}/og/reportero/${id}.png`,
+      ...(rep.bio ? { description: rep.bio } : {}), ...(perfiles.length ? { sameAs: perfiles.map((x) => x[0]) } : {}), ...(temasLd.length ? { knowsAbout: temasLd } : {}),
+      worksFor: medios.slice(0, 6).map((m) => ({ "@type": "NewsMediaOrganization", name: nombreMedio(m.fuente, m.dominio), url: "https://" + m.dominio })),
+      interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/WriteAction", userInteractionCount: total } },
+    hasPart: r.slice(0, 30).map((a) => ({ "@type": "NewsArticle", headline: corto(a.titulo || a.titulo_orig, 110), url: a.imp ? BASE + ligaNoticia(a) : a.url, datePublished: new Date(a.escrito || a.publicado).toISOString(), ...(a.imagen ? { image: BASE + "/foto/" + a.id } : {}), author: { "@id": canonica + "#persona" }, publisher: { "@type": "NewsMediaOrganization", name: nombreMedio(a.fuente, a.dominio) } })) };
+  const descripcion = `${rep.nombre}, periodista${dondeEscribe.length ? " de " + lista3(dondeEscribe.slice(0, 2)) : ""}${temasTexto.length ? ". Escribe de " + lista3(temasTexto) : ""}. Sus ${cifra(total)} noticias en un solo lugar, de la más nueva a la más vieja.`;
+  const cabeza = `<meta property="profile:username" content="${esc(id)}">${rep.nombre.split(" ").length >= 2 ? `\n<meta property="profile:first_name" content="${esc(rep.nombre.split(" ")[0])}">\n<meta property="profile:last_name" content="${esc(rep.nombre.split(" ").slice(1).join(" "))}">` : ""}`;
+  return new Response(pagina({ titulo: `${rep.nombre}${dondeEscribe.length ? " · " + dondeEscribe[0] : ""} · sus ${cifra(total)} noticias`, descripcion, canonica,
+    robots: !persona || total < 2 || [...url.searchParams.keys()].length ? NO_INDEXAR : INDEXAR, tipo: "profile", imagen: `${BASE}/og/reportero/${id}.png?v=${total}`, tarjeta: true,
+    imagenAlt: `${rep.nombre}: ${cifra(total)} noticias${dondeEscribe.length ? " en " + lista3(dondeEscribe.slice(0, 2)) : ""}`, cabeza,
+    migas: [["Reporteros", BASE + "/reporteros"], [rep.nombre, canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
+// El filtro de la página de autor: tema y medio se combinan; las que no son se desvanecen y las demás se acomodan
+// con movimiento (FLIP), los días que se quedan sin noticias se esconden y la liga guarda el filtro para compartirlo
+const FILTRO_JS = `(function(){var d=document,T=d.querySelectorAll('.s-tema'),M=d.querySelectorAll('.s-cmedio'),A=[].slice.call(d.querySelectorAll('.s-notas .s-nota')),S=[].slice.call(d.querySelectorAll('.s-dia')),todos=d.querySelector('.s-todos'),q=new URLSearchParams(location.search),t=q.get('tema')||'',m=q.get('medio')||'',quieto=matchMedia('(prefers-reduced-motion: reduce)').matches,cuantas=d.querySelector('.s-cuantas');
+function ve(a){return(!t||a.dataset.tema===t)&&(!m||a.dataset.medio===m)}
+function pinta(animar){var antes=new Map();if(animar&&!quieto)A.concat(S).forEach(function(e){if(!e.hidden)antes.set(e,e.getBoundingClientRect().top)});var n=0;
+A.forEach(function(a){var si=ve(a);if(si)n++;if(si===!a.hidden)return;if(!si&&animar&&!quieto){a.hidden=true}else a.hidden=!si});
+S.forEach(function(s){s.hidden=!s.querySelector('.s-nota:not([hidden])')});
+T.forEach(function(b){var on=b.dataset.tema===t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});M.forEach(function(b){var on=b.dataset.medio===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+todos.classList.toggle('on',!t&&!m);todos.setAttribute('aria-pressed',!t&&!m);
+cuantas.textContent=t||m?n+(n===1?' noticia':' noticias')+' con este filtro':'';
+if(animar&&!quieto)A.concat(S).forEach(function(e){if(e.hidden)return;var y=antes.get(e);if(y===undefined){e.animate([{opacity:0,transform:'translateY(10px) scale(.98)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'})}else{var dy=y-e.getBoundingClientRect().top;if(Math.abs(dy)>1)e.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'})}});
+var u=new URLSearchParams();if(t)u.set('tema',t);if(m)u.set('medio',m);history.replaceState(null,'',location.pathname+(u.toString()?'?'+u:''))}
+function cambia(fn){var fuera=A.filter(function(a){return !a.hidden});fn();var van=fuera.filter(function(a){return !ve(a)});if(!van.length||quieto)return pinta(true);van.forEach(function(a){a.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.96)'}],{duration:160,easing:'ease-in',fill:'forwards'})});setTimeout(function(){van.forEach(function(a){a.getAnimations().forEach(function(x){x.cancel()})});pinta(true)},150)}
+T.forEach(function(b){b.onclick=function(){cambia(function(){t=t===b.dataset.tema?'':b.dataset.tema})}});M.forEach(function(b){b.onclick=function(){cambia(function(){m=m===b.dataset.medio?'':b.dataset.medio})}});todos.onclick=function(){cambia(function(){t='';m=''})};
+var aviso=d.querySelector('.s-aviso'),at;function avisa(x){aviso.textContent=x;aviso.hidden=false;clearTimeout(at);at=setTimeout(function(){aviso.hidden=true},2200)}
+function copia(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){avisa('Liga copiada')},function(){prompt('Copia la liga:',u)})}
+function comparte(u,x){if(navigator.share)navigator.share({title:x,url:u}).catch(function(){});else copia(u)}
+d.addEventListener('click',function(e){var b=e.target.closest('.s-comp,.s-comp-autor,.s-copiar');if(!b)return;e.preventDefault();if(b.classList.contains('s-copiar'))copia(b.dataset.u);else comparte(b.dataset.u,b.dataset.t)});
+pinta(false)})();`;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RLR · La ficha de cada noticia: /noticia/<titulo>-<id>. Lo que escribió la casa (titular, entrada y lo importante),
@@ -358,12 +424,12 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     publisher: { "@type": "NewsMediaOrganization", name: nombre, url: "https://" + a.dominio },
     ...(reps.length ? { author: reps.map((r) => ({ "@type": "Person", name: r.nombre, url: BASE + "/reporteros/" + r.id })) } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "NewsArticle", "@id": BASE + ruta, mainEntityOfPage: BASE + ruta, url: BASE + ruta,
-    headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", ...(foto ? { image: [foto] } : {}),
+    headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", image: [foto || `${BASE}/og/noticia/${a.id}.png`],
     datePublished: new Date(cuando).toISOString(), dateModified: new Date(a.modificado || cuando).toISOString(),
     ...(tema ? { articleSection: TEMAS_NOMBRE[tema] } : {}), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" },
     isBasedOn: original, ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
   const cabeza = `<meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
-  return new Response(pagina({ titulo: corto(t, 70) + " · " + nombre, descripcion: entrada || puntos[0] || t, canonica: BASE + ruta, robots: puntos.length ? INDEXAR : NO_INDEXAR, tipo: "article", imagen: foto, cabeza,
+  return new Response(pagina({ titulo: corto(t, 70) + " · " + nombre, descripcion: entrada || puntos[0] || t, canonica: BASE + ruta, robots: puntos.length ? INDEXAR : NO_INDEXAR, tipo: "article", imagen: foto || `${BASE}/og/noticia/${a.id}.png`, tarjeta: !foto, imagenAlt: t, cabeza,
     migas: tema ? [[TEMAS_NOMBRE[tema], BASE + "/temas/" + tema], [corto(t, 60), BASE + ruta]] : [[nombre, BASE + "/medios/" + a.dominio], [corto(t, 60), BASE + ruta]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
 
@@ -429,8 +495,8 @@ export async function mapaDelSitio(env, url) {
     return xmlResp(conjunto(r.filter((m) => dominioValido(m.dominio)).map((m) => urlXml(BASE + "/medios/" + m.dominio, m.ultima)).join("\n")));
   }
   if (p === "/sitemap-reporteros.xml") {
-    const r = await db.prepare("SELECT id, ultima, foto IS NOT NULL AS foto FROM reporteros WHERE total >= 2 ORDER BY total DESC LIMIT 40000").all().then((x) => x.results).catch(() => []);
-    return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/reporteros/" + x.id, x.ultima, x.foto ? `<image:image><image:loc>${BASE}/firma/${esc(x.id)}</image:loc></image:image>` : "")).join("\n")));
+    const r = (await db.prepare("SELECT id, nombre, ultima, foto IS NOT NULL AS foto FROM reporteros WHERE total >= 2 ORDER BY total DESC LIMIT 40000").all().then((x) => x.results).catch(() => [])).filter((x) => esPersona(x.nombre));
+    return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/reporteros/" + x.id, x.ultima, `<image:image><image:loc>${BASE}/og/reportero/${esc(x.id)}.png</image:loc></image:image>`)).join("\n")));
   }
   if (p === "/sitemap-news.xml") {   // Google Noticias: solo las fichas de las últimas 48 horas (máximo 1,000)
     const r = await db.prepare(`SELECT a.id, a.titulo, a.titulo_orig, a.publicado, a.escrito, a.creado FROM articulos a WHERE ${FICHA_INDEXABLE} AND a.creado > ? ORDER BY a.creado DESC LIMIT 1000`).bind(Date.now() - 48 * 3600_000).all().then((x) => x.results).catch(() => []);

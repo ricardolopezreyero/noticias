@@ -15,7 +15,8 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema } from "./sitios.js";
+import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio } from "./sitios.js";
+import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
 import { marcarClaves, CLAVES_SQL, clavesEn } from "./claves.js";
@@ -353,6 +354,32 @@ async function foto(req, env, ctx, url) {
   const salida = new Response(r.body, { headers: { "content-type": tipo, "cache-control": "public, max-age=604800, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
   ctx.waitUntil(cache.put(llave, salida.clone()));
   return salida;
+}
+
+// RLR · /og/reportero/<id>.png y /og/noticia/<id>.png: se dibujan una vez y se guardan en R2
+async function tarjetaOg(req, env, ctx, url) {
+  let m = url.pathname.match(/^\/og\/reportero\/([a-z0-9-]{3,90})\.png$/);
+  if (m && idValido(m[1])) {
+    const id = m[1], db = env.DB;
+    const rep = await db.prepare("SELECT nombre, foto FROM reporteros WHERE id = ?").bind(id).first();
+    if (!rep) return null;
+    const r = await db.prepare("SELECT a.dominio, MAX(a.fuente) AS fuente, a.tema, COUNT(*) AS n FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ? AND a.titulo IS NOT NULL GROUP BY a.dominio, a.tema").bind(id).all().then((x) => x.results).catch(() => []);
+    if (!r.length) return null;
+    const porMedio = {}, porTema = {}; let notas = 0;
+    for (const x of r) { notas += x.n; porMedio[x.dominio] ||= { n: 0, nombre: nombreMedio(x.fuente, x.dominio) }; porMedio[x.dominio].n += x.n; if (TEMAS[x.tema]) porTema[x.tema] = (porTema[x.tema] || 0) + x.n; }
+    const dias = (await db.prepare("SELECT COUNT(DISTINCT date(COALESCE(a.escrito, a.publicado) / 1000, 'unixepoch', '-6 hours')) AS d FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ? AND a.titulo IS NOT NULL").bind(id).first())?.d || 1;
+    const medios = Object.values(porMedio).sort((a, b) => b.n - a.n).map((x) => x.nombre);
+    const temas = Object.entries(porTema).sort((a, b) => b[1] - a[1]).map(([k]) => [k, TEMAS[k]]);
+    return servirTarjeta(env, ctx, req, `r/${id}-${notas}-${rep.foto ? 1 : 0}`, async () => svgReportero({ id, nombre: rep.nombre, medios, notas, dias, temas, foto: rep.foto ? await fotoCuadrada(env, rep.foto) : null }));
+  }
+  m = url.pathname.match(/^\/og\/noticia\/([0-9a-f]{18})\.png$/);
+  if (m) {
+    const a = await env.DB.prepare("SELECT id, titulo, titulo_orig, resumen, desc_orig, fuente, dominio, tema, publicado, escrito FROM articulos WHERE id = ? AND titulo IS NOT NULL").bind(m[1]).first();
+    if (!a) return null;
+    const f = new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", day: "numeric", month: "short", year: "numeric" }).format(new Date(a.escrito || a.publicado)).replace(/\./g, "");
+    return servirTarjeta(env, ctx, req, `n/${a.id}`, async () => svgNoticia({ medio: nombreMedio(a.fuente, a.dominio), tema: TEMAS[a.tema] || "", temaClave: a.tema, titulo: a.titulo || a.titulo_orig, entrada: a.resumen || a.desc_orig || "", fecha: f }));
+  }
+  return null;
 }
 
 // RLR · la foto de cada reportero (la que publica su medio), servida desde aquí y guardada una semana
@@ -789,6 +816,8 @@ export default {
       if (url.pathname === "/reporteros" || url.pathname === "/reporteros/") return await directorioReporteros(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/reporteros/")) return (await sitioReportero(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/reporteros", 302);
       if (url.pathname.startsWith("/firma/")) return await fotoReportero(req, env, ctx, url);
+      // RLR · la imagen de cada liga que se comparte: la del reportero y la de una noticia sin foto
+      if (url.pathname.startsWith("/og/")) return (await tarjetaOg(req, env, ctx, url)) || new Response(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
       // RLR · la liga de invitación: /r/CÓDIGO abre la app con el código (la app lo guarda y lo manda una sola vez)
       if (url.pathname.startsWith("/r/")) { const c = decodeURIComponent(url.pathname.slice(3)).replace(/\/+$/, "").toUpperCase(); return Response.redirect(url.origin + (codigoValido(c) ? "/?ref=" + c : "/"), 302); }
       if (url.pathname === "/" || url.pathname === "/index.html") return await pagina(req, env);

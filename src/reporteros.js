@@ -40,6 +40,10 @@ export function limpiarNombre(crudo, medio, dominio) {
   return bonito(n);
 }
 
+// RLR · ¿es una persona? (para indexar su página y ponerla en el directorio). Las firmas viejas que se colaron
+// antes de los filtros (razones sociales, «autor desconocido») no se borran: solo no se presumen.
+export const esPersona = (n) => !!limpiarNombre(n) && !/desconocid|an[oó]nim|s\.?\s?a\.? de c\.?\s?v|\bstaff\b|redacci[oó]n/i.test(String(n || ""));
+
 const separar = (s) => String(s || "").split(/\s*(?:,|;|&|\by\b|\band\b|\be\b(?=\s+[A-ZÁÉÍÓÚÑ]))\s*/).map((x) => x.trim()).filter(Boolean);
 
 function metas(html, nombres) {
