@@ -75,7 +75,7 @@ Devuelve SOLO un objeto JSON con esta forma: {"e":[[0,"slug"],[1,"slug","slug"]]
 - Agrega otra solo si de verdad también trata de eso. Ofertas, descuentos y «el mejor precio de…» van en compras-ofertas. Horóscopos, trucos de casa y curiosidades en estilo-de-vida.`;
 
 const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) : s; };
-const POR_LLAMADA = 50, A_LA_VEZ = 12;
+const POR_LLAMADA = 50, A_LA_VEZ = 24;
 
 async function etiquetarTanda(env, notas) {
   const usuario = notas.map((a, i) => `${i}. ${recorta(a.titulo, 160)} — ${recorta(a.resumen, 170)}`).join("\n");
@@ -99,7 +99,7 @@ async function etiquetarTanda(env, notas) {
 }
 
 // RLR · cada vuelta del reloj: las que no tienen etiqueta, las más nuevas primero (hasta `cuantas` y sin pasarse de ~4 min)
-export async function etiquetarPendientes(env0, cuantas = 1800) {
+export async function etiquetarPendientes(env0, cuantas = 3600) {
   const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto });
   const fin = Date.now() + 240_000;
   let hechas = 0;
@@ -112,6 +112,8 @@ export async function etiquetarPendientes(env0, cuantas = 1800) {
     if (!n) break;   // el editor no contestó: se sigue en la siguiente vuelta
     hechas += n;
   }
-  if (hechas) console.log("etiquetas", JSON.stringify({ hechas, llamadas: gasto.llamadas, usd: Math.round(gasto.usd * 1e5) / 1e5, entrada: gasto.entrada, cache: gasto.cache, salida: gasto.salida }));
+  if (gasto.llamadas) await env0.DB.prepare(`INSERT INTO gasto_etiquetas (dia, notas, llamadas, entrada, cache, salida, usd) VALUES (date('now', '-6 hours'), ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (dia) DO UPDATE SET notas = notas + excluded.notas, llamadas = llamadas + excluded.llamadas, entrada = entrada + excluded.entrada, cache = cache + excluded.cache, salida = salida + excluded.salida, usd = usd + excluded.usd`)
+    .bind(hechas, gasto.llamadas, gasto.entrada, gasto.cache, gasto.salida, gasto.usd).run().catch(() => {});
   return hechas;
 }
