@@ -14,9 +14,9 @@ const EDUCACION = /escuel|colegio|alumn|estudia(n|r|nte)|universi|maestr[oa]s?\b
 
 
 export const TEMAS_EDU = [
-  { clave: "natalidad", nombre: "Menos niños y escuelas que sobran", re: /natalidad|nacimientos|fecundidad|menos (ninos|alumnos|estudiantes)|matricula (cae|cayo|baja|bajo|disminu|se reduc)|perd\w* .*(alumnos|estudiantes)|alumnos en promedio|cierre de (escuelas|planteles)|cerraran/ },
+  { clave: "natalidad", nombre: "Menos niños y aulas que sobran", re: /natalidad|nacimientos|fecundidad|menos (ninos|alumnos|estudiantes)|matricula (cae|cayo|baja|bajo|disminu|se reduc)|perd\w* .*(alumnos|estudiantes)|alumnos en promedio|cierre de (escuelas|planteles)|cerraran/ },
   { clave: "celulares", nombre: "Celulares y pantallas en el aula", re: /celular|telefonos? movil|smartphone|pantallas|redes sociales/ },
-  { clave: "ia", nombre: "Inteligencia artificial en la escuela", re: /inteligencia artificial|\bia\b|chatgpt|gemini|copilot/ },
+  { clave: "ia", nombre: "Inteligencia artificial en el aula", re: /inteligencia artificial|\bia\b|chatgpt|gemini|copilot/ },
   { clave: "empleo", nombre: "Carreras, empleo y jóvenes", re: /empleo|mercado laboral|habilidades laborales|ni estudian ni trabajan|\bninis?\b|carreras (del futuro|con mas|mejor pagadas)|desercion|abandono escolar/ },
   { clave: "becas", nombre: "Becas", re: /\bbecas?\b/ },
   { clave: "calendario", nombre: "Calendario, vacaciones y regreso a clases", re: /vacaciones|calendario escolar|regreso a clases|megapuente|dias de descanso|suspen\w* (las )?clases|ciclo escolar 2027/ },
@@ -25,7 +25,7 @@ export const TEMAS_EDU = [
   { clave: "costos", nombre: "Colegiaturas y gasto de las familias", re: /colegiatura|cuotas escolares|utiles|uniformes|cuesta de enero|gasto en educacion|precio/ },
   { clave: "seguridad", nombre: "Seguridad y violencia escolar", re: /amenaza|tiroteo|\barma\b|violencia|acoso|bullying|agresion|desaparec/ },
   { clave: "salud_mental", nombre: "Salud mental de estudiantes", re: /salud mental|ansiedad|depresion|suicid|bienestar emocional/ },
-  { clave: "alimentacion", nombre: "Comida y salud en la escuela", re: /chatarra|alimentacion escolar|comida (saludable|en las escuelas)|desayunos escolares|obesidad/ },
+  { clave: "alimentacion", nombre: "Comida y salud en el aula", re: /chatarra|alimentacion escolar|comida (saludable|en las escuelas)|desayunos escolares|obesidad/ },
   { clave: "conflictos", nombre: "Paros, huelgas y protestas", re: /huelga|\bparo\b|cnte|sindicato|bloque|toma (de )?instalaciones|marchan|marcharon/ },
   { clave: "ingles", nombre: "Inglés e idiomas", re: /\bingles\b|idiomas|bilingue/ },
 ];
