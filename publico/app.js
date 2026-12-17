@@ -86,7 +86,7 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v30", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v31", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
@@ -335,6 +335,7 @@
     oye.onclick = (ev) => { ev.stopPropagation(); const otra = VOZ.id && VOZ.id !== f.id; oir(f.id, false); if (!otra) abrir(f.id); };
     const gusta = boton("gusta" + (f.voto > 0 ? " on" : ""), SVG.corazon, f.voto > 0 ? "En favoritas" : "Favorita", () => votar(f, f.voto > 0 ? 0 : 1));
     if (/(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""))) leer.hidden = oye.hidden = true;
+    if (!VOZ_ACTIVA) oye.hidden = true;                                   // la voz narrada está apagada por ahora
     pie.append(leer, oye, crea("span", "esp"), gusta, boton("", SVG.liga, "Copiar la liga", (b) => copiarLiga(f, b)), boton("", SVG.compartir, "Compartir", () => compartir(f)));
     // La tachita: la quita del feed y enseña qué no le interesa
     if (ajustes.ver !== "guardadas") { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(f, -1); }; a.append(x); }
@@ -682,7 +683,7 @@
     const k = E.fichas.findIndex((x) => x.id === id); $("#l-sig").hidden = k < 0 || k >= E.fichas.length - 1;
     if (!lector.open) { yAlAbrir = scrollY; lector.showModal(); if (!sinHistoria) history.pushState({ lector: 1 }, ""); }
     lector.querySelector("article").scrollTop = 0;
-    $("#l-oir").hidden = /(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""));
+    $("#l-oir").hidden = !VOZ_ACTIVA || /(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""));
     ubicarVoz(); pintarVoz(); vestir();
     if (!E.vistos.has(id)) { E.vistos.add(id); E.cola.push(id); }
     contarHoy(id);
@@ -723,6 +724,9 @@
   const enFila = (id) => VOZ.fila.findIndex((x) => x.id === id);
   // Cada voz se pide una sola vez; la de la que sigue en la fila se pide por adelantado para que arranque sin esperar
   const pedirVoz = (id) => { let p = VOZ.listas.get(id); if (!p) { p = api("voz/" + id); VOZ.listas.set(id, p); p.catch(() => VOZ.listas.delete(id)); if (VOZ.listas.size > 30) VOZ.listas.delete(VOZ.listas.keys().next().value); } return p; };
+  // RLR · interruptor de la voz narrada: apagada por ahora (16-dic-2026) para no gastar. Para prenderla: true aquí y en src/voz.js
+  const VOZ_ACTIVA = false;
+  $("#a-voz").hidden = !VOZ_ACTIVA;
   const audio = $("#voz-audio"), vozBarra = $("#voz");
   // Un instante de silencio: se toca dentro del clic para que el teléfono deje sonar el audio cuando llegue
   const SILENCIO = (() => { const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), t = (o, x) => { for (let i = 0; i < x.length; i++) b[o + i] = x.charCodeAt(i); };
@@ -784,6 +788,7 @@
 
   // Empezar; pausar o seguir si es la que ya suena (y `alterna` no es false); formarla en la fila si ya suena otra
   async function oir(id, alterna) {
+    if (!VOZ_ACTIVA) return;
     const f = E.porId.get(id); if (!f) return;
     if (VOZ.id === id) {
       if (!VOZ.datos) return;

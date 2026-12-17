@@ -112,7 +112,7 @@
       <div class="meta" id="l-meta"></div>
       <h1 id="l-titulo"></h1>
       <div id="l-firma"></div>
-      <button class="l-oir" type="button" id="l-oir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span>Escuchar la noticia</span></button>
+      <button class="l-oir" type="button" id="l-oir" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span>Escuchar la noticia</span></button>
       <p class="l-resumen" id="l-resumen"></p>
       <div class="l-dato" id="l-dato" hidden></div>
       <h3 id="l-h3">Lo importante</h3>
@@ -288,9 +288,11 @@
         <button type="button" data-tema="oscuro"><span class="muestra oscuro" aria-hidden="true"><i></i><i></i></span>Oscuro</button>
       </div>
       <p class="a-nota a-tema-nota" id="tema-nota" hidden></p>
+      <div id="a-voz" hidden>
       <div class="a-rotulo" id="vel-t">Velocidad de la voz</div>
       <p class="a-nota">Así se oyen todas las noticias. También la puedes cambiar desde el reproductor, mientras escuchas.</p>
       <div class="vels" data-vels role="group" aria-labelledby="vel-t"></div>
+      </div>
       <div class="a-hero">
         <span class="a-icono marca-app"><img data-icono src="/icono-192.png?v=3" alt="" width="56" height="56"></span>
         <b id="app-titulo">Noticias en tu pantalla de inicio</b>
@@ -449,7 +451,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=30" defer></script>
+<script src="/app.js?v=31" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

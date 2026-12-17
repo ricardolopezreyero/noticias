@@ -469,7 +469,7 @@ async function api(req, env, ctx, url) {
     const id = ruta.slice(4);
     if (!esId(id)) return json({ error: "no" }, 404);
     const v = await vozDe(env, id, async () => !!quien.id && (await nuevasHoy(env)) < NUEVAS_AL_DIA.casa && (await gastar(env, quien.id + "#v", NUEVAS_AL_DIA.persona)));
-    return json(v, v.error ? (v.error === "tope" ? 429 : v.error === "no" ? 404 : 503) : 200);
+    return json(v, v.error ? (v.error === "tope" ? 429 : v.error === "no" ? 404 : v.error === "apagada" ? 410 : 503) : 200);
   }
 
   // RLR · la racha: un día que contó (abrió una noticia o vio 10 tarjetas)

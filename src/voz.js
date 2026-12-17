@@ -76,6 +76,10 @@ function tiempos(partes, texto, al) {
 }
 
 // RLR · la narración de una noticia: si ya existe, sale de R2; si no, se hace (una sola vez, con candado)
+// RLR · interruptor de la voz narrada. Apagada el 16-dic-2026 por decisión de Ricardo («ahorita no quiero gastar en cosas
+// innecesarias»): no se genera ninguna narración nueva. Para volver a prenderla: true aquí y VOZ_ACTIVA en publico/app.js.
+export const VOZ_ACTIVA = false;
+
 export async function vozDe(env, id, puede) {
   const db = env.DB, r2 = env.FOTOS;
   const lista = async () => { const o = await r2.get(llaveDe(id, "json")); return o ? await o.json() : null; };
@@ -84,6 +88,7 @@ export async function vozDe(env, id, puede) {
   // para que todas las noticias suenen igual. Si no se puede (tope del día, falla), se sirve la que ya había.
   const vieja = v && v.m !== MODELO ? v : null;
   if (v && !vieja) { db.prepare("UPDATE voces SET oidas = oidas + 1 WHERE art = ?").bind(id).run().catch(() => {}); return v; }
+  if (!VOZ_ACTIVA) return vieja || { error: "apagada" };     // apagada: solo se sirve lo que ya estaba hecho, nada nuevo se paga
   // ¿Alguien más la está haciendo en este momento? Se le espera (hasta 40 s) en lugar de pagarla dos veces
   const ahora = Date.now();
   const fila = await db.prepare("SELECT estado, creado FROM voces WHERE art = ?").bind(id).first();
