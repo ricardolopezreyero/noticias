@@ -101,7 +101,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=28">
-<link rel="stylesheet" href="/medios.css?v=16">
+<link rel="stylesheet" href="/medios.css?v=17">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -834,7 +834,7 @@ export async function imagenPaper(env, url) {
 const recortaTxt = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
 // RLR · Lo que teje cada paper con los demás: en qué se apoya (escritos aquí), su bibliografía completa (a nuestra página
 // si ya la tenemos o al original), los nuestros que lo citan y, hasta abajo, hasta 3 videos que de verdad valen la pena
-function tejido(p, base, apoyos, citas, citanlo, videos) {
+function tejido(p, base, apoyos, citas, citanlo, videos, podcast) {
   const t = p.titulo || p.titulo_orig, sec = [];
   if (apoyos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("se-apoya", "En qué se apoya", base, t + " · en qué se apoya")}<p class="s-cuenta">Papers que cita y que ayudan a entenderlo, también explicados en español.</p><div class="s-lista p-lista">${apoyos.map((x) => cartaPaper(x, true)).join("")}</div></section>`);
   if (citas.length) {
@@ -845,6 +845,7 @@ function tejido(p, base, apoyos, citas, citanlo, videos) {
   if (citanlo.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("lo-citan", "Lo citan aquí", base, t + " · quién lo cita")}<p class="s-cuenta">Papers explicados aquí que se apoyan en este.</p><div class="s-lista p-lista">${citanlo.slice(0, 6).map((x) => cartaPaper(x, true)).join("")}</div></section>`);
   const IDIOMA = { es: "Español", en: "Inglés", zh: "Chino", de: "Alemán", fr: "Francés", ja: "Japonés", pt: "Portugués", ko: "Coreano", it: "Italiano", ru: "Ruso" };
   if (videos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("videos", videos.length === 1 ? "Un video que vale la pena" : "Videos que valen la pena", base, t + " · videos")}<div class="p-videos">${videos.map((v) => `<figure class="p-video"><button type="button" class="p-video-play" data-v="${esc(v.id)}" data-t="${esc(v.titulo)}" aria-label="Ver el video: ${esc(v.titulo)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="p-video-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button><figcaption><strong>${esc(v.titulo)}</strong><small>${esc(v.canal)} · ${v.min} min${v.idioma ? " · " + esc(IDIOMA[String(v.idioma).slice(0, 2)] || v.idioma) : ""} · <a href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">Verlo en YouTube ↗</a></small>${v.porque ? `<p>${esc(v.porque)}</p>` : ""}</figcaption></figure>`).join("")}</div></section>`);
+  if (podcast?.audio) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("podcast", "Un podcast sobre esto", base, t + " · podcast")}<figure class="p-podcast"><figcaption><small>${esc(podcast.show)}${podcast.fecha ? " · " + esc(fechaDia(podcast.fecha)) : ""}${podcast.min ? ` · ${podcast.min} min` : ""}${podcast.idioma ? " · " + esc(IDIOMA[String(podcast.idioma).slice(0, 2)] || podcast.idioma) : ""}</small><strong>${esc(podcast.titulo)}</strong>${podcast.porque ? `<p>${esc(podcast.porque)}</p>` : ""}</figcaption><audio controls preload="none" src="${esc(podcast.audio)}"></audio>${podcast.url ? `<a class="p-podcast-ir" href="${esc(podcast.url)}" target="_blank" rel="noopener">Ver el episodio en Apple Podcasts ↗</a>` : ""}</figure></section>`);
   return sec.join("");
 }
 
@@ -915,7 +916,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     </section>
     ${completo}
   </article>
-  ${tejido(p, canonica, apoyos, citas, citanlo, videos)}
+  ${tejido(p, canonica, apoyos, citas, citanlo, videos, jsonDe(p.podcast, null))}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
   <script>/* RLR · el video se carga solo cuando lo pican */document.querySelectorAll(".p-video-play").forEach(function(b){b.onclick=function(){var f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+b.dataset.v+"?autoplay=1&rel=0";f.title=b.dataset.t;f.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";f.allowFullscreen=true;f.loading="lazy";b.replaceWith(f)}})</script>

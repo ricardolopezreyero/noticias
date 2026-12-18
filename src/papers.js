@@ -725,39 +725,89 @@ async function tejerPendientes(env, hay) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// RLR · 9 · Hasta 3 videos que de verdad valen la pena, de cualquier idioma. Una búsqueda en YouTube por paper (solo los
-// 100 del día; la cuota gratis es de 100 búsquedas diarias y se usan máximo VIDEOS_AL_DIA) y la IA deja solo los muy
-// relevantes. Si ninguno lo es, no hay sección. Se enciende cuando existe el secreto YOUTUBE_KEY.
-const VIDEOS_AL_DIA = 80, VIDEOS_POR_VUELTA = 6;
-const SIS_VIDEOS = `Eres el editor de una sección de ciencia en español. Te paso un paper y videos que encontré en YouTube (de cualquier idioma). Escoge, como máximo, los 3 que sean SUMAMENTE relevantes para quien acaba de leer este paper: el video sobre este mismo hallazgo o paper (de sus autores, su universidad, la revista o un medio serio), o una explicación excelente y confiable del tema exacto del paper. Descarta lo que sea solo parecido, genérico, de otro tema, clickbait, pseudociencia, anuncios, canales dudosos o videos de muy baja calidad. Es preferible no escoger ninguno a escoger uno flojo.
-Contesta JSON {"videos":[{"n": número, "relevancia": 0-100, "porque": "una frase en español: qué vas a ver y por qué vale la pena", "idioma": "es|en|zh|…"}]}.`;
+// RLR · 9 · Para ver y escuchar: hasta 3 videos y, a lo mucho, UN podcast, de cualquier idioma, solo si de verdad son del tema.
+// Videos: una búsqueda en YouTube por paper de los 100 del día. La cuota gratis es de 10,000 unidades diarias (la búsqueda
+// cuesta 100 y se reinicia a medianoche de California), así que alcanzan VIDEOS_AL_DIA. Podcasts: el directorio público de
+// Apple Podcasts (sin llave, gratis). Una llamada chica a la IA arma las búsquedas del podcast y otra escoge lo que vale la pena.
+const VIDEOS_AL_DIA = 97, MEDIOS_POR_VUELTA = 6;
+const diaCuota = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+const SIS_BUSCA = `Te paso un paper. Dame 2 búsquedas cortas en inglés (2 a 4 palabras cada una) para encontrar episodios de podcast sobre su tema exacto: la primera, lo más específica posible (el objeto, la técnica o el hallazgo, con su nombre propio si lo tiene); la segunda, el tema un poco más amplio pero todavía preciso. Nada genérico como "physics" o "cancer research".
+Contesta JSON {"podcast":["…","…"]}.`;
+const SIS_MEDIOS = `Eres el editor de una sección de ciencia en español. Te paso un paper y lo que encontré para acompañarlo, de cualquier idioma: VIDEOS de YouTube y EPISODIOS de podcast.
+VIDEOS: escoge como máximo los 3 que sean SUMAMENTE relevantes para quien acaba de leer este paper: el video sobre este mismo hallazgo o paper (de sus autores, su universidad, la revista o un medio serio), o una explicación excelente y confiable del tema exacto. Descarta lo que sea solo parecido, genérico, de otro tema, clickbait, pseudociencia, anuncios, canales dudosos o de muy baja calidad.
+PODCAST: escoge como máximo UNO, y solo si el episodio trata literalmente de este hallazgo o de su tema exacto (no de un tema vecino) en un programa serio: de una revista, universidad, sociedad científica, medio de ciencia o especialistas reconocidos. Descarta episodios hechos con IA o en serie automática, noticieros donde el tema es una mención de pasada, entretenimiento y todo lo dudoso. Lo normal es que no haya ninguno: no lo fuerces.
+Es preferible no escoger nada a escoger algo flojo.
+Contesta JSON {"videos":[{"n": número, "relevancia": 0-100, "porque": "una frase en español: qué vas a ver y por qué vale la pena", "idioma": "es|en|zh|…"}], "podcast": null o {"n": número, "relevancia": 0-100, "porque": "una frase en español: qué vas a oír y por qué vale la pena", "idioma": "es|en|…"}}.`;
 const durISO = (d) => { const m = String(d || "").match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
-async function videosDe(env, p, llave) {
-  const d = JSON.parse(p.datos || "{}");
+// Los candidatos de YouTube; null si YouTube no contestó (se reintenta en otra vuelta). Si se acabó la cuota, se cierra el día.
+async function buscarVideos(env, p, llave) {
   const q = recorta(String(p.titulo_orig || "").replace(/[^\p{L}\p{N}\s-]/gu, " "), 120);
-  const s = await pedir(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=15&safeSearch=strict&q=${encodeURIComponent(q)}&key=${llave}`, 20000);
-  await env.DB.prepare("INSERT INTO papers_cuota (dia, busquedas) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET busquedas = busquedas + 1").bind(diaMx()).run();
+  let s = null;
+  try {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=15&safeSearch=strict&q=${encodeURIComponent(q)}&key=${llave}`, { signal: AbortSignal.timeout(20000) });
+    if (r.ok) s = await r.json();
+    else {
+      const t = await r.text().catch(() => "");
+      console.warn("papers: youtube", r.status, /quotaExceeded|dailyLimitExceeded/.test(t) ? "sin cuota" : t.slice(0, 120));
+      if (/quotaExceeded|dailyLimitExceeded/.test(t)) await env.DB.prepare("INSERT INTO papers_cuota (dia, busquedas) VALUES (?, ?) ON CONFLICT(dia) DO UPDATE SET busquedas = excluded.busquedas").bind(diaCuota(), VIDEOS_AL_DIA).run();
+      return null;
+    }
+  } catch (e) { console.warn("papers: youtube", e?.name || e); return null; }
+  await env.DB.prepare("INSERT INTO papers_cuota (dia, busquedas) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET busquedas = busquedas + 1").bind(diaCuota()).run();
   const ids = (s?.items || []).map((x) => x.id?.videoId).filter(Boolean);
-  let elegidos = [];
-  if (ids.length) {
-    const v = await pedir(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${ids.join(",")}&key=${llave}`, 20000);
-    const vs = (v?.items || []).map((x) => ({ id: x.id, titulo: x.snippet?.title || "", canal: x.snippet?.channelTitle || "", desc: recorta(x.snippet?.description, 300), fecha: (x.snippet?.publishedAt || "").slice(0, 10), seg: durISO(x.contentDetails?.duration), vistas: +x.statistics?.viewCount || 0, idioma: x.snippet?.defaultAudioLanguage || x.snippet?.defaultLanguage || "" }))
-      .filter((x) => x.seg >= 45);   // fuera los shorts
-    if (vs.length) {
-      const r = await pedirJSON(env, SIS_VIDEOS, `PAPER: ${p.titulo_orig}\nEN ESPAÑOL: ${p.titulo || ""}\nDE QUÉ TRATA: ${recorta(d.frase || p.resumen_orig, 500)}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}\n\nVIDEOS:\n` + vs.map((x, i) => `${i}|${x.titulo}|canal: ${x.canal}|${x.fecha}|${Math.round(x.seg / 60)} min|${x.vistas} vistas|${x.idioma}|${x.desc}`).join("\n"), { tokens: 700, ms: 90000 });
-      elegidos = (Array.isArray(r?.videos) ? r.videos : []).filter((x) => Number(x.relevancia) >= 80 && vs[Number(x.n)]).sort((a, b) => b.relevancia - a.relevancia).slice(0, 3)
-        .map((x) => { const v = vs[Number(x.n)]; return { id: v.id, titulo: recorta(v.titulo, 160), canal: recorta(v.canal, 80), min: Math.max(1, Math.round(v.seg / 60)), idioma: recorta(x.idioma || v.idioma, 8), porque: recorta(x.porque, 240) }; });
+  if (!ids.length) return [];
+  const v = await pedir(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${ids.join(",")}&key=${llave}`, 20000);
+  return (v?.items || []).map((x) => ({ id: x.id, titulo: x.snippet?.title || "", canal: x.snippet?.channelTitle || "", desc: recorta(x.snippet?.description, 300), fecha: (x.snippet?.publishedAt || "").slice(0, 10), seg: durISO(x.contentDetails?.duration), vistas: +x.statistics?.viewCount || 0, idioma: x.snippet?.defaultAudioLanguage || x.snippet?.defaultLanguage || "" }))
+    .filter((x) => x.seg >= 45);   // fuera los shorts
+}
+// Los episodios candidatos del directorio de Apple Podcasts; null si no contestó
+async function buscarPodcasts(env, p, d) {
+  let claves = []; try { claves = JSON.parse(p.claves || "[]"); } catch {}
+  const q = await pedirJSON(env, SIS_BUSCA, `${p.titulo_orig}\n${recorta(d.frase || p.resumen_orig, 300)}\nPalabras clave: ${claves.join(", ")}`, { tokens: 120, ms: 40000 });
+  const busquedas = (Array.isArray(q?.podcast) ? q.podcast : []).map((x) => recorta(x, 60)).filter(Boolean).slice(0, 2);
+  if (!busquedas.length) return null;
+  const vistos = new Set(), eps = []; let contesto = false;
+  for (const t of busquedas) {
+    const j = await pedir(`https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=10&term=${encodeURIComponent(t)}`, 15000);
+    if (j) contesto = true;
+    for (const x of j?.results || []) if (x.trackId && x.episodeUrl && !vistos.has(x.trackId)) {
+      vistos.add(x.trackId);
+      eps.push({ id: x.trackId, titulo: x.trackName || "", show: x.collectionName || "", fecha: (x.releaseDate || "").slice(0, 10), min: Math.round((x.trackTimeMillis || 0) / 60000), desc: recorta(sinEtiquetas(x.description || x.shortDescription || ""), 280), url: x.trackViewUrl || "", audio: x.episodeUrl });
     }
   }
-  await env.DB.prepare("UPDATE papers SET videos = ?, videos_ok = 1 WHERE id = ?").bind(elegidos.length ? JSON.stringify(elegidos) : null, p.id).run();
+  return contesto ? eps : null;
+}
+async function mediosDe(env, p, llave) {
+  const d = JSON.parse(p.datos || "{}");
+  const [vs, eps] = await Promise.all([!p.videos_ok && llave ? buscarVideos(env, p, llave) : null, !p.podcast_ok ? buscarPodcasts(env, p, d) : null]);
+  if (!vs && !eps) return;
+  let r = null;
+  if (vs?.length || eps?.length) r = await pedirJSON(env, SIS_MEDIOS, `PAPER: ${p.titulo_orig}\nEN ESPAÑOL: ${p.titulo || ""}\nDE QUÉ TRATA: ${recorta(d.frase || p.resumen_orig, 500)}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}\n`
+    + `\nVIDEOS:\n` + (vs?.length ? vs.map((x, i) => `${i}|${x.titulo}|canal: ${x.canal}|${x.fecha}|${Math.round(x.seg / 60)} min|${x.vistas} vistas|${x.idioma}|${x.desc}`).join("\n") : "(ninguno)")
+    + `\n\nEPISODIOS DE PODCAST:\n` + (eps?.length ? eps.map((x, i) => `${i}|${x.titulo}|programa: ${x.show}|${x.fecha}|${x.min} min|${x.desc}`).join("\n") : "(ninguno)"), { tokens: 900, ms: 90000 });
+  const sts = [];
+  if (vs) {
+    const elegidos = (Array.isArray(r?.videos) ? r.videos : []).filter((x) => Number(x.relevancia) >= 80 && vs[Number(x.n)]).sort((a, b) => b.relevancia - a.relevancia).slice(0, 3)
+      .map((x) => { const v = vs[Number(x.n)]; return { id: v.id, titulo: recorta(v.titulo, 160), canal: recorta(v.canal, 80), min: Math.max(1, Math.round(v.seg / 60)), idioma: recorta(x.idioma || v.idioma, 8), porque: recorta(x.porque, 240) }; });
+    sts.push(env.DB.prepare("UPDATE papers SET videos = ?, videos_ok = 1 WHERE id = ?").bind(elegidos.length ? JSON.stringify(elegidos) : null, p.id));
+  }
+  if (eps) {
+    const x = r?.podcast, e = x && Number(x.relevancia) >= 85 ? eps[Number(x.n)] : null;
+    const pod = e ? { titulo: recorta(e.titulo, 180), show: recorta(e.show, 90), fecha: e.fecha, min: e.min, url: e.url, audio: e.audio, idioma: recorta(x.idioma, 8), porque: recorta(x.porque, 240) } : null;
+    sts.push(env.DB.prepare("UPDATE papers SET podcast = ?, podcast_ok = 1 WHERE id = ?").bind(pod ? JSON.stringify(pod) : null, p.id));
+  }
+  if (sts.length) await env.DB.batch(sts);
 }
 async function videosPendientes(env, hay) {
-  // La llave vive en la bóveda (la 2, porque la 1 está llena); sin llave, los videos esperan
+  // La llave vive en la bóveda (la 2, porque la 1 está llena); sin llave o sin cuota, solo podcasts
   let llave = "";
   try { llave = typeof env.YOUTUBE_KEY === "string" ? env.YOUTUBE_KEY : env.YOUTUBE_KEY?.get ? await env.YOUTUBE_KEY.get() : env.BOVEDA2 ? await env.BOVEDA2.leer("YOUTUBE_KEY") : ""; } catch {}
-  if (!llave) return;
-  const usadas = (await env.DB.prepare("SELECT busquedas FROM papers_cuota WHERE dia = ?").bind(diaMx()).first())?.busquedas || 0;
-  const quedan = Math.min(VIDEOS_POR_VUELTA, VIDEOS_AL_DIA - usadas); if (quedan <= 0) return;
-  const ps = (await env.DB.prepare("SELECT * FROM papers WHERE estado = 'listo' AND videos_ok = 0 AND canal = 'top' ORDER BY dia DESC, orden LIMIT ?").bind(quedan).all()).results;
-  for (let k = 0; k < ps.length && hay(); k += 3) await Promise.all(ps.slice(k, k + 3).map((p) => videosDe(env, p, llave).catch((e) => console.warn("papers: videos", p.id, e?.message || e))));
+  const usadas = (await env.DB.prepare("SELECT busquedas FROM papers_cuota WHERE dia = ?").bind(diaCuota()).first())?.busquedas || 0;
+  const cuota = llave ? Math.max(0, VIDEOS_AL_DIA - usadas) : 0;
+  const ps = (await env.DB.prepare(`SELECT * FROM papers WHERE estado = 'listo' AND canal = 'top' AND (podcast_ok = 0${cuota ? " OR videos_ok = 0" : ""}) ORDER BY dia DESC, orden LIMIT ?`).bind(MEDIOS_POR_VUELTA).all()).results;
+  let quedan = cuota;
+  for (let k = 0; k < ps.length && hay(); k += 3) await Promise.all(ps.slice(k, k + 3).map((p) => {
+    const conVideo = !p.videos_ok && quedan > 0; if (conVideo) quedan--;
+    return mediosDe(env, p, conVideo ? llave : "").catch((e) => console.warn("papers: medios", p.id, e?.message || e));
+  }));
 }

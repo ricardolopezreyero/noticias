@@ -397,3 +397,11 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-video figcaption small{color:var(--te);font-size:12.5px}
 .p-video figcaption small a{color:var(--te)}
 .p-video figcaption p{margin:2px 0 0;font-size:14px;color:var(--su);line-height:1.5}
+/* RLR · Un podcast sobre esto */
+.p-podcast{margin:8px 0 0;padding:16px;border:1px solid var(--borde);border-radius:14px;display:flex;flex-direction:column;gap:12px;max-width:640px}
+.p-podcast figcaption{display:flex;flex-direction:column;gap:4px}
+.p-podcast small{color:var(--te);font-size:12.5px}
+.p-podcast strong{font-size:15.5px;line-height:1.35}
+.p-podcast p{margin:2px 0 0;font-size:14px;color:var(--su);line-height:1.5}
+.p-podcast audio{width:100%;height:40px}
+.p-podcast-ir{color:var(--te);font-size:12.5px}
