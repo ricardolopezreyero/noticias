@@ -732,8 +732,8 @@ const VIDEOS_AL_DIA = 80, VIDEOS_POR_VUELTA = 6;
 const SIS_VIDEOS = `Eres el editor de una sección de ciencia en español. Te paso un paper y videos que encontré en YouTube (de cualquier idioma). Escoge, como máximo, los 3 que sean SUMAMENTE relevantes para quien acaba de leer este paper: el video sobre este mismo hallazgo o paper (de sus autores, su universidad, la revista o un medio serio), o una explicación excelente y confiable del tema exacto del paper. Descarta lo que sea solo parecido, genérico, de otro tema, clickbait, pseudociencia, anuncios, canales dudosos o videos de muy baja calidad. Es preferible no escoger ninguno a escoger uno flojo.
 Contesta JSON {"videos":[{"n": número, "relevancia": 0-100, "porque": "una frase en español: qué vas a ver y por qué vale la pena", "idioma": "es|en|zh|…"}]}.`;
 const durISO = (d) => { const m = String(d || "").match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
-async function videosDe(env, p) {
-  const llave = env.YOUTUBE_KEY, d = JSON.parse(p.datos || "{}");
+async function videosDe(env, p, llave) {
+  const d = JSON.parse(p.datos || "{}");
   const q = recorta(String(p.titulo_orig || "").replace(/[^\p{L}\p{N}\s-]/gu, " "), 120);
   const s = await pedir(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=15&safeSearch=strict&q=${encodeURIComponent(q)}&key=${llave}`, 20000);
   await env.DB.prepare("INSERT INTO papers_cuota (dia, busquedas) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET busquedas = busquedas + 1").bind(diaMx()).run();
@@ -752,9 +752,12 @@ async function videosDe(env, p) {
   await env.DB.prepare("UPDATE papers SET videos = ?, videos_ok = 1 WHERE id = ?").bind(elegidos.length ? JSON.stringify(elegidos) : null, p.id).run();
 }
 async function videosPendientes(env, hay) {
-  if (!env.YOUTUBE_KEY) return;
+  // La llave vive en la bóveda (la 2, porque la 1 está llena); sin llave, los videos esperan
+  let llave = "";
+  try { llave = typeof env.YOUTUBE_KEY === "string" ? env.YOUTUBE_KEY : env.YOUTUBE_KEY?.get ? await env.YOUTUBE_KEY.get() : env.BOVEDA2 ? await env.BOVEDA2.leer("YOUTUBE_KEY") : ""; } catch {}
+  if (!llave) return;
   const usadas = (await env.DB.prepare("SELECT busquedas FROM papers_cuota WHERE dia = ?").bind(diaMx()).first())?.busquedas || 0;
   const quedan = Math.min(VIDEOS_POR_VUELTA, VIDEOS_AL_DIA - usadas); if (quedan <= 0) return;
   const ps = (await env.DB.prepare("SELECT * FROM papers WHERE estado = 'listo' AND videos_ok = 0 AND canal = 'top' ORDER BY dia DESC, orden LIMIT ?").bind(quedan).all()).results;
-  for (let k = 0; k < ps.length && hay(); k += 3) await Promise.all(ps.slice(k, k + 3).map((p) => videosDe(env, p).catch((e) => console.warn("papers: videos", p.id, e?.message || e))));
+  for (let k = 0; k < ps.length && hay(); k += 3) await Promise.all(ps.slice(k, k + 3).map((p) => videosDe(env, p, llave).catch((e) => console.warn("papers: videos", p.id, e?.message || e))));
 }

@@ -21,7 +21,9 @@
   // Fotos v2: la revisión, la mejora y el encuadre (Images) y las versiones de la casa guardadas (R2)
   "images": { "binding": "IMAGES", "remote": true },   // remote: en la computadora también usa el servicio real (la mejora con IA no existe en local)
   "r2_buckets": [{ "binding": "FOTOS", "bucket_name": "noticias-fotos" }],
-  "services": [{ "binding": "COBRO", "service": "cobro-superleads", "entrypoint": "Cobro" }],
+  "services": [{ "binding": "COBRO", "service": "cobro-superleads", "entrypoint": "Cobro" },
+    // La bóveda 2 (la 1 se llenó): YOUTUBE_KEY para los videos de Papers
+    { "binding": "BOVEDA2", "service": "superleads-boveda-2", "entrypoint": "Boveda" }],
   // El reloj de la casa: cada cinco minutos revisa a las personas seguidas y manda los resúmenes que tocan;
   // cada media hora, además, refresca la portada
   "triggers": { "crons": ["*/5 * * * *"] },
