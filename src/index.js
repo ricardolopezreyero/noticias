@@ -15,12 +15,13 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers } from "./sitios.js";
+import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
 import { capitalAlDia } from "./capital.js";
 import { papersAlDia } from "./papers.js";
+import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
@@ -429,6 +430,9 @@ async function api(req, env, ctx, url) {
   const crudo = ruta === "dictado" || ruta === "archivo";   // estos dos traen el audio o el archivo tal cual
   const cuerpo = metodo === "POST" && !crudo ? await req.json().catch(() => ({})) : {};
 
+  // RLR · Papers para cada quien: su orden, su filtro, sus favoritos y lo que quita
+  if (ruta.startsWith("papers/")) { const r = await apiPapers(ruta, metodo, url, cuerpo, quien, env, json); if (r) return r; }
+
   if (ruta === "yo" && metodo === "GET") {
     // Los nombres que le dejaron listos se le ponen al entrar con su cuenta, y se sale a buscarlos de una vez
     const recien = await sembrarSeguidas(env, quien).catch(() => []);
@@ -825,6 +829,7 @@ export default {
       if (/^\/papers\/(img|fig|voz)\//.test(url.pathname)) return await imagenPaper(env, url);
       if (/^\/papers\/lugares(\/|$)/.test(url.pathname)) return (await lugaresPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/lugares", 302);
       if (/^\/papers\/temas(\/|$)/.test(url.pathname)) return (await temasPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/temas", 302);
+      if (url.pathname === "/papers/fichas") return await fichasPapers(env, url);
       if (/^\/papers\/mexico\/?$/.test(url.pathname)) return await mexicoPapers(req, env, url, esClaro(req));
       if (/^\/papers\/archivo\/?$/.test(url.pathname)) return await archivoPapers(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/papers/")) return (await sitioPaper(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/papers", 302);

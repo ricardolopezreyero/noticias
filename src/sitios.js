@@ -101,7 +101,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=28">
-<link rel="stylesheet" href="/medios.css?v=9">
+<link rel="stylesheet" href="/medios.css?v=10">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -718,19 +718,40 @@ const citaDe = (p, autores) => {
 };
 const navPapers = (activo) => `<nav class="s-chips p-nav" aria-label="Papers">${[["", "/papers", "Los 100 de hoy"], ["mexico", "/papers/mexico", "México"], ["lugares", "/papers/lugares", "Universidades y centros"], ["temas", "/papers/temas", "Temas"], ["archivo", "/papers/archivo", "Archivo"]].map(([k, u, t]) => `<a class="s-chip${k === activo ? " on" : ""}" href="${u}">${t}</a>`).join("")}</nav>`;
 
+const ICONO = {
+  corazon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  tacha: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  compartir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>',
+  liga: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></svg>',
+  filtro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
+};
+// Todas las fichas iguales, con las mismas funciones que las de Noticias: leer completo, favorito, copiar, compartir y la tachita
 function cartaPaper(p) {
   const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []);
-  const foto = p.imagen ? `<div class="p-foto"><img src="${imgPaper(p)}" alt="" loading="lazy" decoding="async"></div>` : `<div class="p-foto p-sin" style="--tono:${tonoDe(p.id)}"><span>${p.orden}</span></div>`;
+  const foto = p.imagen ? `<div class="p-foto"><img src="${imgPaper(p)}" alt="" loading="lazy" decoding="async"></div>` : `<div class="p-foto p-sin" style="--tono:${tonoDe(p.id)}"><span>${p.orden || ""}</span></div>`;
   const ins = [p.mexico ? '<span class="p-ins mx">México</span>' : "", p.trozos ? `<span class="p-ins si">${p.estado === "listo" ? "Completo en español" : "Completo en camino"}</span>` : "", `<span class="p-ins">${d.minutos || 5} min</span>`].join("");
-  return `<article class="s-nota p-carta"><a class="p-liga" href="/papers/${esc(p.id)}">
+  const titulo = p.titulo || p.titulo_orig, n = p.canal === "top" && p.orden ? `<b class="p-n">#${p.orden}</b><i>·</i>` : "";
+  return `<article class="s-nota p-carta" data-id="${esc(p.id)}" data-area="${esc(p.area || "")}" data-mx="${p.mexico ? 1 : 0}" data-orden="${p.orden || 0}">
+  <a class="p-liga" href="/papers/${esc(p.id)}">
   ${foto}
   <div class="p-tx">
-    <p class="s-meta"><b class="p-n">#${p.orden}</b><i>·</i><span>${esc(p.revista || "")}</span>${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}</p>
-    <h2>${esc(p.titulo || p.titulo_orig)}</h2>
+    <p class="s-meta">${n}<span>${esc(p.revista || "")}</span>${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}</p>
+    <h2>${esc(titulo)}</h2>
     <p>${esc(sinMarcas(d.frase || p.porque || ""))}</p>
     ${lug.length ? `<p class="p-lug">${esc(lug.join(" · "))}${p.otros ? ` <small>y ${cifra(p.otros)} más</small>` : ""}</p>` : ""}
     <p class="p-insignias">${ins}</p>
-  </div></a></article>`;
+  </div></a>
+  <div class="pie p-pie"><a class="leer" href="/papers/${esc(p.id)}">Leer completo</a><span class="esp"></span><button type="button" class="icono gusta" data-acc="fav" title="Favorito" aria-label="Guardar en favoritos">${ICONO.corazon}</button><button type="button" class="icono" data-acc="copiar" title="Copiar la liga" aria-label="Copiar la liga">${ICONO.liga}</button><button type="button" class="icono" data-acc="compartir" title="Compartir" aria-label="Compartir">${ICONO.compartir}</button></div>
+  <button type="button" class="quitar" data-acc="quitar" title="No me interesa" aria-label="No me interesa: quitar este paper">${ICONO.tacha}</button>
+</article>`;
+}
+// /papers/fichas?ids=a,b: las fichas de unos papers (para sus favoritos)
+export async function fichasPapers(env, url) {
+  const ids = String(url.searchParams.get("ids") || "").split(",").filter((x) => /^[a-z0-9-]{3,130}$/.test(x)).slice(0, 200);
+  if (!ids.length) return new Response("", { headers: { "content-type": "text/html; charset=utf-8" } });
+  const r = await env.DB.prepare(`SELECT * FROM papers WHERE id IN (${ids.map(() => "?").join(",")}) AND ${LISTOS}`).bind(...ids).all().then((x) => x.results).catch(() => []);
+  const por = new Map(r.map((p) => [p.id, p]));
+  return new Response(ids.map((id) => por.get(id)).filter(Boolean).map(cartaPaper).join(""), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
 function filaPaper(p) {
   const lug = jsonDe(p.lugares, []);
@@ -745,35 +766,41 @@ export async function directorioPapers(req, env, url, claro) {
   const db = env.DB, tope = visibleHasta();
   const dias = await db.prepare("SELECT dia, revisados, elegidos FROM papers_dias WHERE estado = 'listo' AND dia <= ? ORDER BY dia DESC LIMIT 14").bind(tope).all().then((x) => x.results).catch(() => []);
   const pide = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("dia") || "") ? url.searchParams.get("dia") : "";
-  const area = AREAS.includes(url.searchParams.get("area")) ? url.searchParams.get("area") : "", mx = url.searchParams.get("mexico") === "1";
   const ed = dias.find((x) => x.dia === pide) || dias[0];
-  const todos = ed ? await db.prepare(`SELECT * FROM papers WHERE dia = ? AND canal = 'top' AND ${LISTOS} ORDER BY orden`).bind(ed.dia).all().then((x) => x.results).catch(() => []) : [];
+  const papers = ed ? await db.prepare(`SELECT * FROM papers WHERE dia = ? AND canal = 'top' AND ${LISTOS} ORDER BY orden`).bind(ed.dia).all().then((x) => x.results).catch(() => []) : [];
   const faltan = ed ? (await db.prepare("SELECT COUNT(*) AS n FROM papers WHERE dia = ? AND canal = 'top' AND estado = 'elegido'").bind(ed.dia).first().catch(() => null))?.n || 0 : 0;
-  const papers = todos.filter((p) => (!area || p.area === area) && (!mx || p.mexico));
-  const filtrado = area || mx;
-  const enlace = (extra) => "/papers?" + new URLSearchParams({ ...(ed && ed.dia !== dias[0]?.dia ? { dia: ed.dia } : {}), ...extra }).toString();
-  const areas = [...new Set(todos.map((p) => p.area).filter(Boolean))];
-  const filtros = todos.length ? `<nav class="s-chips p-filtros" aria-label="Filtrar">${`<a class="s-chip${!filtrado ? " on" : ""}" href="${enlace({})}">Todos <small>${cifra(todos.length)}</small></a>`}${todos.some((p) => p.mexico) ? `<a class="s-chip${mx ? " on" : ""}" href="${enlace({ mexico: "1" })}">México <small>${cifra(todos.filter((p) => p.mexico).length)}</small></a>` : ""}${areas.map((a) => `<a class="s-chip${a === area ? " on" : ""}" href="${enlace({ area: a })}">${esc(a)} <small>${cifra(todos.filter((p) => p.area === a).length)}</small></a>`).join("")}</nav>` : "";
-  const pildoras = dias.length > 1 ? `<nav class="s-chips p-dias" aria-label="Ediciones">${dias.map((x) => `<a class="s-chip${x.dia === ed?.dia ? " on" : ""}" href="/papers${x.dia === dias[0].dia ? "" : "?dia=" + x.dia}">${esc(diaCorto(x.dia))}</a>`).join("")}</nav>` : "";
-  const grandes = filtrado ? papers.slice(0, 6) : papers.slice(0, 10), resto = filtrado ? papers.slice(6) : papers.slice(10);
-  const cuerpo = `<section class="s-hero">
-    <h1>Papers${ed ? ` <small class="p-fecha">${esc(diaPaper(ed.dia))}</small>` : ""}</h1>
-    <p>Los ${cifra(ed?.elegidos || 100)} papers más importantes del día, en orden de importancia, de los 15 lugares que más ciencia de alta calidad producen en el mundo (Nature Index 2026) y de los principales centros de México.${ed?.revisados ? ` Para esta edición se revisaron ${cifra(ed.revisados)} papers.` : ""} Cada uno, reinterpretado en español: la misma idea, más clara, con las ideas clave en negritas. Sale todos los días a las 6 de la mañana.</p>
+  const areas = AREAS.filter((a) => papers.some((p) => p.area === a)).map((a) => [a, papers.filter((p) => p.area === a).length]);
+  const nMx = papers.filter((p) => p.mexico).length;
+  const pildoras = dias.length > 1 ? `<nav class="s-chips p-dias" aria-label="Ediciones anteriores">${dias.map((x) => `<a class="s-chip${x.dia === ed?.dia ? " on" : ""}" href="/papers${x.dia === dias[0].dia ? "" : "?dia=" + x.dia}">${esc(diaCorto(x.dia))}</a>`).join("")}</nav>` : "";
+  // El filtro: un solo botón; adentro, las áreas (se guarda lo que elige y entra con él la próxima vez)
+  const hoja = `<dialog class="p-hoja" id="p-hoja" aria-labelledby="p-hoja-t"><form method="dialog" class="p-hoja-in">
+    <h2 id="p-hoja-t">Filtro</h2><p class="p-hoja-sub">Quita lo que no quieras ver. Se guarda y entras con él la próxima vez.</p>
+    <div class="p-opciones">${areas.map(([a, k]) => `<label class="p-op"><input type="checkbox" name="area" value="${esc(a)}" checked><span>${esc(a)}</span><small>${cifra(k)}</small></label>`).join("")}</div>
+    ${nMx ? `<label class="p-op p-op-mx"><input type="checkbox" name="mexico"><span>Solo los de México</span><small>${cifra(nMx)}</small></label>` : ""}
+    <div class="p-hoja-pie"><button type="button" class="boton" data-acc="todas">Ver todas</button><button type="button" class="boton" data-acc="favoritos">Mis favoritos</button><button type="submit" class="boton principal" value="ok">Listo</button></div>
+  </form></dialog>`;
+  const cuerpo = `<section class="p-cabeza">
+    <div><h1>Los 100 papers más importantes del día</h1>${ed ? `<p class="p-fecha">${esc(diaPaper(ed.dia))}</p>` : ""}</div>
+    ${papers.length ? `<button type="button" class="boton p-filtro" id="p-filtro">${ICONO.filtro}<span>Filtro</span><b hidden></b></button>` : ""}
   </section>
-  ${navPapers("")}
-  ${pildoras}
-  ${filtros}
   ${faltan ? `<p class="s-cuenta p-prep">Se están leyendo ${cifra(faltan)} ${faltan === 1 ? "paper más" : "papers más"}; aparecen aquí en cuanto quedan listos.</p>` : ""}
-  <div class="s-lista p-lista">${grandes.map(cartaPaper).join("") || `<p class="s-cuenta">${filtrado ? "No hay papers con ese filtro en esta edición." : "La edición de hoy sale a las 6 de la mañana (hora de México)."}</p>`}</div>
-  ${resto.length ? `<ol class="p-filas">${resto.map(filaPaper).join("")}</ol>` : ""}
+  <p class="s-cuenta p-favs" id="p-favs" hidden>Tus favoritos · <a href="/papers">volver a los 100 del día</a></p>
+  <div class="s-lista p-lista" id="p-feed" data-dia="${esc(ed?.dia || "")}">${papers.map(cartaPaper).join("") || `<p class="s-cuenta">La edición de hoy sale a las 6 de la mañana (hora de México).</p>`}</div>
+  <p class="s-cuenta p-nada" id="p-nada" hidden>Con tu filtro no queda ningún paper en esta edición. <button type="button" class="boton" data-acc="todas">Ver todas</button></p>
+  ${hoja}
+  <div class="aviso" id="p-aviso" role="status" hidden></div>
   <section class="s-bloque p-como" aria-labelledby="p-como">
+    ${pildoras ? `<h2 class="s-h2">Ediciones anteriores</h2>${pildoras}` : ""}
     <h2 class="s-h2" id="p-como">Cómo se hace</h2>
-    <p class="s-cuenta">Cada mañana se revisa lo que publicaron en revistas científicas estos lugares: ${esc(LUGARES.map((x) => x[1]).join(", "))}. Todo lo revisado queda en el <a href="/papers/archivo">archivo</a>, citado. El editor (IA) califica cada paper por su repercusión probable y deja los 100 más altos (con lugar para los de México que valgan la pena). Cada uno se reinterpreta: no es una traducción, es la misma idea contada más claro, siempre con la cita del original. Las imágenes las hacemos con IA a partir del paper. Si la licencia del paper lo permite (CC BY, CC BY-SA o CC0), también se publican sus figuras y el paper completo reescrito en español.</p>
-  </section>`;
+    <p class="s-cuenta">Cada mañana se revisan los papers que publicaron en revistas científicas los 15 lugares que más ciencia de alta calidad producen en el mundo (Nature Index 2026) y los principales centros de México${ed?.revisados ? ` (para esta edición, ${cifra(ed.revisados)})` : ""}. El editor (IA) califica cada uno por su repercusión probable y deja los 100 más altos. Los 10 primeros son los mismos para todos; los otros 90 se acomodan según lo que a ti te interesa. Cada paper se reinterpreta en español: la misma idea, más clara, con las ideas clave en negritas y siempre con la cita del original. Las imágenes las hacemos con IA a partir del paper. Sale todos los días a las 6 de la mañana.</p>
+    <nav class="s-chips p-mas" aria-label="Más de Papers"><a class="s-chip" href="/papers/mexico">Ciencia de México</a><a class="s-chip" href="/papers/lugares">Universidades y centros</a><a class="s-chip" href="/papers/temas">Temas</a><a class="s-chip" href="/papers/archivo">Archivo</a></nav>
+  </section>
+  <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
+  <script src="/papers-lector.js?v=1" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Papers · los 100 más importantes del día", url: BASE + "/papers", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: papers.slice(0, 100).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers · los 100 más importantes del día, en español · Noticias CapitalTorreon", descripcion: "Los 100 papers científicos más importantes del día de Harvard, Stanford, Max Planck, Tsinghua, la UNAM y más, reinterpretados en español con las ideas clave en negritas.",
-    canonica: BASE + "/papers", robots: pide || filtrado ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"]], claro, cuerpo, ld, modo: "papers", imagen: papers[0]?.imagen ? BASE + imgPaper(papers[0]) : undefined }), { headers: cabeceras() });
+    canonica: BASE + "/papers", robots: pide ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"]], claro, cuerpo, ld, modo: "papers", imagen: papers[0]?.imagen ? BASE + imgPaper(papers[0]) : undefined }), { headers: cabeceras() });
 }
 
 // Las imágenes: /papers/img/<id>[-k].jpg (las nuestras), /papers/fig/<id>-<k> (figuras del paper) y /papers/voz/<id>.mp3 (apagado)
