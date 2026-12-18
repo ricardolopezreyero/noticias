@@ -269,12 +269,12 @@ async function rellenarMexico(env, dia) {
   const l = LUGARES.find((x) => x[4] === "mx" && !hechos.has(slug(x[1])));
   if (!l) return 0;
   const [, nombre, busca] = l, porDoi = new Map();
-  let cursor = "*";
-  for (let i = 0; i < 2 && cursor; i++) {
-    const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${DESDE_RELLENO},until-pub-date:${dia},type:journal-article&rows=500&cursor=${encodeURIComponent(cursor)}&select=${SEL_CR}`, 50000);
-    if (!j) break;
-    for (const x of j.message?.items || []) { const c = deCrossref(x); if (c && c.lugares.includes(nombre) && !NO_ES.test(c.titulo)) porDoi.set(c.doi, c); }
-    cursor = (j.message?.items || []).length === 500 ? j.message?.["next-cursor"] : null;
+  // Por relevancia (con «cursor» Crossref deja de ordenar por relevancia y casi nada es del centro): dos páginas de 500
+  for (let i = 0; i < 2; i++) {
+    const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${DESDE_RELLENO},until-pub-date:${dia},type:journal-article&rows=500&offset=${i * 500}&select=${SEL_CR}`, 50000);
+    const items = j?.message?.items || [];
+    for (const x of items) { const c = deCrossref(x); if (c && c.lugares.includes(nombre) && !NO_ES.test(c.titulo)) porDoi.set(c.doi, c); }
+    if (items.length < 500) break;
   }
   const recientes = [...porDoi.values()].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")).slice(0, Math.round(RELLENO_MX * 1.5));
   await completarResumenes(recientes, 120);
