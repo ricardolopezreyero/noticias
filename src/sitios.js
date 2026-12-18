@@ -8,6 +8,7 @@ import { FIRMA_SQL, idValido, esPersona } from "./reporteros.js";
 import { COLOR_TEMA } from "./tarjeta.js";
 import { ETIQUETAS } from "./etiquetas.js";
 import { SECTOR_SLUG } from "./capital.js";
+import { LUGARES, traducible, diaMx, llaveImagen } from "./papers.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -61,7 +62,7 @@ const SITIO = { "@type": "WebSite", "@id": BASE + "/#sitio", name: "Noticias Cap
   potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: BASE + "/medios?q={q}" }, "query-input": "required name=q" } };
 const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
-function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tarjeta, tipo, migas, cabeza }) {
+function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tarjeta, tipo, migas, cabeza, modo }) {
   descripcion = corto(descripcion, 158);
   const grafo = [CASA, SITIO, ...(migas?.length ? [{ "@type": "BreadcrumbList", itemListElement: [["Noticias", BASE + "/"], ...migas].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) }] : [])];
   const img = imagen || BASE + "/og.jpg?v=1";
@@ -99,15 +100,16 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=27">
-<link rel="stylesheet" href="/medios.css?v=6">
+<link rel="stylesheet" href="/app.css?v=28">
+<link rel="stylesheet" href="/medios.css?v=7">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
 <body class="sitio" data-author="RLR" data-k="eye" data-rev="181218">
 <header class="s-cabeza">
   <a class="s-marca" href="/" aria-label="Noticias, inicio"><img src="${claro ? "/marca-claro.svg" : "/marca.svg"}" alt="" width="28" height="28"><b>Noticias</b></a>
-  <nav class="s-ruta" aria-label="Secciones"><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a><a href="/capital">Capital</a></nav>
+  ${modo === "papers" ? `<nav class="modo" aria-label="Qué leer"><a href="/">Noticias</a><a class="on" aria-current="page" href="/papers">Papers</a></nav>` : ""}
+  <nav class="s-ruta" aria-label="Secciones"><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a><a href="/capital">Capital</a>${modo === "papers" ? "" : `<a href="/papers">Papers</a>`}</nav>
   <span class="esp"></span>
   <a class="boton principal" href="/">Mis noticias</a>
 </header>
@@ -507,14 +509,14 @@ export async function mapaDelSitio(env, url) {
       db.prepare("SELECT MAX(creado) AS t FROM articulos").first().catch(() => null),
     ]);
     const tramos = Math.max(1, Math.ceil((mx?.r || 0) / TRAMO)), t = ult?.t ? new Date(ult.t).toISOString() : "";
-    const mapas = ["/sitemap-paginas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
+    const mapas = ["/sitemap-paginas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
     return xmlResp(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapas.map((m) => `<sitemap><loc>${BASE}${m}</loc>${t ? `<lastmod>${t}</lastmod>` : ""}</sitemap>`).join("\n")}\n</sitemapindex>`);
   }
   if (p === "/sitemap-paginas.xml") {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-medios.xml") {
     const r = await db.prepare("SELECT dominio, ultima FROM medios WHERE total >= 3 ORDER BY total DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);
@@ -523,6 +525,10 @@ export async function mapaDelSitio(env, url) {
   if (p === "/sitemap-reporteros.xml") {
     const r = (await db.prepare("SELECT id, nombre, ultima, foto IS NOT NULL AS foto FROM reporteros WHERE total >= 2 ORDER BY total DESC LIMIT 40000").all().then((x) => x.results).catch(() => [])).filter((x) => esPersona(x.nombre));
     return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/reporteros/" + x.id, x.ultima, `<image:image><image:loc>${BASE}/og/reportero/${esc(x.id)}.png</image:loc></image:image>`)).join("\n")));
+  }
+  if (p === "/sitemap-papers.xml") {
+    const r = await db.prepare("SELECT id, listo, creado FROM papers WHERE estado <> 'elegido' ORDER BY dia DESC, orden LIMIT 20000").all().then((x) => x.results).catch(() => []);
+    return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/papers/" + x.id, new Date(x.listo || x.creado).toISOString())).join("\n")));
   }
   if (p === "/sitemap-capital.xml") {
     const r = await db.prepare("SELECT id, ultima FROM fondos WHERE rondas >= 1 ORDER BY rondas DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);
@@ -687,4 +693,117 @@ export async function sitioFondo(req, env, ctx, url, claro) {
   const descripcion = `${f.nombre}${detalle ? " (" + detalle + ")" : ""}: ${cifra(soloRondas.length)} rondas en las noticias${temas.length ? ", sobre todo en " + lista3(temas.slice(0, 2).map(([k]) => k.toLowerCase())) : ""}. Cada ronda con su monto, con quién invirtió y las notas que la publicaron.`;
   return new Response(pagina({ titulo: `${f.nombre} · sus rondas de inversión · Capital · Noticias CapitalTorreon`, descripcion, canonica, robots: soloRondas.length < 1 || [...url.searchParams.keys()].length ? NO_INDEXAR : INDEXAR, tipo: "profile",
     migas: [["Capital", BASE + "/capital"], [f.nombre, canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RLR · Papers: /papers (los 10 del día, con las ediciones anteriores) y /papers/<id> (la lectura a fondo en español
+// y, si la licencia lo permite, el paper completo traducido). El motor está en src/papers.js.
+const diaPaper = (d) => { const t = new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(d + "T12:00:00Z")); return t.charAt(0).toUpperCase() + t.slice(1); };
+const diaCorto = (d) => { const hoy = diaMx(); if (d === hoy) return "Hoy"; if (d === new Date(Date.parse(hoy + "T12:00:00Z") - 864e5).toISOString().slice(0, 10)) return "Ayer"; return new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(d + "T12:00:00Z")).replace(/\./g, ""); };
+const jsonDe = (s, d) => { try { return JSON.parse(s || "") ?? d; } catch { return d; } };
+const imgPaper = (p) => p.imagen ? `/papers/img/${p.id}.jpg` : "";
+const LISTOS = "estado IN ('explicado','ilustrado','listo')";
+
+function cartaPaper(p) {
+  const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []);
+  const foto = p.imagen ? `<div class="p-foto"><img src="${imgPaper(p)}" alt="" loading="lazy" decoding="async">${p.imagen === "ia" ? '<span class="p-ia">Ilustración con IA</span>' : ""}</div>`
+    : `<div class="p-foto p-sin" style="--tono:${tonoDe(p.id)}"><span>${p.orden}</span></div>`;
+  const ins = [p.estado === "listo" && p.trozos ? '<span class="p-ins si">Traducido completo</span>' : p.trozos ? '<span class="p-ins">Traducción en camino</span>' : "", `<span class="p-ins">${d.minutos || 5} min</span>`].join("");
+  return `<article class="s-nota p-carta"><a class="p-liga" href="/papers/${esc(p.id)}">
+  ${foto}
+  <div class="p-tx">
+    <p class="s-meta"><b class="p-n">#${p.orden}</b><i>·</i><span>${esc(p.revista || "")}</span>${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}</p>
+    <h2>${esc(p.titulo || p.titulo_orig)}</h2>
+    <p>${esc(d.frase || p.porque || "")}</p>
+    ${lug.length ? `<p class="p-lug">${esc(lug.join(" · "))}${p.otros ? ` <small>y ${cifra(p.otros)} más</small>` : ""}</p>` : ""}
+    <p class="p-insignias">${ins}</p>
+  </div></a></article>`;
+}
+
+export async function directorioPapers(req, env, url, claro) {
+  const db = env.DB;
+  const dias = await db.prepare("SELECT dia, revisados, elegidos FROM papers_dias WHERE estado = 'listo' ORDER BY dia DESC LIMIT 14").all().then((x) => x.results).catch(() => []);
+  const pide = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("dia") || "") ? url.searchParams.get("dia") : "";
+  const ed = dias.find((x) => x.dia === pide) || dias[0];
+  const papers = ed ? await db.prepare(`SELECT * FROM papers WHERE dia = ? AND ${LISTOS} ORDER BY orden`).bind(ed.dia).all().then((x) => x.results).catch(() => []) : [];
+  const faltan = ed ? (await db.prepare("SELECT COUNT(*) AS n FROM papers WHERE dia = ? AND estado = 'elegido'").bind(ed.dia).first().catch(() => null))?.n || 0 : 0;
+  const pildoras = dias.length > 1 ? `<nav class="s-chips p-dias" aria-label="Ediciones">${dias.map((x) => `<a class="s-chip${x.dia === ed?.dia ? " on" : ""}" href="/papers${x.dia === dias[0].dia ? "" : "?dia=" + x.dia}">${esc(diaCorto(x.dia))}</a>`).join("")}</nav>` : "";
+  const cuerpo = `<section class="s-hero">
+    <h1>Papers${ed ? ` <small class="p-fecha">${esc(diaPaper(ed.dia))}</small>` : ""}</h1>
+    <p>Los ${cifra(papers.length + faltan || 10)} papers más importantes del día, de los 15 lugares que más ciencia de alta calidad producen en el mundo (Nature Index 2026).${ed?.revisados ? ` Para esta edición se revisaron ${cifra(ed.revisados)} papers publicados en revistas científicas en los últimos días.` : ""} Cada uno explicado a fondo en español y, cuando su licencia lo permite, traducido completo.</p>
+  </section>
+  ${pildoras}
+  ${faltan ? `<p class="s-cuenta p-prep">Se están leyendo ${cifra(faltan)} ${faltan === 1 ? "paper más" : "papers más"}; aparecen aquí en cuanto quedan explicados.</p>` : ""}
+  <div class="s-lista p-lista">${papers.map(cartaPaper).join("") || `<p class="s-cuenta">La edición de hoy sale a partir de las 6 de la mañana (hora de México). En cuanto el editor termine de leer, aquí aparecen los 10.</p>`}</div>
+  <section class="s-bloque p-como" aria-labelledby="p-como">
+    <h2 class="s-h2" id="p-como">Cómo se escogen</h2>
+    <p class="s-cuenta">Cada día se revisa lo que publicaron en revistas científicas estos 15 lugares: ${esc(LUGARES.map((x) => x[1]).join(", "))}. El editor (IA) deja los 10 con más repercusión probable y los explica a partir del paper. Los que tienen licencia abierta (CC BY, CC BY-SA o CC0) se traducen completos y llevan su propia figura; a los demás se les pone una ilustración hecha con IA a partir del paper y se ligan a su original.</p>
+  </section>`;
+  const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Papers · los 10 más importantes del día", url: BASE + "/papers", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
+    mainEntity: { "@type": "ItemList", itemListElement: papers.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
+  return new Response(pagina({ titulo: "Papers · los 10 más importantes del día, en español · Noticias CapitalTorreon", descripcion: `Los 10 papers científicos más importantes del día de Harvard, Stanford, Max Planck, Tsinghua y otros de los 15 lugares que más ciencia de alta calidad producen, explicados a fondo en español.`,
+    canonica: BASE + "/papers", robots: pide ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"]], claro, cuerpo, ld, modo: "papers", imagen: papers[0]?.imagen ? BASE + imgPaper(papers[0]) : undefined }), { headers: cabeceras() });
+}
+
+export async function imagenPaper(env, url) {
+  const id = url.pathname.slice(12).replace(/\.jpg$/, "");
+  if (!/^[a-z0-9-]{3,120}$/.test(id)) return new Response("no", { status: 404 });
+  const o = await env.FOTOS.get(llaveImagen(id)).catch(() => null);
+  if (!o) return new Response("no", { status: 404 });
+  return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+}
+
+export async function sitioPaper(req, env, ctx, url, claro) {
+  const id = decodeURIComponent(url.pathname.slice(8)).toLowerCase().replace(/\/+$/, "");
+  if (!/^[a-z0-9-]{3,120}$/.test(id)) return null;
+  const p = await env.DB.prepare(`SELECT * FROM papers WHERE id = ? AND ${LISTOS}`).bind(id).first().catch(() => null);
+  if (!p) return null;
+  ctx.waitUntil(env.DB.prepare("UPDATE papers SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
+  const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []), autores = jsonDe(p.autores, []), trad = jsonDe(p.traduccion, []);
+  const canonica = BASE + "/papers/" + id, original = p.doi ? "https://doi.org/" + p.doi : p.landing;
+  const sec = (t, html) => html ? `<section class="p-sec"><h2>${t}</h2>${html}</section>` : "";
+  const parr = (x) => x ? `<p>${esc(x)}</p>` : "";
+  const firmas = autores.length ? esc(autores.slice(0, 6).join(", ")) + (p.n_autores > 6 ? ` y ${cifra(p.n_autores - 6)} más` : "") : "";
+  const libre = traducible(p.licencia);
+  let completo = "";
+  if (trad.length) completo = `<section class="p-completo" aria-labelledby="p-comp">
+      <h2 id="p-comp">El paper completo en español</h2>
+      <p class="p-nota">Traducción al español, hecha con IA, de «${esc(p.titulo_orig)}», de ${firmas || "sus autores"}, publicado en ${esc(p.revista || "la revista")}${p.doi ? ` (doi: ${esc(p.doi)})` : ""} con licencia ${esc(String(p.licencia).toUpperCase())}. Se tradujo el texto; las figuras, tablas, fórmulas complejas y referencias están en el original. Para citarlo, usa el original.${p.estado !== "listo" ? ` <b>Van ${cifra(p.hecho)} de ${cifra(p.trozos)} partes; el resto se agrega solo.</b>` : ""}</p>
+      <div class="p-texto">${trad.map((b) => b.t === "h" ? `<h3>${esc(b.x)}</h3>` : `<p>${esc(b.x)}</p>`).join("")}</div>
+    </section>`;
+  else if (p.trozos) completo = `<section class="p-completo"><h2>El paper completo en español</h2><p class="p-nota">Se está traduciendo (tiene licencia ${esc(String(p.licencia).toUpperCase())}, que lo permite). Aparece aquí en unos minutos.</p></section>`;
+  else completo = `<section class="p-completo"><h2>El paper completo</h2><p class="p-nota">${libre ? "No se pudo leer una versión abierta del texto completo." : "Su licencia no permite publicar una traducción completa."} Arriba está explicado a fondo; el original está en ${original ? `<a href="${esc(original)}" target="_blank" rel="noopener">${esc(p.revista || "la revista")}</a>` : "la revista"}.</p></section>`;
+  const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/papers">Papers</a><i>›</i><span>${esc(diaCorto(p.dia))} · #${p.orden}</span></nav>
+  <article class="p-lectura">
+    <header class="p-cab">
+      <p class="s-meta"><span>${esc(p.revista || "")}</span>${p.fecha ? `<i>·</i><time datetime="${esc(p.fecha)}">${esc(fechaDia(p.fecha))}</time>` : ""}${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}<i>·</i><span>${d.minutos || 5} min de lectura</span></p>
+      <h1>${esc(p.titulo || p.titulo_orig)}</h1>
+      <p class="p-orig" lang="en">${esc(p.titulo_orig)}</p>
+      ${firmas ? `<p class="p-firmas">${firmas}</p>` : ""}
+      ${lug.length ? `<p class="p-lugares">${lug.map((x) => `<span class="s-chip">${esc(x)}</span>`).join("")}${p.otros ? `<small>y ${cifra(p.otros)} ${p.otros === 1 ? "institución más" : "instituciones más"}</small>` : ""}</p>` : ""}
+    </header>
+    ${p.imagen ? `<figure class="p-figura"><img src="${imgPaper(p)}" alt="${esc(p.imagen === "ia" ? "Ilustración hecha con IA sobre: " + (p.titulo || p.titulo_orig) : "Figura del paper")}" decoding="async"><figcaption>${esc(p.credito || "")}</figcaption></figure>` : ""}
+    ${d.frase ? `<p class="p-frase">${esc(d.frase)}</p>` : ""}
+    ${p.porque ? `<p class="p-porque"><b>Por qué está entre los 10 de hoy.</b> ${esc(p.porque)}</p>` : ""}
+    ${sec("El problema", parr(d.problema))}
+    ${sec("Qué hicieron", parr(d.metodo))}
+    ${sec("Qué encontraron", d.hallazgos?.length ? `<ol class="p-hall">${d.hallazgos.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : "")}
+    ${sec("Por qué importa", parr(d.importa))}
+    ${sec("Lo que falta", parr(d.limites))}
+    ${sec("Palabras clave", d.glosario?.length ? `<dl class="p-glosario">${d.glosario.map((g) => `<div><dt>${esc(g.t)}</dt><dd>${esc(g.d)}</dd></div>`).join("")}</dl>` : "")}
+    <div class="s-acciones p-acciones">
+      ${original ? `<a class="boton principal" href="${esc(original)}" target="_blank" rel="noopener">Leer el original</a>` : ""}
+      ${p.pdf ? `<a class="boton" href="${esc(p.pdf)}" target="_blank" rel="noopener">PDF abierto</a>` : ""}
+      <button type="button" class="boton p-comp" data-u="${canonica}" data-t="${esc(p.titulo || p.titulo_orig)}">Compartir</button>
+    </div>
+    ${completo}
+    <p class="s-cuenta p-pie">La explicación la escribe un editor de IA a partir del paper${d.completo ? " completo" : " y su resumen"}; puede tener errores. Lo que vale es el original.</p>
+  </article>
+  <div class="s-aviso" role="status" hidden></div>
+  <script>/* RLR · compartir el paper */document.querySelectorAll(".p-comp").forEach(function(b){b.onclick=function(){var u=b.dataset.u,t=b.dataset.t;if(navigator.share){navigator.share({title:t,url:u}).catch(function(){});return}navigator.clipboard.writeText(u).then(function(){var a=document.querySelector(".s-aviso");a.textContent="Liga copiada";a.hidden=false;setTimeout(function(){a.hidden=true},1800)})}})</script>`;
+  const ld = { "@context": "https://schema.org", "@type": "ScholarlyArticle", "@id": canonica, url: canonica, headline: p.titulo || p.titulo_orig, alternativeHeadline: p.titulo_orig, inLanguage: "es-MX",
+    ...(p.fecha ? { datePublished: p.fecha } : {}), ...(original ? { isBasedOn: original, sameAs: original } : {}), ...(p.revista ? { publisher: { "@type": "Organization", name: p.revista } } : {}),
+    author: autores.slice(0, 12).map((n) => ({ "@type": "Person", name: n })), ...(p.imagen ? { image: BASE + imgPaper(p) } : {}), ...(d.frase ? { abstract: d.frase } : {}), isPartOf: { "@id": BASE + "/#sitio" } };
+  return new Response(pagina({ titulo: `${p.titulo || p.titulo_orig} · explicado en español · Papers`, descripcion: d.frase || p.porque || p.titulo_orig, canonica, robots: INDEXAR, tipo: "article",
+    migas: [["Papers", BASE + "/papers"], [p.titulo || p.titulo_orig, canonica]], claro, cuerpo, ld, modo: "papers", imagen: p.imagen ? BASE + imgPaper(p) : undefined }), { headers: cabeceras() });
 }

@@ -15,11 +15,12 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo } from "./sitios.js";
+import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
 import { capitalAlDia } from "./capital.js";
+import { papersAlDia } from "./papers.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
@@ -819,6 +820,10 @@ export default {
       if (url.pathname === "/temas" || url.pathname === "/temas/") return await directorioTemas(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/temas/")) return (await sitioTema(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       // RLR · los reporteros: /reporteros (todos) y /reporteros/<nombre> (todo lo que ha escrito, en todos los medios)
+      // RLR · Papers: /papers (los 10 del día) y /papers/<id> (la lectura a fondo y, si se puede, el paper completo en español)
+      if (url.pathname === "/papers" || url.pathname === "/papers/") return await directorioPapers(req, env, url, esClaro(req));
+      if (url.pathname.startsWith("/papers/img/")) return await imagenPaper(env, url);
+      if (url.pathname.startsWith("/papers/")) return (await sitioPaper(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/papers", 302);
       // RLR · Capital: /capital (fondos, temas y rondas) y /capital/<fondo> (su ficha con todas sus rondas)
       if (url.pathname === "/capital" || url.pathname === "/capital/") return await directorioCapital(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/capital/")) return (await sitioFondo(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/capital", 302);
@@ -851,7 +856,8 @@ export default {
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
       tareas.push(edicionesDelDia(env, ctx));
       tareas.push(etiquetarPendientes(env));
-      tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias   // las etiquetas finas: las nuevas y, poco a poco, todas las viejas
+      tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
+      tareas.push(papersAlDia(env));   // los 10 papers del día: escoger, explicar, ilustrar y traducir
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());

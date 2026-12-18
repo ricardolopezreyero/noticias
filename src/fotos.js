@@ -153,7 +153,7 @@ export function factorDe(w, h, rev, crudo = false) {
   return Math.round(f);
 }
 
-async function pintar(env, prompt, referencia) {
+export async function pintar(env, prompt, referencia) {
   const form = new FormData();
   form.append("prompt", prompt);
   form.append("width", "1280"); form.append("height", "800");
