@@ -1,68 +1,112 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// RLR · Ricardo López Reyero · Papers: los 10 papers más importantes del día.
-// Se revisa lo que publican, en revistas serias, los 15 lugares que más ciencia de alta calidad producen
-// (Nature Index 2026); el editor escoge los 10 con más repercusión, los explica a fondo en español, les pone
-// imagen (la figura del paper si su licencia lo permite; si no, una hecha con IA a partir del paper) y,
-// cuando la licencia es abierta (CC BY, CC BY-SA, CC0), los traduce completos.
-// Sin brincar muros de pago: solo se lee lo que el propio autor o la revista publican abierto.
+// RLR · Ricardo López Reyero · Papers: los 100 papers más importantes del día, reinterpretados en español.
+// Cada mañana se revisa lo que publican los 15 lugares que más ciencia de alta calidad producen (Nature Index 2026)
+// y los principales centros de México. Todo lo que se revisa queda en el archivo, citado; el editor (DeepSeek) ordena
+// los 100 con más repercusión y los reinterpreta: no es traducción, es la misma idea contada más claro, una rayita
+// menos densa, con las ideas ancla en negritas. Cada uno lleva su portada hecha con IA (siempre el mismo estilo) y,
+// si hace falta, hasta dos imágenes más que explican. Si la licencia lo permite (CC BY, CC BY-SA, CC0), además se
+// publica el paper completo reescrito en español y sus figuras en alta calidad.
+// Solo se lee lo que está abierto: no se brincan muros de pago ni controles anti-bots de las revistas.
 // ─────────────────────────────────────────────────────────────────────────────
 import { pedirJSON } from "./ia.js";
-import { pintar } from "./fotos.js";
 
-// Los 15 lugares (Nature Index 2026, Research Leaders; la Universidad de la Academia China de Ciencias va dentro de la Academia).
-// [id en OpenAlex, nombre en español, búsqueda en Crossref, cómo aparece en la afiliación de un autor]
+// [id en OpenAlex, nombre, búsqueda en Crossref, cómo aparece en la afiliación de un autor, país]
+// Los 15 del Nature Index 2026 (la Universidad de la Academia China de Ciencias va dentro de la Academia) y los de México.
 export const LUGARES = [
-  ["I19820366", "Academia China de Ciencias", "Chinese Academy of Sciences", /Chinese Academy of Sciences/i],
-  ["I76130692", "Universidad de Zhejiang", "Zhejiang University", /Zhejiang University(?!\s+of\b)/i],
-  ["I136199984", "Harvard", "Harvard University", /Harvard/i],
-  ["I99065089", "Tsinghua", "Tsinghua University", /Tsinghua University/i],
-  ["I183067930", "Shanghai Jiao Tong", "Shanghai Jiao Tong University", /Shanghai Jiao ?Tong University/i],
-  ["I126520041", "U. de Ciencia y Tecnología de China", "University of Science and Technology of China", /University of Science and Technology of China/i],
-  ["I20231570", "Universidad de Pekín", "Peking University", /Peking University/i],
-  ["I881766915", "Universidad de Nanjing", "Nanjing University", /Nanjing University(?!\s+of\b)/i],
-  ["I24185976", "Universidad de Sichuan", "Sichuan University", /Sichuan University(?!\s+of\b)/i],
-  ["I24943067", "Fudan", "Fudan University", /Fudan University/i],
-  ["I157773358", "Sun Yat-sen", "Sun Yat-sen University", /Sun Yat-?sen University/i],
-  ["I149899117", "Sociedad Max Planck", "Max Planck Institute", /Max[- ]Planck/i],
-  ["I97018004", "Stanford", "Stanford University", /Stanford University|Stanford School of Medicine|SLAC National/i],
-  ["I87445476", "Xi'an Jiaotong", "Xi'an Jiaotong University", /Xi.?an Jiao ?tong University/i],
-  ["I1294671590", "CNRS", "CNRS Centre National de la Recherche Scientifique", /\bCNRS\b|Centre National de la Recherche Scientifique/i],
+  ["I19820366", "Academia China de Ciencias", "Chinese Academy of Sciences", /Chinese Academy of Sciences/i, "cn"],
+  ["I76130692", "Universidad de Zhejiang", "Zhejiang University", /Zhejiang University(?!\s+of\b)/i, "cn"],
+  ["I136199984", "Harvard", "Harvard University", /Harvard/i, "us"],
+  ["I99065089", "Tsinghua", "Tsinghua University", /Tsinghua University/i, "cn"],
+  ["I183067930", "Shanghai Jiao Tong", "Shanghai Jiao Tong University", /Shanghai Jiao ?Tong University/i, "cn"],
+  ["I126520041", "U. de Ciencia y Tecnología de China", "University of Science and Technology of China", /University of Science and Technology of China/i, "cn"],
+  ["I20231570", "Universidad de Pekín", "Peking University", /Peking University/i, "cn"],
+  ["I881766915", "Universidad de Nanjing", "Nanjing University", /Nanjing University(?!\s+of\b)/i, "cn"],
+  ["I24185976", "Universidad de Sichuan", "Sichuan University", /Sichuan University(?!\s+of\b)/i, "cn"],
+  ["I24943067", "Fudan", "Fudan University", /Fudan University/i, "cn"],
+  ["I157773358", "Sun Yat-sen", "Sun Yat-sen University", /Sun Yat-?sen University/i, "cn"],
+  ["I149899117", "Sociedad Max Planck", "Max Planck Institute", /Max[- ]Planck/i, "de"],
+  ["I97018004", "Stanford", "Stanford University", /Stanford University|Stanford School of Medicine|SLAC National/i, "us"],
+  ["I87445476", "Xi'an Jiaotong", "Xi'an Jiaotong University", /Xi.?an Jiao ?tong University/i, "cn"],
+  ["I1294671590", "CNRS", "CNRS Centre National de la Recherche Scientifique", /\bCNRS\b|Centre National de la Recherche Scientifique/i, "fr"],
+  ["", "UNAM", "Universidad Nacional Autonoma de Mexico UNAM", /Universidad Nacional Aut[oó]noma de M[eé]xico|National Autonomous University of Mexico|\bUNAM\b/i, "mx"],
+  ["", "IPN", "Instituto Politecnico Nacional Mexico", /Instituto Polit[eé]cnico Nacional|National Polytechnic Institute[^,]*,[^,]*(Mexico|M[eé]xico)/i, "mx"],
+  ["", "Cinvestav", "Cinvestav Centro de Investigacion y de Estudios Avanzados", /Cinvestav|Centro de Investigaci[oó]n y de Estudios Avanzados/i, "mx"],
+  ["", "Tec de Monterrey", "Tecnologico de Monterrey", /Tecnol[oó]gico de Monterrey|Monterrey Institute of Technology/i, "mx"],
+  ["", "UAM", "Universidad Autonoma Metropolitana Mexico", /Universidad Aut[oó]noma Metropolitana|Autonomous Metropolitan University/i, "mx"],
+  ["", "Universidad de Guadalajara", "Universidad de Guadalajara", /Universidad de Guadalajara|University of Guadalajara/i, "mx"],
+  ["", "UANL", "Universidad Autonoma de Nuevo Leon", /Universidad Aut[oó]noma de Nuevo Le[oó]n|Autonomous University of Nuevo Le[oó]n/i, "mx"],
+  ["", "BUAP", "Benemerita Universidad Autonoma de Puebla", /Benem[eé]rita Universidad Aut[oó]noma de Puebla/i, "mx"],
+  ["", "Universidad de Guanajuato", "Universidad de Guanajuato", /Universidad de Guanajuato|University of Guanajuato/i, "mx"],
+  ["", "INAOE", "Instituto Nacional de Astrofisica Optica y Electronica", /Instituto Nacional de Astrof[ií]sica|\bINAOE\b/i, "mx"],
+  ["", "CICESE", "CICESE Ensenada", /\bCICESE\b|Centro de Investigaci[oó]n Cient[ií]fica y de Educaci[oó]n Superior de Ensenada/i, "mx"],
+  ["", "Instituto Nacional de Ciencias Médicas y Nutrición", "Instituto Nacional de Ciencias Medicas y Nutricion Salvador Zubiran", /Instituto Nacional de Ciencias M[eé]dicas y Nutrici[oó]n/i, "mx"],
+  ["", "Instituto Nacional de Salud Pública", "Instituto Nacional de Salud Publica Mexico", /Instituto Nacional de Salud P[uú]blica/i, "mx"],
 ];
-const NOMBRE = new Map(LUGARES.map(([k, v]) => ["https://openalex.org/" + k, v]));
+const slug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const LUGAR = new Map(LUGARES.map((l) => [slug(l[1]), { nombre: l[1], pais: l[4] }]));
+export const lugarSlug = (nombre) => slug(nombre);
+const DE_MEXICO = new Set(LUGARES.filter((l) => l[4] === "mx").map((l) => l[1]));
+const NOMBRE = new Map(LUGARES.filter((l) => l[0]).map(([k, v]) => ["https://openalex.org/" + k, v]));
 export const AREAS = ["Física", "Química", "Biología", "Medicina y salud", "Ciencias de la Tierra y clima", "Ingeniería y materiales", "Energía", "Computación e IA", "Matemáticas", "Astronomía y espacio", "Ciencias sociales"];
-export const POR_DIA = 10;
+// Las etiquetas de los papers (una lista fija para que cada una tenga su página y se vaya llenando)
+export const TEMAS_PAPERS = {
+  "fisica-cuantica": "Física cuántica", "particulas": "Partículas y altas energías", "materiales-cuanticos": "Materiales cuánticos y superconductores",
+  "optica-fotonica": "Óptica y fotónica", "astronomia": "Astronomía y cosmología", "espacio": "Exploración espacial", "clima": "Clima y atmósfera",
+  "oceanos": "Océanos", "tierra": "Tierra, sismos y volcanes", "ecologia": "Ecología y biodiversidad", "evolucion": "Evolución y paleontología",
+  "genetica": "Genética y genómica", "biologia-celular": "Biología celular y molecular", "neurociencia": "Cerebro y neurociencia",
+  "inmunologia": "Sistema inmune y vacunas", "infecciones": "Infecciones y microbios", "cancer": "Cáncer", "corazon": "Corazón y circulación",
+  "metabolismo": "Metabolismo, diabetes y obesidad", "salud-mental": "Salud mental", "salud-publica": "Salud pública", "farmacos": "Fármacos y terapias",
+  "terapia-genica": "Terapia génica y CRISPR", "envejecimiento": "Envejecimiento", "nutricion": "Alimentación y nutrición", "agricultura": "Agricultura y plantas",
+  "quimica": "Química y síntesis", "catalisis": "Catálisis", "materiales": "Materiales nuevos", "nanotecnologia": "Nanotecnología",
+  "baterias": "Baterías y almacenamiento", "solar": "Energía solar", "hidrogeno": "Hidrógeno y combustibles", "nuclear": "Energía nuclear y fusión",
+  "ia": "Inteligencia artificial", "computacion": "Computación y algoritmos", "computo-cuantico": "Cómputo cuántico", "robotica": "Robótica",
+  "chips": "Chips y electrónica", "matematicas": "Matemáticas", "agua": "Agua", "contaminacion": "Contaminación", "educacion": "Educación y aprendizaje",
+  "sociedad": "Sociedad y economía",
+};
+export const POR_DIA = 100;
+const MEXICO_MIN = 8;              // si hay papers de México que valgan la pena, entran al menos estos
+export const HORA_EDICION = 6;     // se publica a las 6 de la mañana (México); se prepara desde las 4
+const HORA_PREPARA = 4;
+export const AUDIO_PAPERS = false; // el audio está hecho pero apagado (para no gastar por lo pronto)
+const PORTADA = "@cf/black-forest-labs/flux-2-klein-9b", DIBUJO = "@cf/black-forest-labs/flux-2-klein-4b";
+// Siempre el mismo estilo: que se vea de la casa y que explique lo más posible con la imagen
+const ESTILO = "Editorial scientific explainer illustration in one consistent house style: clean flat-shaded 3D shapes, soft studio light, subtle paper grain, palette of deep navy blue, warm amber orange, soft teal and off-white, generous negative space, one clear focal idea that explains the science at a glance, cutaway or diagram-like composition when it helps understanding. Absolutely no text, no letters, no numbers, no labels, no logos, no watermark.";
 const AGENTE = "NoticiasCapitalTorreon/1.0 (+https://noticias.capitaltorreon.com/papers)";
 export const traducible = (lic) => /^(cc-by|cc-by-sa|cc0|public-domain)$/.test(String(lic || ""));
 export const diaMx = (t = Date.now()) => new Date(t - 6 * 3600e3).toISOString().slice(0, 10);
+export const horaMx = (t = Date.now()) => new Date(t - 6 * 3600e3).getUTCHours();
 const sumaDias = (dia, n) => new Date(Date.parse(dia + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
-const slug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const sinEtiquetas = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const llaveTexto = (id) => "papers/txt/" + id + ".md";
-export const llaveImagen = (id) => "papers/img/" + id;
+export const llaveImagen = (id) => "papers/img/" + id;          // portada: papers/img/<id>; las que explican: papers/img/<id>-1, -2
+export const llaveFigura = (id, k) => "papers/fig/" + id + "-" + k;
+export const llaveVoz = (id) => "papers/voz/" + id + ".mp3";
 const NO_ES = /\b(correction|corrigendum|erratum|retraction|retracted|expression of concern|reply to|response to|editorial|in memoriam|obituary|author correction|publisher correction)\b/i;
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-async function pedir(u, ms = 30000) {
+async function pedir(u, ms = 30000, tipo = "json") {
   for (let i = 0; i < 2; i++) {
     try {
-      const r = await fetch(u, { headers: { "user-agent": AGENTE, accept: "application/json" }, signal: AbortSignal.timeout(ms) });
-      if (r.ok) return await r.json();
+      const r = await fetch(u, { headers: { "user-agent": AGENTE, accept: tipo === "json" ? "application/json" : "*/*" }, signal: AbortSignal.timeout(ms) });
+      if (r.ok) return tipo === "json" ? await r.json() : await r.text();
       console.warn("papers:", new URL(u).hostname, r.status, (await r.text().catch(() => "")).slice(0, 120));
       if (r.status !== 429 && r.status < 500) return null;
     } catch (e) { console.warn("papers:", new URL(u).hostname, e?.name || e); }
-    await new Promise((ok) => setTimeout(ok, 2000));
+    await espera(2500);
   }
   return null;
 }
 
+// ── 1 · Los candidatos ──────────────────────────────────────────────────────
 // Cada candidato sale igual venga de donde venga:
 // { clave, doi, titulo, revista, fecha, area, autores, n_autores, lugares, otros, resumen, licencia, landing, pdf }
-// · OpenAlex (si hay llave: sin llave, todos los servidores de Cloudflare comparten una cuota que se acaba)
+// · OpenAlex (solo con llave: sin llave, todos los servidores de Cloudflare comparten una cuota que se acaba)
 async function desdeOpenAlex(env, dia) {
   let llave = "";
   try { llave = typeof env.OPENALEX_KEY === "string" ? env.OPENALEX_KEY : env.OPENALEX_KEY?.get ? await env.OPENALEX_KEY.get() : ""; } catch {}
   if (!llave) return null;
-  const filtro = `authorships.institutions.lineage:${LUGARES.map((x) => x[0]).join("|")},from_publication_date:${sumaDias(dia, -3)},to_publication_date:${dia},primary_location.source.is_core:true,type:article`;
+  const filtro = `authorships.institutions.lineage:${LUGARES.filter((x) => x[0]).map((x) => x[0]).join("|")},from_publication_date:${sumaDias(dia, -3)},to_publication_date:${dia},primary_location.source.is_core:true,type:article`;
   const sel = "id,doi,title,publication_date,primary_location,best_oa_location,locations,authorships,abstract_inverted_index,primary_topic";
   const out = []; let cursor = "*";
   for (let i = 0; i < 12 && cursor; i++) {
@@ -74,7 +118,7 @@ async function desdeOpenAlex(env, dia) {
       for (const a of w.authorships || []) for (const ins of a.institutions || []) { const mio = (ins.lineage || [ins.id]).find((x) => NOMBRE.has(x)); if (mio) lugares.add(NOMBRE.get(mio)); else if (ins.id) otras.add(ins.id); }
       const pal = []; for (const [p, ps] of Object.entries(w.abstract_inverted_index || {})) for (const k of ps) pal[k] = p;
       const libre = (w.locations || []).find((l) => traducible(l.license) && (l.pdf_url || l.landing_page_url)) || w.best_oa_location || null;
-      out.push({ clave: w.id.split("/").pop(), doi: (w.doi || "").replace(/^https?:\/\/doi\.org\//, ""), titulo: sinEtiquetas(w.title), revista: w.primary_location?.source?.display_name || "",
+      out.push({ clave: w.id.split("/").pop(), doi: (w.doi || "").replace(/^https?:\/\/doi\.org\//, "").toLowerCase(), titulo: sinEtiquetas(w.title), revista: w.primary_location?.source?.display_name || "",
         fecha: w.publication_date || "", area: w.primary_topic?.field?.display_name || "", autores: (w.authorships || []).slice(0, 12).map((a) => a.author?.display_name).filter(Boolean),
         n_autores: (w.authorships || []).length, lugares: [...lugares], otros: otras.size, resumen: pal.filter(Boolean).join(" "),
         licencia: libre?.license || w.primary_location?.license || "", landing: w.primary_location?.landing_page_url || w.doi || "", pdf: libre?.pdf_url || w.best_oa_location?.pdf_url || "" });
@@ -94,7 +138,7 @@ const licenciaDe = (ls) => {
 };
 export async function desdeCrossref(env, dia) {
   const porDoi = new Map();
-  const sel = "DOI,title,container-title,author,abstract,license,link,published,type,subject";
+  const sel = "DOI,title,container-title,author,abstract,license,link,published,type";
   for (const [, nombre, busca, patron] of LUGARES) {
     const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${sumaDias(dia, -3)},until-pub-date:${dia},type:journal-article&rows=300&select=${sel}`, 40000);
     for (const x of j?.message?.items || []) {
@@ -116,48 +160,76 @@ export async function desdeCrossref(env, dia) {
   return [...porDoi.values()].filter((c) => c.resumen.length > 200);
 }
 
-// ── 1 · Escoger los 10 del día ──────────────────────────────────────────────
+// ── 2 · El archivo: todo lo que se revisó queda guardado y citado ───────────
+async function archivar(env, dia, cand) {
+  const ahora = Date.now(), sts = [];
+  for (const c of cand) {
+    sts.push(env.DB.prepare(`INSERT OR IGNORE INTO papers_archivo (clave, doi, titulo, revista, fecha, dia, lugares, autores, n_autores, licencia, landing, creado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(c.clave, c.doi || null, recorta(c.titulo, 400), c.revista || null, c.fecha || null, dia, JSON.stringify(c.lugares), JSON.stringify(c.autores.slice(0, 6)), c.n_autores, c.licencia || null, c.landing || null, ahora));
+    for (const l of c.lugares) sts.push(env.DB.prepare("INSERT OR IGNORE INTO papers_lugar (lugar, clave, dia) VALUES (?, ?, ?)").bind(slug(l), c.clave, dia));
+  }
+  for (let i = 0; i < sts.length; i += 80) await env.DB.batch(sts.slice(i, i + 80));
+}
+
+// ── 3 · Escoger los 100 del día, en orden de importancia ────────────────────
+const SIS1 = "Eres el editor científico de un periódico. Te paso papers recién publicados (número|revista|título). Escoge los que pueden tener MÁS repercusión: descubrimientos, avances que cambian un campo, primeras veces, récords, resultados con aplicaciones grandes en salud, energía, computación, materiales, clima o el entendimiento del universo. Pesa la revista (Nature, Science, Cell, Lancet, NEJM, JAMA y sus familias, PRL, JACS, PNAS, etc.). Deja fuera revisiones, encuestas, comentarios, métodos menores y estudios incrementales. Contesta JSON {\"ids\":[números]}.";
+const SIS2 = `Eres el editor científico de un periódico en español. Califica CADA paper de 0 a 100 por su repercusión probable (qué tanto cambia su campo o la vida de la gente), con esta escala: 90-100 cambia un campo o es histórico; 75-89 avance importante en una revista de primer nivel; 60-74 resultado sólido y relevante; 40-59 útil pero acotado; menos de 40 incremental. No regales puntos: la escala es la misma para todas las tandas.
+Para cada uno da: "i" (su número), "puntos", "titulo" (en español claro, fiel, sin exagerar; máximo 120 caracteres), "area" (una de: ${AREAS.join(", ")}) y "porque" (una o dos frases concretas, con el dato clave, de por qué importa; sin adjetivos inflados).
+Contesta JSON {"papers":[{"i":0,"puntos":0,"titulo":"…","area":"…","porque":"…"}]} con TODOS los papers que te paso.`;
+
 async function elegir(env, dia) {
   const ya = new Set((await env.DB.prepare("SELECT openalex, doi FROM papers WHERE dia >= ?").bind(sumaDias(dia, -30)).all()).results.flatMap((x) => [x.openalex, x.doi && x.doi.toLowerCase()]));
   const todos = (await desdeOpenAlex(env, dia)) || (await desdeCrossref(env, dia));
   const cand = todos.filter((c) => !NO_ES.test(c.titulo) && !ya.has(c.clave) && !(c.doi && ya.has(c.doi.toLowerCase())));
-  if (cand.length < POR_DIA) { console.warn("papers: pocos candidatos", cand.length); return false; }
-  // Primera vuelta: solo por revista y título, el editor deja los 40 con más repercusión
-  const SIS1 = "Eres el editor científico de un periódico. Te paso papers recién publicados (número|revista|título). Escoge los que pueden tener MÁS repercusión: descubrimientos, avances que cambian un campo, primeras veces, récords, resultados con aplicaciones grandes en salud, energía, computación, materiales o el entendimiento del universo. Pesa la revista (Nature, Science, Cell, Lancet, NEJM y sus familias, PRL, JACS, etc.). Deja fuera revisiones, encuestas, comentarios, métodos menores y estudios incrementales. Contesta JSON {\"ids\":[números]}.";
-  const elegidos = new Set();
-  for (let k = 0; k < cand.length; k += 900) {
-    const tanda = cand.slice(k, k + 900);
-    const r = await pedirJSON(env, SIS1, `Escoge hasta ${Math.min(40, Math.ceil(40 * tanda.length / cand.length) + 8)}:\n` + tanda.map((c, i) => `${k + i}|${recorta(c.revista, 60)}|${recorta(c.titulo, 220)}`).join("\n"), { tokens: 700, ms: 120000 });
-    for (const n of r?.ids || []) if (Number.isInteger(n) && cand[n]) elegidos.add(n);
-  }
-  if (elegidos.size < POR_DIA) { console.warn("papers: el editor dejó", elegidos.size); return false; }
-  // Segunda vuelta: con su resumen y quién lo firma, los 10 finales en orden
-  const info = [...elegidos].slice(0, 50).map((n) => cand[n]);
-  const SIS2 = "Eres el editor científico de un periódico en español. De estos papers escoge los " + POR_DIA + " MÁS importantes del día por su repercusión probable (qué tanto cambian su campo o la vida de la gente), en orden del más al menos importante. Si dos pesan parecido, prefiere variedad de áreas. Para cada uno da: \"i\" (su número), \"titulo\" (el título en español claro, fiel, sin exagerar; máximo 120 caracteres), \"area\" (una de: " + AREAS.join(", ") + ") y \"porque\" (una o dos frases concretas, con el dato clave, de por qué importa; sin adjetivos inflados). Contesta JSON {\"papers\":[{\"i\":0,\"titulo\":\"…\",\"area\":\"…\",\"porque\":\"…\"}]}.";
-  const txt = info.map((c, i) => `#${i} · ${c.revista} · firman: ${c.lugares.join(", ")}\nTÍTULO: ${recorta(c.titulo, 260)}\nRESUMEN: ${recorta(c.resumen, 1300) || "(sin resumen)"}`).join("\n\n");
-  const r2 = await pedirJSON(env, SIS2, txt, { tokens: 3000, ms: 150000 });
-  const finales = (r2?.papers || []).filter((x) => Number.isInteger(x.i) && info[x.i]).slice(0, POR_DIA);
-  if (finales.length < 5) { console.warn("papers: finales", finales.length); return false; }
-  const ahora = Date.now(), usados = new Set();
-  let orden = 0;
-  for (const f of finales) {
-    const c = info[f.i]; if (usados.has(f.i)) continue; usados.add(f.i);
+  await archivar(env, dia, todos.filter((c) => !NO_ES.test(c.titulo))).catch((e) => console.warn("papers: archivo", e?.message || e));
+  if (cand.length < 30) { console.warn("papers: pocos candidatos", cand.length); return false; }
+  const esMx = (c) => c.lugares.some((l) => DE_MEXICO.has(l));
+  // Primera vuelta: por revista y título, el editor deja ~300 (los de México pasan directo a la segunda)
+  const pasan = new Set(cand.map((c, i) => (esMx(c) ? i : -1)).filter((i) => i >= 0).slice(0, 60));
+  const tandas = [];
+  for (let k = 0; k < cand.length; k += 400) tandas.push(k);
+  await Promise.all(tandas.map(async (k) => {
+    const tanda = cand.slice(k, k + 400);
+    const r = await pedirJSON(env, SIS1, `Escoge hasta ${Math.ceil(300 * tanda.length / cand.length) + 10}:\n` + tanda.map((c, i) => `${k + i}|${recorta(c.revista, 60)}|${recorta(c.titulo, 200)}`).join("\n"), { tokens: 1500, ms: 150000 });
+    for (const n of r?.ids || []) if (Number.isInteger(n) && cand[n]) pasan.add(n);
+  }));
+  if (pasan.size < 30) { console.warn("papers: el editor dejó", pasan.size); return false; }
+  // Segunda vuelta: con su resumen y quién lo firma, cada uno con su calificación (en tandas de 40, a la vez)
+  const lista = [...pasan], calif = new Map();
+  const grupos = []; for (let k = 0; k < lista.length; k += 40) grupos.push(lista.slice(k, k + 40));
+  await Promise.all(grupos.map(async (g) => {
+    const txt = g.map((n, i) => { const c = cand[n]; return `#${i} · ${c.revista} · firman: ${c.lugares.join(", ")}\nTÍTULO: ${recorta(c.titulo, 240)}\nRESUMEN: ${recorta(c.resumen, 1100)}`; }).join("\n\n");
+    const r = await pedirJSON(env, SIS2, txt, { tokens: 7000, ms: 180000 });
+    for (const x of r?.papers || []) if (Number.isInteger(x.i) && g[x.i] !== undefined && Number.isFinite(Number(x.puntos))) calif.set(g[x.i], { ...x, puntos: Math.max(0, Math.min(100, Math.round(Number(x.puntos)))) });
+  }));
+  if (calif.size < 20) { console.warn("papers: calificados", calif.size); return false; }
+  const orden = [...calif.entries()].sort((a, b) => b[1].puntos - a[1].puntos);
+  let top = orden.slice(0, POR_DIA);
+  // México: si hay papers que valgan la pena, entran al menos MEXICO_MIN (en su lugar por puntos)
+  const mx = orden.filter(([n, x]) => esMx(cand[n]) && x.puntos >= 35).slice(0, MEXICO_MIN);
+  for (const m of mx) if (!top.some(([n]) => n === m[0])) { const quita = top.map(([n], i) => [n, i]).reverse().find(([n]) => !esMx(cand[n])); if (quita) top.splice(quita[1], 1, m); }
+  top.sort((a, b) => b[1].puntos - a[1].puntos);
+  const ahora = Date.now(), sts = [];
+  top.forEach(([n, f], i) => {
+    const c = cand[n];
     const titulo = recorta(f.titulo || c.titulo, 140);
-    const huella = slug(c.clave).replace(/-/g, "").slice(-5);
-    const id = (slug(titulo).slice(0, 72).replace(/-[^-]*$/, "") || "paper") + "-" + huella;
-    await env.DB.prepare(`INSERT OR IGNORE INTO papers (id, openalex, doi, dia, orden, titulo_orig, titulo, revista, fecha, area, autores, n_autores, lugares, otros, resumen_orig, licencia, landing, pdf, porque, estado, creado)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'elegido', ?)`).bind(
-      id, c.clave, c.doi || null, dia, ++orden, recorta(c.titulo, 400), titulo, c.revista || null, c.fecha || null, AREAS.includes(f.area) ? f.area : (c.area || null),
+    const id = (slug(titulo).slice(0, 72).replace(/-[^-]*$/, "") || "paper") + "-" + slug(c.clave).replace(/-/g, "").slice(-5);
+    sts.push(env.DB.prepare(`INSERT OR IGNORE INTO papers (id, openalex, doi, dia, orden, puntos, mexico, titulo_orig, titulo, revista, fecha, area, autores, n_autores, lugares, otros, resumen_orig, licencia, landing, pdf, porque, estado, creado)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'elegido', ?)`).bind(
+      id, c.clave, c.doi || null, dia, i + 1, f.puntos, esMx(c) ? 1 : 0, recorta(c.titulo, 400), titulo, c.revista || null, c.fecha || null, AREAS.includes(f.area) ? f.area : (c.area || null),
       JSON.stringify(c.autores), c.n_autores, JSON.stringify(c.lugares), c.otros, recorta(c.resumen, 6000) || null,
-      c.licencia || null, c.landing || null, c.pdf || null, recorta(f.porque, 400), ahora).run();
-  }
-  await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, revisados, elegidos, estado, creado) VALUES (?, ?, ?, 'listo', ?)").bind(dia, cand.length, orden, ahora).run();
+      c.licencia || null, c.landing || null, c.pdf || null, recorta(f.porque, 400), ahora));
+    sts.push(env.DB.prepare("UPDATE papers_archivo SET paper = ? WHERE clave = ?").bind(id, c.clave));
+  });
+  for (const [n, f] of calif) sts.push(env.DB.prepare("UPDATE papers_archivo SET puntos = ? WHERE clave = ?").bind(f.puntos, cand[n].clave));
+  for (let i = 0; i < sts.length; i += 80) await env.DB.batch(sts.slice(i, i + 80));
+  await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, revisados, elegidos, estado, creado) VALUES (?, ?, ?, 'listo', ?)").bind(dia, todos.length, top.length, ahora).run();
   return true;
 }
 
-// ── 2 · Leer el paper (solo lo que está abierto) y explicarlo a fondo ──────
-// Sigue las redirecciones guardando las cookies que pone cada sitio (algunas revistas mandan a una página que solo pone
-// una cookie y regresa); el agente siempre dice quién es.
+// ── 4 · Leer el paper: solo lo que está abierto ─────────────────────────────
+// Sigue las redirecciones guardando las cookies que pone cada sitio; el agente siempre dice quién es.
+// Si una revista muestra un control anti-bots, ahí se queda: no se brinca.
 export async function bajar(u, ms, tope) {
   try {
     const fin = AbortSignal.timeout(ms), galletas = new Map();
@@ -181,24 +253,18 @@ export async function bajar(u, ms, tope) {
 const limpio = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/\s+/g, " ").trim();
 const FIN = /^(references?|bibliography|literature cited|acknowledg(e)?ments?|author contributions?|competing interests?|data availability|code availability|ethics declarations?|additional information|supplementary (information|materials?))$/i;
 export function articuloDe(html) {
+  if (/<title>\s*Client Challenge|just a moment|captcha/i.test(html.slice(0, 4000))) return "";
   let h = html.replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|iframe)\b[\s\S]*?<\/\1>/gi, " ");
   const art = h.match(/<article\b[\s\S]*<\/article>/i) || h.match(/<main\b[\s\S]*<\/main>/i);
   if (art && art[0].length > 4000) h = art[0];
-  const partes = []; let largo = 0;
+  const out = []; let largo = 0;
   for (const m of h.matchAll(/<(h[1-4]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     const t = limpio(m[2]); if (!t) continue;
-    if (/^h/i.test(m[1])) { if (FIN.test(t)) break; if (t.length < 140) partes.push("## " + t); continue; }
+    if (/^h/i.test(m[1])) { if (FIN.test(t)) break; if (t.length < 140) out.push("## " + t); continue; }
     if (t.length < 60 || /cookies|subscribe|sign in|log in|rights and permissions|reprints and permissions/i.test(t)) continue;
-    partes.push(t); largo += t.length; if (largo > 140000) break;
+    out.push(t); largo += t.length; if (largo > 140000) break;
   }
-  return partes.join("\n\n");
-}
-export function figuraDe(html, base) {
-  const m = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']/i);
-  let u = m?.[1] || "";
-  if (!/fig|figure|_html\.(png|jpe?g)|gr\d|graphical/i.test(u)) { const f = html.match(/<img[^>]+src=["']([^"']*(?:Fig\d|fig\d|figure[-_]?\d|gr1)[^"']*)["']/i); u = f?.[1] || ""; }
-  if (!u) return "";
-  try { return new URL(u.replace(/&amp;/g, "&"), base).href; } catch { return ""; }
+  return out.join("\n\n");
 }
 async function textoDePdf(env, b) {
   try {
@@ -206,16 +272,17 @@ async function textoDePdf(env, b) {
     const x = Array.isArray(r) ? r[0] : r;
     if (x?.format === "error") return "";
     let t = String(x?.data || "").replace(/!\[[^\]]*\]\([^)]*\)/g, " ");
-    const corte = t.search(/\n#+\s*(references|bibliography|acknowledg(e)?ments?)\s*\n/i); if (corte > 4000) t = t.slice(0, corte);
+    const corte = t.search(/\n#*\s*(references|bibliography|acknowledg(e)?ments?)\s*\n/i); if (corte > 4000) t = t.slice(0, corte);
     return t.replace(/\n{3,}/g, "\n\n").trim().slice(0, 160000);
   } catch (e) { console.warn("papers: pdf", String(e?.message || e).slice(0, 160)); return ""; }
 }
-// PubMed Central (biblioteca abierta de los NIH): el texto completo en JATS, con su licencia y sus figuras.
-// Europe PMC dice si el DOI está ahí y abierto; PMC entrega el texto por su servicio OAI.
+const esPdf = (r) => r && (/pdf/.test(r.tipo) || new Uint8Array(r.b.slice(0, 5)).join() === "37,80,68,70,45");
+// · PubMed Central (biblioteca abierta de los NIH): texto completo en JATS, con su licencia y sus figuras
 const desJats = (x) => x.replace(/<(table-wrap|fig|disp-formula|supplementary-material|ref-list|fn-group)\b[\s\S]*?<\/\1>/g, " ")
   .replace(/<title>([\s\S]*?)<\/title>/g, (_, t) => "\n\n## " + limpio(t) + "\n\n").replace(/<\/p>/g, "\n\n").replace(/<[^>]+>/g, "")
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
   .replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*(\n\s*)+/g, "\n\n").trim();
+const deSpringer = (doi) => /^10\.(1038|1007|1186)\//.test(doi || "");
 export async function desdePMC(doi) {
   if (!doi) return null;
   const j = await pedir(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('DOI:"' + doi + '"')}&format=json&resultType=core&pageSize=1`, 20000);
@@ -227,35 +294,66 @@ export async function desdePMC(doi) {
   const xml = new TextDecoder().decode(r.b), cuerpo = xml.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1] || "";
   const lic = licenciaDe([...xml.matchAll(/creativecommons\.org\/(?:licenses\/[a-z-]+\/[\d.]+|publicdomain\/zero\/[\d.]+)\/?/gi)].map((m) => ({ URL: "https://" + m[0] + (m[0].endsWith("/") ? "" : "/") })))
     || ({ "cc by": "cc-by", "cc by-sa": "cc-by-sa", "cc0": "cc0" })[String(x.license || "").toLowerCase()] || "";
-  let figura = "";
-  const href = xml.match(/<fig\b[\s\S]*?<graphic[^>]*xlink:href="([^"]+)"/)?.[1];
-  if (href && traducible(lic)) {
-    const pag = /^10\.(1038|1007|1186)\//.test(doi) ? null : await bajar(`https://pmc.ncbi.nlm.nih.gov/articles/PMC${num}/`, 20000, 6_000_000);
-    const base = href.replace(/\.[a-z]+$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // Springer Nature (Nature, Nature Communications, BMC…): su servidor de imágenes da la figura con el DOI y el nombre del archivo
-    if (/^10\.(1038|1007|1186)\//.test(doi)) figura = `https://media.springernature.com/lw1200/springer-static/image/art%3A${encodeURIComponent(doi)}/MediaObjects/${href.replace(/\.[a-z]+$/i, "")}.png`;
-    else if (pag) figura = new TextDecoder().decode(pag.b).match(new RegExp(`https://cdn\\.ncbi\\.nlm\\.nih\\.gov/pmc/blobs/[^"'\\s]*${base}\\.(?:jpg|jpeg|png|webp|gif)`, "i"))?.[0] || "";
+  // Las figuras (solo si la licencia deja publicarlas): en alta calidad para poder hacer zoom
+  const figuras = [];
+  if (traducible(lic)) {
+    const figs = [...xml.matchAll(/<fig\b[\s\S]*?<\/fig>/g)].slice(0, 6).map((m) => ({ n: limpio(m[0].match(/<label>([\s\S]*?)<\/label>/)?.[1] || ""), pie: recorta(limpio(m[0].match(/<caption>([\s\S]*?)<\/caption>/)?.[1] || ""), 600), href: m[0].match(/xlink:href="([^"]+)"/)?.[1] || "" })).filter((f) => f.href);
+    let pag = "";
+    if (figs.length && !deSpringer(doi)) pag = new TextDecoder().decode((await bajar(`https://pmc.ncbi.nlm.nih.gov/articles/PMC${num}/`, 20000, 6_000_000))?.b || new ArrayBuffer(0));
+    for (const f of figs) {
+      const base = f.href.replace(/\.[a-z]+$/i, "");
+      const url = deSpringer(doi) ? `https://media.springernature.com/full/springer-static/image/art%3A${encodeURIComponent(doi)}/MediaObjects/${base}.png`
+        : pag.match(new RegExp(`https://cdn\\.ncbi\\.nlm\\.nih\\.gov/pmc/blobs/[^"'\\s]*${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.(?:jpg|jpeg|png|webp|gif)`, "i"))?.[0] || "";
+      if (url) figuras.push({ n: f.n, pie: f.pie, url });
+    }
   }
-  return { texto: util(desJats(cuerpo)), licencia: lic, figura };
+  return { texto: util(desJats(cuerpo)), licencia: lic, figuras, fuente: "PubMed Central" };
 }
-// El texto completo, de la versión abierta que se pueda leer: PMC, la página de la revista o su PDF abierto
+// · arXiv (física, matemáticas, computación): el preprint, buscado por su título. Se lee para entenderlo; su versión
+//   completa solo se publica reescrita si el preprint tiene licencia abierta.
+const palabras = (s) => slug(s).split("-").filter((w) => w.length > 3);
+async function desdeArxiv(env, titulo) {
+  const ps = palabras(titulo).slice(0, 8); if (ps.length < 3) return null;
+  await espera(Math.random() * 6000);   // arXiv pide no hacer muchas consultas juntas
+  const xml = await pedir(`https://export.arxiv.org/api/query?search_query=${ps.map((w) => "ti:" + w).join("+AND+")}&max_results=3`, 20000, "texto");
+  if (!xml) return null;
+  const objetivo = new Set(palabras(titulo));
+  let mejor = null, nota = 0;
+  for (const e of xml.split("<entry>").slice(1)) {
+    const id = e.match(/<id>https?:\/\/arxiv\.org\/abs\/([^<]+?)(v\d+)?<\/id>/)?.[1]; const t = sinEtiquetas(e.match(/<title>([\s\S]*?)<\/title>/)?.[1] || "");
+    if (!id) continue;
+    const ws = palabras(t), comun = ws.filter((w) => objetivo.has(w)).length / Math.max(objetivo.size, ws.length);
+    if (comun > nota) { nota = comun; mejor = id; }
+  }
+  if (!mejor || nota < 0.7) return null;
+  await espera(3000);
+  const oai = await pedir(`https://export.arxiv.org/oai2?verb=GetRecord&identifier=oai:arXiv.org:${mejor}&metadataPrefix=arXiv`, 20000, "texto");
+  const lic = licenciaDe([{ URL: (oai || "").match(/<license>([^<]+)<\/license>/)?.[1] || "" }]);
+  await espera(3000);
+  const r = await bajar(`https://export.arxiv.org/pdf/${mejor}`, 30000, 30_000_000);
+  if (!esPdf(r)) return null;
+  return { texto: util(await textoDePdf(env, r.b)), licencia: lic, figuras: [], fuente: "arXiv (" + mejor + ")" };
+}
+// El texto, de la versión abierta que se pueda leer. «libre» dice si además se puede publicar reescrito completo.
 async function textoCompleto(env, p) {
-  const pmc = await desdePMC(p.doi).catch((e) => { console.warn("papers: pmc", e?.message || e); return null; });
-  if (pmc && pmc.texto.length >= 6000 && traducible(pmc.licencia)) return pmc;
-  let texto = "", figura = "";
+  const tras = (x) => (x && x.texto.length >= 6000 ? { ...x, libre: traducible(x.licencia) } : null);
+  const pmc = tras(await desdePMC(p.doi).catch(() => null));
+  if (pmc) return pmc;
   if (p.licencia && p.landing) {
     const r = await bajar(p.landing, 15000, 6_000_000);
-    if (r && /html/.test(r.tipo)) { const html = new TextDecoder().decode(r.b); texto = util(articuloDe(html)); figura = figuraDe(html, r.url); }
+    if (r && /html/.test(r.tipo)) { const x = tras({ texto: util(articuloDe(new TextDecoder().decode(r.b))), licencia: p.licencia, figuras: [], fuente: "la revista" }); if (x) return x; }
   }
-  if (texto.length < 6000 && p.pdf) {
+  if (p.pdf) {
     const r = await bajar(p.pdf, 25000, 25_000_000);
-    if (r && (/pdf/.test(r.tipo) || new Uint8Array(r.b.slice(0, 5)).join() === "37,80,68,70,45")) { const t = util(await textoDePdf(env, r.b)); if (t.length > texto.length) texto = t; }
+    if (esPdf(r)) { const x = tras({ texto: util(await textoDePdf(env, r.b)), licencia: p.licencia, figuras: [], fuente: "el PDF abierto de la revista" }); if (x) return x; }
   }
-  // Solo cuenta como paper completo si trae texto de verdad (no el resumen con la lista de autores de la página de la revista)
-  return { texto: texto.length >= 6000 ? texto : "", figura, licencia: p.licencia };
+  if (/Física|Astronomía|Matemáticas|Computación|Ingeniería|Energía/.test(p.area || "") || !p.area) {
+    const ax = await desdeArxiv(env, p.titulo_orig).catch(() => null);
+    if (ax && ax.texto.length >= 6000) return { ...ax, libre: traducible(ax.licencia) };
+  }
+  return { texto: "", licencia: p.licencia, figuras: [], fuente: "", libre: false };
 }
-// En partes de ~5,000 letras (con 9,000 la respuesta se cortaba), cortando entre párrafos (la misma regla siempre: se traduce parte por parte)
-// Se brincan las listas de autores y afiliaciones (en física de partículas son miles de nombres), los bloques largos se
+// En partes de ~5,000 letras (con 9,000 la respuesta se cortaba): se brincan las listas de autores, los bloques largos se
 // parten por oraciones y el total tiene tope (~60,000 letras, unas 12 partes).
 const esListaDeNombres = (p) => p.length > 1500 && (p.match(/,/g) || []).length / p.length > 0.03 && (p.match(/\d/g) || []).length / p.length > 0.05;
 const util = (t) => partes(t || "").join("\n\n");
@@ -279,74 +377,110 @@ export function partes(texto) {
   return out;
 }
 
-const SIS_EXPLICA = `Eres un divulgador científico de primer nivel que escribe en español de México para lectores inteligentes que no son del campo. Te paso un paper (título, revista, resumen y, si hay, el texto). Escribe una lectura DENSA y exacta: cifras, métodos y resultados concretos; cero relleno y cero exageración; si algo no está en el paper, no lo inventes.
+// ── 5 · Reinterpretarlo ─────────────────────────────────────────────────────
+const SIS_REINTERPRETA = `Eres un gran divulgador científico que escribe en español de México. Te paso un paper (título, revista, resumen y, si hay, su texto). NO lo traduzcas: REINTERPRÉTALO. Cuenta la misma idea más claro, con frases cortas y un tono cálido, una rayita menos denso que el original pero sin perder rigor: cifras, métodos y resultados concretos. Explica cada término técnico la primera vez que aparece. Cero exageración. Si algo no está en lo que te paso, no lo inventes; si solo tienes el resumen, no supongas detalles que no vienen.
+El largo lo decide el material: si solo hay resumen, de 250 a 450 palabras en total; si hay texto completo, de 700 a 1,300 palabras.
+En cada párrafo marca con **doble asterisco** la idea ancla (una frase o parte de frase; máximo dos por párrafo) para que quien lee la vea dos veces.
 Contesta JSON con:
 "titulo": título en español claro (máx. 120 caracteres),
-"frase": el hallazgo en una sola frase,
-"problema": 2-4 frases: qué no se sabía o qué no se podía hacer,
-"metodo": 3-6 frases: qué hicieron y cómo (datos, muestras, equipo, modelos),
-"hallazgos": 4-8 puntos, cada uno con el dato o la cifra,
-"importa": 2-4 frases: qué cambia y para quién,
-"limites": 2-4 frases: qué falta, qué no demuestra, qué sigue,
-"glosario": 3-6 objetos {"termino","que_es"} con los términos técnicos que usaste,
+"frase": el hallazgo en una sola frase, con su idea ancla en **negritas**,
+"lectura": de 3 a 6 secciones [{"titulo":"…","parrafos":["…"]}] que cuenten la historia: qué problema había, qué hicieron, qué encontraron, qué significa y qué falta (títulos de sección cortos y propios, no genéricos),
+"clave": de 3 a 6 puntos con lo esencial, cada uno con su dato o cifra,
+"glosario": de 3 a 6 objetos {"termino","que_es"},
+"etiquetas": de 1 a 3 de esta lista (usa el slug exacto): ${Object.keys(TEMAS_PAPERS).join(", ")},
+"claves": de 5 a 8 palabras clave en español,
 "area": una de ${AREAS.join(", ")},
-"minutos": minutos de lectura de tu explicación,
-"imagen": un prompt EN INGLÉS para una ilustración editorial del tema (qué se ve, materiales, luz, composición; estilo de ilustración científica limpia; SIN texto, letras ni números en la imagen).`;
+"minutos": minutos de lectura de tu reinterpretación,
+"imagenes": de 1 a 3 objetos {"prompt","pie"}: la primera es la portada (la idea central); agrega una o dos más SOLO si ayudan a entender (el mecanismo, cómo se hizo el experimento, la escala). "prompt" EN INGLÉS describe qué se ve y cómo se explica la idea (objetos, cortes, flechas visuales sin texto, composición); "pie" en español dice qué muestra,
+"figuras": si te paso figuras del paper, para cada una {"n": su número de la lista, "pie": su pie reinterpretado en español (1-2 frases)}.`;
 
-async function explicar(env, p) {
-  const { texto, figura, licencia } = await textoCompleto(env, p);
-  if (licencia && licencia !== p.licencia) { p.licencia = licencia; await env.DB.prepare("UPDATE papers SET licencia = ? WHERE id = ?").bind(licencia, p.id).run(); }
-  const usuario = `TÍTULO: ${p.titulo_orig}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}${p.otros ? ` y ${p.otros} instituciones más` : ""}\nRESUMEN: ${p.resumen_orig || "(sin resumen)"}\n${texto ? "\nTEXTO DEL PAPER (puede venir cortado):\n" + texto.slice(0, 45000) : ""}`;
-  const d = await pedirJSON(env, SIS_EXPLICA, usuario, { tokens: 4000, ms: 150000, temp: 0.3 });
-  if (!d?.frase || !Array.isArray(d.hallazgos)) return false;
+async function reinterpretar(env, p) {
+  const t = await textoCompleto(env, p);
+  if (t.licencia && t.licencia !== p.licencia) p.licencia = t.licencia;
+  const figs = t.libre ? t.figuras : [];
+  const usuario = `TÍTULO: ${p.titulo_orig}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}${p.otros ? ` y ${p.otros} instituciones más` : ""}\nRESUMEN: ${p.resumen_orig || "(sin resumen)"}\n`
+    + (t.texto ? `\nTEXTO DEL PAPER (puede venir cortado):\n${t.texto.slice(0, 45000)}\n` : "")
+    + (figs.length ? `\nFIGURAS DEL PAPER:\n${figs.map((f, i) => `${i}|${f.n}|${f.pie}`).join("\n")}\n` : "");
+  const d = await pedirJSON(env, SIS_REINTERPRETA, usuario, { tokens: 7000, ms: 170000, temp: 0.4 });
+  if (!d?.frase || !Array.isArray(d.lectura) || !d.lectura.length) return false;
+  const imgs = (Array.isArray(d.imagenes) ? d.imagenes : []).filter((x) => x?.prompt).slice(0, 3).map((x) => ({ prompt: recorta(x.prompt, 700), pie: recorta(x.pie, 220) }));
+  const pies = new Map((Array.isArray(d.figuras) ? d.figuras : []).map((f) => [Number(f.n), recorta(f.pie, 400)]));
   const datos = {
-    frase: recorta(d.frase, 400), problema: recorta(d.problema, 1200), metodo: recorta(d.metodo, 1800),
-    hallazgos: d.hallazgos.slice(0, 8).map((x) => recorta(x, 500)).filter(Boolean), importa: recorta(d.importa, 1200), limites: recorta(d.limites, 1200),
+    frase: recorta(d.frase, 420),
+    lectura: d.lectura.slice(0, 6).map((s) => ({ titulo: recorta(s.titulo, 90), parrafos: (Array.isArray(s.parrafos) ? s.parrafos : [s.parrafos]).filter(Boolean).slice(0, 6).map((x) => recorta(x, 1800)) })).filter((s) => s.parrafos.length),
+    clave: (Array.isArray(d.clave) ? d.clave : []).slice(0, 6).map((x) => recorta(x, 400)).filter(Boolean),
     glosario: (Array.isArray(d.glosario) ? d.glosario : []).slice(0, 6).map((g) => ({ t: recorta(g.termino, 60), d: recorta(g.que_es, 300) })).filter((g) => g.t && g.d),
-    minutos: Math.max(2, Math.min(30, Math.round(Number(d.minutos) || 5))), imagen: recorta(d.imagen, 700), figura: traducible(p.licencia) ? figura : "", completo: !!texto,
+    minutos: Math.max(2, Math.min(30, Math.round(Number(d.minutos) || 5))),
+    imagenes: imgs.length ? imgs : [{ prompt: recorta(p.titulo_orig, 300), pie: "" }],
+    completo: !!t.texto, fuente: t.fuente || "",
   };
+  const etiquetas = [...new Set((Array.isArray(d.etiquetas) ? d.etiquetas : []).filter((x) => TEMAS_PAPERS[x]))].slice(0, 3);
+  const claves = [...new Set((Array.isArray(d.claves) ? d.claves : []).map((x) => recorta(x, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
+  const figuras = figs.map((f, i) => ({ n: f.n, url: f.url, pie: pies.get(i) || "" }));
   let trozos = 0;
-  if (texto && traducible(p.licencia)) { await env.FOTOS.put(llaveTexto(p.id), texto); trozos = partes(texto).length; }
-  await env.DB.prepare("UPDATE papers SET datos = ?, titulo = COALESCE(?, titulo), area = ?, trozos = ?, estado = 'explicado', intentos = 0 WHERE id = ?")
-    .bind(JSON.stringify(datos), d.titulo ? recorta(d.titulo, 140) : null, AREAS.includes(d.area) ? d.area : p.area, trozos, p.id).run();
+  if (t.texto && t.libre) { await env.FOTOS.put(llaveTexto(p.id), t.texto); trozos = partes(t.texto).length; }
+  const sts = [env.DB.prepare("UPDATE papers SET datos = ?, titulo = COALESCE(?, titulo), area = ?, etiquetas = ?, claves = ?, figuras = ?, fuente = ?, licencia = ?, trozos = ?, estado = 'explicado', intentos = 0 WHERE id = ?")
+    .bind(JSON.stringify(datos), d.titulo ? recorta(d.titulo, 140) : null, AREAS.includes(d.area) ? d.area : p.area, JSON.stringify(etiquetas), JSON.stringify(claves), JSON.stringify(figuras), t.fuente || null, p.licencia || null, trozos, p.id)];
+  for (const e of etiquetas) sts.push(env.DB.prepare("INSERT OR IGNORE INTO papers_tema (tema, id, dia) VALUES (?, ?, ?)").bind(e, p.id, p.dia));
+  await env.DB.batch(sts);
   return true;
 }
 
-// ── 3 · Su imagen: la figura del paper (si la licencia lo permite) o una hecha con IA a partir del paper ──
+// ── 6 · Sus imágenes: portada con IA (siempre), hasta dos más que explican y, con licencia abierta, sus figuras ──
 const tipoImagen = (b) => { const x = new Uint8Array(b.slice(0, 4)); return x[0] === 0x89 && x[1] === 0x50 ? "image/png" : x[0] === 0xff && x[1] === 0xd8 ? "image/jpeg" : x[0] === 0x52 && x[1] === 0x49 ? "image/webp" : ""; };
+const deBase64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function dibujar(env, modelo, prompt) {
+  try {
+    const form = new FormData();
+    form.append("prompt", prompt + " " + ESTILO);
+    form.append("width", "1280"); form.append("height", "800");
+    const cuerpo = new Response(form);
+    const r = await env.AI.run(modelo, { multipart: { body: cuerpo.body, contentType: cuerpo.headers.get("content-type") } });
+    const img = r?.image || r?.result?.image;
+    if (!img) return null;
+    const b = deBase64(img).buffer;
+    return tipoImagen(b) ? b : null;
+  } catch (e) { console.warn("papers: dibujar", String(e?.message || e).slice(0, 160)); return null; }
+}
+const guardar = (env, llave, b, tipo) => env.FOTOS.put(llave, b, { httpMetadata: { contentType: tipo || tipoImagen(b) || "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
 async function ilustrar(env, p) {
-  const d = JSON.parse(p.datos || "{}");
-  let b = null, tipo = "", imagen = "", credito = "";
-  if (d.figura && traducible(p.licencia)) {
-    const r = await bajar(d.figura, 15000, 8_000_000);
-    if (r && (tipo = tipoImagen(r.b)) && r.b.byteLength > 15000) { b = r.b; imagen = "figura"; credito = `Figura del paper · ${p.revista || "la revista"} · licencia ${String(p.licencia).toUpperCase()}`; }
-  }
-  if (!b && d.imagen) {
-    try { b = await pintar(env, d.imagen + ". Clean editorial scientific illustration, rich detail, soft cinematic light, no text, no letters, no numbers, no labels, no watermark."); } catch (e) { console.warn("papers: pintar", String(e?.message || e).slice(0, 160)); }
-    if (b && (tipo = tipoImagen(b))) { imagen = "ia"; credito = "Imagen ilustrativa hecha con IA a partir del paper; no es una figura del paper."; } else b = null;
-  }
-  if (b) await env.FOTOS.put(llaveImagen(p.id), b, { httpMetadata: { contentType: tipo, cacheControl: "public, max-age=31536000, immutable" } });
-  else if ((p.intentos || 0) < 3) return false;   // se reintenta en la siguiente vuelta; a la tercera se queda sin imagen
-  await env.DB.prepare("UPDATE papers SET imagen = ?, credito = ?, estado = ?, intentos = 0, listo = CASE WHEN ? THEN ? ELSE listo END WHERE id = ?")
-    .bind(imagen || null, credito || null, p.trozos ? "ilustrado" : "listo", p.trozos ? 0 : 1, Date.now(), p.id).run();
+  const d = JSON.parse(p.datos || "{}"), imgs = d.imagenes || [];
+  const portada = await dibujar(env, PORTADA, imgs[0]?.prompt || p.titulo_orig);
+  if (!portada && (p.intentos || 0) < 3) return false;   // se reintenta en la siguiente vuelta; a la tercera se queda sin portada
+  if (portada) await guardar(env, llaveImagen(p.id), portada);
+  // Las que explican y las figuras, a la vez
+  const extras = await Promise.all(imgs.slice(1, 3).map(async (x, k) => { const b = await dibujar(env, DIBUJO, x.prompt); if (b) await guardar(env, llaveImagen(p.id) + "-" + (k + 1), b); return b ? { pie: x.pie } : null; }));
+  const figuras = JSON.parse(p.figuras || "[]");
+  const guardadas = await Promise.all(figuras.map(async (f, k) => {
+    const r = await bajar(f.url, 20000, 15_000_000);
+    if (!r || !tipoImagen(r.b) || r.b.byteLength < 8000) return null;
+    await guardar(env, llaveFigura(p.id, k), r.b);
+    return { k, n: f.n, pie: f.pie };
+  }));
+  const hechas = extras.map((x, k) => (x ? { k: k + 1, pie: x.pie } : null)).filter(Boolean);
+  await env.DB.prepare("UPDATE papers SET imagen = ?, imagenes = ?, figuras = ?, credito = ?, estado = ?, intentos = 0, listo = CASE WHEN ? THEN ? ELSE listo END WHERE id = ?")
+    .bind(portada ? "ia" : null, JSON.stringify(hechas), JSON.stringify(guardadas.filter(Boolean)), "Ilustraciones hechas por Noticias con IA a partir del paper; no son figuras del paper.",
+      p.trozos ? "ilustrado" : "listo", p.trozos ? 0 : 1, Date.now(), p.id).run();
+  if (AUDIO_PAPERS) await vozPaper(env, { ...p, datos: p.datos }).catch(() => {});
   return true;
 }
 
-// ── 4 · La traducción completa, parte por parte (solo licencias abiertas) ──
-const SIS_TRADUCE = `Eres traductor científico al español de México. Traduce TODO el texto que te paso, fiel y completo: no resumas, no omitas, no agregues. Conserva cifras, unidades, símbolos, fórmulas (en texto), nombres propios, nombres de genes, proteínas, especies y siglas, y las citas como [12]. Las líneas que empiezan con "## " son títulos de sección: tradúcelos como títulos. Quita la basura que deja la conversión del PDF (números de línea, encabezados o pies de página que se repiten, palabras partidas con guion). Contesta JSON {"bloques":[{"t":"h" o "p","x":"…"}]}, un bloque por título o párrafo, en el orden del original.`;
-async function traducir(env, p) {
+// ── 7 · El paper completo reescrito en español, parte por parte (solo licencias abiertas) ──
+const SIS_REESCRIBE = `Eres un divulgador científico que escribe en español de México. Te paso una parte de un paper con licencia abierta. REESCRÍBELA en español claro (no es traducción literal): frases más cortas, una rayita menos densa, explicando en pocas palabras los términos técnicos, pero SIN perder ningún dato, cifra, unidad, método, resultado ni matiz, y sin agregar nada que no esté. Conserva los nombres propios, de genes, proteínas, especies y siglas, y las citas como [12]. Las líneas que empiezan con "## " son títulos de sección: reescríbelos como títulos. Quita la basura de conversión (números de línea, encabezados repetidos, palabras partidas con guion). En cada párrafo marca con **doble asterisco** la idea ancla (máximo dos por párrafo).
+Contesta JSON {"bloques":[{"t":"h" o "p","x":"…"}]}, un bloque por título o párrafo, en el orden del original.`;
+async function reescribir(env, p) {
   const o = await env.FOTOS.get(llaveTexto(p.id)).catch(() => null);
   if (!o) { await env.DB.prepare("UPDATE papers SET estado = 'listo', listo = ? WHERE id = ?").bind(Date.now(), p.id).run(); return true; }
   const lista = partes(await o.text());
   // Tres partes a la vez; se guardan en orden y solo hasta la primera que falle
   const tanda = lista.slice(p.hecho, p.hecho + 3);
-  const hechas = await Promise.all(tanda.map((trozo) => pedirJSON(env, SIS_TRADUCE, trozo, { tokens: 8000, ms: 150000, temp: 0.1 })
+  const hechas = await Promise.all(tanda.map((trozo) => pedirJSON(env, SIS_REESCRIBE, trozo, { tokens: 8000, ms: 150000, temp: 0.2 })
     .then((r) => (r?.bloques || []).filter((b) => b && b.x).map((b) => ({ t: b.t === "h" ? "h" : "p", x: String(b.x).slice(0, 6000) }))).catch(() => [])));
   let bloques = [], n = 0;
   for (const b of hechas) { if (!b.length) break; bloques = bloques.concat(b); n++; }
   if (!n && tanda.length) {
     if ((p.intentos || 0) < 2) return false;
-    bloques = [{ t: "p", x: "[Esta parte no se pudo traducir; está en el original.]" }]; n = 1;
+    bloques = [{ t: "p", x: "[Esta parte no se pudo reescribir; está en el original.]" }]; n = 1;
   }
   const antes = JSON.parse(p.traduccion || "[]"), hecho = p.hecho + Math.max(n, tanda.length ? 0 : 1), fin = hecho >= lista.length;
   await env.DB.prepare("UPDATE papers SET traduccion = ?, hecho = ?, trozos = ?, intentos = 0, estado = ?, listo = CASE WHEN ? THEN ? ELSE listo END WHERE id = ?")
@@ -354,34 +488,59 @@ async function traducir(env, p) {
   return true;
 }
 
-// ── El reloj: cada cinco minutos avanza lo que falte (la edición sale a partir de las 6 de la mañana de México) ──
-export async function papersAlDia(env0, segundos = 210) {
+// ── 8 · El audio: hecho, pero apagado (AUDIO_PAPERS) ────────────────────────
+const sinMarcas = (s) => String(s || "").replace(/\*\*/g, "");
+export async function vozPaper(env, p) {
+  if (!AUDIO_PAPERS) return null;
+  const d = JSON.parse(p.datos || "{}");
+  const texto = [p.titulo, sinMarcas(d.frase), ...(d.lectura || []).flatMap((s) => [s.titulo, ...s.parrafos.map(sinMarcas)])].filter(Boolean).join(". ").slice(0, 9000);
+  const r = await env.AI.run("@cf/myshell-ai/melotts", { prompt: texto, lang: "es" });
+  if (!r?.audio) return null;
+  await env.FOTOS.put(llaveVoz(p.id), deBase64(r.audio), { httpMetadata: { contentType: "audio/mpeg", cacheControl: "public, max-age=31536000, immutable" } });
+  return true;
+}
+
+// ── El reloj: cada cinco minutos avanza lo que falte. La edición se prepara desde las 4 y se publica a las 6 (México) ──
+const A_LA_VEZ = 8;
+export async function papersAlDia(env0, segundos = 240) {
   const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto });
   const t0 = Date.now(), hay = () => Date.now() - t0 < segundos * 1000;
   let hechos = 0;
   try {
-    const dia = diaMx(), hora = new Date(Date.now() - 6 * 3600e3).getUTCHours();
-    if (hora >= 6) {
+    const dia = diaMx();
+    if (horaMx() >= HORA_PREPARA) {
       const ed = await env.DB.prepare("SELECT estado, creado FROM papers_dias WHERE dia = ?").bind(dia).first();
       if (!ed || (ed.estado === "fallo" && Date.now() - ed.creado > 30 * 60e3)) {
+        // Se aparta el día para que dos vueltas del reloj no escojan a la vez
+        await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, estado, creado) VALUES (?, 'escogiendo', ?)").bind(dia, Date.now()).run();
         const ok = await elegir(env, dia).catch((e) => { console.error("papers: elegir", e?.message || e); return false; });
         if (!ok) await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, estado, creado) VALUES (?, 'fallo', ?)").bind(dia, Date.now()).run();
+      } else if (ed.estado === "escogiendo" && Date.now() - ed.creado > 20 * 60e3) {
+        await env.DB.prepare("UPDATE papers_dias SET estado = 'fallo' WHERE dia = ?").bind(dia).run();   // se quedó a medias: se reintenta
       }
     }
-    const vistos = new Set();   // en una vuelta, cada paper se intenta una vez
+    const vistos = new Set();
     while (hay()) {
-      const p = (await env.DB.prepare("SELECT * FROM papers WHERE estado <> 'listo' AND intentos < 6 ORDER BY estado = 'ilustrado', dia DESC, orden LIMIT 30").all()).results.find((x) => !vistos.has(x.id));
-      if (!p) break;
-      vistos.add(p.id);
-      // Candado: si otra vuelta del reloj ya lo está trabajando, se brinca
-      const ahora = Date.now();
-      const toma = await env.DB.prepare("UPDATE papers SET tomado = ? WHERE id = ? AND tomado < ?").bind(ahora, p.id, ahora - 8 * 60e3).run();
-      if (!toma.meta?.changes) continue;
-      let ok = false;
-      try { ok = p.estado === "elegido" ? await explicar(env, p) : p.estado === "explicado" ? await ilustrar(env, p) : await traducir(env, p); }
-      catch (e) { console.error("papers:", p.id, p.estado, e?.message || e); }
-      await env.DB.prepare("UPDATE papers SET tomado = 0" + (ok ? "" : ", intentos = intentos + 1") + " WHERE id = ?").bind(p.id).run();
-      if (ok) { hechos++; if (p.estado === "ilustrado") vistos.delete(p.id); }   // la traducción sigue mientras haya tiempo
+      const pend = (await env.DB.prepare(`SELECT * FROM papers WHERE estado <> 'listo' AND intentos < 6 AND tomado < ?
+        ORDER BY CASE estado WHEN 'explicado' THEN 0 WHEN 'elegido' THEN 1 ELSE 2 END, dia DESC, orden LIMIT 40`).bind(Date.now() - 8 * 60e3).all()).results.filter((x) => !vistos.has(x.id));
+      if (!pend.length) break;
+      // Candado: cada paper lo toma una sola vuelta del reloj
+      const mios = [];
+      for (const p of pend) {
+        if (mios.length >= A_LA_VEZ) break;
+        vistos.add(p.id);
+        const ahora = Date.now();
+        const toma = await env.DB.prepare("UPDATE papers SET tomado = ? WHERE id = ? AND tomado < ?").bind(ahora, p.id, ahora - 8 * 60e3).run();
+        if (toma.meta?.changes) mios.push(p);
+      }
+      if (!mios.length) break;
+      await Promise.all(mios.map(async (p) => {
+        let ok = false;
+        try { ok = p.estado === "elegido" ? await reinterpretar(env, p) : p.estado === "explicado" ? await ilustrar(env, p) : await reescribir(env, p); }
+        catch (e) { console.error("papers:", p.id, p.estado, e?.message || e); }
+        await env.DB.prepare("UPDATE papers SET tomado = 0" + (ok ? "" : ", intentos = intentos + 1") + " WHERE id = ?").bind(p.id).run();
+        if (ok) { hechos++; vistos.delete(p.id); }   // si salió bien, puede seguir con su siguiente paso en esta misma vuelta
+      }));
     }
   } finally {
     if (gasto.llamadas) await env0.DB.prepare(`INSERT INTO gasto_etiquetas (dia, notas, llamadas, entrada, cache, salida, usd) VALUES ('papers ' || date('now', '-6 hours'), ?, ?, ?, ?, ?, ?)
