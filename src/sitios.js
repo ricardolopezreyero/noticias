@@ -8,7 +8,7 @@ import { FIRMA_SQL, idValido, esPersona } from "./reporteros.js";
 import { COLOR_TEMA } from "./tarjeta.js";
 import { ETIQUETAS } from "./etiquetas.js";
 import { SECTOR_SLUG } from "./capital.js";
-import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, TEMAS_PAPERS, AREAS, diaMx, horaMx, HORA_EDICION, AUDIO_PAPERS, llaveImagen, llaveVoz } from "./papers.js";
+import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, autorSlug, TEMAS_PAPERS, AREAS, diaMx, horaMx, HORA_EDICION, AUDIO_PAPERS, llaveImagen, llaveVoz } from "./papers.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -101,7 +101,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=28">
-<link rel="stylesheet" href="/medios.css?v=17">
+<link rel="stylesheet" href="/medios.css?v=18">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -530,7 +530,8 @@ export async function mapaDelSitio(env, url) {
   }
   if (p === "/sitemap-papers.xml") {
     const r = await db.prepare("SELECT id, listo, creado FROM papers WHERE estado <> 'elegido' AND dia <= ? ORDER BY dia DESC, orden LIMIT 20000").bind(visibleHasta()).all().then((x) => x.results).catch(() => []);
-    const fijas = ["/papers", "/papers/mexico", "/papers/lugares", "/papers/temas", "/papers/archivo", ...LUGARES.map((l) => "/papers/lugares/" + lugarSlug(l[1])), ...Object.keys(TEMAS_PAPERS).map((t) => "/papers/temas/" + t)];
+    const autores = await db.prepare(`SELECT a.slug FROM papers_autores a JOIN papers p ON p.id = a.paper WHERE p.${LISTOS} AND p.dia <= ? GROUP BY a.slug HAVING COUNT(*) >= 2`).bind(visibleHasta()).all().then((x) => x.results).catch(() => []);
+    const fijas = ["/papers", "/papers/mexico", "/papers/lugares", "/papers/autores", "/papers/temas", "/papers/archivo", ...autores.map((a) => "/papers/autores/" + encodeURIComponent(a.slug)), ...LUGARES.map((l) => "/papers/lugares/" + lugarSlug(l[1])), ...Object.keys(TEMAS_PAPERS).map((t) => "/papers/temas/" + t)];
     return xmlResp(conjunto([...fijas.map((u) => urlXml(BASE + u, null)), ...r.map((x) => urlXml(BASE + "/papers/" + x.id, new Date(x.listo || x.creado).toISOString()))].join("\n")));
   }
   if (p === "/sitemap-capital.xml") {
@@ -718,7 +719,7 @@ const citaDe = (p, autores) => {
   const quien = autores.length ? (autores.slice(0, 3).join(", ") + (p.n_autores > 3 ? " et al." : "")) : "";
   return `${quien}${quien ? " " : ""}(${(p.fecha || "").slice(0, 4) || "s. f."}). ${sinMarcas(p.titulo_orig)}. ${p.revista || ""}.${p.doi ? " https://doi.org/" + p.doi : p.landing ? " " + p.landing : ""}`;
 };
-const navPapers = (activo) => `<nav class="s-chips p-nav" aria-label="Papers">${[["", "/papers", "Los 100 de hoy"], ["mexico", "/papers/mexico", "México"], ["lugares", "/papers/lugares", "Universidades y centros"], ["temas", "/papers/temas", "Temas"], ["archivo", "/papers/archivo", "Archivo"]].map(([k, u, t]) => `<a class="s-chip${k === activo ? " on" : ""}" href="${u}">${t}</a>`).join("")}</nav>`;
+const navPapers = (activo) => `<nav class="s-chips p-nav" aria-label="Papers">${[["", "/papers", "Los 100 de hoy"], ["mexico", "/papers/mexico", "México"], ["lugares", "/papers/lugares", "Universidades y centros"], ["autores", "/papers/autores", "Autores"], ["temas", "/papers/temas", "Temas"], ["archivo", "/papers/archivo", "Archivo"]].map(([k, u, t]) => `<a class="s-chip${k === activo ? " on" : ""}" href="${u}">${t}</a>`).join("")}</nav>`;
 
 const ICONO = {
   corazon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
@@ -860,6 +861,12 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     env.DB.prepare(`SELECT c.n, c.doi, c.titulo, c.autores, c.anio, c.revista, c.elegida, n.id AS nuestro, n.titulo AS t_es FROM papers_citas c LEFT JOIN papers n ON n.doi = c.doi AND n.${LISTOS} AND n.dia <= ? WHERE c.paper = ? ORDER BY c.n LIMIT 150`).bind(visibleHasta(), id).all().then((x) => x.results).catch(() => []),
     p.doi ? env.DB.prepare(`SELECT p.* FROM papers_citas c JOIN papers p ON p.id = c.paper WHERE c.doi = ? AND p.${LISTOS} AND p.dia <= ? ORDER BY p.canal = 'top' DESC, p.dia DESC LIMIT 12`).bind(p.doi, visibleHasta()).all().then((x) => x.results).catch(() => []) : [],
   ]);
+  // Quién lo firma y qué más tienen aquí sus autores
+  const [firmantes, deSusAutores] = await Promise.all([
+    env.DB.prepare("SELECT slug, nombre, orden FROM papers_autores WHERE paper = ? ORDER BY orden").bind(id).all().then((x) => x.results).catch(() => []),
+    env.DB.prepare(`SELECT p.*, COUNT(*) AS juntos FROM papers_autores a JOIN papers_autores b ON b.slug = a.slug AND b.paper <> a.paper JOIN papers p ON p.id = b.paper WHERE a.paper = ? AND p.${LISTOS} AND p.dia <= ? GROUP BY p.id ORDER BY juntos DESC, p.canal = 'top' DESC, p.dia DESC LIMIT 6`).bind(id, visibleHasta()).all().then((x) => x.results).catch(() => []),
+  ]);
+  const nFirmas = await cuentaAutores(env.DB, firmantes.map((a) => a.slug));
   const vistosIds = new Set(), escritas = [];
   for (const c of citas) if (c.nuestro && !vistosIds.has(c.nuestro)) { vistosIds.add(c.nuestro); escritas.push(c.nuestro); }
   const apoyos = escritas.length ? await env.DB.prepare(`SELECT * FROM papers WHERE id IN (${escritas.slice(0, 12).map(() => "?").join(",")})`).bind(...escritas.slice(0, 12)).all().then((x) => x.results).catch(() => []) : [];
@@ -867,7 +874,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
   const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []), autores = jsonDe(p.autores, []), trad = jsonDe(p.traduccion, []);
   const extras = jsonDe(p.imagenes, []), figuras = jsonDe(p.figuras, []).filter((f) => Number.isInteger(f.k)), temas = jsonDe(p.etiquetas, []), claves = jsonDe(p.claves, []);
   const canonica = BASE + "/papers/" + id, original = p.doi ? "https://doi.org/" + p.doi : p.landing;
-  const firmas = autores.length ? esc(autores.slice(0, 6).join(", ")) + (p.n_autores > 6 ? ` y ${cifra(p.n_autores - 6)} más` : "") : "";
+  const firmas = autores.length ? autores.slice(0, 6).map((n) => { const u = ligaAutor(n); return u ? `<a href="${u}">${esc(n)}</a>` : esc(n); }).join(", ") + (p.n_autores > 6 ? ` y ${cifra(p.n_autores - 6)} más` : "") : "";
   const lic = String(p.licencia || "").toUpperCase();
   const imgExtra = (x) => `<figure class="p-figura p-extra"><img src="${imgPaper(p, x.k)}" alt="${esc(x.pie || "Ilustración que explica el paper")}" loading="lazy" decoding="async"><figcaption>${esc(x.pie || "")}<span> · Ilustración hecha con IA</span></figcaption></figure>`;
   // La lectura: secciones con sus ideas ancla en negritas; las imágenes que explican van entre secciones
@@ -916,15 +923,17 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     </section>
     ${completo}
   </article>
+  ${firmantes.length ? `<section class="s-bloque p-tejido">${tituloSeccion("autores", firmantes.length === 1 ? "Quién lo firma" : "Quiénes lo firman", canonica, (p.titulo || p.titulo_orig) + " · sus autores")}<p class="s-cuenta">${p.n_autores > firmantes.length ? `Los primeros ${cifra(firmantes.length)} de ${cifra(p.n_autores)} autores. ` : ""}Pícale a cada uno para ver sus papers aquí.</p><ul class="p-autores-lista">${firmantes.map((a) => `<li>${chipAutor({ ...a, n: nFirmas.get(a.slug) || 1, extra: a.orden === 0 ? "Primer autor" : "" })}</li>`).join("")}</ul></section>` : ""}
+  ${deSusAutores.length ? `<section class="s-bloque p-tejido">${tituloSeccion("de-sus-autores", "Más de sus autores", canonica, (p.titulo || p.titulo_orig) + " · más de sus autores")}<div class="s-lista p-lista">${deSusAutores.map((x) => cartaPaper(x, true)).join("")}</div></section>` : ""}
   ${tejido(p, canonica, apoyos, citas, citanlo, videos, jsonDe(p.podcast, null))}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
   <script>/* RLR · el video se carga solo cuando lo pican */document.querySelectorAll(".p-video-play").forEach(function(b){b.onclick=function(){var f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+b.dataset.v+"?autoplay=1&rel=0";f.title=b.dataset.t;f.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";f.allowFullscreen=true;f.loading="lazy";b.replaceWith(f)}})</script>
-  ${apoyos.length || citanlo.length ? '<script src="/papers-lector.js?v=2" defer></script>' : ""}
+  ${apoyos.length || citanlo.length || deSusAutores.length ? '<script src="/papers-lector.js?v=2" defer></script>' : ""}
   <script>/* RLR · compartir y copiar la cita */(function(){var a=document.querySelector(".s-aviso");function av(t){a.textContent=t;a.hidden=false;setTimeout(function(){a.hidden=true},1800)}document.querySelectorAll(".p-comp").forEach(function(b){b.onclick=function(){var u=b.dataset.u,t=b.dataset.t;if(navigator.share){navigator.share({title:t,url:u}).catch(function(){});return}navigator.clipboard.writeText(u).then(function(){av("Liga copiada")})}});var c=document.querySelector(".p-copia");if(c)c.onclick=function(){navigator.clipboard.writeText(document.getElementById("p-ref").textContent).then(function(){av("Cita copiada")})}})()</script>`;
   const ld = { "@context": "https://schema.org", "@type": "ScholarlyArticle", "@id": canonica, url: canonica, headline: p.titulo || p.titulo_orig, alternativeHeadline: p.titulo_orig, inLanguage: "es-MX",
     ...(p.fecha ? { datePublished: p.fecha } : {}), ...(original ? { isBasedOn: original } : {}), ...(p.revista ? { publisher: { "@type": "Organization", name: p.revista } } : {}),
-    author: autores.slice(0, 12).map((n) => ({ "@type": "Person", name: n })), ...(p.imagen ? { image: BASE + imgPaper(p) } : {}), ...(d.frase ? { abstract: sinMarcas(d.frase) } : {}),
+    author: autores.slice(0, 12).map((n) => ({ "@type": "Person", name: n, ...(ligaAutor(n) ? { url: BASE + ligaAutor(n) } : {}) })), ...(p.imagen ? { image: BASE + imgPaper(p) } : {}), ...(d.frase ? { abstract: sinMarcas(d.frase) } : {}),
     ...(claves.length ? { keywords: claves.join(", ") } : {}), ...(lug.length ? { sourceOrganization: lug.map((x) => ({ "@type": LUGAR.get(lugarSlug(x))?.pais === "mx" ? "CollegeOrUniversity" : "ResearchOrganization", name: LUGAR.get(lugarSlug(x))?.completo || x, url: BASE + "/papers/lugares/" + lugarSlug(x) })) } : {}),
     ...(temas.length ? { about: temas.filter((t) => TEMAS_PAPERS[t]).map((t) => ({ "@type": "Thing", name: TEMAS_PAPERS[t] })) } : {}), isPartOf: { "@id": BASE + "/#sitio" },
     ...(citas.length ? { citation: citas.slice(0, 40).map((c) => ({ "@type": "ScholarlyArticle", ...(c.titulo ? { name: c.titulo } : {}), url: c.nuestro ? BASE + "/papers/" + c.nuestro : "https://doi.org/" + c.doi, sameAs: "https://doi.org/" + c.doi })) } : {}) };
@@ -955,13 +964,14 @@ export async function lugaresPapers(req, env, url, claro) {
   const pag = Math.max(1, Math.min(200, parseInt(url.searchParams.get("p") || "1", 10) || 1)), POR = 60;
   const q = String(url.searchParams.get("q") || "").trim().slice(0, 100), tema = TEMAS_PAPERS[url.searchParams.get("tema")] ? url.searchParams.get("tema") : "";
   const filtro = (q ? " AND (p.titulo LIKE ? OR p.titulo_orig LIKE ?)" : "") + (tema ? " AND p.etiquetas LIKE ?" : ""), fArgs = [...(q ? ["%" + q + "%", "%" + q + "%"] : []), ...(tema ? ['%"' + tema + '"%'] : [])];
-  const [suyos, total, enTop, arch, n, todos] = await Promise.all([
+  const [suyos, total, enTop, arch, n, todos, firman] = await Promise.all([
     db.prepare(`SELECT p.* FROM papers p, json_each(p.lugares) j WHERE j.value = ? AND p.${LISTOS} AND p.dia <= ?${filtro} ORDER BY p.fecha DESC, p.puntos DESC LIMIT ? OFFSET ?`).bind(l.nombre, tope, ...fArgs, POR + 1, (pag - 1) * POR).all().then((x) => x.results).catch(() => []),
     db.prepare(`SELECT COUNT(*) AS n FROM papers p, json_each(p.lugares) j WHERE j.value = ? AND p.${LISTOS} AND p.dia <= ?${filtro}`).bind(l.nombre, tope, ...fArgs).first().catch(() => null),
     db.prepare(`SELECT p.* FROM papers p, json_each(p.lugares) j WHERE j.value = ? AND p.canal = 'top' AND p.${LISTOS} AND p.dia <= ? ORDER BY p.puntos DESC LIMIT 12`).bind(l.nombre, tope).all().then((x) => x.results).catch(() => []),
     pag === 1 && !q && !tema ? db.prepare("SELECT a.* FROM papers_lugar l JOIN papers_archivo a ON a.clave = l.clave WHERE l.lugar = ? AND a.paper IS NULL ORDER BY a.dia DESC, a.fecha DESC LIMIT 40").bind(s).all().then((x) => x.results).catch(() => []) : [],
     db.prepare("SELECT COUNT(*) AS n FROM papers_lugar WHERE lugar = ?").bind(s).first().catch(() => null),
     db.prepare(`SELECT p.etiquetas FROM papers p, json_each(p.lugares) j WHERE j.value = ? AND p.${LISTOS} AND p.dia <= ?`).bind(l.nombre, tope).all().then((x) => x.results).catch(() => []),
+    pag === 1 && !q && !tema ? db.prepare(`SELECT a.slug, MIN(a.nombre) AS nombre, COUNT(*) AS n FROM papers p, json_each(p.lugares) j JOIN papers_autores a ON a.paper = p.id WHERE j.value = ? AND p.${LISTOS} AND p.dia <= ? GROUP BY a.slug HAVING n >= 2 ORDER BY n DESC, nombre LIMIT 16`).bind(l.nombre, tope).all().then((x) => x.results).catch(() => []) : [],
   ]);
   const mas = suyos.length > POR, lista = suyos.slice(0, POR), nTot = total?.n || 0, mx = l.pais === "mx", filtrado = !!(q || tema);
   const base = BASE + "/papers/lugares/" + s, canonica = base + (pag > 1 ? "?p=" + pag : "");
@@ -994,6 +1004,7 @@ export async function lugaresPapers(req, env, url, claro) {
     ${lista.length ? `<div class="s-lista p-lista p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">${filtrado ? "Nada con ese filtro todavía." : "Sus papers se están leyendo; aparecen aquí en cuanto quedan listos."}</p>`}
     <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="${esc(liga({ p: pag > 2 ? pag - 1 : "" }))}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="${esc(liga({ p: pag + 1 }))}">Anteriores →</a>` : ""}</nav>
   </section>
+  ${firman.length ? `<section class="s-bloque">${tituloSeccion("autores", "Quiénes más firman sus papers", base, titulo + " · sus autores")}<p class="s-cuenta">Los que más se repiten en sus papers explicados aquí (pueden ser de otra institución que firmó con ${esc(art + l.nombre)}).</p><ul class="p-autores-lista">${firman.map((a) => `<li>${chipAutor(a)}</li>`).join("")}</ul></section>` : ""}
   ${arch.length ? `<section class="s-bloque">${tituloSeccion("archivo", "También en el archivo", base, titulo + " · el archivo")}<p class="s-cuenta">Papers suyos revisados que no se han reinterpretado (${cifra(n?.n || 0)} en total en el archivo).</p><ul class="p-archivo">${arch.map(filaArchivo).join("")}</ul></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
@@ -1005,6 +1016,77 @@ export async function lugaresPapers(req, env, url, claro) {
   const desc = `${cifra(nTodos)} papers de ${l.completo}${l.ciudad ? ", " + l.ciudad : ""}, explicados en español con lo esencial, sus imágenes y la cita del original. Investigación de ${l.nombre} al día.`;
   return new Response(pagina({ titulo: tituloPag, descripcion: desc, canonica, robots: filtrado ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"], ["Universidades y centros", BASE + "/papers/lugares"], [l.nombre, base]], claro, cuerpo, ld, modo: "papers", imagen: lista[0]?.imagen ? BASE + imgPaper(lista[0]) : BASE + "/papers/logo/" + s + ".webp", imagenAlt: "Logotipo de " + l.completo }), { headers: cabeceras() });
 }
+// ─────────────────────────────────────────────────────────────────────────────
+// RLR · Los autores: cada persona que firma un paper explicado aquí tiene su portal con sus papers, con quién firma,
+// dónde investiga y papers relacionados. Solo su nombre y su trabajo publicado; nada de datos de contacto.
+const ligaAutor = (n) => { const k = autorSlug(n); return k.includes("-") ? `/papers/autores/${encodeURIComponent(k)}` : ""; };
+const chipAutor = (a) => `<a class="p-autor" href="/papers/autores/${encodeURIComponent(a.slug)}">${avatar(a.slug, a.nombre, false)}<span><strong>${esc(a.nombre)}</strong>${a.n > 1 ? `<small>${cifra(a.n)} papers aquí</small>` : a.extra ? `<small>${esc(a.extra)}</small>` : ""}</span></a>`;
+// Cuántos papers explicados (y visibles) firma cada uno de estos autores
+async function cuentaAutores(db, slugs) {
+  if (!slugs.length) return new Map();
+  const r = await db.prepare(`SELECT a.slug, COUNT(*) AS n FROM papers_autores a JOIN papers p ON p.id = a.paper WHERE a.slug IN (${slugs.map(() => "?").join(",")}) AND p.${LISTOS} AND p.dia <= ? GROUP BY a.slug`).bind(...slugs, visibleHasta()).all().then((x) => x.results).catch(() => []);
+  return new Map(r.map((x) => [x.slug, x.n]));
+}
+export async function autoresPapers(req, env, url, claro) {
+  const db = env.DB, tope = visibleHasta();
+  const s = decodeURIComponent(url.pathname.replace(/^\/papers\/autores\/?/, "")).replace(/\/+$/, "").toLowerCase();
+  if (!s) {
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 80), k = autorSlug(q);
+    const filas = await db.prepare(`SELECT a.slug, MIN(a.nombre) AS nombre, COUNT(DISTINCT a.paper) AS n, GROUP_CONCAT(DISTINCT j.value) AS lugares FROM papers_autores a JOIN papers p ON p.id = a.paper LEFT JOIN json_each(p.lugares) j
+      WHERE p.${LISTOS} AND p.dia <= ?${k ? " AND a.slug LIKE ?" : ""} GROUP BY a.slug ${k ? "" : "HAVING n >= 2"} ORDER BY n DESC, nombre LIMIT 300`).bind(tope, ...(k ? ["%" + k + "%"] : [])).all().then((x) => x.results).catch(() => []);
+    const base = BASE + "/papers/autores";
+    const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/papers">Papers</a><i>›</i><span>Autores</span></nav>
+    <section class="s-hero"><h1>Autores</h1><p>Quienes firman los papers que explicamos aquí. Cada autor tiene su página con sus papers, con quién firma y dónde investiga. Primero, los que más se repiten.</p>${accionesPagina(base, "Autores de los papers más importantes, en español")}</section>
+    ${navPapers("autores")}
+    <form class="s-busca" action="/papers/autores" method="get" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" name="q" value="${esc(q)}" placeholder="Buscar un autor" aria-label="Buscar un autor" autocomplete="off">
+      <button class="boton principal" type="submit">Buscar</button>
+    </form>
+    ${tituloSeccion("autores", q ? `${cifra(filas.length)} con «${esc(q)}»` : "Los que más se repiten", base, "Los autores que más se repiten")}
+    ${filas.length ? `<ul class="p-autores-lista">${filas.map((a) => `<li>${chipAutor({ ...a, extra: "", n: a.n }).replace("</span></a>", `${a.n === 1 ? "<small>1 paper aquí</small>" : ""}${a.lugares ? `<small>${esc(a.lugares.split(",").slice(0, 2).join(" · "))}</small>` : ""}</span></a>`)}</li>`).join("")}</ul>` : `<p class="s-cuenta">${q ? "No encontré a nadie con ese nombre." : "Se están acomodando; aparecen aquí en unos minutos."}</p>`}
+    <div class="s-aviso" role="status" hidden></div><script>${ACCIONES_JS}</script>`;
+    return new Response(pagina({ titulo: "Autores · Papers en español · Noticias CapitalTorreon", descripcion: "Los investigadores que firman los papers más importantes del día, cada uno con su página y sus papers explicados en español.", canonica: base, robots: q ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"], ["Autores", base]], claro, cuerpo, modo: "papers" }), { headers: cabeceras() });
+  }
+  if (!/^[\p{L}\p{N}-]{3,80}$/u.test(s)) return null;
+  const suyos = await db.prepare(`SELECT p.*, a.nombre AS autor, a.orden AS lugar_firma FROM papers_autores a JOIN papers p ON p.id = a.paper WHERE a.slug = ? AND p.${LISTOS} AND p.dia <= ? ORDER BY p.canal = 'top' DESC, p.dia DESC, p.fecha DESC LIMIT 100`).bind(s, tope).all().then((x) => x.results).catch(() => []);
+  if (!suyos.length) return null;
+  const nombre = suyos.map((p) => p.autor).sort((a, b) => /[^\x00-\x7f]/.test(b) - /[^\x00-\x7f]/.test(a))[0];   // con acentos si alguna vez vino así
+  const ids = suyos.map((p) => p.id), marcas = ids.map(() => "?").join(",");
+  const temasDe = {}; for (const p of suyos) for (const t of jsonDe(p.etiquetas, [])) if (TEMAS_PAPERS[t]) temasDe[t] = (temasDe[t] || 0) + 1;
+  const temas = Object.entries(temasDe).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => t);
+  const [coautores, relacionados] = await Promise.all([
+    db.prepare(`SELECT b.slug, MIN(b.nombre) AS nombre, COUNT(*) AS n FROM papers_autores b WHERE b.paper IN (${marcas}) AND b.slug <> ? GROUP BY b.slug ORDER BY n DESC, MIN(b.orden) LIMIT 24`).bind(...ids, s).all().then((x) => x.results).catch(() => []),
+    temas.length ? db.prepare(`SELECT p.* FROM papers_tema t JOIN papers p ON p.id = t.id WHERE t.tema IN (${temas.map(() => "?").join(",")}) AND p.id NOT IN (${marcas}) AND p.${LISTOS} AND p.dia <= ? GROUP BY p.id ORDER BY p.canal = 'top' DESC, p.dia DESC, p.puntos DESC LIMIT 6`).bind(...temas, ...ids, tope).all().then((x) => x.results).catch(() => []) : [],
+  ]);
+  const nCo = await cuentaAutores(db, coautores.map((a) => a.slug));
+  const lugares = {}; for (const p of suyos) for (const l of jsonDe(p.lugares, [])) lugares[l] = (lugares[l] || 0) + 1;
+  const susLugares = Object.entries(lugares).sort((a, b) => b[1] - a[1]).map(([l]) => l);
+  const enTop = suyos.filter((p) => p.canal === "top").length, primero = suyos.filter((p) => p.lugar_firma === 0).length, n = suyos.length;
+  const base = BASE + "/papers/autores/" + encodeURIComponent(s), titulo = "Papers de " + nombre;
+  const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/papers">Papers</a><i>›</i><a href="/papers/autores">Autores</a><i>›</i><span>${esc(nombre)}</span></nav>
+  <section class="p-inst p-autor-cab">
+    ${avatar(s, nombre, false, true)}
+    <h1>${esc(titulo)}</h1>
+    ${susLugares.length ? `<p class="p-inst-nombre">Firma papers con ${susLugares.slice(0, 3).map((l) => LUGAR.has(lugarSlug(l)) ? `<a href="/papers/lugares/${lugarSlug(l)}">${esc(LUGAR.get(lugarSlug(l)).completo || l)}</a>` : esc(l)).join(", ")}</p>` : ""}
+    <dl class="s-cifras p-inst-cifras"><div><dt>${n === 1 ? "paper explicado aquí" : "papers explicados aquí"}</dt><dd>${cifra(n)}</dd></div>${enTop ? `<div><dt>en el top 100 del día</dt><dd>${cifra(enTop)}</dd></div>` : ""}${primero ? `<div><dt>como primer autor</dt><dd>${cifra(primero)}</dd></div>` : ""}<div><dt>${coautores.length === 1 ? "coautor" : "coautores"}</dt><dd>${cifra(coautores.length)}</dd></div></dl>
+    <p class="p-inst-tx">Sus papers que han pasado nuestro filtro, explicados en español, con la cita y la liga al original.</p>
+    ${accionesPagina(base, titulo + " · en español")}
+  </section>
+  <section class="s-bloque">${tituloSeccion("papers", n === 1 ? "Su paper" : "Sus papers", base, titulo)}<div class="s-lista p-lista p-feed-lugar" id="p-feed">${suyos.map((p) => cartaPaper(p, true)).join("")}</div></section>
+  ${coautores.length ? `<section class="s-bloque">${tituloSeccion("coautores", "Con quién firma", base, titulo + " · con quién firma")}<ul class="p-autores-lista">${coautores.map((a) => `<li>${chipAutor({ ...a, n: nCo.get(a.slug) || 1, extra: a.n > 1 ? cifra(a.n) + " papers juntos" : "" })}</li>`).join("")}</ul></section>` : ""}
+  ${susLugares.length ? `<section class="s-bloque">${tituloSeccion("donde", "Dónde investiga", base, titulo + " · dónde investiga")}<ul class="p-lugares-lista">${susLugares.filter((l) => LUGAR.has(lugarSlug(l))).map((l) => { const k = lugarSlug(l); return `<li class="p-lugar"><a href="/papers/lugares/${k}">${logoLugar(k, l, true)}<span><strong>${esc(l)}</strong><small>${cifra(lugares[l])} ${lugares[l] === 1 ? "paper suyo" : "papers suyos"} con su firma</small></span></a></li>`; }).join("")}</ul></section>` : ""}
+  ${relacionados.length ? `<section class="s-bloque">${tituloSeccion("relacionados", "Papers relacionados", base, titulo + " · relacionados")}<p class="s-cuenta">De sus mismos temas: ${temas.map((t) => `<a href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join(", ")}.</p><div class="s-lista p-lista p-feed-lugar">${relacionados.map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
+  <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
+  <script>${ACCIONES_JS}</script>
+  <script src="/papers-lector.js?v=2" defer></script>`;
+  const persona = { "@type": "Person", "@id": base + "#autor", name: nombre, ...(susLugares.length ? { affiliation: susLugares.slice(0, 3).map((l) => ({ "@type": "Organization", name: LUGAR.get(lugarSlug(l))?.completo || l, ...(LUGAR.has(lugarSlug(l)) ? { url: BASE + "/papers/lugares/" + lugarSlug(l) } : {}) })) } : {}) };
+  const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base, url: base, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, mainEntity: persona,
+    hasPart: suyos.slice(0, 50).map((p) => ({ "@type": "ScholarlyArticle", url: BASE + "/papers/" + p.id, headline: p.titulo || p.titulo_orig, author: { "@id": base + "#autor" } })) };
+  const desc = `${cifra(n)} ${n === 1 ? "paper" : "papers"} de ${nombre}${susLugares.length ? " (" + susLugares.slice(0, 2).join(", ") + ")" : ""}, explicados en español con lo esencial y la cita del original${coautores.length ? `; firma con ${coautores.slice(0, 3).map((a) => a.nombre).join(", ")}` : ""}.`;
+  return new Response(pagina({ titulo: `${titulo}: sus papers científicos en español`, descripcion: desc, canonica: base, robots: n >= 2 ? INDEXAR : NO_INDEXAR, migas: [["Papers", BASE + "/papers"], ["Autores", BASE + "/papers/autores"], [nombre, base]], claro, cuerpo, ld, modo: "papers", imagen: suyos[0]?.imagen ? BASE + imgPaper(suyos[0]) : undefined }), { headers: cabeceras() });
+}
+
 // /papers/mexico: lo último que publican los centros de México, explicado en español
 export async function mexicoPapers(req, env, url, claro) {
   const db = env.DB, tope = visibleHasta();

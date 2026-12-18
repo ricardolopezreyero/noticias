@@ -636,6 +636,7 @@ export async function papersAlDia(env0, segundos = 240) {
       }
     }
     if (horaMx() >= HORA_EDICION || horaMx() < HORA_PREPARA) await rellenarMexico(env, dia).catch((e) => console.warn("papers: relleno", e?.message || e));
+    await indexarAutores(env).catch((e) => console.warn("papers: autores", e?.message || e));
     // Los ya listos: se teje su bibliografía y se buscan sus videos (de a poquito por vuelta, antes de la fila para que el relleno no los deje sin tiempo)
     await tejerPendientes(env, hay).catch((e) => console.warn("papers: tejer", e?.message || e));
     await videosPendientes(env, hay).catch((e) => console.warn("papers: videos", e?.message || e));
@@ -815,4 +816,19 @@ async function videosPendientes(env, hay) {
     const conVideo = !p.videos_ok && quedan > 0; if (conVideo) quedan--;
     return mediosDe(env, p, conVideo ? llave : "", conPodcast).catch((e) => console.warn("papers: medios", p.id, e?.message || e));
   }));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RLR · 10 · Los autores: quién firma qué, para que cada uno tenga su portal. Sin IA. Solo papers ya explicados (antes
+// de explicarse, los de México y los citados cambian de liga).
+export const autorSlug = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+async function indexarAutores(env) {
+  const ps = (await env.DB.prepare("SELECT id, autores FROM papers WHERE autores_ok = 0 AND estado <> 'elegido' LIMIT 300").all()).results;
+  const sts = [];
+  for (const p of ps) {
+    let a = []; try { a = JSON.parse(p.autores || "[]"); } catch {}
+    a.forEach((n, i) => { const k = autorSlug(n); if (k.length >= 3 && k.includes("-")) sts.push(env.DB.prepare("INSERT OR IGNORE INTO papers_autores (slug, paper, nombre, orden) VALUES (?, ?, ?, ?)").bind(k, p.id, recorta(n, 120), i)); });
+    sts.push(env.DB.prepare("UPDATE papers SET autores_ok = 1 WHERE id = ?").bind(p.id));
+  }
+  for (let k = 0; k < sts.length; k += 100) await env.DB.batch(sts.slice(k, k + 100));
 }
