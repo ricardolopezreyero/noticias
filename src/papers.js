@@ -769,7 +769,9 @@ async function buscarPodcasts(env, p, d) {
   const vistos = new Set(), eps = []; let contesto = false;
   for (const t of busquedas) {
     const j = await pedir(`https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=10&term=${encodeURIComponent(t)}`, 15000);
-    if (j) contesto = true;
+    // Apple limita por dirección y la salida de Cloudflare es compartida: si dice que no, se espera un rato antes de volver
+    if (!j) { await env.DB.prepare("INSERT INTO papers_cuota (dia, busquedas) VALUES ('apple-espera', ?) ON CONFLICT(dia) DO UPDATE SET busquedas = excluded.busquedas").bind(Date.now() + 20 * 60e3).run(); return null; }
+    contesto = true;
     for (const x of j?.results || []) if (x.trackId && x.episodeUrl && !vistos.has(x.trackId)) {
       vistos.add(x.trackId);
       eps.push({ id: x.trackId, titulo: x.trackName || "", show: x.collectionName || "", fecha: (x.releaseDate || "").slice(0, 10), min: Math.round((x.trackTimeMillis || 0) / 60000), desc: recorta(sinEtiquetas(x.description || x.shortDescription || ""), 280), url: x.trackViewUrl || "", audio: x.episodeUrl });
@@ -777,9 +779,9 @@ async function buscarPodcasts(env, p, d) {
   }
   return contesto ? eps : null;
 }
-async function mediosDe(env, p, llave) {
+async function mediosDe(env, p, llave, conPodcast) {
   const d = JSON.parse(p.datos || "{}");
-  const [vs, eps] = await Promise.all([!p.videos_ok && llave ? buscarVideos(env, p, llave) : null, !p.podcast_ok ? buscarPodcasts(env, p, d) : null]);
+  const [vs, eps] = await Promise.all([!p.videos_ok && llave ? buscarVideos(env, p, llave) : null, !p.podcast_ok && conPodcast ? buscarPodcasts(env, p, d) : null]);
   if (!vs && !eps) return;
   let r = null;
   if (vs?.length || eps?.length) r = await pedirJSON(env, SIS_MEDIOS, `PAPER: ${p.titulo_orig}\nEN ESPAÑOL: ${p.titulo || ""}\nDE QUÉ TRATA: ${recorta(d.frase || p.resumen_orig, 500)}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}\n`
@@ -804,10 +806,13 @@ async function videosPendientes(env, hay) {
   try { llave = typeof env.YOUTUBE_KEY === "string" ? env.YOUTUBE_KEY : env.YOUTUBE_KEY?.get ? await env.YOUTUBE_KEY.get() : env.BOVEDA2 ? await env.BOVEDA2.leer("YOUTUBE_KEY") : ""; } catch {}
   const usadas = (await env.DB.prepare("SELECT busquedas FROM papers_cuota WHERE dia = ?").bind(diaCuota()).first())?.busquedas || 0;
   const cuota = llave ? Math.max(0, VIDEOS_AL_DIA - usadas) : 0;
-  const ps = (await env.DB.prepare(`SELECT * FROM papers WHERE estado = 'listo' AND canal = 'top' AND (podcast_ok = 0${cuota ? " OR videos_ok = 0" : ""}) ORDER BY dia DESC, orden LIMIT ?`).bind(MEDIOS_POR_VUELTA).all()).results;
+  const conPodcast = ((await env.DB.prepare("SELECT busquedas FROM papers_cuota WHERE dia = 'apple-espera'").first())?.busquedas || 0) < Date.now();
+  const falta = [conPodcast && "podcast_ok = 0", cuota && "videos_ok = 0"].filter(Boolean);
+  if (!falta.length) return;
+  const ps = (await env.DB.prepare(`SELECT * FROM papers WHERE estado = 'listo' AND canal = 'top' AND (${falta.join(" OR ")}) ORDER BY dia DESC, orden LIMIT ?`).bind(MEDIOS_POR_VUELTA).all()).results;
   let quedan = cuota;
   for (let k = 0; k < ps.length && hay(); k += 3) await Promise.all(ps.slice(k, k + 3).map((p) => {
     const conVideo = !p.videos_ok && quedan > 0; if (conVideo) quedan--;
-    return mediosDe(env, p, conVideo ? llave : "").catch((e) => console.warn("papers: medios", p.id, e?.message || e));
+    return mediosDe(env, p, conVideo ? llave : "", conPodcast).catch((e) => console.warn("papers: medios", p.id, e?.message || e));
   }));
 }
