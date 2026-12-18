@@ -101,7 +101,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=28">
-<link rel="stylesheet" href="/medios.css?v=14">
+<link rel="stylesheet" href="/medios.css?v=15">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -943,7 +943,7 @@ export async function lugaresPapers(req, env, url, claro) {
   <section class="p-inst">
     ${logoLugar(s, l.completo)}
     <h1>${esc(titulo)}</h1>
-    <p class="p-inst-nombre">${esc(l.completo)}${l.ciudad ? " · " + esc(l.ciudad) : ""}</p>
+    <p class="p-inst-nombre">${esc(l.completo)}${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ""}</p>
     <dl class="s-cifras p-inst-cifras"><div><dt>${nTodos === 1 ? "explicado en español" : "explicados en español"}</dt><dd>${cifra(nTodos)}</dd></div>${enTop.length ? `<div><dt>en el top 100 del día</dt><dd>${cifra(enTop.length)}</dd></div>` : ""}<div><dt>en el archivo</dt><dd>${cifra(n?.n || 0)}</dd></div></dl>
     <p class="p-inst-tx">Su investigación explicada en español, del paper más reciente al más antiguo, cada uno con su cita y la liga al original.${mx ? " Cada paper nuevo que publica aparece aquí." : ""}</p>
     ${accionesPagina(base, titulo + " · en español", web)}

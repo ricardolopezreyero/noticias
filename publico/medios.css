@@ -371,3 +371,4 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-logo img{width:auto;height:auto;max-width:100%;max-height:114px}
 .p-logo.chico img{max-height:36px}
 @media (max-width:620px){.p-logo img{max-height:104px}}
+.p-inst-nombre span{display:block;color:var(--te);font-size:13.5px;margin-top:2px}
