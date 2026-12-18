@@ -156,19 +156,31 @@ async function elegir(env, dia) {
 }
 
 // ── 2 · Leer el paper (solo lo que está abierto) y explicarlo a fondo ──────
-async function bajar(u, ms, tope) {
+// Sigue las redirecciones guardando las cookies que pone cada sitio (algunas revistas mandan a una página que solo pone
+// una cookie y regresa); el agente siempre dice quién es.
+export async function bajar(u, ms, tope) {
   try {
-    const r = await fetch(u, { headers: { "user-agent": AGENTE, accept: "text/html,application/pdf;q=0.9,*/*;q=0.5" }, redirect: "follow", signal: AbortSignal.timeout(ms) });
-    if (!r.ok) return null;
+    const fin = AbortSignal.timeout(ms), galletas = new Map();
+    let r = null;
+    for (let i = 0; i < 8; i++) {
+      const h = new URL(u).hostname.split(".").slice(-2).join(".");
+      const cookie = [...galletas].filter(([k]) => k.startsWith(h + "|")).map(([k, v]) => k.split("|")[1] + "=" + v).join("; ");
+      r = await fetch(u, { headers: { "user-agent": AGENTE, accept: "text/html,application/pdf;q=0.9,*/*;q=0.5", ...(cookie ? { cookie } : {}) }, redirect: "manual", signal: fin });
+      const sc = typeof r.headers.getSetCookie === "function" ? r.headers.getSetCookie() : (r.headers.get("set-cookie") ? [r.headers.get("set-cookie")] : []);
+      for (const c of sc) { const m = c.match(/^\s*([^=;\s]+)=([^;]*)/); if (m) galletas.set(h + "|" + m[1], m[2]); }
+      if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { u = new URL(r.headers.get("location"), u).href; continue; }
+      break;
+    }
+    if (!r?.ok) return null;
     const tipo = r.headers.get("content-type") || "";
     const largo = Number(r.headers.get("content-length") || 0); if (largo > tope) return null;
     const b = await r.arrayBuffer(); if (b.byteLength > tope) return null;
-    return { tipo, b, url: r.url };
+    return { tipo, b, url: u };
   } catch { return null; }
 }
 const limpio = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/\s+/g, " ").trim();
 const FIN = /^(references?|bibliography|literature cited|acknowledg(e)?ments?|author contributions?|competing interests?|data availability|code availability|ethics declarations?|additional information|supplementary (information|materials?))$/i;
-function articuloDe(html) {
+export function articuloDe(html) {
   let h = html.replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|button|iframe)\b[\s\S]*?<\/\1>/gi, " ");
   const art = h.match(/<article\b[\s\S]*<\/article>/i) || h.match(/<main\b[\s\S]*<\/main>/i);
   if (art && art[0].length > 4000) h = art[0];
@@ -181,7 +193,7 @@ function articuloDe(html) {
   }
   return partes.join("\n\n");
 }
-function figuraDe(html, base) {
+export function figuraDe(html, base) {
   const m = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']/i);
   let u = m?.[1] || "";
   if (!/fig|figure|_html\.(png|jpe?g)|gr\d|graphical/i.test(u)) { const f = html.match(/<img[^>]+src=["']([^"']*(?:Fig\d|fig\d|figure[-_]?\d|gr1)[^"']*)["']/i); u = f?.[1] || ""; }
@@ -198,23 +210,71 @@ async function textoDePdf(env, b) {
     return t.replace(/\n{3,}/g, "\n\n").trim().slice(0, 160000);
   } catch (e) { console.warn("papers: pdf", String(e?.message || e).slice(0, 160)); return ""; }
 }
-// El texto completo, de la versión abierta que se pueda leer (la página de la revista o su PDF abierto)
+// PubMed Central (biblioteca abierta de los NIH): el texto completo en JATS, con su licencia y sus figuras.
+// Europe PMC dice si el DOI está ahí y abierto; PMC entrega el texto por su servicio OAI.
+const desJats = (x) => x.replace(/<(table-wrap|fig|disp-formula|supplementary-material|ref-list|fn-group)\b[\s\S]*?<\/\1>/g, " ")
+  .replace(/<title>([\s\S]*?)<\/title>/g, (_, t) => "\n\n## " + limpio(t) + "\n\n").replace(/<\/p>/g, "\n\n").replace(/<[^>]+>/g, "")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+  .replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*(\n\s*)+/g, "\n\n").trim();
+export async function desdePMC(doi) {
+  if (!doi) return null;
+  const j = await pedir(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('DOI:"' + doi + '"')}&format=json&resultType=core&pageSize=1`, 20000);
+  const x = j?.resultList?.result?.[0];
+  if (!x?.pmcid || x.isOpenAccess !== "Y") return null;
+  const num = x.pmcid.replace(/^PMC/i, "");
+  const r = await bajar(`https://pmc.ncbi.nlm.nih.gov/api/oai/v1/mh/?verb=GetRecord&identifier=oai:pubmedcentral.nih.gov:${num}&metadataPrefix=pmc`, 25000, 12_000_000);
+  if (!r) return null;
+  const xml = new TextDecoder().decode(r.b), cuerpo = xml.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1] || "";
+  const lic = licenciaDe([...xml.matchAll(/creativecommons\.org\/(?:licenses\/[a-z-]+\/[\d.]+|publicdomain\/zero\/[\d.]+)\/?/gi)].map((m) => ({ URL: "https://" + m[0] + (m[0].endsWith("/") ? "" : "/") })))
+    || ({ "cc by": "cc-by", "cc by-sa": "cc-by-sa", "cc0": "cc0" })[String(x.license || "").toLowerCase()] || "";
+  let figura = "";
+  const href = xml.match(/<fig\b[\s\S]*?<graphic[^>]*xlink:href="([^"]+)"/)?.[1];
+  if (href && traducible(lic)) {
+    const pag = /^10\.(1038|1007|1186)\//.test(doi) ? null : await bajar(`https://pmc.ncbi.nlm.nih.gov/articles/PMC${num}/`, 20000, 6_000_000);
+    const base = href.replace(/\.[a-z]+$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Springer Nature (Nature, Nature Communications, BMC…): su servidor de imágenes da la figura con el DOI y el nombre del archivo
+    if (/^10\.(1038|1007|1186)\//.test(doi)) figura = `https://media.springernature.com/lw1200/springer-static/image/art%3A${encodeURIComponent(doi)}/MediaObjects/${href.replace(/\.[a-z]+$/i, "")}.png`;
+    else if (pag) figura = new TextDecoder().decode(pag.b).match(new RegExp(`https://cdn\\.ncbi\\.nlm\\.nih\\.gov/pmc/blobs/[^"'\\s]*${base}\\.(?:jpg|jpeg|png|webp|gif)`, "i"))?.[0] || "";
+  }
+  return { texto: util(desJats(cuerpo)), licencia: lic, figura };
+}
+// El texto completo, de la versión abierta que se pueda leer: PMC, la página de la revista o su PDF abierto
 async function textoCompleto(env, p) {
+  const pmc = await desdePMC(p.doi).catch((e) => { console.warn("papers: pmc", e?.message || e); return null; });
+  if (pmc && pmc.texto.length >= 6000 && traducible(pmc.licencia)) return pmc;
   let texto = "", figura = "";
   if (p.licencia && p.landing) {
     const r = await bajar(p.landing, 15000, 6_000_000);
-    if (r && /html/.test(r.tipo)) { const html = new TextDecoder().decode(r.b); texto = articuloDe(html); figura = figuraDe(html, r.url); }
+    if (r && /html/.test(r.tipo)) { const html = new TextDecoder().decode(r.b); texto = util(articuloDe(html)); figura = figuraDe(html, r.url); }
   }
   if (texto.length < 6000 && p.pdf) {
     const r = await bajar(p.pdf, 25000, 25_000_000);
-    if (r && (/pdf/.test(r.tipo) || new Uint8Array(r.b.slice(0, 5)).join() === "37,80,68,70,45")) texto = await textoDePdf(env, r.b);
+    if (r && (/pdf/.test(r.tipo) || new Uint8Array(r.b.slice(0, 5)).join() === "37,80,68,70,45")) { const t = util(await textoDePdf(env, r.b)); if (t.length > texto.length) texto = t; }
   }
-  return { texto: texto.length >= 3000 ? texto : "", figura };
+  // Solo cuenta como paper completo si trae texto de verdad (no el resumen con la lista de autores de la página de la revista)
+  return { texto: texto.length >= 6000 ? texto : "", figura, licencia: p.licencia };
 }
-// En partes de ~9,000 letras, cortando entre párrafos (la misma regla siempre: se traduce parte por parte)
+// En partes de ~5,000 letras (con 9,000 la respuesta se cortaba), cortando entre párrafos (la misma regla siempre: se traduce parte por parte)
+// Se brincan las listas de autores y afiliaciones (en física de partículas son miles de nombres), los bloques largos se
+// parten por oraciones y el total tiene tope (~60,000 letras, unas 12 partes).
+const esListaDeNombres = (p) => p.length > 1500 && (p.match(/,/g) || []).length / p.length > 0.03 && (p.match(/\d/g) || []).length / p.length > 0.05;
+const util = (t) => partes(t || "").join("\n\n");
 export function partes(texto) {
-  const ps = texto.split(/\n{2,}/), out = []; let cur = "";
-  for (const p of ps) { if (cur && cur.length + p.length > 9000) { out.push(cur); cur = ""; } cur += (cur ? "\n\n" : "") + p; }
+  const ps = [];
+  for (const p of texto.split(/\n{2,}/)) {
+    if (esListaDeNombres(p)) continue;
+    if (p.length <= 5000) { ps.push(p); continue; }
+    let cur = "";
+    for (const o of p.split(/(?<=[.!?])\s+(?=[A-Z0-9(\[])/)) { if (cur && cur.length + o.length > 4500) { ps.push(cur); cur = ""; } cur += (cur ? " " : "") + o; }
+    if (cur) ps.push(cur.slice(0, 6000));
+  }
+  const out = []; let cur = "", total = 0;
+  for (const p of ps) {
+    if (total + p.length > 60000) break;
+    total += p.length;
+    if (cur && cur.length + p.length > 5000) { out.push(cur); cur = ""; }
+    cur += (cur ? "\n\n" : "") + p;
+  }
   if (cur.trim()) out.push(cur);
   return out;
 }
@@ -234,7 +294,8 @@ Contesta JSON con:
 "imagen": un prompt EN INGLÉS para una ilustración editorial del tema (qué se ve, materiales, luz, composición; estilo de ilustración científica limpia; SIN texto, letras ni números en la imagen).`;
 
 async function explicar(env, p) {
-  const { texto, figura } = await textoCompleto(env, p);
+  const { texto, figura, licencia } = await textoCompleto(env, p);
+  if (licencia && licencia !== p.licencia) { p.licencia = licencia; await env.DB.prepare("UPDATE papers SET licencia = ? WHERE id = ?").bind(licencia, p.id).run(); }
   const usuario = `TÍTULO: ${p.titulo_orig}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}${p.otros ? ` y ${p.otros} instituciones más` : ""}\nRESUMEN: ${p.resumen_orig || "(sin resumen)"}\n${texto ? "\nTEXTO DEL PAPER (puede venir cortado):\n" + texto.slice(0, 45000) : ""}`;
   const d = await pedirJSON(env, SIS_EXPLICA, usuario, { tokens: 4000, ms: 150000, temp: 0.3 });
   if (!d?.frase || !Array.isArray(d.hallazgos)) return false;
@@ -277,17 +338,17 @@ async function traducir(env, p) {
   const o = await env.FOTOS.get(llaveTexto(p.id)).catch(() => null);
   if (!o) { await env.DB.prepare("UPDATE papers SET estado = 'listo', listo = ? WHERE id = ?").bind(Date.now(), p.id).run(); return true; }
   const lista = partes(await o.text());
-  const trozo = lista[p.hecho];
-  let bloques = [];
-  if (trozo) {
-    const r = await pedirJSON(env, SIS_TRADUCE, trozo, { tokens: 8000, ms: 180000, temp: 0.1 });
-    bloques = (r?.bloques || []).filter((b) => b && b.x).map((b) => ({ t: b.t === "h" ? "h" : "p", x: String(b.x).slice(0, 6000) }));
-    if (!bloques.length) {
-      if ((p.intentos || 0) < 2) return false;
-      bloques = [{ t: "p", x: "[Esta parte no se pudo traducir; está en el original.]" }];
-    }
+  // Tres partes a la vez; se guardan en orden y solo hasta la primera que falle
+  const tanda = lista.slice(p.hecho, p.hecho + 3);
+  const hechas = await Promise.all(tanda.map((trozo) => pedirJSON(env, SIS_TRADUCE, trozo, { tokens: 8000, ms: 150000, temp: 0.1 })
+    .then((r) => (r?.bloques || []).filter((b) => b && b.x).map((b) => ({ t: b.t === "h" ? "h" : "p", x: String(b.x).slice(0, 6000) }))).catch(() => [])));
+  let bloques = [], n = 0;
+  for (const b of hechas) { if (!b.length) break; bloques = bloques.concat(b); n++; }
+  if (!n && tanda.length) {
+    if ((p.intentos || 0) < 2) return false;
+    bloques = [{ t: "p", x: "[Esta parte no se pudo traducir; está en el original.]" }]; n = 1;
   }
-  const antes = JSON.parse(p.traduccion || "[]"), hecho = p.hecho + 1, fin = hecho >= lista.length;
+  const antes = JSON.parse(p.traduccion || "[]"), hecho = p.hecho + Math.max(n, tanda.length ? 0 : 1), fin = hecho >= lista.length;
   await env.DB.prepare("UPDATE papers SET traduccion = ?, hecho = ?, trozos = ?, intentos = 0, estado = ?, listo = CASE WHEN ? THEN ? ELSE listo END WHERE id = ?")
     .bind(JSON.stringify(antes.concat(bloques)), hecho, lista.length, fin ? "listo" : "ilustrado", fin ? 1 : 0, Date.now(), p.id).run();
   return true;
@@ -312,11 +373,15 @@ export async function papersAlDia(env0, segundos = 210) {
       const p = (await env.DB.prepare("SELECT * FROM papers WHERE estado <> 'listo' AND intentos < 6 ORDER BY estado = 'ilustrado', dia DESC, orden LIMIT 30").all()).results.find((x) => !vistos.has(x.id));
       if (!p) break;
       vistos.add(p.id);
+      // Candado: si otra vuelta del reloj ya lo está trabajando, se brinca
+      const ahora = Date.now();
+      const toma = await env.DB.prepare("UPDATE papers SET tomado = ? WHERE id = ? AND tomado < ?").bind(ahora, p.id, ahora - 8 * 60e3).run();
+      if (!toma.meta?.changes) continue;
       let ok = false;
       try { ok = p.estado === "elegido" ? await explicar(env, p) : p.estado === "explicado" ? await ilustrar(env, p) : await traducir(env, p); }
       catch (e) { console.error("papers:", p.id, p.estado, e?.message || e); }
-      if (!ok) await env.DB.prepare("UPDATE papers SET intentos = intentos + 1 WHERE id = ?").bind(p.id).run();
-      else hechos++;
+      await env.DB.prepare("UPDATE papers SET tomado = 0" + (ok ? "" : ", intentos = intentos + 1") + " WHERE id = ?").bind(p.id).run();
+      if (ok) { hechos++; if (p.estado === "ilustrado") vistos.delete(p.id); }   // la traducción sigue mientras haya tiempo
     }
   } finally {
     if (gasto.llamadas) await env0.DB.prepare(`INSERT INTO gasto_etiquetas (dia, notas, llamadas, entrada, cache, salida, usd) VALUES ('papers ' || date('now', '-6 hours'), ?, ?, ?, ?, ?, ?)
