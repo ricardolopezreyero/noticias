@@ -28,22 +28,36 @@ export const LUGARES = [
   ["I97018004", "Stanford", "Stanford University", /Stanford University|Stanford School of Medicine|SLAC National/i, "us"],
   ["I87445476", "Xi'an Jiaotong", "Xi'an Jiaotong University", /Xi.?an Jiao ?tong University/i, "cn"],
   ["I1294671590", "CNRS", "CNRS Centre National de la Recherche Scientifique", /\bCNRS\b|Centre National de la Recherche Scientifique/i, "fr"],
-  ["", "UNAM", "Universidad Nacional Autonoma de Mexico UNAM", /Universidad Nacional Aut[oó]noma de M[eé]xico|National Autonomous University of Mexico|\bUNAM\b/i, "mx"],
-  ["", "IPN", "Instituto Politecnico Nacional Mexico", /Instituto Polit[eé]cnico Nacional|National Polytechnic Institute[^,]*,[^,]*(Mexico|M[eé]xico)/i, "mx"],
-  ["", "Cinvestav", "Cinvestav Centro de Investigacion y de Estudios Avanzados", /Cinvestav|Centro de Investigaci[oó]n y de Estudios Avanzados/i, "mx"],
-  ["", "Tec de Monterrey", "Tecnologico de Monterrey", /Tecnol[oó]gico de Monterrey|Monterrey Institute of Technology/i, "mx"],
-  ["", "UAM", "Universidad Autonoma Metropolitana Mexico", /Universidad Aut[oó]noma Metropolitana|Autonomous Metropolitan University/i, "mx"],
-  ["", "Universidad de Guadalajara", "Universidad de Guadalajara", /Universidad de Guadalajara|University of Guadalajara/i, "mx"],
-  ["", "UANL", "Universidad Autonoma de Nuevo Leon", /Universidad Aut[oó]noma de Nuevo Le[oó]n|Autonomous University of Nuevo Le[oó]n/i, "mx"],
-  ["", "BUAP", "Benemerita Universidad Autonoma de Puebla", /Benem[eé]rita Universidad Aut[oó]noma de Puebla/i, "mx"],
-  ["", "Universidad de Guanajuato", "Universidad de Guanajuato", /Universidad de Guanajuato|University of Guanajuato/i, "mx"],
-  ["", "INAOE", "Instituto Nacional de Astrofisica Optica y Electronica", /Instituto Nacional de Astrof[ií]sica|\bINAOE\b/i, "mx"],
-  ["", "CICESE", "CICESE Ensenada", /\bCICESE\b|Centro de Investigaci[oó]n Cient[ií]fica y de Educaci[oó]n Superior de Ensenada/i, "mx"],
-  ["", "Instituto Nacional de Ciencias Médicas y Nutrición", "Instituto Nacional de Ciencias Medicas y Nutricion Salvador Zubiran", /Instituto Nacional de Ciencias M[eé]dicas y Nutrici[oó]n/i, "mx"],
-  ["", "Instituto Nacional de Salud Pública", "Instituto Nacional de Salud Publica Mexico", /Instituto Nacional de Salud P[uú]blica/i, "mx"],
+  // México: [, nombre corto, búsqueda, patrón, "mx", nombre completo, ciudad]
+  ["", "UNAM", "Universidad Nacional Autonoma de Mexico UNAM", /Universidad Nacional Aut[oó]noma de M[eé]xico|National Autonomous University of Mexico|\bUNAM\b/i, "mx", "Universidad Nacional Autónoma de México", "Ciudad de México"],
+  ["", "IPN", "Instituto Politecnico Nacional Mexico", /Instituto Polit[eé]cnico Nacional|National Polytechnic Institute[^,]*,[^,]*(Mexico|M[eé]xico)/i, "mx", "Instituto Politécnico Nacional", "Ciudad de México"],
+  ["", "Cinvestav", "Cinvestav Centro de Investigacion y de Estudios Avanzados", /Cinvestav|Centro de Investigaci[oó]n y de Estudios Avanzados/i, "mx", "Centro de Investigación y de Estudios Avanzados del IPN", "Ciudad de México"],
+  ["", "Tec de Monterrey", "Tecnologico de Monterrey", /Tecnol[oó]gico de Monterrey|Monterrey Institute of Technology|Instituto Tecnol[oó]gico y de Estudios Superiores de Monterrey|\bITESM\b/i, "mx", "Tecnológico de Monterrey", "Monterrey, Nuevo León"],
+  ["", "UAM", "Universidad Autonoma Metropolitana Mexico", /Universidad Aut[oó]noma Metropolitana|Autonomous Metropolitan University/i, "mx", "Universidad Autónoma Metropolitana", "Ciudad de México"],
+  ["", "Universidad de Guadalajara", "Universidad de Guadalajara", /Universidad de Guadalajara|University of Guadalajara/i, "mx", "Universidad de Guadalajara", "Guadalajara, Jalisco"],
+  ["", "UANL", "Universidad Autonoma de Nuevo Leon", /Universidad Aut[oó]noma de Nuevo Le[oó]n|Autonomous University of Nuevo Le[oó]n/i, "mx", "Universidad Autónoma de Nuevo León", "San Nicolás de los Garza, Nuevo León"],
+  ["", "BUAP", "Benemerita Universidad Autonoma de Puebla", /Benem[eé]rita Universidad Aut[oó]noma de Puebla/i, "mx", "Benemérita Universidad Autónoma de Puebla", "Puebla, Puebla"],
+  ["", "Universidad de Guanajuato", "Universidad de Guanajuato", /Universidad de Guanajuato|University of Guanajuato/i, "mx", "Universidad de Guanajuato", "Guanajuato, Guanajuato"],
+  ["", "INAOE", "Instituto Nacional de Astrofisica Optica y Electronica", /Instituto Nacional de Astrof[ií]sica|\bINAOE\b/i, "mx", "Instituto Nacional de Astrofísica, Óptica y Electrónica", "Tonantzintla, Puebla"],
+  ["", "CICESE", "CICESE Ensenada", /\bCICESE\b|Centro de Investigaci[oó]n Cient[ií]fica y de Educaci[oó]n Superior de Ensenada/i, "mx", "Centro de Investigación Científica y de Educación Superior de Ensenada", "Ensenada, Baja California"],
+  ["", "Instituto Nacional de Ciencias Médicas y Nutrición", "Instituto Nacional de Ciencias Medicas y Nutricion Salvador Zubiran", /Instituto Nacional de Ciencias M[eé]dicas y Nutrici[oó]n/i, "mx", "Instituto Nacional de Ciencias Médicas y Nutrición Salvador Zubirán", "Ciudad de México"],
+  ["", "Instituto Nacional de Salud Pública", "Instituto Nacional de Salud Publica Mexico", /Instituto Nacional de Salud P[uú]blica/i, "mx", "Instituto Nacional de Salud Pública", "Cuernavaca, Morelos"],
+  ["", "UASLP", "Universidad Autonoma de San Luis Potosi", /Universidad Aut[oó]noma de San Luis Potos[ií]|Autonomous University of San Luis Potos[ií]|\bUASLP\b/i, "mx", "Universidad Autónoma de San Luis Potosí", "San Luis Potosí, San Luis Potosí"],
+  ["", "UAdeC", "Universidad Autonoma de Coahuila", /Universidad Aut[oó]noma de Coahuila|Autonomous University of Coahuila/i, "mx", "Universidad Autónoma de Coahuila", "Saltillo y Torreón, Coahuila"],
+  ["", "Antonio Narro", "Universidad Autonoma Agraria Antonio Narro", /Universidad Aut[oó]noma Agraria Antonio Narro|Antonio Narro Agrarian/i, "mx", "Universidad Autónoma Agraria Antonio Narro", "Saltillo y Torreón, Coahuila"],
+  ["", "UJED", "Universidad Juarez del Estado de Durango", /Universidad Ju[aá]rez del Estado de Durango|Ju[aá]rez University of the State of Durango|\bUJED\b/i, "mx", "Universidad Juárez del Estado de Durango", "Durango y Gómez Palacio, Durango"],
+  ["", "UAEMéx", "Universidad Autonoma del Estado de Mexico", /Universidad Aut[oó]noma del Estado de M[eé]xico|Autonomous University of the State of Mexico|\bUAEM[eé]x\b/i, "mx", "Universidad Autónoma del Estado de México", "Toluca, Estado de México"],
+  ["", "UAEM Morelos", "Universidad Autonoma del Estado de Morelos", /Universidad Aut[oó]noma del Estado de Morelos|Autonomous University of the State of Morelos/i, "mx", "Universidad Autónoma del Estado de Morelos", "Cuernavaca, Morelos"],
+  ["", "Universidad Veracruzana", "Universidad Veracruzana", /Universidad Veracruzana|Veracruzana University/i, "mx", "Universidad Veracruzana", "Xalapa, Veracruz"],
+  ["", "Universidad Michoacana", "Universidad Michoacana de San Nicolas de Hidalgo", /Universidad Michoacana de San Nicol[aá]s de Hidalgo|Michoacan University of Saint Nicholas|\bUMSNH\b/i, "mx", "Universidad Michoacana de San Nicolás de Hidalgo", "Morelia, Michoacán"],
+  ["", "UAQ", "Universidad Autonoma de Queretaro", /Universidad Aut[oó]noma de Quer[eé]taro|Autonomous University of Quer[eé]taro/i, "mx", "Universidad Autónoma de Querétaro", "Querétaro, Querétaro"],
+  ["", "UADY", "Universidad Autonoma de Yucatan", /Universidad Aut[oó]noma de Yucat[aá]n|Autonomous University of Yucat[aá]n|\bUADY\b/i, "mx", "Universidad Autónoma de Yucatán", "Mérida, Yucatán"],
+  ["", "Ibero", "Universidad Iberoamericana", /Universidad Iberoamericana|Iberoamerican University/i, "mx", "Universidad Iberoamericana", "Ciudad de México"],
+  ["", "ITAM", "Instituto Tecnologico Autonomo de Mexico ITAM", /Instituto Tecnol[oó]gico Aut[oó]nomo de M[eé]xico|\bITAM\b/i, "mx", "Instituto Tecnológico Autónomo de México", "Ciudad de México"],
+  ["", "CIMAT", "Centro de Investigacion en Matematicas CIMAT", /Centro de Investigaci[oó]n en Matem[aá]ticas|\bCIMAT\b/i, "mx", "Centro de Investigación en Matemáticas", "Guanajuato, Guanajuato"],
 ];
 const slug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-export const LUGAR = new Map(LUGARES.map((l) => [slug(l[1]), { nombre: l[1], pais: l[4] }]));
+export const LUGAR = new Map(LUGARES.map((l) => [slug(l[1]), { nombre: l[1], pais: l[4], completo: l[5] || l[1], ciudad: l[6] || "" }]));
 export const lugarSlug = (nombre) => slug(nombre);
 const DE_MEXICO = new Set(LUGARES.filter((l) => l[4] === "mx").map((l) => l[1]));
 const NOMBRE = new Map(LUGARES.filter((l) => l[0]).map(([k, v]) => ["https://openalex.org/" + k, v]));
@@ -64,7 +78,8 @@ export const TEMAS_PAPERS = {
   "sociedad": "Sociedad y economía",
 };
 export const POR_DIA = 100;
-const MEXICO_MIN = 8;              // si hay papers de México que valgan la pena, entran al menos estos
+const MEXICO_MIN = 5;              // al top 100 entran hasta 5 de México garantizados (los mejores); más, solo si se lo ganan por puntos
+const RELLENO_MX = 100, DESDE_RELLENO = "2026-01-01";   // de cada centro de México: sus últimos 100 papers del año, reinterpretados
 export const HORA_EDICION = 6;     // se publica a las 6 de la mañana (México); se prepara desde las 4
 const HORA_PREPARA = 4;
 export const AUDIO_PAPERS = false; // el audio está hecho pero apagado (para no gastar por lo pronto)
@@ -137,28 +152,40 @@ const licenciaDe = (ls) => {
   }
   return "";
 };
+const SEL_CR = "DOI,title,container-title,author,abstract,license,link,published,type";
+function deCrossref(x) {
+  const titulo = sinEtiquetas((x.title || [])[0]); if (!titulo || !x.DOI) return null;
+  const afi = (x.author || []).flatMap((a) => (a.affiliation || []).map((f) => f.name || ""));
+  const lugares = LUGARES.filter((l) => afi.some((f) => l[3].test(f))).map((l) => l[1]);
+  if (!lugares.length) return null;
+  const p = x.published?.["date-parts"]?.[0] || [];
+  const lic = licenciaDe(x.license);
+  const pdf = lic ? ((x.link || []).find((l) => /pdf/.test(l["content-type"] || "") && l["intended-application"] !== "text-mining")?.URL || "") : "";
+  const instituciones = new Set(afi.filter((f) => !LUGARES.some((l) => l[3].test(f))).map((f) => f.split(",").slice(-3).join(",").trim().toLowerCase()));
+  const doi = x.DOI.toLowerCase();
+  return { clave: "doi:" + doi, doi, titulo, revista: sinEtiquetas((x["container-title"] || [])[0]), fecha: p.length ? p.map((n) => String(n).padStart(2, "0")).join("-") : "",
+    area: "", autores: (x.author || []).slice(0, 12).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean), n_autores: (x.author || []).length,
+    lugares, otros: Math.min(instituciones.size, 99), resumen: sinEtiquetas(x.abstract).replace(/^Abstract\s*/i, ""), licencia: lic, landing: "https://doi.org/" + x.DOI, pdf };
+}
+const esMx = (c) => c.lugares.some((l) => DE_MEXICO.has(l));
+// Muchas revistas no le dan el resumen a Crossref; Europe PMC sí lo tiene para buena parte (medicina y biología)
+async function completarResumenes(cs, tope = 80) {
+  const faltan = cs.filter((c) => c.resumen.length < 200 && c.doi).slice(0, tope);
+  for (let k = 0; k < faltan.length; k += 6) await Promise.all(faltan.slice(k, k + 6).map(async (c) => {
+    const j = await pedir(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('DOI:"' + c.doi + '"')}&format=json&resultType=core&pageSize=1`, 15000);
+    const r = sinEtiquetas(j?.resultList?.result?.[0]?.abstractText || ""); if (r.length >= 200) c.resumen = r;
+  }));
+}
 export async function desdeCrossref(env, dia) {
   const porDoi = new Map();
-  const sel = "DOI,title,container-title,author,abstract,license,link,published,type";
-  for (const [, nombre, busca, patron] of LUGARES) {
-    const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${sumaDias(dia, -3)},until-pub-date:${dia},type:journal-article&rows=300&select=${sel}`, 40000);
-    for (const x of j?.message?.items || []) {
-      const titulo = sinEtiquetas((x.title || [])[0]); if (!titulo || !x.DOI) continue;
-      const afi = (x.author || []).flatMap((a) => (a.affiliation || []).map((f) => f.name || ""));
-      if (!afi.some((f) => patron.test(f))) continue;
-      const doi = x.DOI.toLowerCase();
-      const ya = porDoi.get(doi); if (ya) { if (!ya.lugares.includes(nombre)) ya.lugares.push(nombre); continue; }
-      const p = x.published?.["date-parts"]?.[0] || [];
-      const lic = licenciaDe(x.license);
-      const pdf = lic ? ((x.link || []).find((l) => /pdf/.test(l["content-type"] || "") && l["intended-application"] !== "text-mining")?.URL || "") : "";
-      const instituciones = new Set(afi.filter((f) => !LUGARES.some((l) => l[3].test(f))).map((f) => f.split(",").slice(-3).join(",").trim().toLowerCase()));
-      porDoi.set(doi, { clave: "doi:" + doi, doi, titulo, revista: sinEtiquetas((x["container-title"] || [])[0]), fecha: p.length ? p.map((n) => String(n).padStart(2, "0")).join("-") : "",
-        area: "", autores: (x.author || []).slice(0, 12).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean), n_autores: (x.author || []).length,
-        lugares: [nombre], otros: Math.min(instituciones.size, 99), resumen: sinEtiquetas(x.abstract).replace(/^Abstract\s*/i, ""), licencia: lic, landing: "https://doi.org/" + x.DOI, pdf });
-    }
+  for (const [, , busca] of LUGARES) {
+    const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${sumaDias(dia, -3)},until-pub-date:${dia},type:journal-article&rows=300&select=${SEL_CR}`, 40000);
+    for (const x of j?.message?.items || []) { const c = deCrossref(x); if (c && !porDoi.has(c.doi)) porDoi.set(c.doi, c); }
   }
+  const todos = [...porDoi.values()];
+  await completarResumenes(todos.filter(esMx));
   // Las revistas de relleno no compiten: sin resumen casi nunca es un paper de investigación
-  return [...porDoi.values()].filter((c) => c.resumen.length > 200);
+  return todos.filter((c) => c.resumen.length > 200);
 }
 
 // ── 2 · El archivo: todo lo que se revisó queda guardado y citado ───────────
@@ -179,12 +206,11 @@ Para cada uno da: "i" (su número), "puntos", "titulo" (en español claro, fiel,
 Contesta JSON {"papers":[{"i":0,"puntos":0,"titulo":"…","area":"…","porque":"…"}]} con TODOS los papers que te paso.`;
 
 async function elegir(env, dia) {
-  const ya = new Set((await env.DB.prepare("SELECT openalex, doi FROM papers WHERE dia >= ?").bind(sumaDias(dia, -30)).all()).results.flatMap((x) => [x.openalex, x.doi && x.doi.toLowerCase()]));
+  const ya = new Set((await env.DB.prepare("SELECT openalex, doi FROM papers WHERE dia >= ? AND canal = 'top'").bind(sumaDias(dia, -30)).all()).results.flatMap((x) => [x.openalex, x.doi && x.doi.toLowerCase()]));
   const todos = (await desdeOpenAlex(env, dia)) || (await desdeCrossref(env, dia));
   const cand = todos.filter((c) => !NO_ES.test(c.titulo) && !ya.has(c.clave) && !(c.doi && ya.has(c.doi.toLowerCase())));
   await archivar(env, dia, todos.filter((c) => !NO_ES.test(c.titulo))).catch((e) => console.warn("papers: archivo", e?.message || e));
   if (cand.length < 30) { console.warn("papers: pocos candidatos", cand.length); return false; }
-  const esMx = (c) => c.lugares.some((l) => DE_MEXICO.has(l));
   // Primera vuelta: por revista y título, el editor deja ~300 (los de México pasan directo a la segunda)
   const pasan = new Set(cand.map((c, i) => (esMx(c) ? i : -1)).filter((i) => i >= 0).slice(0, 60));
   const tandas = [];
@@ -211,21 +237,55 @@ async function elegir(env, dia) {
   for (const m of mx) if (!top.some(([n]) => n === m[0])) { const quita = top.map(([n], i) => [n, i]).reverse().find(([n]) => !esMx(cand[n])); if (quita) top.splice(quita[1], 1, m); }
   top.sort((a, b) => b[1].puntos - a[1].puntos);
   const ahora = Date.now(), sts = [];
-  top.forEach(([n, f], i) => {
-    const c = cand[n];
-    const titulo = recorta(f.titulo || c.titulo, 140);
-    const id = (slug(titulo).slice(0, 72).replace(/-[^-]*$/, "") || "paper") + "-" + slug(c.clave).replace(/-/g, "").slice(-5);
-    sts.push(env.DB.prepare(`INSERT OR IGNORE INTO papers (id, openalex, doi, dia, orden, puntos, mexico, titulo_orig, titulo, revista, fecha, area, autores, n_autores, lugares, otros, resumen_orig, licencia, landing, pdf, porque, estado, creado)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'elegido', ?)`).bind(
-      id, c.clave, c.doi || null, dia, i + 1, f.puntos, esMx(c) ? 1 : 0, recorta(c.titulo, 400), titulo, c.revista || null, c.fecha || null, AREAS.includes(f.area) ? f.area : (c.area || null),
-      JSON.stringify(c.autores), c.n_autores, JSON.stringify(c.lugares), c.otros, recorta(c.resumen, 6000) || null,
-      c.licencia || null, c.landing || null, c.pdf || null, recorta(f.porque, 400), ahora));
-    sts.push(env.DB.prepare("UPDATE papers_archivo SET paper = ? WHERE clave = ?").bind(id, c.clave));
-  });
+  top.forEach(([n, f], i) => { sts.push(...guardarPaper(env, cand[n], { dia, orden: i + 1, puntos: f.puntos, canal: "top", titulo: f.titulo, area: f.area, porque: f.porque }, ahora)); });
+  // Los demás de México van a su propio canal: se reinterpretan y salen en la página de su universidad, no en el top
+  const enTop = new Set(top.map(([n]) => n));
+  cand.forEach((c, n) => { if (esMx(c) && !enTop.has(n)) { const f = calif.get(n) || {}; sts.push(...guardarPaper(env, c, { dia, orden: 0, puntos: f.puntos || 0, canal: "mx", titulo: f.titulo, area: f.area, porque: f.porque }, ahora)); } });
   for (const [n, f] of calif) sts.push(env.DB.prepare("UPDATE papers_archivo SET puntos = ? WHERE clave = ?").bind(f.puntos, cand[n].clave));
   for (let i = 0; i < sts.length; i += 80) await env.DB.batch(sts.slice(i, i + 80));
   await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, revisados, elegidos, estado, creado) VALUES (?, ?, ?, 'listo', ?)").bind(dia, todos.length, top.length, ahora).run();
   return true;
+}
+
+const idDe = (titulo, clave) => (slug(titulo).slice(0, 72).replace(/-[^-]*$/, "") || "paper") + "-" + slug(clave).replace(/-/g, "").slice(-5);
+// Guarda un paper (top: si ya estaba en el canal de México, sube al top con su lugar del día)
+function guardarPaper(env, c, f, ahora) {
+  const titulo = recorta(f.titulo || c.titulo, 140), id = idDe(titulo, c.clave);
+  const ins = env.DB.prepare(`INSERT INTO papers (id, openalex, doi, dia, orden, puntos, mexico, canal, titulo_orig, titulo, revista, fecha, area, autores, n_autores, lugares, otros, resumen_orig, licencia, landing, pdf, porque, estado, creado)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'elegido', ?) ON CONFLICT(openalex) DO ` + (f.canal === "top"
+      ? "UPDATE SET canal = 'top', dia = excluded.dia, orden = excluded.orden, puntos = excluded.puntos, porque = excluded.porque, mexico = excluded.mexico"
+      : "NOTHING")).bind(
+    id, c.clave, c.doi || null, f.dia, f.orden, f.puntos || 0, esMx(c) ? 1 : 0, f.canal, recorta(c.titulo, 400), titulo, c.revista || null, c.fecha || null, AREAS.includes(f.area) ? f.area : (c.area || null),
+    JSON.stringify(c.autores), c.n_autores, JSON.stringify(c.lugares), c.otros, recorta(c.resumen, 6000) || null,
+    c.licencia || null, c.landing || null, c.pdf || null, f.porque ? recorta(f.porque, 400) : null, ahora);
+  return [ins, env.DB.prepare("UPDATE papers_archivo SET paper = (SELECT id FROM papers WHERE openalex = ?) WHERE clave = ?").bind(c.clave, c.clave)];
+}
+
+// ── 3b · Los centros de México: sus últimos 100 papers del año, uno por uno, poco a poco (sin saturar la fila)
+async function rellenarMexico(env, dia) {
+  const fila = await env.DB.prepare("SELECT COUNT(*) AS n FROM papers WHERE canal = 'mx' AND estado = 'elegido'").first();
+  if ((fila?.n || 0) > 40) return 0;
+  const hechos = new Set((await env.DB.prepare("SELECT lugar FROM papers_relleno").all()).results.map((x) => x.lugar));
+  const l = LUGARES.find((x) => x[4] === "mx" && !hechos.has(slug(x[1])));
+  if (!l) return 0;
+  const [, nombre, busca] = l, porDoi = new Map();
+  let cursor = "*";
+  for (let i = 0; i < 2 && cursor; i++) {
+    const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${DESDE_RELLENO},until-pub-date:${dia},type:journal-article&rows=500&cursor=${encodeURIComponent(cursor)}&select=${SEL_CR}`, 50000);
+    if (!j) break;
+    for (const x of j.message?.items || []) { const c = deCrossref(x); if (c && c.lugares.includes(nombre) && !NO_ES.test(c.titulo)) porDoi.set(c.doi, c); }
+    cursor = (j.message?.items || []).length === 500 ? j.message?.["next-cursor"] : null;
+  }
+  const recientes = [...porDoi.values()].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")).slice(0, Math.round(RELLENO_MX * 1.5));
+  await completarResumenes(recientes, 120);
+  const listos = recientes.filter((c) => c.resumen.length >= 200).slice(0, RELLENO_MX);
+  await archivar(env, dia, listos);
+  const ahora = Date.now(), sts = [];
+  for (const c of listos) sts.push(...guardarPaper(env, c, { dia, orden: 0, puntos: 0, canal: "mx" }, ahora));
+  sts.push(env.DB.prepare("INSERT OR REPLACE INTO papers_relleno (lugar, encontrados, puestos, creado) VALUES (?, ?, ?, ?)").bind(slug(nombre), porDoi.size, listos.length, ahora));
+  for (let i = 0; i < sts.length; i += 80) await env.DB.batch(sts.slice(i, i + 80));
+  console.log("papers: relleno", nombre, porDoi.size, "→", listos.length);
+  return listos.length;
 }
 
 // ── 4 · Leer el paper: solo lo que está abierto ─────────────────────────────
@@ -348,7 +408,7 @@ async function textoCompleto(env, p) {
     const r = await bajar(p.pdf, 25000, 25_000_000);
     if (esPdf(r)) { const x = tras({ texto: util(await textoDePdf(env, r.b)), licencia: p.licencia, figuras: [], fuente: "el PDF abierto de la revista" }); if (x) return x; }
   }
-  if (/Física|Astronomía|Matemáticas|Computación|Ingeniería|Energía/.test(p.area || "") || !p.area) {
+  if (p.canal !== "mx" && (/Física|Astronomía|Matemáticas|Computación|Ingeniería|Energía/.test(p.area || "") || !p.area)) {
     const ax = await desdeArxiv(env, p.titulo_orig).catch(() => null);
     if (ax && ax.texto.length >= 6000) return { ...ax, libre: traducible(ax.licencia) };
   }
@@ -398,13 +458,14 @@ Contesta JSON con:
 async function reinterpretar(env, p) {
   const t = await textoCompleto(env, p);
   if (t.licencia && t.licencia !== p.licencia) p.licencia = t.licencia;
-  const figs = t.libre ? t.figuras : [];
+  const mx = p.canal === "mx";
+  const figs = t.libre && !mx ? t.figuras : [];
   const usuario = `TÍTULO: ${p.titulo_orig}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}${p.otros ? ` y ${p.otros} instituciones más` : ""}\nRESUMEN: ${p.resumen_orig || "(sin resumen)"}\n`
-    + (t.texto ? `\nTEXTO DEL PAPER (puede venir cortado):\n${t.texto.slice(0, 45000)}\n` : "")
+    + (t.texto ? `\nTEXTO DEL PAPER (puede venir cortado):\n${t.texto.slice(0, mx ? 20000 : 45000)}\n` : "")
     + (figs.length ? `\nFIGURAS DEL PAPER:\n${figs.map((f, i) => `${i}|${f.n}|${f.pie}`).join("\n")}\n` : "");
   const d = await pedirJSON(env, SIS_REINTERPRETA, usuario, { tokens: 7000, ms: 170000, temp: 0.4 });
   if (!d?.frase || !Array.isArray(d.lectura) || !d.lectura.length) return false;
-  const imgs = (Array.isArray(d.imagenes) ? d.imagenes : []).filter((x) => x?.prompt).slice(0, 3).map((x) => ({ prompt: recorta(x.prompt, 700), pie: recorta(x.pie, 220) }));
+  const imgs = (Array.isArray(d.imagenes) ? d.imagenes : []).filter((x) => x?.prompt).slice(0, mx ? 1 : 3).map((x) => ({ prompt: recorta(x.prompt, 700), pie: recorta(x.pie, 220) }));
   const pies = new Map((Array.isArray(d.figuras) ? d.figuras : []).map((f) => [Number(f.n), recorta(f.pie, 400)]));
   const datos = {
     frase: recorta(d.frase, 420),
@@ -419,7 +480,15 @@ async function reinterpretar(env, p) {
   const claves = [...new Set((Array.isArray(d.claves) ? d.claves : []).map((x) => recorta(x, 40).toLowerCase()).filter(Boolean))].slice(0, 8);
   const figuras = figs.map((f, i) => ({ n: f.n, url: f.url, pie: pies.get(i) || "" }));
   let trozos = 0;
-  if (t.texto && t.libre) { await env.FOTOS.put(llaveTexto(p.id), t.texto); trozos = partes(t.texto).length; }
+  if (t.texto && t.libre && !mx) { await env.FOTOS.put(llaveTexto(p.id), t.texto); trozos = partes(t.texto).length; }
+  // El canal de México entra con el título en inglés: su liga pasa a ser la del título en español
+  if (mx && d.titulo && /^[a-z0-9-]+$/.test(p.id)) {
+    const nuevo = idDe(recorta(d.titulo, 140), p.openalex);
+    if (nuevo !== p.id && !(await env.DB.prepare("SELECT 1 FROM papers WHERE id = ?").bind(nuevo).first())) {
+      await env.DB.batch([env.DB.prepare("UPDATE papers SET id = ? WHERE id = ?").bind(nuevo, p.id), env.DB.prepare("UPDATE papers_archivo SET paper = ? WHERE paper = ?").bind(nuevo, p.id)]);
+      p.id = nuevo;
+    }
+  }
   const sts = [env.DB.prepare("UPDATE papers SET datos = ?, titulo = COALESCE(?, titulo), area = ?, etiquetas = ?, claves = ?, figuras = ?, fuente = ?, licencia = ?, trozos = ?, estado = 'explicado', intentos = 0 WHERE id = ?")
     .bind(JSON.stringify(datos), d.titulo ? recorta(d.titulo, 140) : null, AREAS.includes(d.area) ? d.area : p.area, JSON.stringify(etiquetas), JSON.stringify(claves), JSON.stringify(figuras), t.fuente || null, p.licencia || null, trozos, p.id)];
   for (const e of etiquetas) sts.push(env.DB.prepare("INSERT OR IGNORE INTO papers_tema (tema, id, dia) VALUES (?, ?, ?)").bind(e, p.id, p.dia));
@@ -502,7 +571,7 @@ export async function vozPaper(env, p) {
 }
 
 // ── El reloj: cada cinco minutos avanza lo que falte. La edición se prepara desde las 4 y se publica a las 6 (México) ──
-const A_LA_VEZ = 8;
+const A_LA_VEZ = 10;
 export async function papersAlDia(env0, segundos = 240) {
   const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto });
   const t0 = Date.now(), hay = () => Date.now() - t0 < segundos * 1000;
@@ -520,10 +589,11 @@ export async function papersAlDia(env0, segundos = 240) {
         await env.DB.prepare("UPDATE papers_dias SET estado = 'fallo' WHERE dia = ?").bind(dia).run();   // se quedó a medias: se reintenta
       }
     }
+    if (horaMx() >= HORA_EDICION || horaMx() < HORA_PREPARA) await rellenarMexico(env, dia).catch((e) => console.warn("papers: relleno", e?.message || e));
     const vistos = new Set();
     while (hay()) {
       const pend = (await env.DB.prepare(`SELECT * FROM papers WHERE estado <> 'listo' AND intentos < 6 AND tomado < ?
-        ORDER BY CASE estado WHEN 'explicado' THEN 0 WHEN 'elegido' THEN 1 ELSE 2 END, dia DESC, orden LIMIT 40`).bind(Date.now() - 8 * 60e3).all()).results.filter((x) => !vistos.has(x.id));
+        ORDER BY canal = 'top' DESC, CASE estado WHEN 'explicado' THEN 0 WHEN 'elegido' THEN 1 ELSE 2 END, dia DESC, orden LIMIT 40`).bind(Date.now() - 8 * 60e3).all()).results.filter((x) => !vistos.has(x.id));
       if (!pend.length) break;
       // Candado: cada paper lo toma una sola vuelta del reloj
       const mios = [];

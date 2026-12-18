@@ -15,7 +15,7 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers } from "./sitios.js";
+import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
@@ -825,6 +825,7 @@ export default {
       if (/^\/papers\/(img|fig|voz)\//.test(url.pathname)) return await imagenPaper(env, url);
       if (/^\/papers\/lugares(\/|$)/.test(url.pathname)) return (await lugaresPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/lugares", 302);
       if (/^\/papers\/temas(\/|$)/.test(url.pathname)) return (await temasPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/temas", 302);
+      if (/^\/papers\/mexico\/?$/.test(url.pathname)) return await mexicoPapers(req, env, url, esClaro(req));
       if (/^\/papers\/archivo\/?$/.test(url.pathname)) return await archivoPapers(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/papers/")) return (await sitioPaper(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/papers", 302);
       // RLR · Capital: /capital (fondos, temas y rondas) y /capital/<fondo> (su ficha con todas sus rondas)

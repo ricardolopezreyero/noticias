@@ -305,3 +305,5 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-busca{display:flex;gap:8px;margin:0 0 8px}
 .p-busca input{flex:1;min-width:0;height:42px;padding:0 14px;border-radius:999px;border:1px solid var(--borde);background:var(--carta);color:var(--tx);font-size:15px}
 @media (max-width:640px){.p-fila a{grid-template-columns:34px 72px 1fr;gap:9px}.p-fila img,.p-mini{width:72px}.p-galeria{grid-template-columns:1fr}}
+.p-ver{margin-left:8px;font:500 14px var(--cuerpo);color:var(--ac);text-decoration:none}
+.p-fila .p-n small{display:block;color:var(--te);font-weight:600;font-size:11.5px;text-align:right}
