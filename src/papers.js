@@ -58,6 +58,51 @@ export const LUGARES = [
 ];
 const slug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const LUGAR = new Map(LUGARES.map((l) => [slug(l[1]), { nombre: l[1], pais: l[4], completo: l[5] || l[1], ciudad: l[6] || "" }]));
+
+// RLR · Su sitio oficial y su ficha en Wikidata (para la liga «Ir a su sitio» y el sameAs del SEO). Los logotipos viven en R2: papers/logo/<slug>.webp
+export const FICHA_LUGAR = {
+  "academia-china-de-ciencias": ["https://www.cas.cn", "Q530471"],
+  "universidad-de-zhejiang": ["https://www.zju.edu.cn", "Q197543"],
+  "harvard": ["https://www.harvard.edu", "Q13371"],
+  "tsinghua": ["https://www.tsinghua.edu.cn", "Q16955"],
+  "shanghai-jiao-tong": ["https://www.sjtu.edu.cn", "Q525169"],
+  "u-de-ciencia-y-tecnologia-de-china": ["https://ustc.edu.cn", "Q1074103"],
+  "universidad-de-pekin": ["https://www.pku.edu.cn", "Q16952"],
+  "universidad-de-nanjing": ["https://www.nju.edu.cn", "Q683580"],
+  "universidad-de-sichuan": ["https://scu.edu.cn", "Q2281517"],
+  "fudan": ["https://fudan.edu.cn", "Q495015"],
+  "sun-yat-sen": ["https://www.sysu.edu.cn", "Q178972"],
+  "sociedad-max-planck": ["https://www.mpg.de", "Q158085"],
+  "stanford": ["https://www.stanford.edu", "Q41506"],
+  "xi-an-jiaotong": ["https://www.xjtu.edu.cn", "Q981237"],
+  "cnrs": ["https://www.cnrs.fr", "Q280413"],
+  "unam": ["https://www.unam.mx", "Q222738"],
+  "ipn": ["https://www.ipn.mx", "Q1539696"],
+  "cinvestav": ["https://www.cinvestav.mx", "Q5011793"],
+  "tec-de-monterrey": ["https://tec.mx", "Q1343885"],
+  "uam": ["https://www.uam.mx", "Q972553"],
+  "universidad-de-guadalajara": ["https://www.udg.mx", "Q164028"],
+  "uanl": ["https://www.uanl.mx", "Q29716"],
+  "buap": ["https://www.buap.mx", "Q495032"],
+  "universidad-de-guanajuato": ["https://www.ugto.mx", "Q641889"],
+  "inaoe": ["https://www.inaoep.mx", "Q1639564"],
+  "cicese": ["https://www.cicese.edu.mx", "Q495631"],
+  "instituto-nacional-de-ciencias-medicas-y-nutricion": ["https://www.incmnsz.mx", ""],
+  "instituto-nacional-de-salud-publica": ["https://www.insp.mx", "Q30280635"],
+  "uaslp": ["https://www.uaslp.mx", "Q7894242"],
+  "uadec": ["https://www.uadec.mx", "Q4826832"],
+  "antonio-narro": ["https://www.uaaan.edu.mx", "Q7894235"],
+  "ujed": ["https://www.ujed.mx", "Q3551421"],
+  "uaemex": ["https://www.uaemex.mx", "Q18360632"],
+  "uaem-morelos": ["https://www.uaem.mx", "Q6156367"],
+  "universidad-veracruzana": ["https://www.uv.mx", "Q1808814"],
+  "universidad-michoacana": ["https://www.umich.mx", "Q1631821"],
+  "uaq": ["https://www.uaq.mx", "Q2879544"],
+  "uady": ["https://www.uady.mx", "Q2684607"],
+  "ibero": ["https://ibero.mx", "Q689462"],
+  "itam": ["https://www.itam.mx", "Q1665236"],
+  "cimat": ["https://www.cimat.mx", "Q5062929"]
+};
 export const lugarSlug = (nombre) => slug(nombre);
 const DE_MEXICO = new Set(LUGARES.filter((l) => l[4] === "mx").map((l) => l[1]));
 const NOMBRE = new Map(LUGARES.filter((l) => l[0]).map(([k, v]) => ["https://openalex.org/" + k, v]));

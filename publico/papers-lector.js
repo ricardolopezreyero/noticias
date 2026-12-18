@@ -3,7 +3,8 @@
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const feed = $("#p-feed"); if (!feed) return;
+  const feed = $("#p-feed") || $(".p-lista"); if (!feed) return;
+  const portada = !!$("#p-filtro");                                    // en /papers (filtro y tachita); en las de cada institución, solo las funciones de la ficha
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
   // El mismo equipo que usa Noticias: así lo que aprende allá sirve aquí
   const EQUIPO = (() => { let e = guarda.lee("noticias_equipo", ""); if (!/^[a-z0-9-]{16,40}$/i.test(e)) { e = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 36); guarda.pon("noticias_equipo", e); } return e; })();
@@ -25,6 +26,7 @@
   // ── Filtro: las áreas que quiere ver (y «solo México»). Se guarda en el equipo y en su cuenta
   const hoja = $("#p-hoja"), boton = $("#p-filtro");
     function aplicar() {
+    if (!portada) return;
     const f = yo.filtro, quitadas = new Set(yo.quitadas);
     let visibles = 0;
     for (const c of $$(".p-carta", feed)) {
@@ -56,8 +58,8 @@
   }
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest('[data-acc="todas"],[data-acc="favoritos"]'); if (!b) return;
-    if (b.dataset.acc === "todas") { yo.filtro = null; yo.cambiado = Date.now(); ponYo(); aplicar(); api("papers/filtro", { fuera: [], mexico: false }); if (hoja.open) hoja.close(); }
-    else { if (hoja.open) hoja.close(); verFavoritos(); }
+    if (b.dataset.acc === "todas") { yo.filtro = null; yo.cambiado = Date.now(); ponYo(); aplicar(); api("papers/filtro", { fuera: [], mexico: false }); if (hoja && hoja.open) hoja.close(); }
+    else { if (hoja && hoja.open) hoja.close(); verFavoritos(); }
   });
 
   // ── Las fichas: favorito, copiar, compartir, la tachita y al abrirla se aprende
@@ -71,7 +73,7 @@
     senal(id, "quitar", true);
     avisa("Quitado. Aprendo de esto.", "Deshacer", () => { yo.quitadas = yo.quitadas.filter((x) => x !== id); ponYo(); senal(id, "quitar", false); aplicar(); if (sig && sig.parentNode === feed) feed.insertBefore(c, sig); });
   }
-  feed.addEventListener("click", (ev) => {
+  document.addEventListener("click", (ev) => {
     const c = ev.target.closest(".p-carta"); if (!c) return;
     const b = ev.target.closest("[data-acc]");
     if (!b) { if (ev.target.closest("a")) senal(c.dataset.id, "abrir", true); return; }
@@ -104,7 +106,7 @@
     for (const c of por.values()) fr.append(c);
     feed.append(fr);
   }
-  $$(".p-carta", feed).forEach(pintarFav);
+  $$(".p-carta").forEach(pintarFav);
   aplicar();
   const dia = feed.dataset.dia;
   // Espera a que cargue el login (si tiene cuenta) para que el orden sea el de su cuenta
@@ -114,7 +116,9 @@
     yo.favoritas = [...new Set([...(r.favoritas || []), ...yo.favoritas])].slice(0, 400);
     yo.quitadas = [...new Set([...(r.quitadas || []), ...yo.quitadas])].slice(0, 600);
     if (r.filtro && (r.cambiado || 0) > (yo.cambiado || 0)) { yo.filtro = (r.filtro.fuera && r.filtro.fuera.length) || r.filtro.mexico ? r.filtro : null; yo.cambiado = r.cambiado; }
-    ponYo(); $$(".p-carta", feed).forEach(pintarFav); aplicar();
+    ponYo(); $$(".p-carta").forEach(pintarFav); aplicar();
   };
+  // En las páginas de cada institución: solo pinta sus corazones
+  if (!dia) addEventListener("load", () => setTimeout(async () => { const r = await api("papers/favoritas"); if (r && r.ids) { yo.favoritas = [...new Set([...r.ids, ...yo.favoritas])].slice(0, 400); ponYo(); $$(".p-carta").forEach(pintarFav); } }, 300));
   if (dia) { if (document.readyState === "complete") setTimeout(pedir, 300); else addEventListener("load", () => setTimeout(pedir, 300)); }
 })();

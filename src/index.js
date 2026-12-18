@@ -826,7 +826,7 @@ export default {
       // RLR · los reporteros: /reporteros (todos) y /reporteros/<nombre> (todo lo que ha escrito, en todos los medios)
       // RLR · Papers: /papers (los 100 del día), lugares, temas, archivo, imágenes y /papers/<id> (la reinterpretación)
       if (url.pathname === "/papers" || url.pathname === "/papers/") return await directorioPapers(req, env, url, esClaro(req));
-      if (/^\/papers\/(img|fig|voz)\//.test(url.pathname)) return await imagenPaper(env, url);
+      if (/^\/papers\/(img|fig|voz|logo)\//.test(url.pathname)) return await imagenPaper(env, url);
       if (/^\/papers\/lugares(\/|$)/.test(url.pathname)) return (await lugaresPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/lugares", 302);
       if (/^\/papers\/temas(\/|$)/.test(url.pathname)) return (await temasPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/temas", 302);
       if (url.pathname === "/papers/fichas") return await fichasPapers(env, url);
