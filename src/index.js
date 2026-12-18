@@ -6,7 +6,7 @@ import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, pare
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
 import { TEMAS } from "./fuentes.js";
 import { PAISES, lugarDe, ponerLugar, sugeridoDe, conLugar, esDeSuCiudad } from "./lugar.js";
-import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
+import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA, horaCara } from "./ia.js";
 import { llavesDe, subValida, avisarA } from "./empuje.js";
 import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe, DE_CASA } from "./avisos.js";
 import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
@@ -853,14 +853,18 @@ export default {
       const d = new Date(evento.scheduledTime), m = d.getUTCMinutes();
       const llaves = await llavesDe(env);
       const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];
-      if (m % 30 === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
+      // La edición de la casa se rearma cada 30 min; en horas pico de DeepSeek, cada hora
+      if (m % (horaCara(d) ? 60 : 30) === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
       tareas.push(edicionesDelDia(env, ctx));
-      tareas.push(etiquetarPendientes(env));
-      tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
-      tareas.push(papersAlDia(env));   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
+      // Lo pesado que puede esperar solo corre cuando DeepSeek cobra la mitad (fuera de sus horas pico)
+      if (!horaCara(d)) {
+        tareas.push(etiquetarPendientes(env));
+        tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
+        tareas.push(papersAlDia(env));   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
+      }
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());

@@ -68,7 +68,8 @@ const MEXICO_MIN = 8;              // si hay papers de México que valgan la pen
 export const HORA_EDICION = 6;     // se publica a las 6 de la mañana (México); se prepara desde las 4
 const HORA_PREPARA = 4;
 export const AUDIO_PAPERS = false; // el audio está hecho pero apagado (para no gastar por lo pronto)
-const PORTADA = "@cf/black-forest-labs/flux-2-klein-9b", DIBUJO = "@cf/black-forest-labs/flux-2-klein-4b";
+// Todas con el modelo chico (≈ US$0.001 por imagen de 1024×640): se ve igual que el grande en este estilo y cuesta ~13 veces menos
+const PORTADA = "@cf/black-forest-labs/flux-2-klein-4b", DIBUJO = PORTADA;
 // Siempre el mismo estilo: que se vea de la casa y que explique lo más posible con la imagen
 const ESTILO = "Editorial scientific explainer illustration in one consistent house style: clean flat-shaded 3D shapes, soft studio light, subtle paper grain, palette of deep navy blue, warm amber orange, soft teal and off-white, generous negative space, one clear focal idea that explains the science at a glance, cutaway or diagram-like composition when it helps understanding. Absolutely no text, no letters, no numbers, no labels, no logos, no watermark.";
 const AGENTE = "NoticiasCapitalTorreon/1.0 (+https://noticias.capitaltorreon.com/papers)";
@@ -391,7 +392,7 @@ Contesta JSON con:
 "claves": de 5 a 8 palabras clave en español,
 "area": una de ${AREAS.join(", ")},
 "minutos": minutos de lectura de tu reinterpretación,
-"imagenes": de 1 a 3 objetos {"prompt","pie"}: la primera es la portada (la idea central); agrega una o dos más SOLO si ayudan a entender (el mecanismo, cómo se hizo el experimento, la escala). "prompt" EN INGLÉS describe qué se ve y cómo se explica la idea (objetos, cortes, flechas visuales sin texto, composición); "pie" en español dice qué muestra,
+"imagenes": de 1 a 3 objetos {"prompt","pie"}: la primera es la portada (la idea central); agrega una o dos más SOLO si ayudan a entender (el mecanismo, cómo se hizo el experimento, la escala). "prompt" EN INGLÉS describe qué se ve y cómo se explica la idea (objetos, cortes, flechas, composición); nunca pidas letras, palabras, etiquetas, números, ejes ni gráficas con texto; "pie" en español dice qué muestra,
 "figuras": si te paso figuras del paper, para cada una {"n": su número de la lista, "pie": su pie reinterpretado en español (1-2 frases)}.`;
 
 async function reinterpretar(env, p) {
@@ -433,7 +434,7 @@ async function dibujar(env, modelo, prompt) {
   try {
     const form = new FormData();
     form.append("prompt", prompt + " " + ESTILO);
-    form.append("width", "1280"); form.append("height", "800");
+    form.append("width", "1024"); form.append("height", "640");
     const cuerpo = new Response(form);
     const r = await env.AI.run(modelo, { multipart: { body: cuerpo.body, contentType: cuerpo.headers.get("content-type") } });
     const img = r?.image || r?.result?.image;

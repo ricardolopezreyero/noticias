@@ -38,7 +38,8 @@ const SUPLENTES = [
 // RLR · lo que cuesta cada pregunta (dólares por millón de tokens, horario caro; el resto del día va a mitad de precio)
 const MODELO = "deepseek-flash";
 const PRECIO = { entrada: 0.3, cache: 0.006, salida: 1.2 };
-const horaCara = (d = new Date()) => { const h = d.getUTCHours(), s = d.getUTCDay(); return s >= 1 && s <= 5 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)); };
+// Horas pico de DeepSeek (precio completo): lun–vie 01–04 y 06–10 UTC = 19–22 h y 00–04 h en México. El resto, mitad de precio.
+export const horaCara = (d = new Date()) => { const h = d.getUTCHours(), s = d.getUTCDay(); return s >= 1 && s <= 5 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)); };
 export function costoDe(u, d = new Date()) {
   const f = horaCara(d) ? 1 : 0.5;
   return f * ((u.entrada - u.cache) * PRECIO.entrada + u.cache * PRECIO.cache + u.salida * PRECIO.salida) / 1e6;
