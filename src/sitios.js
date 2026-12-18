@@ -101,7 +101,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=28">
-<link rel="stylesheet" href="/medios.css?v=15">
+<link rel="stylesheet" href="/medios.css?v=16">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -831,12 +831,38 @@ export async function imagenPaper(env, url) {
   return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
 }
 
+const recortaTxt = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
+// RLR · Lo que teje cada paper con los demás: en qué se apoya (escritos aquí), su bibliografía completa (a nuestra página
+// si ya la tenemos o al original), los nuestros que lo citan y, hasta abajo, hasta 3 videos que de verdad valen la pena
+function tejido(p, base, apoyos, citas, citanlo, videos) {
+  const t = p.titulo || p.titulo_orig, sec = [];
+  if (apoyos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("se-apoya", "En qué se apoya", base, t + " · en qué se apoya")}<p class="s-cuenta">Papers que cita y que ayudan a entenderlo, también explicados en español.</p><div class="s-lista p-lista">${apoyos.map((x) => cartaPaper(x, true)).join("")}</div></section>`);
+  if (citas.length) {
+    const fila = (c) => `<li><a href="${c.nuestro ? "/papers/" + esc(c.nuestro) : "https://doi.org/" + esc(c.doi)}"${c.nuestro ? "" : ' target="_blank" rel="noopener"'}><span class="p-bib-n">${c.n}</span><span class="p-bib-tx"><strong>${esc(c.nuestro && c.t_es ? c.t_es : c.titulo || c.doi)}</strong><small>${[c.autores, c.anio, c.revista].filter(Boolean).map(esc).join(" · ")}</small></span>${c.nuestro ? '<em class="p-bib-aqui">En español</em>' : '<em class="p-bib-fuera">Original ↗</em>'}</a></li>`;
+    const aqui = citas.filter((c) => c.nuestro).length;
+    sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("bibliografia", "Lo que cita", base, t + " · su bibliografía")}<p class="s-cuenta">${cifra(citas.length)} ${citas.length === 1 ? "referencia" : "referencias"}${aqui ? `; ${cifra(aqui)} ${aqui === 1 ? "ya está explicada" : "ya están explicadas"} en español aquí` : ""}. Las demás te llevan al original.</p><ol class="p-bib">${citas.slice(0, 12).map(fila).join("")}</ol>${citas.length > 12 ? `<details class="p-bib-mas"><summary>Ver las ${cifra(citas.length - 12)} restantes</summary><ol class="p-bib" start="13">${citas.slice(12).map(fila).join("")}</ol></details>` : ""}</section>`);
+  }
+  if (citanlo.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("lo-citan", "Lo citan aquí", base, t + " · quién lo cita")}<p class="s-cuenta">Papers explicados aquí que se apoyan en este.</p><div class="s-lista p-lista">${citanlo.slice(0, 6).map((x) => cartaPaper(x, true)).join("")}</div></section>`);
+  const IDIOMA = { es: "Español", en: "Inglés", zh: "Chino", de: "Alemán", fr: "Francés", ja: "Japonés", pt: "Portugués", ko: "Coreano", it: "Italiano", ru: "Ruso" };
+  if (videos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("videos", videos.length === 1 ? "Un video que vale la pena" : "Videos que valen la pena", base, t + " · videos")}<div class="p-videos">${videos.map((v) => `<figure class="p-video"><button type="button" class="p-video-play" data-v="${esc(v.id)}" data-t="${esc(v.titulo)}" aria-label="Ver el video: ${esc(v.titulo)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="p-video-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button><figcaption><strong>${esc(v.titulo)}</strong><small>${esc(v.canal)} · ${v.min} min${v.idioma ? " · " + esc(IDIOMA[String(v.idioma).slice(0, 2)] || v.idioma) : ""} · <a href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">Verlo en YouTube ↗</a></small>${v.porque ? `<p>${esc(v.porque)}</p>` : ""}</figcaption></figure>`).join("")}</div></section>`);
+  return sec.join("");
+}
+
 export async function sitioPaper(req, env, ctx, url, claro) {
   const id = decodeURIComponent(url.pathname.slice(8)).toLowerCase().replace(/\/+$/, "");
   if (!/^[a-z0-9-]{3,120}$/.test(id)) return null;
   const p = await env.DB.prepare(`SELECT * FROM papers WHERE id = ? AND ${LISTOS} AND dia <= ?`).bind(id, visibleHasta()).first().catch(() => null);
   if (!p) return null;
   ctx.waitUntil(env.DB.prepare("UPDATE papers SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
+  // El tejido: lo que cita (ligado a nuestra página si ya la tenemos) y los nuestros que lo citan a él
+  const [citas, citanlo] = await Promise.all([
+    env.DB.prepare(`SELECT c.n, c.doi, c.titulo, c.autores, c.anio, c.revista, c.elegida, n.id AS nuestro, n.titulo AS t_es FROM papers_citas c LEFT JOIN papers n ON n.doi = c.doi AND n.${LISTOS} AND n.dia <= ? WHERE c.paper = ? ORDER BY c.n LIMIT 150`).bind(visibleHasta(), id).all().then((x) => x.results).catch(() => []),
+    p.doi ? env.DB.prepare(`SELECT p.* FROM papers_citas c JOIN papers p ON p.id = c.paper WHERE c.doi = ? AND p.${LISTOS} AND p.dia <= ? ORDER BY p.canal = 'top' DESC, p.dia DESC LIMIT 12`).bind(p.doi, visibleHasta()).all().then((x) => x.results).catch(() => []) : [],
+  ]);
+  const vistosIds = new Set(), escritas = [];
+  for (const c of citas) if (c.nuestro && !vistosIds.has(c.nuestro)) { vistosIds.add(c.nuestro); escritas.push(c.nuestro); }
+  const apoyos = escritas.length ? await env.DB.prepare(`SELECT * FROM papers WHERE id IN (${escritas.slice(0, 12).map(() => "?").join(",")})`).bind(...escritas.slice(0, 12)).all().then((x) => x.results).catch(() => []) : [];
+  const videos = jsonDe(p.videos, []);
   const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []), autores = jsonDe(p.autores, []), trad = jsonDe(p.traduccion, []);
   const extras = jsonDe(p.imagenes, []), figuras = jsonDe(p.figuras, []).filter((f) => Number.isInteger(f.k)), temas = jsonDe(p.etiquetas, []), claves = jsonDe(p.claves, []);
   const canonica = BASE + "/papers/" + id, original = p.doi ? "https://doi.org/" + p.doi : p.landing;
@@ -858,7 +884,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
       <div class="p-texto">${trad.map((b) => b.t === "h" ? `<h3>${esc(sinMarcas(b.x))}</h3>` : `<p>${negritas(b.x)}</p>`).join("")}</div>
     </section>`;
   else if (p.trozos) completo = `<section class="p-completo"><h2>El paper completo, reescrito en español</h2><p class="p-nota">Se está reescribiendo (su licencia ${esc(lic)} lo permite). Aparece aquí en unos minutos.</p></section>`;
-  const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/papers">Papers</a><i>›</i>${p.canal === "top" ? `<span>${esc(diaCorto(p.dia))} · #${p.orden}</span>` : (() => { const l = lug.find((x) => LUGAR.get(lugarSlug(x))?.pais === "mx") || lug[0]; return l ? `<a href="/papers/lugares/${lugarSlug(l)}">${esc(l)}</a>` : "<span>México</span>"; })()}</nav>
+  const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/papers">Papers</a><i>›</i>${p.canal === "top" ? `<span>${esc(diaCorto(p.dia))} · #${p.orden}</span>` : p.canal === "cita" && citanlo[0] ? `<a href="/papers/${esc(citanlo[0].id)}">Lo cita: ${esc(recortaTxt(citanlo[0].titulo || citanlo[0].titulo_orig, 48))}</a>` : (() => { const l = lug.find((x) => LUGAR.get(lugarSlug(x))?.pais === "mx") || lug[0]; return l ? `<a href="/papers/lugares/${lugarSlug(l)}">${esc(l)}</a>` : "<span>México</span>"; })()}</nav>
   <article class="p-lectura">
     <header class="p-cab">
       <p class="s-meta"><span>${esc(p.revista || "")}</span>${p.fecha ? `<i>·</i><time datetime="${esc(p.fecha)}">${esc(fechaDia(p.fecha))}</time>` : ""}${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}<i>·</i><span>${d.minutos || 5} min de lectura</span></p>
@@ -889,13 +915,18 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     </section>
     ${completo}
   </article>
-  <div class="s-aviso" role="status" hidden></div>
+  ${tejido(p, canonica, apoyos, citas, citanlo, videos)}
+  <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
+  <script>${ACCIONES_JS}</script>
+  <script>/* RLR · el video se carga solo cuando lo pican */document.querySelectorAll(".p-video-play").forEach(function(b){b.onclick=function(){var f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+b.dataset.v+"?autoplay=1&rel=0";f.title=b.dataset.t;f.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";f.allowFullscreen=true;f.loading="lazy";b.replaceWith(f)}})</script>
+  ${apoyos.length || citanlo.length ? '<script src="/papers-lector.js?v=2" defer></script>' : ""}
   <script>/* RLR · compartir y copiar la cita */(function(){var a=document.querySelector(".s-aviso");function av(t){a.textContent=t;a.hidden=false;setTimeout(function(){a.hidden=true},1800)}document.querySelectorAll(".p-comp").forEach(function(b){b.onclick=function(){var u=b.dataset.u,t=b.dataset.t;if(navigator.share){navigator.share({title:t,url:u}).catch(function(){});return}navigator.clipboard.writeText(u).then(function(){av("Liga copiada")})}});var c=document.querySelector(".p-copia");if(c)c.onclick=function(){navigator.clipboard.writeText(document.getElementById("p-ref").textContent).then(function(){av("Cita copiada")})}})()</script>`;
   const ld = { "@context": "https://schema.org", "@type": "ScholarlyArticle", "@id": canonica, url: canonica, headline: p.titulo || p.titulo_orig, alternativeHeadline: p.titulo_orig, inLanguage: "es-MX",
     ...(p.fecha ? { datePublished: p.fecha } : {}), ...(original ? { isBasedOn: original } : {}), ...(p.revista ? { publisher: { "@type": "Organization", name: p.revista } } : {}),
     author: autores.slice(0, 12).map((n) => ({ "@type": "Person", name: n })), ...(p.imagen ? { image: BASE + imgPaper(p) } : {}), ...(d.frase ? { abstract: sinMarcas(d.frase) } : {}),
     ...(claves.length ? { keywords: claves.join(", ") } : {}), ...(lug.length ? { sourceOrganization: lug.map((x) => ({ "@type": LUGAR.get(lugarSlug(x))?.pais === "mx" ? "CollegeOrUniversity" : "ResearchOrganization", name: LUGAR.get(lugarSlug(x))?.completo || x, url: BASE + "/papers/lugares/" + lugarSlug(x) })) } : {}),
-    ...(temas.length ? { about: temas.filter((t) => TEMAS_PAPERS[t]).map((t) => ({ "@type": "Thing", name: TEMAS_PAPERS[t] })) } : {}), isPartOf: { "@id": BASE + "/#sitio" } };
+    ...(temas.length ? { about: temas.filter((t) => TEMAS_PAPERS[t]).map((t) => ({ "@type": "Thing", name: TEMAS_PAPERS[t] })) } : {}), isPartOf: { "@id": BASE + "/#sitio" },
+    ...(citas.length ? { citation: citas.slice(0, 40).map((c) => ({ "@type": "ScholarlyArticle", ...(c.titulo ? { name: c.titulo } : {}), url: c.nuestro ? BASE + "/papers/" + c.nuestro : "https://doi.org/" + c.doi, sameAs: "https://doi.org/" + c.doi })) } : {}) };
   return new Response(pagina({ titulo: `${p.titulo || p.titulo_orig} · explicado en español · Papers`, descripcion: sinMarcas(d.frase) || p.porque || p.titulo_orig, canonica, robots: INDEXAR, tipo: "article",
     migas: [["Papers", BASE + "/papers"], [p.titulo || p.titulo_orig, canonica]], claro, cuerpo, ld, modo: "papers", imagen: p.imagen ? BASE + imgPaper(p) : undefined }), { headers: cabeceras() });
 }

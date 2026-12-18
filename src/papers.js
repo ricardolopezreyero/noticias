@@ -453,7 +453,7 @@ async function textoCompleto(env, p) {
     const r = await bajar(p.pdf, 25000, 25_000_000);
     if (esPdf(r)) { const x = tras({ texto: util(await textoDePdf(env, r.b)), licencia: p.licencia, figuras: [], fuente: "el PDF abierto de la revista" }); if (x) return x; }
   }
-  if (p.canal !== "mx" && (/Física|Astronomía|Matemáticas|Computación|Ingeniería|Energía/.test(p.area || "") || !p.area)) {
+  if (p.canal === "top" && (/Física|Astronomía|Matemáticas|Computación|Ingeniería|Energía/.test(p.area || "") || !p.area)) {
     const ax = await desdeArxiv(env, p.titulo_orig).catch(() => null);
     if (ax && ax.texto.length >= 6000) return { ...ax, libre: traducible(ax.licencia) };
   }
@@ -501,9 +501,10 @@ Contesta JSON con:
 "figuras": si te paso figuras del paper, para cada una {"n": su número de la lista, "pie": su pie reinterpretado en español (1-2 frases)}.`;
 
 async function reinterpretar(env, p) {
-  const t = await textoCompleto(env, p);
+  // Los citados (canal 'cita') se explican solo con su resumen: cortos y baratos
+  const t = p.canal === "cita" ? {} : await textoCompleto(env, p);
   if (t.licencia && t.licencia !== p.licencia) p.licencia = t.licencia;
-  const mx = p.canal === "mx";
+  const mx = p.canal !== "top";
   const figs = t.libre && !mx ? t.figuras : [];
   const usuario = `TÍTULO: ${p.titulo_orig}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}${p.otros ? ` y ${p.otros} instituciones más` : ""}\nRESUMEN: ${p.resumen_orig || "(sin resumen)"}\n`
     + (t.texto ? `\nTEXTO DEL PAPER (puede venir cortado):\n${t.texto.slice(0, mx ? 20000 : 45000)}\n` : "")
@@ -635,10 +636,13 @@ export async function papersAlDia(env0, segundos = 240) {
       }
     }
     if (horaMx() >= HORA_EDICION || horaMx() < HORA_PREPARA) await rellenarMexico(env, dia).catch((e) => console.warn("papers: relleno", e?.message || e));
+    // Los ya listos: se teje su bibliografía y se buscan sus videos (de a poquito por vuelta, antes de la fila para que el relleno no los deje sin tiempo)
+    await tejerPendientes(env, hay).catch((e) => console.warn("papers: tejer", e?.message || e));
+    await videosPendientes(env, hay).catch((e) => console.warn("papers: videos", e?.message || e));
     const vistos = new Set();
     while (hay()) {
       const pend = (await env.DB.prepare(`SELECT * FROM papers WHERE estado <> 'listo' AND intentos < 6 AND tomado < ?
-        ORDER BY canal = 'top' DESC, CASE estado WHEN 'explicado' THEN 0 WHEN 'elegido' THEN 1 ELSE 2 END, dia DESC, orden LIMIT 40`).bind(Date.now() - 8 * 60e3).all()).results.filter((x) => !vistos.has(x.id));
+        ORDER BY CASE canal WHEN 'top' THEN 0 WHEN 'cita' THEN 1 ELSE 2 END, CASE estado WHEN 'explicado' THEN 0 WHEN 'elegido' THEN 1 ELSE 2 END, dia DESC, orden LIMIT 40`).bind(Date.now() - 8 * 60e3).all()).results.filter((x) => !vistos.has(x.id));
       if (!pend.length) break;
       // Candado: cada paper lo toma una sola vuelta del reloj
       const mios = [];
@@ -664,4 +668,93 @@ export async function papersAlDia(env0, segundos = 240) {
       .bind(hechos, gasto.llamadas, gasto.entrada, gasto.cache, gasto.salida, gasto.usd).run().catch(() => {});
   }
   return { hechos, usd: gasto.usd };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RLR · 8 · Papers tejidos. La bibliografía de cada paper sale de Crossref. De los 100 del día se escriben aquí (canal
+// 'cita') los que más ayudan a entenderlo, hasta CITAS_POR_PAPER; de los citados ya no se escribe nada nuevo: su
+// bibliografía liga a nuestra página si ya la tenemos o al original. Sin IA para la bibliografía; una llamada chica para escoger.
+export const CITAS_POR_PAPER = 3;
+const TEJER_POR_VUELTA = 4;
+function deCita(x) {
+  const titulo = sinEtiquetas((x.title || [])[0]); if (!titulo || !x.DOI) return null;
+  const afi = (x.author || []).flatMap((a) => (a.affiliation || []).map((f) => f.name || ""));
+  const p = x.published?.["date-parts"]?.[0] || [], doi = x.DOI.toLowerCase(), lic = licenciaDe(x.license);
+  return { clave: "doi:" + doi, doi, titulo, revista: sinEtiquetas((x["container-title"] || [])[0]), fecha: p.length ? p.map((n) => String(n).padStart(2, "0")).join("-") : "",
+    area: "", autores: (x.author || []).slice(0, 12).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean), n_autores: (x.author || []).length,
+    lugares: LUGARES.filter((l) => afi.some((f) => l[3].test(f))).map((l) => l[1]), otros: 0, resumen: sinEtiquetas(x.abstract).replace(/^Abstract\s*/i, ""), licencia: lic, landing: "https://doi.org/" + x.DOI, pdf: "", tipo: x.type || "" };
+}
+const SIS_CITAS = `Eres el editor de una sección de ciencia en español. Te paso un paper (título y de qué trata) y una lista de papers que cita, cada uno con número, título, año y un pedazo de su resumen. Escoge los que MÁS ayudan a entender este paper: el trabajo en el que se apoya directamente, el método o el hallazgo previo que retoma, el antecedente clave. Nada de citas de relleno, de software, de bases de datos genéricas ni de libros de texto. Máximo ${CITAS_POR_PAPER}; si ninguno es de verdad importante, no escojas ninguno.
+Contesta JSON {"citas":[{"n": número, "porque": "una frase en español: qué aporta para entender el paper"}]}.`;
+async function tejer(env, p) {
+  const doi = String(p.doi || p.openalex || "").replace(/^doi:/, "").toLowerCase();
+  if (!/^10\./.test(doi)) { await env.DB.prepare("UPDATE papers SET tejido = -1 WHERE id = ?").bind(p.id).run(); return; }
+  const w = await pedir(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, 20000);
+  const refs = []; const ya = new Set();
+  for (const r of w?.message?.reference || []) { const d = String(r.DOI || "").toLowerCase(); if (d && !ya.has(d) && d !== doi) { ya.add(d); refs.push({ n: refs.length + 1, doi: d, titulo: sinEtiquetas(r["article-title"] || ""), anio: r.year || "", revista: sinEtiquetas(r["journal-title"] || "") }); } }
+  if (!refs.length) { await env.DB.prepare("UPDATE papers SET tejido = -1 WHERE id = ?").bind(p.id).run(); return; }
+  const lista = refs.slice(0, 120), meta = new Map();
+  // Los datos de cada citado, de 40 en 40
+  for (let k = 0; k < lista.length; k += 40) {
+    const t = lista.slice(k, k + 40), j = await pedir(`https://api.crossref.org/works?filter=${t.map((r) => "doi:" + encodeURIComponent(r.doi)).join(",")}&rows=40&select=${SEL_CR}`, 25000);
+    for (const x of j?.message?.items || []) { const c = deCita(x); if (c) meta.set(c.doi, c); }
+  }
+  for (const r of lista) { const c = meta.get(r.doi); if (c) { r.titulo = c.titulo; r.revista = c.revista || r.revista; r.anio = (c.fecha || "").slice(0, 4) || r.anio; r.autores = c.autores.slice(0, 3).join(", ") + (c.n_autores > 3 ? " et al." : ""); } }
+  const sts = lista.map((r) => env.DB.prepare("INSERT OR IGNORE INTO papers_citas (paper, doi, n, titulo, autores, anio, revista) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(p.id, r.doi, r.n, recorta(r.titulo, 300) || null, r.autores || null, String(r.anio || "") || null, recorta(r.revista, 120) || null));
+  // Solo los 100 del día: se escogen y se escriben los que más ayudan a entenderlo
+  if (p.canal === "top") {
+    const cands = lista.map((r) => meta.get(r.doi)).filter((c) => c && /journal-article|proceedings-article|posted-content/.test(c.tipo || "journal-article"));
+    await completarResumenes(cands, 40);
+    const buenos = cands.filter((c) => c.resumen.length >= 200 && !NO_ES.test(c.titulo));
+    if (buenos.length) {
+      const d = JSON.parse(p.datos || "{}");
+      const r = await pedirJSON(env, SIS_CITAS, `PAPER: ${p.titulo_orig}\nDE QUÉ TRATA: ${recorta(d.frase || p.resumen_orig, 600)}\n\nCITA:\n` + buenos.map((c, i) => `${i}|${c.titulo}|${(c.fecha || "").slice(0, 4)}|${recorta(c.resumen, 260)}`).join("\n"), { tokens: 800, ms: 90000 });
+      const elegidas = (Array.isArray(r?.citas) ? r.citas : []).map((x) => ({ c: buenos[Number(x.n)], porque: recorta(x.porque, 300) })).filter((x) => x.c).slice(0, CITAS_POR_PAPER);
+      for (const { c, porque } of elegidas) {
+        sts.push(...guardarPaper(env, c, { dia: p.dia, orden: 0, puntos: 0, canal: "cita", porque: porque || null, area: p.area }, Date.now()));
+        sts.push(env.DB.prepare("UPDATE papers_citas SET elegida = 1 WHERE paper = ? AND doi = ?").bind(p.id, c.doi));
+      }
+    }
+  }
+  sts.push(env.DB.prepare("UPDATE papers SET tejido = 1 WHERE id = ?").bind(p.id));
+  for (let k = 0; k < sts.length; k += 80) await env.DB.batch(sts.slice(k, k + 80));
+}
+async function tejerPendientes(env, hay) {
+  const ps = (await env.DB.prepare("SELECT id, doi, openalex, canal, dia, area, titulo_orig, resumen_orig, datos FROM papers WHERE estado = 'listo' AND tejido = 0 AND canal IN ('top', 'cita') ORDER BY canal = 'top' DESC, dia DESC, orden LIMIT ?").bind(TEJER_POR_VUELTA).all()).results;
+  for (let k = 0; k < ps.length && hay(); k += 2) await Promise.all(ps.slice(k, k + 2).map((p) => tejer(env, p).catch((e) => console.warn("papers: tejer", p.id, e?.message || e))));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RLR · 9 · Hasta 3 videos que de verdad valen la pena, de cualquier idioma. Una búsqueda en YouTube por paper (solo los
+// 100 del día; la cuota gratis es de 100 búsquedas diarias y se usan máximo VIDEOS_AL_DIA) y la IA deja solo los muy
+// relevantes. Si ninguno lo es, no hay sección. Se enciende cuando existe el secreto YOUTUBE_KEY.
+const VIDEOS_AL_DIA = 80, VIDEOS_POR_VUELTA = 6;
+const SIS_VIDEOS = `Eres el editor de una sección de ciencia en español. Te paso un paper y videos que encontré en YouTube (de cualquier idioma). Escoge, como máximo, los 3 que sean SUMAMENTE relevantes para quien acaba de leer este paper: el video sobre este mismo hallazgo o paper (de sus autores, su universidad, la revista o un medio serio), o una explicación excelente y confiable del tema exacto del paper. Descarta lo que sea solo parecido, genérico, de otro tema, clickbait, pseudociencia, anuncios, canales dudosos o videos de muy baja calidad. Es preferible no escoger ninguno a escoger uno flojo.
+Contesta JSON {"videos":[{"n": número, "relevancia": 0-100, "porque": "una frase en español: qué vas a ver y por qué vale la pena", "idioma": "es|en|zh|…"}]}.`;
+const durISO = (d) => { const m = String(d || "").match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
+async function videosDe(env, p) {
+  const llave = env.YOUTUBE_KEY, d = JSON.parse(p.datos || "{}");
+  const q = recorta(String(p.titulo_orig || "").replace(/[^\p{L}\p{N}\s-]/gu, " "), 120);
+  const s = await pedir(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=15&safeSearch=strict&q=${encodeURIComponent(q)}&key=${llave}`, 20000);
+  await env.DB.prepare("INSERT INTO papers_cuota (dia, busquedas) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET busquedas = busquedas + 1").bind(diaMx()).run();
+  const ids = (s?.items || []).map((x) => x.id?.videoId).filter(Boolean);
+  let elegidos = [];
+  if (ids.length) {
+    const v = await pedir(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${ids.join(",")}&key=${llave}`, 20000);
+    const vs = (v?.items || []).map((x) => ({ id: x.id, titulo: x.snippet?.title || "", canal: x.snippet?.channelTitle || "", desc: recorta(x.snippet?.description, 300), fecha: (x.snippet?.publishedAt || "").slice(0, 10), seg: durISO(x.contentDetails?.duration), vistas: +x.statistics?.viewCount || 0, idioma: x.snippet?.defaultAudioLanguage || x.snippet?.defaultLanguage || "" }))
+      .filter((x) => x.seg >= 45);   // fuera los shorts
+    if (vs.length) {
+      const r = await pedirJSON(env, SIS_VIDEOS, `PAPER: ${p.titulo_orig}\nEN ESPAÑOL: ${p.titulo || ""}\nDE QUÉ TRATA: ${recorta(d.frase || p.resumen_orig, 500)}\nREVISTA: ${p.revista || ""} · ${p.fecha || ""}\nFIRMAN: ${(JSON.parse(p.lugares || "[]")).join(", ")}\n\nVIDEOS:\n` + vs.map((x, i) => `${i}|${x.titulo}|canal: ${x.canal}|${x.fecha}|${Math.round(x.seg / 60)} min|${x.vistas} vistas|${x.idioma}|${x.desc}`).join("\n"), { tokens: 700, ms: 90000 });
+      elegidos = (Array.isArray(r?.videos) ? r.videos : []).filter((x) => Number(x.relevancia) >= 80 && vs[Number(x.n)]).sort((a, b) => b.relevancia - a.relevancia).slice(0, 3)
+        .map((x) => { const v = vs[Number(x.n)]; return { id: v.id, titulo: recorta(v.titulo, 160), canal: recorta(v.canal, 80), min: Math.max(1, Math.round(v.seg / 60)), idioma: recorta(x.idioma || v.idioma, 8), porque: recorta(x.porque, 240) }; });
+    }
+  }
+  await env.DB.prepare("UPDATE papers SET videos = ?, videos_ok = 1 WHERE id = ?").bind(elegidos.length ? JSON.stringify(elegidos) : null, p.id).run();
+}
+async function videosPendientes(env, hay) {
+  if (!env.YOUTUBE_KEY) return;
+  const usadas = (await env.DB.prepare("SELECT busquedas FROM papers_cuota WHERE dia = ?").bind(diaMx()).first())?.busquedas || 0;
+  const quedan = Math.min(VIDEOS_POR_VUELTA, VIDEOS_AL_DIA - usadas); if (quedan <= 0) return;
+  const ps = (await env.DB.prepare("SELECT * FROM papers WHERE estado = 'listo' AND videos_ok = 0 AND canal = 'top' ORDER BY dia DESC, orden LIMIT ?").bind(quedan).all()).results;
+  for (let k = 0; k < ps.length && hay(); k += 3) await Promise.all(ps.slice(k, k + 3).map((p) => videosDe(env, p).catch((e) => console.warn("papers: videos", p.id, e?.message || e))));
 }
