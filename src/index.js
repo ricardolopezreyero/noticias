@@ -906,6 +906,8 @@ export default {
   async scheduled(evento, env, ctx) {
     ctx.waitUntil((async () => {
       const d = new Date(evento.scheduledTime), m = d.getUTCMinutes();
+      // Cada minuto solo se revisa si hay una orden nueva para la fábrica; lo demás sigue cada cinco
+      if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }
       const llaves = await llavesDe(env);
       const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];
       // La edición de la casa se rearma cada 30 min; en horas pico de DeepSeek, cada hora

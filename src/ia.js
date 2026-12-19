@@ -53,7 +53,9 @@ function anotar(env, j) {
 
 export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 60000, temp = 0.2 } = {}) {
   const mensajes = [{ role: "system", content: sistema }, { role: "user", content: usuario }];
-  const llave = Date.now() > descansaHasta ? await secreto(env.DEEPSEEK_API_KEY) : "";
+  // La fábrica no acepta suplentes (calidad primero): si DeepSeek pidió calma, espera y vuelve a intentar
+  if (env.sinSuplente && Date.now() < descansaHasta) await new Promise((ok) => setTimeout(ok, Math.min(60000, descansaHasta - Date.now()) + Math.random() * 3000));
+  const llave = env.sinSuplente || Date.now() > descansaHasta ? await secreto(env.DEEPSEEK_API_KEY) : "";
   if (llave) {
     const corte = new AbortController(); const reloj = setTimeout(() => corte.abort(), ms);
     try {
@@ -71,7 +73,7 @@ export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 600
       }
     } catch (e) { console.warn("editor:", e?.name || e); } finally { clearTimeout(reloj); }
   }
-  if (env.AI) {
+  if (env.AI && !env.sinSuplente) {
     for (const [modelo, extra] of SUPLENTES) {
       try {
         if (env.gasto) env.gasto.suplente++;

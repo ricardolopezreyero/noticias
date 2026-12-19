@@ -26,7 +26,8 @@
     { "binding": "BOVEDA2", "service": "superleads-boveda-2", "entrypoint": "Boveda" }],
   // El reloj de la casa: cada cinco minutos revisa a las personas seguidas y manda los resúmenes que tocan;
   // cada media hora, además, refresca la portada
-  "triggers": { "crons": ["*/5 * * * *"] },
+  // Cada minuto revisa la fábrica; lo demás corre cada cinco (src/index.js)
+  "triggers": { "crons": ["* * * * *"] },
   // La mitad pública de la llave con la que se firman los avisos (la privada vive en la bóveda)
   "vars": { "VAPID_PUBLICA": "BDJcPE6dbJ8uhqKwKav0Q-F2239MPLGUvoS8WgePY0P7v5acmHPF6pqD1e6wjxuy9UMoDhQYF415of0ovsu_l70" },
   // Secretos: viven una vez en la bóveda de la cuenta; aquí solo se ligan

@@ -10,7 +10,8 @@ import { CORTE } from "./puntaje.js";
 import { bajar } from "./fuentes.js";
 import { fotoDe, fotoDeclarada, fotosDe } from "./articulo.js";
 
-const DIA = 864e5, TOPE_DIA = 400, POR_VUELTA = 3, GALERIAS_POR_VUELTA = 6, EXTRAS = 4;
+// RLR · 19-dic-2026: el tope subió de 400 a 3,000 por día (+2,000 para lo que se enseña y la fábrica), para que las noticias salgan completas el mismo día
+const DIA = 864e5, TOPE_DIA = 3000, MARGEN_EXPUESTAS = 2000, POR_VUELTA = 3, GALERIAS_POR_VUELTA = 6, EXTRAS = 4;
 const VISION = "@cf/meta/llama-4-scout-17b-16e-instruct", PINTOR = "@cf/black-forest-labs/flux-2-klein-9b";
 const NAVEGADOR = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 // Donde «cosas extrañas» se ven mejor con detalle: ahí sí se ilustra cuando no hay foto que sirva
@@ -236,7 +237,7 @@ async function fotosNuevas(env, n, ids = null) {
   const db = env.DB, dia = new Date().toISOString().slice(0, 10);
   const uso = await db.prepare("SELECT n FROM fotos_uso WHERE dia = ?").bind(dia).first().catch(() => null);
   // Las que ya se están enseñando tienen su propio margen sobre el tope del día
-  if ((uso?.n || 0) >= TOPE_DIA + (ids?.length ? 300 : 0)) return 0;
+  if ((uso?.n || 0) >= TOPE_DIA + (ids?.length ? MARGEN_EXPUESTAS : 0)) return 0;
   const r = ids?.length ? await db.prepare(`SELECT a.id, a.url, a.imagen, a.titulo, a.resumen, a.tema, a.calidad, a.dominio FROM articulos a
       WHERE a.id IN (${ids.map(() => "?").join(",")}) AND a.foto_v IS NULL AND a.titulo IS NOT NULL`).bind(...ids).all()
   : await db.prepare(`SELECT a.id, a.url, a.imagen, a.titulo, a.resumen, a.tema, a.calidad, a.dominio FROM articulos a

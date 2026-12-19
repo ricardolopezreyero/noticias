@@ -57,22 +57,25 @@ async function surtir(env, o) {
 // ── Surtir papers: lo mejor del archivo que todavía no se ha explicado ────────
 // Todo lo que se revisa cada mañana queda en papers_archivo; aquí se vuelven a pedir sus datos a Crossref (40 por
 // consulta, todas a la vez), el editor los califica de 40 en 40 (todas las tandas a la vez) y entran los mejores.
-async function surtirPapers(env, n) {
-  const db = env.DB;
+async function surtirPapers(env0, n) {
+  const env = Object.assign(Object.create(env0), { sinSuplente: true }), db = env.DB;
   const libres = (await db.prepare("SELECT clave, doi, dia, puntos FROM papers_archivo WHERE paper IS NULL AND doi IS NOT NULL ORDER BY COALESCE(puntos, -1) DESC, dia DESC LIMIT ?").bind(Math.min(3000, Math.ceil(n * 1.6))).all()).results;
   if (!libres.length) return [];
   const diaDe = new Map(libres.map((x) => [x.doi.toLowerCase(), x]));
-  const pedidos = await aLaVez(trozos(libres, 40), 12, (g) => pedir(`https://api.crossref.org/works?filter=${g.map((x) => "doi:" + encodeURIComponent(x.doi)).join(",")}&rows=40&select=${SEL_CR}`, 45000));
+  const pedidos = await aLaVez(trozos(libres, 40), 6, async (g) => { const u = `https://api.crossref.org/works?filter=${g.map((x) => "doi:" + encodeURIComponent(x.doi)).join(",")}&rows=40&select=${SEL_CR}`; for (let k = 0; k < 3; k++) { const j = await pedir(u, 45000); if (j) return j; } return null; });
   const cands = [];
+  console.log("fábrica: crossref", pedidos.filter(Boolean).length, "de", pedidos.length);
   for (const j of pedidos) for (const x of j?.message?.items || []) { const c = deCrossref(x); if (c && !NO_ES.test(c.titulo) && diaDe.has(c.doi)) cands.push(c); }
-  await completarResumenes(cands, 600, 24);
+  await completarResumenes(cands, 3000, 40);
   const buenos = cands.filter((c) => c.resumen.length >= 200);
   // El editor califica (los que ya traían puntos del día no se vuelven a calificar)
   const calif = new Map(), sin = [];
   for (const c of buenos) { const a = diaDe.get(c.doi); if (a.puntos != null) calif.set(c, { puntos: a.puntos }); else sin.push(c); }
-  await aLaVez(trozos(sin, 40), 20, async (g) => {
+  // De 20 en 20 (la respuesta cabe completa) y, si una tanda falla, otra vez
+  await aLaVez(trozos(sin, 20), 60, async (g) => {
     const txt = g.map((c, i) => `#${i} · ${c.revista} · firman: ${c.lugares.join(", ")}\nTÍTULO: ${recorta(c.titulo, 240)}\nRESUMEN: ${recorta(c.resumen, 1100)}`).join("\n\n");
-    const r = await pedirJSON(env, SIS2, txt, { tokens: 7000, ms: 180000 });
+    let r = null;
+    for (let k = 0; k < 3 && !(r?.papers?.length); k++) r = await pedirJSON(env, SIS2, txt, { tokens: 7000, ms: 180000 });
     for (const x of r?.papers || []) if (Number.isInteger(x.i) && g[x.i] && Number.isFinite(Number(x.puntos))) calif.set(g[x.i], { ...x, puntos: Math.max(0, Math.min(100, Math.round(Number(x.puntos)))) });
   });
   const orden = [...calif.entries()].sort((a, b) => b[1].puntos - a[1].puntos).slice(0, n);
@@ -110,6 +113,7 @@ async function hacerPaper(env, clave) {
     try { ok = p.estado === "elegido" ? await reinterpretar(env, p) : p.estado === "explicado" ? await ilustrar(env, p) : await reescribirTodo(env, p); }
     catch (e) { console.error("fábrica:", p.id, p.estado, e?.message || e); }
     await db.prepare("UPDATE papers SET tomado = 0" + (ok ? "" : ", intentos = intentos + 1") + " WHERE openalex = ?").bind(clave).run();
+    if (!ok) await new Promise((r) => setTimeout(r, 5000 + Math.random() * 15000));   // un respiro antes de reintentar
   }
   return "a medias";
 }
@@ -134,7 +138,7 @@ async function reescribirTodo(env, p) {
 
 // La fila entrega los mensajes de 2 en 2 a cada trabajador; cada uno se hace completo y se marca (o se reintenta)
 export async function trabajar(lote, env0) {
-  const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto });
+  const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto, sinSuplente: true });
   const cuenta = new Map();
   await Promise.all(lote.messages.map(async (m) => {
     const b = m.body || {};
