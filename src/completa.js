@@ -65,8 +65,11 @@ export class Almacen extends DurableObject {
   async avisar() { if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 50); }
   async alarm() {
     try { await completarPendientes(this.env); } catch (e) { console.warn("almacén:", e?.message || e); }
-    const q = await this.env.DB.prepare("SELECT COUNT(*) AS n FROM por_completar WHERE tomada IS NULL").first().catch(() => null);
-    if (q?.n) { await this.ctx.storage.setAlarm(Date.now() + 200); return; }
+    // Sigue mientras haya alguna lista para trabajar; las que esperan otro intento (foto, firma) se retoman justo al vencer su candado
+    const ahora = Date.now();
+    const q = await this.env.DB.prepare("SELECT SUM(tomada IS NULL OR tomada < ?) AS listas, MIN(tomada) AS prox FROM por_completar").bind(ahora - CANDADO).first().catch(() => null);
+    if (q?.listas) { await this.ctx.storage.setAlarm(ahora + 200); return; }
+    if (q?.prox) await this.ctx.storage.setAlarm(q.prox + CANDADO + 1000);
     // Fila vacía: si DeepSeek cobra la mitad, entra lo siguiente de las tandas
     if (!horaCara()) { const n = await alimentarTanda(this.env, false).catch((e) => { console.warn("tandas:", e?.message || e); return 0; }); if (n) await this.ctx.storage.setAlarm(Date.now() + 200); }
   }
