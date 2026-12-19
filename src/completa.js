@@ -8,6 +8,7 @@ import { marcarUna } from "./claves.js";
 import { mejorarFotos } from "./fotos.js";
 import { repasarFirmas } from "./reporteros.js";
 import { vozDe, nuevasHoy } from "./voz.js";
+import { horaCara } from "./ia.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const POR_VUELTA = 6, INTENTOS = 3, CANDADO = 6 * 60_000, FILA_MAXIMA = 400;
@@ -65,7 +66,9 @@ export class Almacen extends DurableObject {
   async alarm() {
     try { await completarPendientes(this.env); } catch (e) { console.warn("almacén:", e?.message || e); }
     const q = await this.env.DB.prepare("SELECT COUNT(*) AS n FROM por_completar WHERE tomada IS NULL").first().catch(() => null);
-    if (q?.n) await this.ctx.storage.setAlarm(Date.now() + 200);
+    if (q?.n) { await this.ctx.storage.setAlarm(Date.now() + 200); return; }
+    // Fila vacía: si DeepSeek cobra la mitad, entra lo siguiente de las tandas
+    if (!horaCara()) { const n = await alimentarTanda(this.env, false).catch((e) => { console.warn("tandas:", e?.message || e); return 0; }); if (n) await this.ctx.storage.setAlarm(Date.now() + 200); }
   }
 }
 
@@ -105,7 +108,7 @@ async function completar(env, ids) {
 // las pasa a la fila de 100 en 100, solo fuera de las horas pico de DeepSeek, y con una hora vieja para que lo que
 // alguien está viendo ahorita siempre vaya primero.
 const TANDA_A_LA_VEZ = 100;
-export async function alimentarTanda(env) {
+export async function alimentarTanda(env, despertar = true) {
   const db = env.DB;
   const fila = await db.prepare("SELECT COUNT(*) AS n FROM por_completar").first();
   if ((fila?.n || 0) >= 40) return 0;
@@ -113,8 +116,9 @@ export async function alimentarTanda(env) {
   if (!r.results.length) return 0;
   const ahora = Date.now();
   await db.batch([...r.results.map((x) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(x.art, 1_000_000 - x.orden)),
-    db.prepare(`UPDATE tandas SET puesta = ? WHERE art IN (${marcas(r.results.length)})`).bind(ahora, ...r.results.map((x) => x.art))]);
-  await almacen(env).avisar();
+    // D1 acepta máximo 100 valores por consulta: se marcan por su lugar en la fila, no por id
+    db.prepare("UPDATE tandas SET puesta = ? WHERE puesta IS NULL AND orden <= ?").bind(ahora, Math.max(...r.results.map((x) => x.orden)))]);
+  if (despertar) await almacen(env).avisar();
   return r.results.length;
 }
 export async function estadoTandas(env) {
