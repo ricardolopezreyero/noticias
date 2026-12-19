@@ -26,7 +26,7 @@ import { mapaPaises, paisDe, paisesPendientes, paisesFuera, guardarPaisesFuera, 
 import { cuentasTemas } from "./temas-finos.js";
 import { buscar, clicBuscar } from "./buscar.js";
 import { suscripcionesDe, estadoDe, cambiarSuscripcion, marcarVisto, todoVisto, enviarSuscripciones, FRECUENCIAS } from "./suscripciones.js";
-import { evaluarCandidatos, leerIndependientes } from "./independientes.js";
+import { evaluarCandidatos, leerIndependientes, retraducir } from "./independientes.js";
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
@@ -905,7 +905,7 @@ export default {
         tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
         tareas.push(papersAlDia(env));   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
         tareas.push(evaluarCandidatos(env).then(() => leerIndependientes(env)));
-        tareas.push(paisesPendientes(env));   // el país de cada medio (para su bandera y el filtro por país)   // medios e independientes por descubrir: feed, notas y su calidad
+        tareas.push(paisesPendientes(env)); tareas.push(retraducir(env).catch(() => 0));   // lo que quedó en chino, japonés o coreano   // el país de cada medio (para su bandera y el filtro por país)   // medios e independientes por descubrir: feed, notas y su calidad
         tareas.push(alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100
       }
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));

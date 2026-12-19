@@ -5,7 +5,7 @@
 import { bajar, busqueda } from "./fuentes.js";
 import { leerFeed, idDe, claveTitulo } from "./rss.js";
 import { feedDe } from "./medios.js";
-import { calificar, GUSTOS_DE_CASA, horaCara } from "./ia.js";
+import { calificar, GUSTOS_DE_CASA, horaCara, pedirJSON } from "./ia.js";
 
 const POR_VUELTA = 40, NOTAS = 15, DIAS = 120, CANDADO = 10 * 60e3;
 // RLR · China y Asia (grupo «asia»): la meta es juntar unas mil notas buenas de tecnología, robots, fábricas e IA desde
@@ -50,6 +50,7 @@ async function evaluarUno(env, c, relectura = false) {
     if (!r) return db.prepare("UPDATE medios_candidatos SET intentos = intentos + 1, tomado = 0 WHERE dominio = ?").bind(c.dominio).run();
     const ficha = db.prepare("UPDATE articulos SET titulo = ?, resumen = ?, tema = ?, tono = ?, calidad = ?, pais = ? WHERE id = ? AND titulo IS NULL");
     const ords = [];
+    await enEspanol(env, r);   // lo de China, Japón o Corea que el editor dejó en su idioma se traduce aquí, antes de publicarse
     sinFicha.forEach((n, i) => { const x = r[i]; if (!x) return; ords.push(ficha.bind(x.titulo, x.resumen, x.tema, x.tono, x.calidad, x.pais, n.id)); cal.set(n.id, x.calidad); n.t2 = x.titulo; n.tema2 = x.tema; });
     if (ords.length) await db.batch(ords);
   }
@@ -94,4 +95,31 @@ export async function evaluarCandidatos(env) {
   const s = await Promise.allSettled(r.results.map((c) => evaluarUno(env, c)));
   for (const x of s) if (x.status === "rejected") console.warn("independientes:", x.reason?.message || x.reason);
   return r.results.length;
+}
+
+// RLR · en español siempre: si un título o resumen trae chino, japonés o coreano, se traduce; si no se puede, no se publica
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const SIS_ES = "Traduce al español de México, claro y periodístico, cada título y resumen de noticia (vienen en chino, japonés o coreano). Conserva cifras y datos. NUNCA dejes caracteres chinos, japoneses ni coreanos: cada empresa, marca, producto o persona va con su nombre conocido en inglés o, si no lo tiene, en pinyin o romanización (火山引擎 = Volcano Engine, 豆包 = Doubao, 小米 = Xiaomi, 江淮汽车 = JAC Motors, 尊界 = Maextro, 奥链 = Aolian). Aunque el texto ya esté casi todo en español, devuélvelo completo y sin esos caracteres. Título de máximo 110 caracteres, sin punto final; resumen de 1 o 2 frases. Responde solo JSON: {\"n\": [{\"t\": \"título\", \"r\": \"resumen\"}, ...]} en el mismo orden.";
+async function enEspanol(env, fichas) {
+  const malas = (fichas || []).map((x, i) => [x, i]).filter(([x]) => x && (CJK.test(x.titulo || "") || CJK.test(x.resumen || "")));
+  if (!malas.length) return 0;
+  const o = await pedirJSON(env, SIS_ES, malas.map(([x], k) => `${k + 1}. ${x.titulo}\n${x.resumen || ""}`).join("\n\n"), { tokens: 120 + malas.length * 160, ms: 60000 }).catch(() => null);
+  malas.forEach(([x], k) => {
+    const y = o?.n?.[k];
+    if (y?.t && !CJK.test(y.t) && !CJK.test(y.r || "")) { x.titulo = String(y.t).slice(0, 140); x.resumen = String(y.r || "").slice(0, 600); }
+    else fichas[fichas.indexOf(x)] = null;   // sin traducción no sale
+  });
+  return malas.length;
+}
+// Las que ya estaban guardadas en otro idioma (20 por vuelta, fuera de horas caras)
+export async function retraducir(env) {
+  const db = env.DB;
+  const r = (await db.prepare("SELECT id, titulo, resumen FROM articulos WHERE titulo GLOB '*[一-鿿]*' OR resumen GLOB '*[一-鿿]*' OR titulo GLOB '*[ぁ-ヿ]*' OR titulo GLOB '*[가-힯]*' LIMIT 20").all().catch(() => ({ results: [] }))).results;
+  if (!r.length) return 0;
+  const fichas = r.map((x) => ({ titulo: x.titulo, resumen: x.resumen }));
+  await enEspanol(env, fichas);
+  const ords = [];
+  r.forEach((x, i) => { const f = fichas[i]; if (f) ords.push(db.prepare("UPDATE articulos SET titulo = ?, resumen = ? WHERE id = ?").bind(f.titulo, f.resumen, x.id)); });
+  if (ords.length) await db.batch(ords);
+  return ords.length;
 }
