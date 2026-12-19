@@ -181,7 +181,7 @@ export async function directorio(req, env, url, claro) {
   const cuerpo = `<section class="s-hero">
     <h1>Medios</h1>
     <p>${cifra(total?.n)} noticias de ${cifra(medios.length)} medios, juntas en un solo lugar. Cada noticia te lleva a su medio.</p>
-    <div class="s-chips"><a class="s-chip" href="/medios/independientes">Independientes <small>medios chicos y periodistas por su cuenta</small></a></div>
+    <div class="s-chips"><a class="s-chip" href="/medios/independientes">Independientes <small>medios chicos y periodistas por su cuenta</small></a><a class="s-chip" href="/medios/asia">${bandera("CN")} China y Asia <small>tecnología, robots e IA desde sus medios</small></a></div>
     <form class="s-busca" action="/medios" method="get" role="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input type="search" name="q" value="${esc(q)}" placeholder="Buscar en todas las noticias" aria-label="Buscar en todas las noticias" autocomplete="off">
@@ -202,19 +202,20 @@ const cabeceras = () => ({ "content-type": "text/html; charset=utf-8", "cache-co
 // pasan la misma vara que el resto (40 % o más de lo que publican con calidad de 6 para arriba); la lista vive en la base
 // (medios_candidatos con aceptado = 1) y crece sola.
 const PAISES = { MX: "México", US: "Estados Unidos", ES: "España", AR: "Argentina", CO: "Colombia", CL: "Chile", PE: "Perú", BR: "Brasil", VE: "Venezuela", GT: "Guatemala", SV: "El Salvador", HN: "Honduras", NI: "Nicaragua", CR: "Costa Rica", PA: "Panamá", CU: "Cuba", DO: "República Dominicana", PR: "Puerto Rico", EC: "Ecuador", BO: "Bolivia", PY: "Paraguay", UY: "Uruguay", GB: "Reino Unido", UK: "Reino Unido", FR: "Francia", DE: "Alemania", IT: "Italia", PT: "Portugal", NL: "Países Bajos", BE: "Bélgica", CH: "Suiza", AT: "Austria", IE: "Irlanda", PL: "Polonia", UA: "Ucrania", SE: "Suecia", NO: "Noruega", DK: "Dinamarca", FI: "Finlandia", CA: "Canadá", IN: "India", JP: "Japón", AU: "Australia", EU: "Europa", LATAM: "Latinoamérica" };
-export async function sitioIndependientes(req, env, url, claro) {
-  const db = env.DB;
-  const ms = (await db.prepare("SELECT dominio, nombre, home, pais, tipo, porque, prom, n6, n7 FROM medios_candidatos WHERE aceptado = 1 ORDER BY n7 DESC, prom DESC").all().catch(() => ({ results: [] }))).results;
+export async function sitioIndependientes(req, env, url, claro, grupo = "independientes") {
+  const db = env.DB, asia = grupo === "asia";
+  const ms = (await db.prepare("SELECT dominio, nombre, home, pais, tipo, porque, prom, n6, n7 FROM medios_candidatos WHERE aceptado = 1 AND grupo = ? ORDER BY n7 DESC, prom DESC").bind(grupo).all().catch(() => ({ results: [] }))).results;
   const nombres = ms.map((m) => m.nombre);
   const [notas, suyos] = nombres.length ? await Promise.all([
-    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.fuente IN (${nombres.map(() => "?").join(",")}) AND a.titulo IS NOT NULL AND a.calidad >= 6 ORDER BY a.publicado DESC LIMIT 40`).bind(...nombres).all().then((x) => x.results).catch(() => []),
+    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.fuente IN (${nombres.map(() => "?").join(",")}) AND a.titulo IS NOT NULL AND a.calidad >= 6 ORDER BY a.publicado DESC LIMIT ${asia ? 60 : 40}`).bind(...nombres).all().then((x) => x.results).catch(() => []),
     db.prepare(`SELECT fuente, dominio, COUNT(*) AS n FROM articulos WHERE fuente IN (${nombres.map(() => "?").join(",")}) AND titulo IS NOT NULL GROUP BY fuente, dominio`).bind(...nombres).all().then((x) => x.results).catch(() => []),
   ]) : [[], []];
   const dom = new Map(suyos.sort((a, b) => a.n - b.n).map((x) => [x.fuente, x]));
   const ficha = (m) => {
     const d = dom.get(m.nombre), liga = d ? "/medios/" + d.dominio : m.home || "https://" + m.dominio, fuera = !d;
-    return `<li><a href="${esc(liga)}"${fuera ? ' target="_blank" rel="noopener"' : ""}>${icono(d?.dominio || m.dominio, m.nombre)}<span class="s-mtx"><b>${esc(m.nombre)}</b><small>${esc([PAISES[m.pais] || m.pais, m.porque].filter(Boolean).join(" · "))}</small></span><span class="s-mnum"><b>${String(m.prom ?? "").replace(".", ".")}</b><small>de 10</small></span></a></li>`;
+    return `<li><a href="${esc(liga)}"${fuera ? ' target="_blank" rel="noopener"' : ""}>${icono(d?.dominio || m.dominio, m.nombre)}<span class="s-mtx"><b>${esc(m.nombre)}</b><small>${esc([(bandera(m.pais) + " " + (PAISES[m.pais] || NOMBRE_PAIS[m.pais] || m.pais || "")).trim(), m.porque].filter(Boolean).join(" · "))}</small></span><span class="s-mnum"><b>${String(m.prom ?? "").replace(".", ".")}</b><small>de 10</small></span></a></li>`;
   };
+  if (asia) return paginaAsia(ms, notas, ficha, claro);
   const ind = ms.filter((m) => m.tipo === "independiente"), med = ms.filter((m) => m.tipo !== "independiente");
   const bloque = (id, titulo, txt, l) => l.length ? `<section class="s-bloque" aria-labelledby="${id}"><h2 class="s-h2" id="${id}">${titulo}</h2><p class="s-nota-ind">${txt}</p><ul class="s-medios s-ind">${l.map(ficha).join("")}</ul></section>` : "";
   const cuerpo = `<section class="s-hero">
@@ -226,6 +227,26 @@ export async function sitioIndependientes(req, env, url, claro) {
   ${notas.length ? `<section class="s-bloque" aria-labelledby="s-ind3"><h2 class="s-h2" id="s-ind3">Lo mejor que han publicado</h2><div class="s-lista">${notas.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
   <a class="boton s-mas" href="/medios">Todos los medios</a>`;
   return new Response(pagina({ titulo: "Independientes: medios chicos y periodistas que hacen bien las cosas · Noticias CapitalTorreon", descripcion: `${cifra(ms.length)} medios chicos y periodistas independientes de México, Latinoamérica, Estados Unidos y Europa, escogidos por la calidad de lo que publican.`, canonica: BASE + "/medios/independientes", robots: ms.length >= 5 ? INDEXAR : NO_INDEXAR, migas: [["Medios", BASE + "/medios"], ["Independientes", BASE + "/medios/independientes"]], claro, cuerpo }), { headers: cabeceras() });
+}
+
+// RLR · /medios/asia: China, Hong Kong, Taiwán, Singapur y el resto de Asia contados por sus propios medios, sobre todo en
+// tecnología, robots, fábricas automatizadas e IA. Mismo filtro de siempre: solo entra lo de 6 para arriba.
+const ORDEN_ASIA = ["CN", "HK", "TW", "SG", "JP", "KR"];
+function paginaAsia(ms, notas, ficha, claro) {
+  const por = new Map();
+  for (const m of ms) { const k = ORDEN_ASIA.includes(m.pais) ? m.pais : "OT"; if (!por.has(k)) por.set(k, []); por.get(k).push(m); }
+  const bloques = [...ORDEN_ASIA, "OT"].filter((k) => por.has(k)).map((k, i) => `<section class="s-bloque" aria-labelledby="s-as${i}"><h2 class="s-h2" id="s-as${i}">${k === "OT" ? "Más de Asia" : `${bandera(k)} ${esc(NOMBRE_PAIS[k])}`}</h2><ul class="s-medios s-ind">${por.get(k).map(ficha).join("")}</ul></section>`).join("");
+  const tec = new Set(["tecnologia", "ia", "ciencia", "espacio", "energia", "autos"]);
+  const primero = notas.filter((a) => tec.has(a.tema)), resto = notas.filter((a) => !tec.has(a.tema));
+  const cuerpo = `<section class="s-hero">
+    <h1>China y Asia</h1>
+    <p>Lo que pasa en China, Hong Kong, Taiwán, Singapur y el resto de Asia contado por sus propios medios, sobre todo en tecnología, robots, fábricas automatizadas e inteligencia artificial. Lo traducimos y lo resumimos en español; cada nota liga a su fuente original. La bandera es el país donde se escribió.</p>
+  </section>
+  ${primero.length ? `<section class="s-bloque" aria-labelledby="s-as-t"><h2 class="s-h2" id="s-as-t">Tecnología, robots e IA</h2><div class="s-lista">${primero.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
+  ${resto.length ? `<section class="s-bloque" aria-labelledby="s-as-r"><h2 class="s-h2" id="s-as-r">Lo demás que importa</h2><div class="s-lista">${resto.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
+  ${bloques}
+  <a class="boton s-mas" href="/medios">Todos los medios</a>`;
+  return new Response(pagina({ titulo: "China y Asia en español: tecnología, robots e IA desde sus propios medios · Noticias CapitalTorreon", descripcion: `Noticias de China, Hong Kong, Taiwán y Singapur traducidas y resumidas en español, de ${cifra(ms.length)} medios de la región: tecnología, robots, fábricas automatizadas e inteligencia artificial.`, canonica: BASE + "/medios/asia", robots: ms.length >= 5 && notas.length >= 10 ? INDEXAR : NO_INDEXAR, migas: [["Medios", BASE + "/medios"], ["China y Asia", BASE + "/medios/asia"]], claro, cuerpo }), { headers: cabeceras() });
 }
 
 // RLR · /medios/<dominio>: todas sus noticias (40 por página), sus temas y un buscador solo dentro de ese medio
@@ -550,7 +571,7 @@ export async function mapaDelSitio(env, url) {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-medios.xml") {
     const r = await db.prepare("SELECT dominio, ultima FROM medios WHERE total >= 3 ORDER BY total DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);

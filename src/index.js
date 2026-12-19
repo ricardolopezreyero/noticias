@@ -832,6 +832,7 @@ export default {
       // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores
       if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));
       if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));
+      if (url.pathname === "/medios/asia") return await sitioIndependientes(req, env, url, esClaro(req), "asia");
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);

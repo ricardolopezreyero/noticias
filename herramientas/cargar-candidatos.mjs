@@ -1,4 +1,5 @@
 // RLR · Ricardo López Reyero · carga una lista de medios candidatos (JSON) a medios_candidatos, sin repetir los del catálogo.
+// Cada candidato puede traer "grupo": "asia" (China y Asia); si no, es de los independientes.
 // Uso: node herramientas/cargar-candidatos.mjs lista.json > /tmp/candidatos.sql  (y luego wrangler d1 execute --file)
 import { readFileSync } from "node:fs";
 import { MEDIOS } from "../src/fuentes.js";
@@ -13,6 +14,6 @@ for (const c of lista) {
   const d = dominio(c.home || c.feed); if (!d || ya.has(d) || vistos.has(d)) continue;
   if (c.feed && ya.has(dominio(c.feed))) continue;
   vistos.add(d); n++;
-  console.log(`INSERT OR IGNORE INTO medios_candidatos (dominio, nombre, home, feed, pais, idioma, tema, tipo, porque, creado) VALUES (${q(d)}, ${q(c.n)}, ${q(c.home)}, ${q(c.feed)}, ${q(String(c.pais || "").toUpperCase())}, ${q(c.i || "es")}, ${q(TEMAS.has(c.t) ? c.t : "otros")}, ${q(c.tipo === "independiente" ? "independiente" : "medio")}, ${q(c.porque)}, ${ahora});`);
+  console.log(`INSERT OR IGNORE INTO medios_candidatos (dominio, nombre, home, feed, pais, idioma, tema, tipo, porque, grupo, creado) VALUES (${q(d)}, ${q(c.n)}, ${q(c.home)}, ${q(c.feed)}, ${q(String(c.pais || "").toUpperCase())}, ${q(c.i || "es")}, ${q(TEMAS.has(c.t) ? c.t : "otros")}, ${q(c.tipo === "independiente" ? "independiente" : "medio")}, ${q(c.porque)}, ${q(c.grupo === "asia" ? "asia" : "independientes")}, ${ahora});`);
 }
 console.error(n, "candidatos nuevos");
