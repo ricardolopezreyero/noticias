@@ -101,6 +101,27 @@ async function completar(env, ids) {
   return completas;
 }
 
+// RLR · Las tandas: noticias del almacén escogidas para escribirles su resumen propio de una vez (para SEO). El reloj
+// las pasa a la fila de 100 en 100, solo fuera de las horas pico de DeepSeek, y con una hora vieja para que lo que
+// alguien está viendo ahorita siempre vaya primero.
+const TANDA_A_LA_VEZ = 100;
+export async function alimentarTanda(env) {
+  const db = env.DB;
+  const fila = await db.prepare("SELECT COUNT(*) AS n FROM por_completar").first();
+  if ((fila?.n || 0) >= 40) return 0;
+  const r = await db.prepare("SELECT art, orden FROM tandas WHERE puesta IS NULL ORDER BY orden LIMIT ?").bind(TANDA_A_LA_VEZ).all();
+  if (!r.results.length) return 0;
+  const ahora = Date.now();
+  await db.batch([...r.results.map((x) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(x.art, 1_000_000 - x.orden)),
+    db.prepare(`UPDATE tandas SET puesta = ? WHERE art IN (${marcas(r.results.length)})`).bind(ahora, ...r.results.map((x) => x.art))]);
+  await almacen(env).avisar();
+  return r.results.length;
+}
+export async function estadoTandas(env) {
+  return (await env.DB.prepare(`SELECT t.nombre, COUNT(*) AS total, SUM(t.puesta IS NOT NULL) AS puestas, SUM(a.importante IS NOT NULL) AS con_resumen, SUM(a.lista > 0) AS completas, SUM(a.lista < 0) AS a_medias
+    FROM tandas t JOIN articulos a ON a.id = t.art GROUP BY t.nombre`).all().catch(() => ({ results: [] }))).results;
+}
+
 // Para el tablero: cuántas hay completas, cuántas quedaron a medias y cuántas esperan
 export async function estadoAlmacen(env) {
   const [a, f] = await Promise.all([

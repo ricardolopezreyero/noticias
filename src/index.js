@@ -27,7 +27,7 @@ import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoV
 import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
 import { marcarClaves, CLAVES_SQL, clavesEn } from "./claves.js";
 import qrcode from "qrcode-generator";
-import { exponer, despertarAlmacen, estadoAlmacen } from "./completa.js";
+import { exponer, despertarAlmacen, estadoAlmacen, alimentarTanda } from "./completa.js";
 export { Almacen } from "./completa.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
@@ -871,6 +871,7 @@ export default {
         tareas.push(etiquetarPendientes(env));
         tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
         tareas.push(papersAlDia(env));   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
+        tareas.push(alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100
       }
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
