@@ -166,6 +166,8 @@ async function completarPerfil(env, r) {
     // Ligas a perfiles cerca del nombre en su página: solo si hay una sola de cada una (si hay varias, son las del medio)
     if (!linkedin) { const l = [...new Set(ligas.filter((u) => /linkedin\.com\/in\//i.test(u)))]; if (l.length === 1) linkedin = l[0]; }
   }
+  // La cuenta de X que ya trae otro reportero es la del medio o su sección (@Univ_Metropoli), no la suya
+  if (x && (await env.DB.prepare("SELECT 1 FROM reporteros WHERE x = ? AND id <> ? LIMIT 1").bind(x, r.id).first().catch(() => null))) x = "";
   await env.DB.prepare("UPDATE reporteros SET foto = COALESCE(foto, NULLIF(?, '')), bio = COALESCE(bio, NULLIF(?, '')), x = COALESCE(x, NULLIF(?, '')), linkedin = COALESCE(linkedin, NULLIF(?, '')), perfil_rev = 1, cambiado = ? WHERE id = ?")
     .bind(foto, bio.slice(0, 400), x, linkedin, Date.now(), r.id).run();
 }

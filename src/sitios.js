@@ -106,7 +106,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=29">
-<link rel="stylesheet" href="/medios.css?v=21">
+<link rel="stylesheet" href="/medios.css?v=23">
 <link rel="stylesheet" href="/buscar.css?v=3">
 <link rel="stylesheet" href="/avisame.css?v=1">
 <script src="/buscar.js?v=1" defer></script>
@@ -170,6 +170,35 @@ function noticia(a, conMedio, sinFirma, filtrable) {
   ${(rid && !sinFirma) || conMedio || a.imp || compartir ? `<span class="s-pies">${rid && !sinFirma ? `<a class="s-de s-firma" href="/reporteros/${esc(rid)}">${avatar(rid, rnombre, String(a.firma).endsWith("|1"))}Por ${esc(rnombre)}</a>` : ""}${a.imp ? `<a class="s-de" href="${esc(ligaNoticia(a))}">Lo importante</a>` : ""}${conMedio ? `<a class="s-de" href="/medios/${esc(a.dominio)}">Más de ${esc(nombre)}</a>` : ""}${compartir}</span>` : ""}
 </article>`;
 }
+
+// RLR · la ficha del feed (la misma de la app: foto arriba, el medio, el tema, el título, quién la firma, el resumen,
+// «Leer más», corazón, liga y compartir), para las páginas que listan noticias de alguien
+const SVG_F = { corazon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>', compartir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>', liga: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>' };
+function fichaFeed(a) {
+  const t = a.titulo || a.titulo_orig, r = a.resumen || a.desc_orig || "", nombre = nombreMedio(a.fuente, a.dominio), d = a.dominio || "";
+  const [rid, rnombre] = String(a.firma || "").split("|"), cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] && a.tema !== "otros" ? TEMAS_NOMBRE[a.tema] : "";
+  let h = 0; for (const c of d || nombre) h = (h * 31 + c.charCodeAt(0)) % 360;
+  let hf = 0; for (const c of rid || "") hf = (hf * 31 + c.charCodeAt(0)) % 360;
+  const pm = paisDe(mapaYa(), d), aqui = a.imp ? BASE + ligaNoticia(a) : a.url;
+  return `<article class="ficha" data-id="${esc(a.id)}" data-tema="${esc(a.tema || "otros")}" data-medio="${esc(d)}">
+  <div class="foto${a.imagen ? "" : " sin"}"${a.imagen ? "" : ` style="--tinte:${esc(COLOR_TEMA[a.tema] || "#2a2f3c")}"`}>${a.imagen ? `<img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async"${centro(a.foto_c)} onload="this.classList.add('ya')" onerror="var f=this.parentNode;this.remove();f.classList.add('sin')">` : `<span>${esc(tema || nombre)}</span>`}</div>
+  <div class="cuerpo">
+    <div class="fuente"><a class="medio" href="/medios/${esc(d)}" title="Todas las noticias de ${esc(nombre)}"><span class="medio-ic" data-l="${esc(nombre.charAt(0).toUpperCase())}" style="--tono:${h}"><img src="/medio/${encodeURIComponent(d)}" alt="" loading="lazy" decoding="async" onload="if(this.naturalWidth<12)this.remove();else this.parentNode.classList.add('ya')" onerror="this.remove()"></span><span class="medio-tx">${pm ? `<b><span class="band" title="Escrita en ${esc(NOMBRE_PAIS[pm] || pm)}">${bandera(pm)}</span> ${esc(nombre)}</b>` : `<b>${esc(nombre)}</b>`}${nombre.toLowerCase().replace(/\s+/g, "") !== d ? `<small>${esc(d)}</small>` : ""}</span></a><time datetime="${new Date(cuando).toISOString()}" title="${esc(fecha(cuando))}">${esc(hace(cuando))}</time></div>
+    ${tema ? `<div class="meta"><span class="por">${esc(tema)}</span></div>` : ""}
+    <h2><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(t)}</a></h2>
+    ${rid ? `<a class="firma" href="/reporteros/${esc(rid)}"><span class="firma-av" data-l="${esc(iniciales(rnombre))}" style="--tono:${hf}">${String(a.firma).endsWith("|1") ? `<img src="/firma/${esc(rid)}" alt="" loading="lazy" onload="this.parentNode.classList.add('ya')" onerror="this.remove()">` : ""}</span><span>Por </span><b>${esc(rnombre)}</b></a>` : ""}
+    ${r ? `<p>${esc(r)}</p>` : ""}
+    <div class="pie"><a class="leer" href="${esc(a.imp ? ligaNoticia(a) : a.url)}"${a.imp ? "" : ' target="_blank" rel="noopener"'}>Leer más</a><span class="esp"></span><button type="button" class="icono gusta" data-fav="${esc(a.id)}" title="Favorita" aria-label="Favorita">${SVG_F.corazon}</button><button type="button" class="icono s-copiar" data-u="${esc(aqui)}" title="Copiar la liga" aria-label="Copiar la liga">${SVG_F.liga}</button><button type="button" class="icono s-comp" data-u="${esc(aqui)}" data-t="${esc(t)}" title="Compartir" aria-label="Compartir">${SVG_F.compartir}</button></div>
+  </div>
+</article>`;
+}
+// El corazón de las fichas fuera de la app: se guarda con el mismo equipo de la app (sus favoritas son las mismas)
+const FAV_JS = `(function(){var d=document;function eq(){var e='';try{e=JSON.parse(localStorage.getItem('noticias_equipo')||'""')}catch(x){}if(!/^[a-z0-9-]{16,40}$/i.test(e)){e=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).slice(0,36);try{localStorage.setItem('noticias_equipo',JSON.stringify(e))}catch(x){}}return e}
+var mias={};try{mias=JSON.parse(localStorage.getItem('noticias_fav_sitio')||'{}')}catch(x){}
+d.querySelectorAll('[data-fav]').forEach(function(b){if(mias[b.dataset.fav]){b.classList.add('on');b.title='En favoritas'}});
+d.addEventListener('click',function(e){var b=e.target.closest('[data-fav]');if(!b)return;e.preventDefault();var on=!b.classList.contains('on');b.classList.toggle('on',on);b.title=on?'En favoritas':'Favorita';if(on)mias[b.dataset.fav]=1;else delete mias[b.dataset.fav];try{localStorage.setItem('noticias_fav_sitio',JSON.stringify(mias))}catch(x){}
+fetch('/api/voto',{method:'POST',headers:{'content-type':'application/json','x-equipo':eq()},body:JSON.stringify({id:b.dataset.fav,voto:on?1:0}),keepalive:true}).catch(function(){});var a=d.querySelector('.s-aviso');if(a){a.textContent=on?'En tus favoritas':'Ya no está en tus favoritas';a.hidden=false;clearTimeout(a._t);a._t=setTimeout(function(){a.hidden=true},2000)}});
+d.querySelectorAll('.feed-sitio .ficha').forEach(function(a){a.addEventListener('click',function(e){if(e.target.closest('a,button'))return;var l=a.querySelector('h2 a');if(l)l.click()})})})();`;
 
 // La foto siempre encuadrada en lo importante (el centro que encontró la revisión de fotos)
 const centro = (c) => /^\d{1,3},\d{1,3}$/.test(c || "") ? ` style="object-position:${c.split(",")[0]}% ${c.split(",")[1]}%"` : "";
@@ -367,12 +396,14 @@ export async function sitioReportero(req, env, ctx, url, claro) {
   const temasTexto = temas.filter(([k]) => k !== "otros").slice(0, 3).map(([k]) => TEMAS_NOMBRE[k].toLowerCase());
   // Lo que se pide por la liga (?tema=ia&medio=xataka.com) ya sale filtrado
   const fTema = cuenta[url.searchParams.get("tema")] ? url.searchParams.get("tema") : "", fMedio = medios.some((m) => m.dominio === url.searchParams.get("medio")) ? url.searchParams.get("medio") : "";
-  // Sus perfiles públicos: su página de autor en cada medio, X y LinkedIn (lo que publica su medio)
+  // Sus perfiles públicos: su página de autor en cada medio y sus redes (lo que publican ellos o su medio)
+  const redes = jsonDe(rep.redes, {}), web = (u) => /^https?:\/\//.test(u || "") ? u : "";
   const perfiles = [
-    ...medios.filter((m) => /^https?:\/\//.test(m.perfil || "")).slice(0, 6).map((m) => [m.perfil, "Su página en " + nombreMedio(m.fuente, m.dominio)]),
-    ...(/^https?:\/\//.test(rep.x || "") ? [[rep.x, "X"]] : []),
-    ...(/^https?:\/\//.test(rep.linkedin || "") ? [[rep.linkedin, "LinkedIn"]] : []),
+    ...medios.filter((m) => web(m.perfil)).slice(0, 6).map((m) => [m.perfil, "Su página en " + nombreMedio(m.fuente, m.dominio), "medio"]),
+    ...(web(rep.x) ? [[rep.x, "X", "x"]] : []), ...(web(rep.linkedin) ? [[rep.linkedin, "LinkedIn", "linkedin"]] : []),
+    ...REDES.filter(([k]) => web(redes[k])).map(([k, n]) => [redes[k], n, k]),
   ];
+  const correo = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(rep.correo || "") ? rep.correo : "";
   const canonica = BASE + "/reporteros/" + id;
   const chipTema = ([k, n]) => `<button type="button" class="s-chip s-tema${k === fTema ? " on" : ""}" data-tema="${k}" aria-pressed="${k === fTema}" style="--c:${COLOR_TEMA[k] || "var(--te)"}"><i aria-hidden="true"></i>${esc(TEMAS_NOMBRE[k])} <small>${cifra(n)}</small></button>`;
   const chipMedio = (m) => `<button type="button" class="s-chip s-cmedio${m.dominio === fMedio ? " on" : ""}" data-medio="${esc(m.dominio)}" aria-pressed="${m.dominio === fMedio}">${esc(nombreMedio(m.fuente, m.dominio))} <small>${cifra(m.n)}</small></button>`;
@@ -380,11 +411,12 @@ export async function sitioReportero(req, env, ctx, url, claro) {
   let grupos = "", dia = "", abierto = false;
   for (const a of r) {
     const t = a.escrito || a.publicado, k = diaClave(t);
-    if (k !== dia) { if (abierto) grupos += `</div></section>`; grupos += `<section class="s-dia" data-dia="${k}"><h2 class="s-dia-t"><time datetime="${k}">${esc(diaLargo(t))}</time></h2><div class="s-lista">`; dia = k; abierto = true; }
-    grupos += noticia(a, true, true, true);
+    if (!abierto) { grupos += `<div class="feed feed-sitio">`; abierto = true; }   // seguidas, como en el feed (cada ficha dice cuándo)
+    grupos += fichaFeed(a);
   }
-  if (abierto) grupos += `</div></section>`;
-  const cifras = [[cifra(total), total === 1 ? "noticia" : "noticias"], [cifra(medios.length), medios.length === 1 ? "medio" : "medios"], [cifra(temas.length), temas.length === 1 ? "tema" : "temas"], [cifra(dias), dias === 1 ? "día con notas" : "días con notas"]];
+  if (abierto) grupos += `</div>`;
+  const cifras = [[cifra(total), total === 1 ? "noticia" : "noticias"], [cifra(medios.length), medios.length === 1 ? "medio" : "medios"], [cifra(temas.length), temas.length === 1 ? "tema" : "temas"]];
+  const nombrePila = rep.nombre.split(" ")[0];
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/reporteros">Reporteros</a><i>›</i><span>${esc(rep.nombre)}</span></nav>
   <section class="s-autor">
     ${avatar(id, rep.nombre, !!rep.foto, true)}
@@ -392,12 +424,13 @@ export async function sitioReportero(req, env, ctx, url, claro) {
       <h1>${esc(rep.nombre)}</h1>${avisame("reportero", id, rep.nombre)}
       <p class="s-autor-donde">Periodista${dondeEscribe.length ? " · " + esc(lista3(dondeEscribe.slice(0, 4))) + (dondeEscribe.length > 4 ? ` y ${dondeEscribe.length - 4} más` : "") : ""}</p>
       ${rep.bio ? `<p class="s-bio">${esc(rep.bio)}</p>` : ""}
-      <dl class="s-cifras">${cifras.map(([n, t]) => `<div><dt>${esc(t)}</dt><dd>${n}</dd></div>`).join("")}</dl>
+      ${persona ? `<p class="s-orgullo">Gracias, ${esc(nombrePila)}. Aquí están juntas tus ${cifra(total)} ${total === 1 ? "noticia" : "noticias"}, con tu nombre, para que cualquiera las encuentre.</p>` : ""}
+      <dl class="s-cifras s-cifras-cajas">${cifras.map(([n, t]) => `<div><dt>${esc(t)}</dt><dd>${n}</dd></div>`).join("")}</dl>
       <p class="s-autor-rango">De ${esc(fecha(primera, false))} a ${esc(fecha(ultima, false))} · la más reciente ${esc(hace(ultima))}</p>
-      <div class="s-acciones">
-        <button type="button" class="boton principal s-comp-autor" data-u="${canonica}" data-t="${esc(rep.nombre)} · sus noticias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Compartir su página</button>
-        <button type="button" class="boton s-copiar" data-u="${canonica}">Copiar liga</button>
-        ${perfiles.map(([u, t]) => `<a class="s-chip" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(t)}</a>`).join("")}
+      <div class="s-acciones s-redes">
+        <button type="button" class="s-red s-red-comp s-comp-autor" data-u="${canonica}" data-t="${esc(rep.nombre)} · sus noticias" title="Compartir su página" aria-label="Compartir su página">${SVG_F.compartir}</button>
+        ${perfiles.map(([u, t, k]) => k === "medio" ? `<a class="s-chip s-red-medio" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(t)}</a>` : `<a class="s-red" href="${esc(u)}" target="_blank" rel="noopener nofollow me" title="${esc(t)}" aria-label="${esc(rep.nombre)} en ${esc(t)}">${ICONO_RED[k] || ICONO_RED.web}</a>`).join("")}
+        ${correo ? `<a class="s-red" href="mailto:${esc(correo)}" title="${esc(correo)}" aria-label="Escribirle a ${esc(rep.nombre)}">${ICONO_RED.correo}</a>` : ""}
       </div>
     </div>
   </section>
@@ -409,12 +442,12 @@ export async function sitioReportero(req, env, ctx, url, claro) {
   <div class="s-notas" aria-label="Noticias de ${esc(rep.nombre)}">${grupos}</div>
   ${total >= TOPE_NOTAS ? `<p class="s-cuenta">Aquí están sus ${cifra(TOPE_NOTAS)} noticias más recientes.</p>` : ""}
   <div class="s-aviso" role="status" hidden></div>
-  <script>${FILTRO_JS}</script>`;
+  <script>${FILTRO_JS}</script><script>${FAV_JS}</script>`;
   const temasLd = temas.filter(([k]) => k !== "otros").slice(0, 6).map(([k]) => TEMAS_NOMBRE[k]);
   const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": canonica, url: canonica, name: rep.nombre + " · sus noticias", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     dateCreated: new Date(primera).toISOString(), dateModified: new Date(ultima).toISOString(),
     mainEntity: { "@type": "Person", "@id": canonica + "#persona", name: rep.nombre, url: canonica, jobTitle: "Periodista", image: rep.foto ? BASE + "/firma/" + id : `${BASE}/og/reportero/${id}.png`,
-      ...(rep.bio ? { description: rep.bio } : {}), ...(perfiles.length ? { sameAs: perfiles.map((x) => x[0]) } : {}), ...(temasLd.length ? { knowsAbout: temasLd } : {}),
+      ...(rep.bio ? { description: rep.bio } : {}), ...(perfiles.length ? { sameAs: perfiles.map((x) => x[0]) } : {}), ...(correo ? { email: correo } : {}), ...(temasLd.length ? { knowsAbout: temasLd } : {}),
       worksFor: medios.slice(0, 6).map((m) => ({ "@type": "NewsMediaOrganization", name: nombreMedio(m.fuente, m.dominio), url: "https://" + m.dominio })),
       interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/WriteAction", userInteractionCount: total } },
     hasPart: r.slice(0, 30).map((a) => ({ "@type": "NewsArticle", headline: corto(a.titulo || a.titulo_orig, 110), url: a.imp ? BASE + ligaNoticia(a) : a.url, datePublished: new Date(a.escrito || a.publicado).toISOString(), ...(a.imagen ? { image: BASE + "/foto/" + a.id } : {}), author: { "@id": canonica + "#persona" }, publisher: { "@type": "NewsMediaOrganization", name: nombreMedio(a.fuente, a.dominio) } })) };
@@ -427,11 +460,11 @@ export async function sitioReportero(req, env, ctx, url, claro) {
 }
 // El filtro de la página de autor: tema y medio se combinan; las que no son se desvanecen y las demás se acomodan
 // con movimiento (FLIP), los días que se quedan sin noticias se esconden y la liga guarda el filtro para compartirlo
-const FILTRO_JS = `(function(){var d=document,T=d.querySelectorAll('.s-tema'),M=d.querySelectorAll('.s-cmedio'),A=[].slice.call(d.querySelectorAll('.s-notas .s-nota')),S=[].slice.call(d.querySelectorAll('.s-dia')),todos=d.querySelector('.s-todos'),q=new URLSearchParams(location.search),t=q.get('tema')||'',m=q.get('medio')||'',quieto=matchMedia('(prefers-reduced-motion: reduce)').matches,cuantas=d.querySelector('.s-cuantas');
+const FILTRO_JS = `(function(){var d=document,T=d.querySelectorAll('.s-tema'),M=d.querySelectorAll('.s-cmedio'),A=[].slice.call(d.querySelectorAll('.s-notas .s-nota,.s-notas .ficha')),S=[].slice.call(d.querySelectorAll('.s-dia')),todos=d.querySelector('.s-todos'),q=new URLSearchParams(location.search),t=q.get('tema')||'',m=q.get('medio')||'',quieto=matchMedia('(prefers-reduced-motion: reduce)').matches,cuantas=d.querySelector('.s-cuantas');
 function ve(a){return(!t||a.dataset.tema===t)&&(!m||a.dataset.medio===m)}
 function pinta(animar){var antes=new Map();if(animar&&!quieto)A.concat(S).forEach(function(e){if(!e.hidden)antes.set(e,e.getBoundingClientRect().top)});var n=0;
 A.forEach(function(a){var si=ve(a);if(si)n++;if(si===!a.hidden)return;if(!si&&animar&&!quieto){a.hidden=true}else a.hidden=!si});
-S.forEach(function(s){s.hidden=!s.querySelector('.s-nota:not([hidden])')});
+S.forEach(function(s){s.hidden=!s.querySelector('.s-nota:not([hidden]),.ficha:not([hidden])')});
 T.forEach(function(b){var on=b.dataset.tema===t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});M.forEach(function(b){var on=b.dataset.medio===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
 todos.classList.toggle('on',!t&&!m);todos.setAttribute('aria-pressed',!t&&!m);
 var U=(cuantas.dataset.u||'noticia|noticias').split('|');cuantas.textContent=t||m?n+' '+(n===1?U[0]:U[1])+' con este filtro':'';
@@ -879,6 +912,20 @@ const ICONO = {
   filtro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
 };
 // RLR · Compartir y copiar: la página entera y cada sección (con su #ancla). Sirve en medios, instituciones y Papers
+const REDES = [["instagram", "Instagram"], ["threads", "Threads"], ["bluesky", "Bluesky"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["muckrack", "Muck Rack"], ["web", "Su sitio"]];
+const ICONO_RED = {
+  x: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>',
+  linkedin: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3V9.5zm7 0h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.1c0-1.2 0-2.8-1.7-2.8s-2 1.3-2 2.7V21h-4V9.5z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/></svg>',
+  threads: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 11.3c-.4-2.6-2.1-3.8-4.4-3.8-2.6 0-4.2 1.9-4.2 4.5s1.6 4.5 4.3 4.5c2 0 3.4-1.1 3.4-2.8 0-2.3-3.1-2.8-5-1.9"/><path d="M19 7.5C17.6 4.9 15.1 3.5 12 3.5c-5 0-8 3.4-8 8.5s3 8.5 8 8.5c3.6 0 6.6-2 7.4-5.2"/></svg>',
+  bluesky: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M6.3 4.3C8.6 6 11 9.5 12 11.4c1-1.9 3.4-5.4 5.7-7.1 1.6-1.2 4.3-2.2 4.3.9 0 .6-.4 5.1-.6 5.8-.7 2.5-3.3 3.2-5.6 2.8 4 .7 5 3 2.8 5.2-4.2 4.3-6-1.1-6.5-2.5l-.1-.3-.1.3c-.5 1.4-2.3 6.8-6.5 2.5-2.2-2.3-1.2-4.5 2.8-5.2-2.3.4-4.9-.3-5.6-2.8C2.4 10.3 2 5.8 2 5.2c0-3.1 2.7-2.1 4.3-.9z"/></svg>',
+  facebook: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21h3.1z"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M16.6 3c.4 2.2 1.8 3.6 4 3.8v3.1c-1.5.1-2.8-.4-4-1.2v6.2c0 3.4-2.5 6.1-6 6.1a6 6 0 0 1-1-11.9v3.2a2.8 2.8 0 1 0 2 2.7V3h3z"/></svg>',
+  youtube: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3L10 15z"/></svg>',
+  muckrack: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V6l8 7 8-7v13"/></svg>',
+  web: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18"/></svg>',
+  correo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>',
+};
 const SVG_COMP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 const SVG_LIGA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
 const SVG_SALE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>';

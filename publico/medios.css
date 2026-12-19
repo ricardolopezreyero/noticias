@@ -454,3 +454,26 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-dinero-item{display:grid;gap:8px}
 .p-dinero-linea{display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:600;line-height:1.4}
 .s-hero h1 .p-moneda.grande{vertical-align:-6px;margin-right:4px}
+/* RLR · Página del reportero v2 (19-dic-2026): la cara completa, cifras en su cajita, redes con ícono y las fichas del feed */
+.s-av img{object-position:50% 22%}
+.s-orgullo{margin:2px 0 0;padding:10px 14px;border-left:3px solid #f7931a;border-radius:0 12px 12px 0;background:color-mix(in srgb,#f7931a 9%,transparent);color:var(--tx);font-weight:600;line-height:1.45}
+.s-cifras.s-cifras-cajas{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:10px;margin:4px 0 0}
+.s-cifras-cajas div{flex-direction:column-reverse;justify-content:center;gap:2px;padding:14px 16px;border:1px solid var(--borde2);border-radius:16px;background:var(--carta2)}
+.s-cifras-cajas dd{font-size:34px}
+.s-cifras-cajas dt{margin:0;font-size:13.5px;font-weight:600;color:var(--su)}
+.s-redes{align-items:center;gap:8px}
+.s-red{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid var(--borde2);background:var(--carta2);color:var(--tx);text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
+.s-red:hover{border-color:var(--te);background:color-mix(in srgb,var(--tx) 8%,var(--carta2))}
+.s-red:active{transform:scale(.92)}
+.s-red svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.s-red svg.lleno{fill:currentColor;stroke:none}
+.s-red.s-red-comp{background:#f7931a;border-color:#f7931a;color:#1a1203}
+.s-red.s-red-comp:hover{background:#ffa53a}
+.s-red-medio{height:44px;display:inline-flex;align-items:center}
+.s-main:has(.feed-sitio){max-width:1120px}
+.s-main:has(.feed-sitio) .s-autor,.s-main:has(.feed-sitio) .s-filtros,.s-main:has(.feed-sitio) .s-migas{max-width:880px;margin-left:auto;margin-right:auto}
+.feed.feed-sitio{padding:0;max-width:none;margin:0;grid-auto-flow:row}
+.feed-sitio .ficha[hidden]{display:none}
+.feed-sitio .foto.sin>span{font:700 22px/1.1 var(--titulos);color:rgba(255,255,255,.28)}
+@media (max-width:620px){.s-cifras.s-cifras-cajas{grid-template-columns:repeat(3,1fr);width:100%}.s-cifras-cajas dd{font-size:28px}.s-cifras-cajas div{padding:12px 10px;text-align:center}.s-orgullo{text-align:left}}
+.pie a.leer{text-decoration:none;display:inline-flex;align-items:center}
