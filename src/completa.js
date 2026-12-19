@@ -111,8 +111,9 @@ const TANDA_A_LA_VEZ = 100;
 export async function alimentarTanda(env, despertar = true) {
   const db = env.DB;
   // Cuentan solo las que nadie ha empezado: las que esperan otro intento (foto o firma) no frenan la tanda
-  const fila = await db.prepare("SELECT COUNT(*) AS n FROM por_completar WHERE tomada IS NULL").first();
-  if ((fila?.n || 0) >= 40) return 0;
+  // La fila completa tiene tope (FILA_MAXIMA) para lo que se ve en vivo: la tanda nunca le quita más de la mitad
+  const fila = await db.prepare("SELECT COUNT(*) AS n, SUM(tomada IS NULL) AS libres FROM por_completar").first();
+  if ((fila?.libres || 0) >= 40 || (fila?.n || 0) >= FILA_MAXIMA / 2) return 0;
   const r = await db.prepare("SELECT art, orden FROM tandas WHERE puesta IS NULL ORDER BY orden LIMIT ?").bind(TANDA_A_LA_VEZ).all();
   if (!r.results.length) return 0;
   const ahora = Date.now();

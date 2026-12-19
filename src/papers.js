@@ -298,8 +298,8 @@ function guardarPaper(env, c, f, ahora) {
   const titulo = recorta(f.titulo || c.titulo, 140), id = idDe(titulo, c.clave);
   const ins = env.DB.prepare(`INSERT INTO papers (id, openalex, doi, dia, orden, puntos, mexico, canal, titulo_orig, titulo, revista, fecha, area, autores, n_autores, lugares, otros, resumen_orig, licencia, landing, pdf, porque, estado, creado)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'elegido', ?) ON CONFLICT(openalex) DO ` + (f.canal === "top"
-      ? "UPDATE SET canal = 'top', dia = excluded.dia, orden = excluded.orden, puntos = excluded.puntos, porque = excluded.porque, mexico = excluded.mexico"
-      : "NOTHING")).bind(
+      ? "UPDATE SET canal = 'top', dia = excluded.dia, orden = excluded.orden, puntos = excluded.puntos, porque = excluded.porque, mexico = excluded.mexico ON CONFLICT DO NOTHING"
+      : "NOTHING ON CONFLICT DO NOTHING")).bind(   // si otro paper ya tiene la misma liga (mismo título), este se salta y los demás entran
     id, c.clave, c.doi || null, f.dia, f.orden, f.puntos || 0, esMx(c) ? 1 : 0, f.canal, recorta(c.titulo, 400), titulo, c.revista || null, c.fecha || null, AREAS.includes(f.area) ? f.area : (c.area || null),
     JSON.stringify(c.autores), c.n_autores, JSON.stringify(c.lugares), c.otros, recorta(c.resumen, 6000) || null,
     c.licencia || null, c.landing || null, c.pdf || null, f.porque ? recorta(f.porque, 400) : null, ahora);

@@ -1,6 +1,7 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
 // Avisar a los buscadores (IndexNow: Bing, Yandex, Seznam, Naver…) de cada página nueva o mejorada, en cuanto queda lista.
 // Google no usa IndexNow: a Google le llegan por el mapa del sitio (con su fecha de cambio) y Search Console.
+// (lista negativa = quedó sin foto o sin firma, pero con lo importante: también cuenta)
 // La llave de IndexNow es pública por diseño: vive también en /<llave>.txt para que comprueben que el sitio es nuestro.
 import { ligaNoticia, visibleHasta } from "./sitios.js";
 
@@ -12,7 +13,7 @@ const guardar = (env, que, t) => env.DB.prepare("INSERT INTO avisos_buscadores (
 export async function avisarBuscadores(env) {
   const [tn, tp] = await Promise.all([ultimo(env, "noticias"), ultimo(env, "papers")]);
   const [ns, ps] = await Promise.all([
-    env.DB.prepare("SELECT id, titulo, titulo_orig, lista FROM articulos WHERE lista > ? AND titulo IS NOT NULL AND importante IS NOT NULL ORDER BY lista LIMIT ?").bind(tn, TOPE).all().then((x) => x.results),
+    env.DB.prepare("SELECT id, titulo, titulo_orig, ABS(lista) AS lista FROM articulos WHERE ABS(lista) > ? AND titulo IS NOT NULL AND importante IS NOT NULL ORDER BY ABS(lista) LIMIT ?").bind(tn, TOPE).all().then((x) => x.results),
     env.DB.prepare("SELECT id, listo FROM papers WHERE estado = 'listo' AND listo > ? AND dia <= ? ORDER BY listo LIMIT 1000").bind(tp, visibleHasta()).all().then((x) => x.results),
   ]);
   const urls = [...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id)];

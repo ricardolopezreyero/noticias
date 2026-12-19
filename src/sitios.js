@@ -431,7 +431,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ...(reps.length ? { author: reps.map((r) => ({ "@type": "Person", name: r.nombre, url: BASE + "/reporteros/" + r.id })) } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "NewsArticle", "@id": BASE + ruta, mainEntityOfPage: BASE + ruta, url: BASE + ruta,
     headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", image: [foto || `${BASE}/og/noticia/${a.id}.png`],
-    datePublished: new Date(cuando).toISOString(), dateModified: new Date(Math.max(a.lista > 0 ? a.lista : 0, a.modificado || cuando)).toISOString(),   // cuenta cuando escribimos lo importante
+    datePublished: new Date(cuando).toISOString(), dateModified: new Date(Math.max(Math.abs(a.lista || 0), a.modificado || cuando)).toISOString(),   // cuenta cuando escribimos lo importante
     ...(tema ? { articleSection: TEMAS_NOMBRE[tema] } : {}), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" },
     isBasedOn: original, ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
   const cabeza = `<meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
@@ -546,7 +546,7 @@ export async function mapaDelSitio(env, url) {
   if (m) {
     const n = Number(m[1]); if (n < 1) return null;
     const r = await db.prepare(`SELECT a.id, a.titulo, a.titulo_orig, a.publicado, a.escrito, a.modificado, a.lista, a.imagen IS NOT NULL AS img FROM articulos a WHERE ${FICHA_INDEXABLE} AND a.rowid > ? AND a.rowid <= ? ORDER BY a.rowid`).bind((n - 1) * TRAMO, n * TRAMO).all().then((x) => x.results).catch(() => []);
-    return xmlResp(conjunto(r.map((a) => urlXml(BASE + ligaNoticia(a), Math.max(a.lista > 0 ? a.lista : 0, a.modificado || a.escrito || a.publicado || 0) || null, a.img ? `<image:image><image:loc>${BASE}/foto/${a.id}</image:loc></image:image>` : "")).join("\n")));
+    return xmlResp(conjunto(r.map((a) => urlXml(BASE + ligaNoticia(a), Math.max(Math.abs(a.lista || 0), a.modificado || a.escrito || a.publicado || 0) || null, a.img ? `<image:image><image:loc>${BASE}/foto/${a.id}</image:loc></image:image>` : "")).join("\n")));
   }
   return null;
 }
