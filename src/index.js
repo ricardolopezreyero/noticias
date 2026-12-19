@@ -23,6 +23,7 @@ import { capitalAlDia } from "./capital.js";
 import { papersAlDia } from "./papers.js";
 import { avisarBuscadores } from "./buscadores.js";
 import { mapaPaises, paisDe, paisesPendientes, paisesFuera, guardarPaisesFuera, paisesConNoticias } from "./paises.js";
+import { cuentasTemas } from "./temas-finos.js";
 import { evaluarCandidatos, leerIndependientes } from "./independientes.js";
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
@@ -881,6 +882,7 @@ export default {
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
       if (m % 30 === 10) tareas.push(avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
+      tareas.push(cuentasTemas(env).catch((e) => console.warn("temas finos", e?.message || e)));   // las cuentas de los temas finos, 30 por vuelta
       tareas.push(edicionesDelDia(env, ctx));
       // Lo pesado que puede esperar solo corre cuando DeepSeek cobra la mitad (fuera de sus horas pico)
       if (!horaCara(d)) {

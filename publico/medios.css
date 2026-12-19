@@ -422,3 +422,9 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-ind{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .s-ind .s-mtx small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .s-band{margin-right:5px}
+/* RLR · temas finos */
+.s-finos{margin-top:10px}
+.s-fino-grupo{margin:14px 0 4px}
+.s-fino-grupo h3{font-size:15px;margin:0 0 6px}
+.s-fino-grupo h3 a{color:inherit;text-decoration:none}
+.s-hero-fino .s-cuenta{margin-top:8px}

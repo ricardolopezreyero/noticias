@@ -10,6 +10,7 @@ import { ETIQUETAS } from "./etiquetas.js";
 import { SECTOR_SLUG } from "./capital.js";
 import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, autorSlug, TEMAS_PAPERS, AREAS, diaMx, horaMx, HORA_EDICION, AUDIO_PAPERS, llaveImagen, llaveVoz } from "./papers.js";
 import { mapaYa, paisDe, bandera, NOMBRE_PAIS } from "./paises.js";
+import { TEMAS_FINOS, consultaTema, temasDeTexto, cuentasDeTemas, conPagina, MINIMO_INDEXAR } from "./temas-finos.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -102,7 +103,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=29">
-<link rel="stylesheet" href="/medios.css?v=19">
+<link rel="stylesheet" href="/medios.css?v=20">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -458,12 +459,15 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
   if (url.pathname !== ruta) return Response.redirect(url.origin + ruta + url.search, 301);
   const nombre = nombreMedio(a.fuente, a.dominio), t = a.titulo || a.titulo_orig, cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] ? a.tema : "";
-  const [reps, delMedio, delTema] = await Promise.all([
+  const [reps, delMedio, delTema, ctas] = await Promise.all([
     db.prepare("SELECT r.id, r.nombre, r.foto IS NOT NULL AS foto, r.total FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = ? ORDER BY n.orden").bind(a.id).all().then((x) => x.results).catch(() => []),
     db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
     tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL AND a.publicado BETWEEN ? AND ? ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio, a.publicado - 3 * 864e5, a.publicado + 3 * 864e5).all().then((x) => x.results).catch(() => []) : [],
+    cuentasDeTemas(env),
   ]);
   const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
+  // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
+  const finos = temasDeTexto(t, entrada).filter((k) => conPagina(ctas.get(k))).slice(0, 8);
   const firmas = reps.map((r) => `<a class="s-de s-firma" href="/reporteros/${esc(r.id)}">${avatar(r.id, r.nombre, r.foto)}Por ${esc(r.nombre)}</a>`).join("");
   const foto = a.imagen ? BASE + "/foto/" + a.id : null;
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i>${tema ? `<a href="/temas/${tema}">${esc(TEMAS_NOMBRE[tema])}</a><i>›</i>` : ""}<a href="/medios/${esc(a.dominio)}">${esc(nombre)}</a></nav>
@@ -475,6 +479,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+    ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
   </article>
   ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2><div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a></section>` : ""}
@@ -512,7 +517,14 @@ export async function directorioTemas(req, env, url, claro) {
     <div class="s-barras" role="list">${barras}</div>
     <table class="s-tabla"><caption>Noticias por etiqueta principal</caption><thead><tr><th>#</th><th>Etiqueta</th><th>Tema</th><th>Noticias</th><th>Parte</th></tr></thead><tbody>${conEt.map((x, i) => `<tr${ETIQUETAS[x.etiqueta][1] === "educacion" ? ' class="edu"' : ""}><td>${i + 1}</td><td><a href="/temas/${ETIQUETAS[x.etiqueta][1]}?etiqueta=${x.etiqueta}">${esc(ETIQUETAS[x.etiqueta][0])}</a></td><td>${esc(TEMAS_NOMBRE[ETIQUETAS[x.etiqueta][1]])}</td><td>${cifra(x.n)}</td><td>${pct(x.n)}</td></tr>`).join("")}</tbody></table>
   </section>` : "";
+  // RLR · los temas finos con página, agrupados por su tema grande
+  const ctas = await cuentasDeTemas(env);
+  const finos = Object.keys(TEMAS).map((k) => [k, Object.entries(TEMAS_FINOS).filter(([s, v]) => v[1] === k && conPagina(ctas.get(s))).sort((x, y) => ctas.get(y[0]).n - ctas.get(x[0]).n)]).filter(([, l]) => l.length);
+  const nFinos = finos.reduce((s, [, l]) => s + l.length, 0);
+  const bloqueFinos = nFinos ? `<section class="s-bloque" aria-labelledby="s-tf"><h2 class="s-h2" id="s-tf">${cifra(nFinos)} temas para seguir de cerca</h2><p class="s-cuenta">Empresas, tecnologías, lugares y personas. Cada página se llena sola con lo que va llegando.</p>
+    ${finos.map(([k, l]) => `<div class="s-fino-grupo"><h3><a href="/temas/${k}">${esc(TEMAS[k])}</a></h3><nav class="s-chips s-finos">${l.map(([s, v]) => `<a class="s-chip" href="/temas/${s}">${esc(v[0])} <small>${cifra(ctas.get(s).n)}</small></a>`).join("")}</nav></div>`).join("")}</section>` : "";
   const cuerpo = `<section class="s-hero"><h1>Temas</h1><p>Las noticias de todos los medios, ordenadas por tema. Cada una te lleva a su medio.</p></section>
+  ${bloqueFinos}
   ${grafica}
   <section class="s-bloque" aria-label="Todos los temas"><h2 class="s-h2">Los temas</h2><ul class="s-medios">${lista}</ul></section>`;
   return new Response(pagina({ titulo: "Temas · de qué se escribe · Noticias CapitalTorreon", descripcion: "De qué se escribe en el día a día: las noticias de todos los medios por tema y por etiqueta, de la que más notas tiene a la que menos.", canonica: BASE + "/temas", migas: [["Temas", BASE + "/temas"]], claro, cuerpo }), { headers: cabeceras() });
@@ -520,6 +532,7 @@ export async function directorioTemas(req, env, url, claro) {
 
 export async function sitioTema(req, env, ctx, url, claro) {
   const tema = decodeURIComponent(url.pathname.slice(7)).toLowerCase().replace(/\/+$/, "");
+  if (TEMAS_FINOS[tema]) return sitioTemaFino(req, env, url, claro, tema);
   if (!TEMAS_NOMBRE[tema]) return null;
   const db = env.DB, antes = Number(url.searchParams.get("antes")) || 0, nombre = TEMAS_NOMBRE[tema];
   // Con ?etiqueta= salen las de esa etiqueta (de cualquier tema: una nota de IA en colegios cuenta en educación también)
@@ -536,8 +549,12 @@ export async function sitioTema(req, env, ctx, url, claro) {
   const chips = Object.entries(TEMAS).map(([k, v]) => `<a class="s-chip${k === tema ? " on" : ""}" href="/temas/${k}">${esc(v)}</a>`).join("");
   const etChips = cuentas.length ? `<nav class="s-chips s-chips-et" aria-label="Etiquetas de ${esc(nombre)}"><a class="s-chip${etq ? "" : " on"}" href="/temas/${tema}">Todo ${esc(nombre.toLowerCase())}</a>${cuentas.map((x) => `<a class="s-chip${x.etiqueta === etq ? " on" : ""}" href="/temas/${tema}?etiqueta=${x.etiqueta}">${esc(ETIQUETAS[x.etiqueta][0])} <small>${cifra(x.n)}</small></a>`).join("")}</nav>` : "";
   const titulo = etq ? ETIQUETAS[etq][0] : nombre;
+  // RLR · sus temas finos con página, del que más se escribió esta semana al que menos
+  const ctas = await cuentasDeTemas(env);
+  const finos = Object.entries(TEMAS_FINOS).filter(([k, v]) => v[1] === tema && conPagina(ctas.get(k))).sort((x, y) => (ctas.get(y[0]).semana - ctas.get(x[0]).semana) || (ctas.get(y[0]).n - ctas.get(x[0]).n));
+  const finChips = finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de ${esc(nombre)}">${finos.map(([k, v]) => `<a class="s-chip" href="/temas/${k}">${esc(v[0])} <small>${cifra(ctas.get(k).n)}</small></a>`).join("")}</nav>` : "";
   const cuerpo = `<section class="s-hero"><h1>${esc(titulo)}</h1><p>${cifra(tot?.n)} noticias de ${esc(titulo.toLowerCase())} de ${cifra(tot?.medios)} medios, de la más nueva a la más vieja. Cada una te lleva a su medio.</p></section>
-  <nav class="s-chips" aria-label="Temas">${chips}</nav>${etChips}
+  <nav class="s-chips" aria-label="Temas">${chips}</nav>${etChips}${finChips}
   <section class="s-bloque" aria-label="Noticias de ${esc(nombre)}">
     <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
     ${mas ? `<a class="boton s-mas" href="/temas/${tema}?${etq ? "etiqueta=" + etq + "&" : ""}antes=${filas[filas.length - 1].publicado}">Ver más antiguas</a>` : ""}
@@ -545,6 +562,44 @@ export async function sitioTema(req, env, ctx, url, claro) {
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · Noticias", url: BASE + "/temas/" + tema, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: filas.slice(0, 20).map((a, i) => ({ "@type": "ListItem", position: i + 1, url: a.imp ? BASE + ligaNoticia(a) : a.url, name: corto(a.titulo || a.titulo_orig, 110) })) } };
   return new Response(pagina({ titulo: `${nombre}: noticias de hoy de todos los medios · Noticias CapitalTorreon`, descripcion: `Las noticias de ${nombre.toLowerCase()} de ${cifra(tot?.medios)} medios en un solo lugar, de la más nueva a la más vieja y con su fecha. Toca una y vas directo a su medio.`, canonica: BASE + "/temas/" + tema, robots: antes || etq ? NO_INDEXAR : INDEXAR, migas: [["Temas", BASE + "/temas"], [nombre, BASE + "/temas/" + tema]], claro, cuerpo, ld }), { headers: cabeceras() });
+}
+
+// RLR · /temas/<tema-fino>: una página viva por tema fino (robots humanoides, Banxico, Torreón y La Laguna…). Se arma al
+// momento con el buscador de texto: lo que llega hoy aparece hoy. Arriba lo más importante de dos semanas, abajo todo,
+// de lo más nuevo a lo más viejo. Entra a Google solo cuando tiene suficientes noticias con página propia.
+async function sitioTemaFino(req, env, url, claro, slug) {
+  const db = env.DB, [nombre, padre, , desc] = TEMAS_FINOS[slug], q = consultaTema(slug);
+  const antes = Number(url.searchParams.get("antes")) || 0;
+  const [r, top, ctas, medios] = await Promise.all([
+    db.prepare(`SELECT ${COLUMNAS} FROM articulos_fts f JOIN articulos a ON a.rowid = f.rowid WHERE articulos_fts MATCH ? AND a.titulo IS NOT NULL AND a.calidad >= 4 ${antes ? "AND a.publicado < ?" : ""} ORDER BY a.publicado DESC LIMIT ${POR_PAGINA + 1}`).bind(q, ...(antes ? [antes] : [])).all().then((x) => x.results).catch((e) => { console.warn("tema fino", slug, e?.message); return []; }),
+    antes ? [] : db.prepare(`SELECT ${COLUMNAS} FROM articulos_fts f JOIN articulos a ON a.rowid = f.rowid WHERE articulos_fts MATCH ? AND a.importante IS NOT NULL AND a.calidad >= 6 AND a.publicado > ? ORDER BY a.calidad DESC, a.publicado DESC LIMIT 6`).bind(q, Date.now() - 14 * 864e5).all().then((x) => x.results).catch(() => []),
+    cuentasDeTemas(env),
+    antes ? null : db.prepare("SELECT COUNT(DISTINCT a.dominio) AS m FROM articulos_fts f JOIN articulos a ON a.rowid = f.rowid WHERE articulos_fts MATCH ? AND a.titulo IS NOT NULL AND a.calidad >= 4").bind(q).first().catch(() => null),
+  ]);
+  if (!r.length && !antes) return null;
+  const c = ctas.get(slug), arriba = new Set(top.map((a) => a.id));
+  const filas = r.slice(0, POR_PAGINA).filter((a) => !arriba.has(a.id)), mas = r.length > POR_PAGINA, ultima = r[Math.min(r.length, POR_PAGINA) - 1];
+  const hermanos = Object.entries(TEMAS_FINOS).filter(([k, v]) => k !== slug && v[1] === padre && conPagina(ctas.get(k))).sort((x, y) => ctas.get(y[0]).semana - ctas.get(x[0]).semana).slice(0, 18);
+  const total = c?.n || r.length;
+  const cuerpo = `<section class="s-hero s-hero-fino">
+    <h1>${esc(nombre)}</h1>
+    <p>${esc(desc)}</p>
+    <p class="s-cuenta">${cifra(total)} noticias${medios?.m ? ` de ${cifra(medios.m)} medios` : ""}${r[0] ? ` · la más reciente ${esc(hace(r[0].publicado))}` : ""}. Se actualiza sola en cuanto llega algo nuevo; cada noticia te lleva a su medio.</p>
+    <div class="s-hero-acc" data-suscribir="tema-fino" data-clave="${esc(slug)}" data-nombre="${esc(nombre)}"></div>
+  </section>
+  ${top.length ? `<section class="s-bloque" aria-labelledby="s-tf-top"><h2 class="s-h2" id="s-tf-top">Lo más importante de las últimas dos semanas</h2><div class="s-lista">${top.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
+  <section class="s-bloque" aria-labelledby="s-tf-rec"><h2 class="s-h2" id="s-tf-rec">${antes ? "Más antiguas" : "Lo más reciente"}</h2>
+    <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
+    ${mas && ultima ? `<a class="boton s-mas" href="/temas/${slug}?antes=${ultima.publicado}">Ver más antiguas</a>` : ""}
+  </section>
+  <nav class="s-chips s-finos" aria-label="Temas parecidos"><a class="s-chip on" href="/temas/${padre}">Todo ${esc(TEMAS_NOMBRE[padre].toLowerCase())}</a>${hermanos.map(([k, v]) => `<a class="s-chip" href="/temas/${k}">${esc(v[0])}</a>`).join("")}</nav>`;
+  const lista = [...top, ...filas].slice(0, 20);
+  const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · Noticias", description: desc, url: BASE + "/temas/" + slug, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" }, about: { "@type": "Thing", name: nombre },
+    ...(r[0] ? { dateModified: new Date(r[0].creado || r[0].publicado).toISOString() } : {}),
+    mainEntity: { "@type": "ItemList", itemListElement: lista.map((a, i) => ({ "@type": "ListItem", position: i + 1, url: a.imp ? BASE + ligaNoticia(a) : a.url, name: corto(a.titulo || a.titulo_orig, 110) })) } };
+  const indexar = !antes && (c ? conPagina(c) : r.filter((a) => a.imp).length >= MINIMO_INDEXAR);
+  return new Response(pagina({ titulo: `${nombre}: últimas noticias en español · Noticias CapitalTorreon`, descripcion: desc, canonica: BASE + "/temas/" + slug, robots: indexar ? INDEXAR : NO_INDEXAR,
+    migas: [[TEMAS_NOMBRE[padre], BASE + "/temas/" + padre], [nombre, BASE + "/temas/" + slug]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -564,7 +619,7 @@ export async function mapaDelSitio(env, url) {
       db.prepare("SELECT MAX(creado) AS t FROM articulos").first().catch(() => null),
     ]);
     const tramos = Math.max(1, Math.ceil((mx?.r || 0) / TRAMO)), t = ult?.t ? new Date(ult.t).toISOString() : "";
-    const mapas = ["/sitemap-paginas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
+    const mapas = ["/sitemap-paginas.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
     return xmlResp(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapas.map((m) => `<sitemap><loc>${BASE}${m}</loc>${t ? `<lastmod>${t}</lastmod>` : ""}</sitemap>`).join("\n")}\n</sitemapindex>`);
   }
   if (p === "/sitemap-paginas.xml") {
@@ -572,6 +627,10 @@ export async function mapaDelSitio(env, url) {
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
     return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+  }
+  if (p === "/sitemap-temas.xml") {   // los temas finos que ya tienen suficientes noticias con página propia
+    const ctas = await cuentasDeTemas(env);
+    return xmlResp(conjunto([...ctas].filter(([, c]) => conPagina(c)).map(([s, c]) => urlXml(BASE + "/temas/" + s, c.ultima)).join("\n")));
   }
   if (p === "/sitemap-medios.xml") {
     const r = await db.prepare("SELECT dominio, ultima FROM medios WHERE total >= 3 ORDER BY total DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);
