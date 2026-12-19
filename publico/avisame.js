@@ -18,6 +18,64 @@
   const ICONO = { tema: "#", fino: "#", medio: "◎", reportero: "✎", autor: "✎", lugar: "⌂", ptema: "◇" };
   const hace = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 60) return "hace " + Math.max(1, m) + " min"; const h = Math.round(m / 60); if (h < 24) return "hace " + h + " h"; const d = Math.round(h / 24); return "hace " + d + (d === 1 ? " día" : " días"); };
 
+
+  // ── La cuenta de la casa (login.js se carga solo aquí: en estas páginas no venía)
+  const LOGIN = "https://login.capitaltorreon.com/login.js", INTENTO = "av_intento";
+  const G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.7-2.1 15.6-5.7l-7.7-6c-2.1 1.4-4.8 2.3-7.9 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
+  let loginListo;
+  function cargarLogin() {
+    if (window.LoginCT) return Promise.resolve();
+    return loginListo ||= new Promise((ok) => {
+      let sc = document.querySelector('script[src^="' + LOGIN + '"]');
+      if (!sc) { sc = document.createElement("script"); sc.src = LOGIN; sc.dataset.prefs = "noticias_ajustes"; document.head.append(sc); }
+      sc.addEventListener("load", () => ok()); sc.addEventListener("error", () => ok()); setTimeout(ok, 5000);
+    });
+  }
+  const conCuenta = () => !!(window.LoginCT && LoginCT.pase && LoginCT.pase());
+  const intento = { pon: (d) => { try { sessionStorage.setItem(INTENTO, JSON.stringify({ ...d, t: Date.now() })); } catch {} }, toma: () => { try { const v = JSON.parse(sessionStorage.getItem(INTENTO) || "null"); sessionStorage.removeItem(INTENTO); return v && Date.now() - v.t < 20 * 60e3 ? v : null; } catch { return null; } } };
+  // Lo que armó en este equipo sin cuenta se va con su cuenta (una vez por cuenta)
+  async function adoptar() {
+    if (!conCuenta()) return;
+    const q = LoginCT.quien && LoginCT.quien(), marca = (q && q.sub) + "|" + equipo();
+    if (lee("av_adopto", "") === marca) return;
+    try { await api("adoptar", { equipo: equipo() }); pon("av_adopto", marca); } catch {}
+  }
+  async function entrarPara(d) { intento.pon(d); await cargarLogin(); if (window.LoginCT && LoginCT.entrar) { LoginCT.entrar(); return true; } intento.toma(); return false; }
+
+  // ── El efecto: la campana suena, se confirma lo activado y vuela a la campana de arriba
+  const quieto = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function volar(desde) {
+    const destino = document.querySelector("[data-campana]"); if (!destino || !desde) return;
+    const a = desde.getBoundingClientRect(), b = destino.getBoundingClientRect();
+    const sonar = () => { destino.classList.remove("suena"); void destino.offsetWidth; destino.classList.add("suena", "sigue"); setTimeout(() => destino.classList.remove("suena"), 1300); };
+    if (quieto() || !a.width) return sonar();
+    const v = crea("div", "av-vuela"); v.innerHTML = SVG.campana; v.style.left = a.left + a.width / 2 - 14 + "px"; v.style.top = a.top + a.height / 2 - 14 + "px"; document.body.append(v);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const an = v.animate([{ transform: "translate(0,0) scale(1.8)", opacity: 1 }, { transform: `translate(${dx * 0.55}px,${dy * 0.55 - 60}px) scale(1.2)`, opacity: 1, offset: 0.55 }, { transform: `translate(${dx}px,${dy}px) scale(.6)`, opacity: 0.2 }], { duration: 750, easing: "cubic-bezier(.45,0,.2,1)" });
+    an.onfinish = () => { v.remove(); sonar(); };
+  }
+  function fiesta(op, f, recienEntro) {
+    document.querySelector(".av-fiesta")?.remove();
+    const o = crea("div", "av-fiesta"), c = crea("div", "av-fc"); o.setAttribute("role", "status"); o.setAttribute("aria-live", "assertive");
+    const ic = crea("div", "av-fb"); ic.innerHTML = SVG.campana; ic.append(crea("i", "av-onda"), crea("i", "av-onda d2"), crea("i", "av-onda d3"));
+    const ok = crea("span", "av-fok"); ok.innerHTML = SVG.ok; ic.append(ok);
+    c.append(ic, crea("p", "av-ft", "Notificaciones activadas"), crea("h3", "", op.nombre), crea("p", "av-fs", "Te aviso " + CORTO[f] + " de lo nuevo" + (recienEntro ? ", en todos tus equipos." : ".")));
+    let espera = 2600;
+    const puede = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const cerrar = () => { if (!o.isConnected) return; volar(ic); o.classList.remove("on"); setTimeout(() => o.remove(), 350); };
+    if (puede && Notification.permission === "default") {
+      // Sin un toque de la persona el navegador no deja pedir permiso: por eso el botón
+      espera = 9000;
+      const b = crea("button", "av-fbtn", "Recibirlas también en este equipo"); b.type = "button";
+      b.onclick = async (ev) => { ev.stopPropagation(); b.disabled = true; b.textContent = "Activando…"; const si = await activarPush(true); b.textContent = si ? "Listo: llegan a este equipo" : "Te llegan por correo"; setTimeout(cerrar, 1200); };
+      const n = crea("button", "av-fno", "Ahora no"); n.type = "button"; n.onclick = (ev) => { ev.stopPropagation(); cerrar(); };
+      c.append(b, n);
+    } else if (puede && Notification.permission === "granted") activarPush(true);
+    o.append(c); o.onclick = cerrar; document.body.append(o);
+    requestAnimationFrame(() => o.classList.add("on"));
+    setTimeout(cerrar, espera);
+  }
+
   // ── Aviso corto abajo
   let tAviso = 0;
   function aviso(texto, accion, fn) {
@@ -46,31 +104,47 @@
     } catch { if (!silencio) aviso("No se pudieron activar los avisos en este equipo."); return false; }
   }
 
-  // ── La hoja para escoger el ritmo
+  // ── La hoja para escoger el ritmo. Sin cuenta: se escoge el ritmo y un toque en Google lo deja activado en todos sus equipos
   let hoja;
-  function escoger(op, actual, listo) {
+  async function guardar(op, f, desde) {
+    const r = await api("suscripciones", { tipo: op.tipo, clave: op.clave, nombre: op.nombre, frecuencia: f }).catch(() => ({ error: 1 }));
+    if (r.error === "tope") { aviso("Ya sigues " + r.tope + " cosas. Quita alguna en Notificaciones."); return false; }
+    if (r.error) { aviso("No se pudo. Intenta otra vez."); return false; }
+    pon("av_cuenta", null); campana(true);
+    return true;
+  }
+  function escoger(op, actual, listo, origen) {
     if (!hoja) { hoja = crea("dialog", "av-hoja"); document.body.append(hoja); hoja.addEventListener("click", (ev) => { if (ev.target === hoja) hoja.close(); }); }
+    const sinCuenta = !conCuenta();
     const caja = crea("div", "av-caja");
     const cerrar = crea("button", "av-cerrar"); cerrar.type = "button"; cerrar.innerHTML = SVG.x; cerrar.setAttribute("aria-label", "Cerrar"); cerrar.onclick = () => hoja.close();
     caja.append(cerrar, crea("p", "av-tipo", TIPO[op.tipo] || ""), crea("h2", "", op.nombre), crea("p", "av-pre", "¿Cada cuándo quieres enterarte de lo nuevo?"));
     const l = crea("div", "av-ritmos"); l.setAttribute("role", "radiogroup");
+    let elegido = (actual && actual.frecuencia) || "dia";
+    const marcar = () => l.querySelectorAll(".av-ritmo").forEach((x) => { const on = x.dataset.f === elegido; x.classList.toggle("on", on); x.setAttribute("aria-checked", on ? "true" : "false"); });
     for (const [f, t, d] of RITMOS) {
-      const b = crea("button", "av-ritmo" + (actual && actual.activa && actual.frecuencia === f ? " on" : "")); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", actual && actual.frecuencia === f ? "true" : "false");
+      const b = crea("button", "av-ritmo"); b.type = "button"; b.dataset.f = f; b.setAttribute("role", "radio");
       b.append(crea("i"), crea("b", "", t), crea("small", "", d));
       b.onclick = async () => {
+        elegido = f; marcar();
+        if (sinCuenta) return;   // sin cuenta solo se escoge; se activa con el botón de Google
         b.classList.add("cargando");
-        const r = await api("suscripciones", { tipo: op.tipo, clave: op.clave, nombre: op.nombre, frecuencia: f }).catch(() => ({ error: 1 }));
-        if (r.error === "tope") { aviso("Ya sigues " + r.tope + " cosas. Quita alguna en Notificaciones."); b.classList.remove("cargando"); return; }
-        if (r.error) { aviso("No se pudo. Intenta otra vez."); b.classList.remove("cargando"); return; }
-        hoja.close(); listo({ frecuencia: f, activa: 1 }); campana(true);
-        aviso("Listo: te aviso " + CORTO[f] + " de " + op.nombre + ".");
-        activarPush(false);
+        const ok = await guardar(op, f); b.classList.remove("cargando"); if (!ok) return;
+        hoja.close(); listo({ frecuencia: f, activa: 1 }); fiesta(op, f, false);
       };
       l.append(b);
     }
+    if (sinCuenta || (actual && actual.activa)) marcar();
     caja.append(l);
+    if (sinCuenta) {
+      const g = crea("button", "av-google"); g.type = "button"; g.innerHTML = G; g.append(crea("span", "", "Entrar con Google y activar"));
+      g.onclick = async () => { g.disabled = true; g.classList.add("cargando"); if (!(await entrarPara({ op, f: elegido }))) { g.disabled = false; g.classList.remove("cargando"); aviso("No se pudo abrir el login. Intenta otra vez."); } };
+      const solo = crea("button", "av-solo", "Ahora no: solo en este equipo, sin cuenta"); solo.type = "button";
+      solo.onclick = async () => { solo.disabled = true; if (await guardar(op, elegido)) { hoja.close(); listo({ frecuencia: elegido, activa: 1 }); fiesta(op, elegido, false); } solo.disabled = false; };
+      caja.append(g, crea("p", "av-g-nota", "Un toque y listo: tus avisos te siguen en el teléfono y en la compu, y si un equipo no puede recibirlos te llegan por correo."), solo);
+    }
     const pie = crea("div", "av-pie");
-    if (actual) { const q = crea("button", "av-quitar", "Dejar de avisarme"); q.type = "button"; q.onclick = async () => { await api("suscripciones", { tipo: op.tipo, clave: op.clave, accion: "quitar" }).catch(() => {}); hoja.close(); listo(null); campana(true); aviso("Ya no te aviso de " + op.nombre + "."); }; pie.append(q); }
+    if (actual) { const q = crea("button", "av-quitar", "Dejar de avisarme"); q.type = "button"; q.onclick = async () => { await api("suscripciones", { tipo: op.tipo, clave: op.clave, accion: "quitar" }).catch(() => {}); hoja.close(); listo(null); pon("av_cuenta", null); campana(true); aviso("Ya no te aviso de " + op.nombre + "."); }; pie.append(q); }
     const todas = crea("a", "av-todas", "Todas tus notificaciones →"); todas.href = "/notificaciones"; pie.append(todas);
     caja.append(pie);
     hoja.replaceChildren(caja); hoja.showModal();
@@ -85,7 +159,8 @@
   async function pintarUno(div) {
     const op = { tipo: div.dataset.suscribir, clave: div.dataset.clave, nombre: div.dataset.nombre };
     let estado = (await api(`suscripciones/estado?tipo=${encodeURIComponent(op.tipo)}&clave=${encodeURIComponent(op.clave)}`).catch(() => ({}))).estado || null;
-    const pinta = () => { const b = boton(estado); b.onclick = () => escoger(op, estado, (e) => { estado = e; pinta(); }); div.replaceChildren(b); };
+    const pinta = (pop) => { const b = boton(estado); if (pop) b.classList.add("pop"); b.onclick = () => escoger(op, estado, (e) => { estado = e; pinta(true); }); div.replaceChildren(b); };
+    div.__poner = (e) => { estado = e; pinta(true); };
     pinta();
     return { op, estado };
   }
@@ -119,7 +194,7 @@
     const els = document.querySelectorAll("[data-campana] b"); if (!els.length) return;
     let c = lee("av_cuenta", null);
     if (forzar || !c || Date.now() - c.t > 10 * 60e3) { try { const r = await api("suscripciones"); c = { t: Date.now(), n: r.lista.filter((x) => x.activa).reduce((s, x) => s + x.nuevas, 0), s: r.lista.length }; pon("av_cuenta", c); } catch { return; } }
-    els.forEach((b) => { b.hidden = !c.n; b.textContent = c.n > 99 ? "99+" : c.n; });
+    els.forEach((b) => { b.hidden = !c.n; b.textContent = c.n > 99 ? "99+" : c.n; b.parentElement.classList.toggle("sigue", !!c.s); });
   }
 
   // ── /notificaciones
@@ -138,7 +213,20 @@
       const sinPush = !("Notification" in window) || Notification.permission !== "granted" || !r.equipos;
       const push = crea("div", "nt-push" + (sinPush ? "" : " ok"));
       if (sinPush && lista.length) { push.append(crea("span", "", "Para que te lleguen los avisos a este equipo, actívalos aquí.")); const b = crea("button", "boton principal", "Activar avisos"); b.type = "button"; b.onclick = async () => { if (await activarPush(false)) { r.equipos = 1; aviso("Listo: los avisos llegan a este equipo."); pinta(); } }; push.append(b); }
-      else if (lista.length) { push.innerHTML = SVG.ok; push.append(crea("span", "", "Los avisos llegan a este equipo.")); }
+      else if (lista.length) {
+        push.innerHTML = SVG.ok; push.append(crea("span", "", "Los avisos llegan a este equipo."));
+        const p = crea("button", "boton", "Mandarme uno de prueba"); p.type = "button";
+        p.onclick = async () => { p.disabled = true; const x = await api("suscripciones/prueba", {}).catch(() => ({})); aviso(x.ok ? "Listo: revisa tu equipo, ya te llegó uno." : x.tope ? "Ya mandaste varias pruebas hoy." : "No llegó: revisa el permiso de notificaciones."); p.disabled = false; };
+        push.append(p);
+      }
+      let cuentaCaja = null;
+      if (!conCuenta()) {
+        cuentaCaja = crea("div", "nt-cuenta");
+        const tx = crea("div"); tx.append(crea("b", "", "Que tus avisos te sigan a todos lados"), crea("span", "", "Entra con Google: lo que sigues queda en tu cuenta, llega al teléfono y a la compu, y si un equipo no puede, por correo."));
+        const g = crea("button", "av-google"); g.type = "button"; g.innerHTML = G; g.append(crea("span", "", "Entrar con Google"));
+        g.onclick = () => entrarPara({ centro: 1 });
+        cuentaCaja.append(tx, g);
+      }
       const filtros = crea("nav", "s-chips nt-filtros");
       for (const [k, t] of [["todo", "Todo"], ["noticias", "Noticias"], ["papers", "Papers"], ["nuevas", "Con novedades"], ["pausa", "En pausa"]]) { const b = crea("button", "s-chip" + (filtro === k ? " on" : ""), t); b.type = "button"; b.onclick = () => { filtro = k; pinta(); }; filtros.append(b); }
       const ver = lista.filter((x) => filtro === "todo" || (filtro === "papers" ? ["autor", "lugar", "ptema"].includes(x.tipo) : filtro === "noticias" ? !["autor", "lugar", "ptema"].includes(x.tipo) : filtro === "nuevas" ? x.nuevas > 0 && x.activa : !x.activa));
@@ -150,7 +238,7 @@
         const a = crea("a", "boton principal", "Ver los temas"); a.href = "/temas"; v.append(a);
         raiz.replaceChildren(v); return;
       }
-      raiz.replaceChildren(cab, push, filtros, ver.length ? ul : crea("p", "s-cuenta", "Nada por aquí con ese filtro."));
+      raiz.replaceChildren(...[cuentaCaja, cab, push, filtros, ver.length ? ul : crea("p", "s-cuenta", "Nada por aquí con ese filtro.")].filter(Boolean));
     };
     function tarjeta(s) {
       const li = crea("li", "nt-t" + (s.activa ? "" : " pausa") + (s.nuevas && s.activa ? " con" : ""));
@@ -176,11 +264,20 @@
   }
 
   async function arrancar() {
+    await cargarLogin();
+    const it = intento.toma();
+    await adoptar();
+    // Volvió del login con algo por activar: se activa y se festeja
+    let festejo = null;
+    if (it && it.op && conCuenta()) { if (await guardar(it.op, it.f || "dia")) festejo = it; }
+    else if (it && it.op) aviso("No se completó el login. Puedes activarlo sin cuenta en «Avísame».");
     const unos = [...document.querySelectorAll(".avisame[data-suscribir]")], varios = [...document.querySelectorAll(".avisame[data-opciones]")];
     const hechos = await Promise.all(unos.map(pintarUno));
     varios.forEach(pintarVarios);
-    if (hechos.length === 1 && hechos[0].estado) marcarNuevas(hechos[0].op);
+    if (hechos.length === 1 && hechos[0].estado && !festejo) marcarNuevas(hechos[0].op);
     const raiz = document.getElementById("notificaciones"); if (raiz) centro(raiz); else campana(false);
+    if (festejo) setTimeout(() => fiesta(festejo.op, festejo.f || "dia", true), 250);
+    else if (it && it.centro && conCuenta()) aviso("Listo: tus notificaciones ya quedaron en tu cuenta.");
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", arrancar); else arrancar();
 })();

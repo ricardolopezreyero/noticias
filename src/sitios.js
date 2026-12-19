@@ -112,9 +112,9 @@ ${cabeza || ""}
 <link rel="stylesheet" href="/app.css?v=29">
 <link rel="stylesheet" href="/medios.css?v=25">
 <link rel="stylesheet" href="/buscar.css?v=3">
-<link rel="stylesheet" href="/avisame.css?v=1">
+<link rel="stylesheet" href="/avisame.css?v=2">
 <script src="/buscar.js?v=1" defer></script>
-<script src="/avisame.js?v=1" defer></script>
+<script src="/avisame.js?v=2" defer></script>
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>

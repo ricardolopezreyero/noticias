@@ -526,6 +526,15 @@ async function api(req, env, ctx, url) {
   if (ruta === "suscripciones" && metodo === "POST") return json(await cambiarSuscripcion(env, quien.id, cuerpo));
   if (ruta === "suscripciones/visto" && metodo === "POST") return json(await marcarVisto(env, quien.id, cuerpo));
   if (ruta === "suscripciones/todo-visto" && metodo === "POST") return json(await todoVisto(env, quien.id));
+  // RLR · un aviso de prueba con lo que sigue (para ver cómo le llegan)
+  if (ruta === "suscripciones/prueba" && metodo === "POST") {
+    if (!(await gastar(env, quien.id + "#sp", 6))) return json({ ok: false, tope: true });
+    const l = (await suscripcionesDe(env, quien.id)).filter((x) => x.activa), s1 = l.find((x) => x.muestra.length) || l[0];
+    const a = s1 ? { t: s1.nombre + (s1.muestra.length ? " · así te llegan las novedades" : " · notificaciones activadas"), b: s1.muestra[0]?.t || "Cuando haya algo nuevo, te llega así.", u: s1.u + "?desde=aviso", e: "prueba" }
+      : { t: "Así te llegan los avisos", b: "Cuando haya algo nuevo de lo que sigues, te llega así.", u: "/notificaciones", e: "prueba" };
+    const r = await avisarA(env, await llavesDe(env), quien.id, a, { tema: "prueba" }).catch(() => null);
+    return json({ ok: (r?.enviados || 0) > 0, equipos: r?.equipos || 0 });
+  }
   // RLR · el buscador predictivo (la lupa): noticias o papers, mientras teclea
   if (ruta === "buscar" && metodo === "GET") return json(await buscar(env, ctx, quien, url));
   if (ruta === "buscar/clic" && metodo === "POST") return json(await clicBuscar(env, quien, cuerpo));
@@ -803,6 +812,9 @@ async function api(req, env, ctx, url) {
     ordenes.push(
       db.prepare("UPDATE dispositivos SET quien = ? WHERE quien = ?").bind(quien.id, de),
       db.prepare("INSERT OR IGNORE INTO seguidas (quien, clave, nombre, creado) SELECT ?, clave, nombre, creado FROM seguidas WHERE quien = ?").bind(quien.id, de),
+      // RLR · las notificaciones de «Avísame» también se van con la cuenta
+      db.prepare("INSERT OR IGNORE INTO suscripciones (quien, tipo, clave, nombre, frecuencia, activa, creado, cambiado, visto, enviado) SELECT ?, tipo, clave, nombre, frecuencia, activa, creado, cambiado, visto, enviado FROM suscripciones WHERE quien = ?").bind(quien.id, de),
+      db.prepare("DELETE FROM suscripciones WHERE quien = ?").bind(de),
       db.prepare("DELETE FROM seguidas WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO avisos (quien, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado) SELECT ?, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado FROM avisos WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM avisos WHERE quien = ?").bind(de),
