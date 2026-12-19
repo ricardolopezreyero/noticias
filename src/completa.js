@@ -41,8 +41,8 @@ export async function exponer(env, ids) {
   const r = await db.prepare(`SELECT id FROM articulos WHERE id IN (${marcas(ids.length)}) AND lista IS NULL AND titulo IS NOT NULL`).bind(...ids).all();
   const faltan = ids.filter((id) => r.results.some((x) => x.id === id));   // en el orden en que salen en pantalla
   if (!faltan.length) return 0;
-  const fila = await db.prepare("SELECT COUNT(*) AS n FROM por_completar").first();
-  if ((fila?.n || 0) >= FILA_MAXIMA) return 0;   // la fila tiene tope: nadie puede hacerla crecer sin fin
+  const fila = await db.prepare("SELECT COUNT(*) AS n FROM por_completar WHERE t > ?").bind(DE_TANDA).first();
+  if ((fila?.n || 0) >= FILA_MAXIMA) return 0;   // la fila tiene tope: nadie puede hacerla crecer sin fin (las de las tandas van aparte)
   // La que va más arriba en pantalla se completa primero
   const ahora = Date.now();
   await db.batch(faltan.map((id, i) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(id, ahora - i)));
@@ -110,13 +110,13 @@ async function completar(env, ids) {
 // RLR · Las tandas: noticias del almacén escogidas para escribirles su resumen propio de una vez (para SEO). El reloj
 // las pasa a la fila de 100 en 100, solo fuera de las horas pico de DeepSeek, y con una hora vieja para que lo que
 // alguien está viendo ahorita siempre vaya primero.
-const TANDA_A_LA_VEZ = 100;
+const TANDA_A_LA_VEZ = 100, DE_TANDA = 2_000_000;   // las de las tandas entran con t chico (1,000,000 − su lugar)
 export async function alimentarTanda(env, despertar = true) {
   const db = env.DB;
   // Cuentan solo las que nadie ha empezado: las que esperan otro intento (foto o firma) no frenan la tanda
-  // La fila completa tiene tope (FILA_MAXIMA) para lo que se ve en vivo: la tanda nunca le quita más de la mitad
-  const fila = await db.prepare("SELECT COUNT(*) AS n, SUM(tomada IS NULL) AS libres FROM por_completar").first();
-  if ((fila?.libres || 0) >= 40 || (fila?.n || 0) >= FILA_MAXIMA / 2) return 0;
+  // Lo que frena es lo que falta escribir: las que ya tienen su resumen y solo esperan otro intento (foto, firma) no cuentan
+  const fila = await db.prepare(`SELECT SUM(p.tomada IS NULL) AS libres, SUM(a.importante IS NULL) AS sin_resumen, COUNT(*) AS n FROM por_completar p JOIN articulos a ON a.id = p.art WHERE p.t < ?`).bind(DE_TANDA).first();
+  if ((fila?.libres || 0) >= 40 || (fila?.sin_resumen || 0) >= 60 || (fila?.n || 0) >= 1500) return 0;
   const r = await db.prepare("SELECT art, orden FROM tandas WHERE puesta IS NULL ORDER BY orden LIMIT ?").bind(TANDA_A_LA_VEZ).all();
   if (!r.results.length) return 0;
   const ahora = Date.now();
