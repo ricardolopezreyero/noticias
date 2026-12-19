@@ -2,7 +2,7 @@
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
 import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion } from "./abierto.js";
-import { conMarca } from "./marca.js";
+import { conMarca, MARCA } from "./marca.js";
 import { Buscador, importanteDe, SEGUNDOS_EDICION } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
@@ -365,7 +365,7 @@ async function foto(req, env, ctx, url) {
   if (url.searchParams.get("m") === "1" && env.FOTOS) {
     let o = await env.FOTOS.get(llaveMejorada(id));
     // RLR · las ilustraciones que pintamos nosotros (noticias sin foto) llevan la marca chiquita; las fotos de los medios no
-    if (o && o.customMetadata?.marca !== "1" && o.customMetadata?.v !== "foto") {
+    if (o && o.customMetadata?.marca !== MARCA && o.customMetadata?.v !== "foto") {
       const v = o.customMetadata?.v ?? String((await env.DB.prepare("SELECT foto_v FROM articulos WHERE id = ?").bind(id).first())?.foto_v ?? "");
       if (v === "5") { const r = await conMarca(env, llaveMejorada(id), o); return new Response(r.b, { headers: { "content-type": r.tipo, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } }); }
       const b = await o.arrayBuffer();

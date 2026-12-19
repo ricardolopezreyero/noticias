@@ -1,5 +1,5 @@
 import { IAS } from "./interpretaciones.js";
-import { conMarca } from "./marca.js";
+import { conMarca, MARCA } from "./marca.js";
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
 // Los sitios de los medios: /medios (todos, con buscador en todo el almacén) y /medios/<dominio> (todas sus noticias,
 // de la más nueva a la más vieja, cada una con su fecha). Se arman aquí mismo, ya llenos: se ven sin esperar y los buscadores los leen.
@@ -1035,7 +1035,7 @@ export async function imagenPaper(env, url) {
   const o = await env.FOTOS.get(llave).catch(() => null);
   if (!o) return new Response("no", { status: 404 });
   // RLR · nuestras ilustraciones llevan la marca chiquita abajo a la izquierda (las figuras del paper son de sus autores: no se tocan)
-  if (m[1] === "img" && o.customMetadata?.marca !== "1") { const r = await conMarca(env, llave, o); return new Response(r.b, { headers: { "content-type": r.tipo, "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", "x-marca": String(r.por || "").replace(/[^\x20-\x7e]/g, "") } }); }
+  if (m[1] === "img" && o.customMetadata?.marca !== MARCA) { const r = await conMarca(env, llave, o); return new Response(r.b, { headers: { "content-type": r.tipo, "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", "x-marca": String(r.por || "").replace(/[^\x20-\x7e]/g, "") } }); }
   return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" } });
 }
 
