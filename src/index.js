@@ -13,11 +13,12 @@ import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from 
 import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { dineroAlDia } from "./dinero.js";
 import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor, espejoMonitor } from "./monitor.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, sitioIndependientes, sitioBuscar, sitioNotificaciones, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers, autoresPapers } from "./sitios.js";
+import { directorio, sitioMedio, sitioIndependientes, sitioBuscar, sitioNotificaciones, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, monetizablesPapers, fichasPapers, autoresPapers } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
@@ -876,6 +877,7 @@ export default {
       if (/^\/papers\/autores(\/|$)/.test(url.pathname)) return (await autoresPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/autores", 302);
       if (/^\/papers\/temas(\/|$)/.test(url.pathname)) return (await temasPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/temas", 302);
       if (url.pathname === "/papers/fichas") return await fichasPapers(env, url);
+      if (/^\/papers\/monetizables\/?$/.test(url.pathname)) return await monetizablesPapers(req, env, url, esClaro(req));
       if (/^\/papers\/mexico\/?$/.test(url.pathname)) return await mexicoPapers(req, env, url, esClaro(req));
       if (/^\/papers\/archivo\/?$/.test(url.pathname)) return await archivoPapers(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/papers/")) return (await sitioPaper(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/papers", 302);
@@ -920,7 +922,8 @@ export default {
       if (!horaCara(d)) {
         tareas.push(etiquetarPendientes(env));
         tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
-        tareas.push(papersAlDia(env));   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
+        tareas.push(papersAlDia(env));
+        tareas.push(dineroAlDia(env).then((r) => console.log("dinero", JSON.stringify(r))).catch((e) => console.warn("dinero", e?.message || e)));   // los papers monetizables en 12 meses (6 de cada 1,000)   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
         tareas.push(evaluarCandidatos(env).then(() => leerIndependientes(env)));
         tareas.push(paisesPendientes(env)); tareas.push(retraducir(env).catch(() => 0));   // lo que quedó en chino, japonés o coreano   // el país de cada medio (para su bandera y el filtro por país)   // medios e independientes por descubrir: feed, notas y su calidad
         tareas.push(alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100

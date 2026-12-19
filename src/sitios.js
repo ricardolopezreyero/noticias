@@ -12,6 +12,7 @@ import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, autorSlug, TEMAS_PAPERS, AREAS,
 import { mapaYa, paisDe, bandera, NOMBRE_PAIS } from "./paises.js";
 import { buscar } from "./buscar.js";
 import { PULSO_JS } from "./pulso.js";
+import { moneda, insigniaDinero, seccionDinero } from "./dinero.js";
 import { TEMAS_FINOS, consultaTema, temasDeTexto, cuentasDeTemas, conPagina, MINIMO_INDEXAR } from "./temas-finos.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
@@ -105,7 +106,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=29">
-<link rel="stylesheet" href="/medios.css?v=20">
+<link rel="stylesheet" href="/medios.css?v=21">
 <link rel="stylesheet" href="/buscar.css?v=3">
 <link rel="stylesheet" href="/avisame.css?v=1">
 <script src="/buscar.js?v=1" defer></script>
@@ -663,7 +664,7 @@ export async function mapaDelSitio(env, url) {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/papers/monetizables", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-temas.xml") {   // los temas finos que ya tienen suficientes noticias con página propia
     const ctas = await cuentasDeTemas(env);
@@ -896,8 +897,8 @@ const papersDe = (n) => { const a = articuloDe(n); return "Papers " + (a === "el
 // Todas las fichas iguales, con las mismas funciones que las de Noticias: leer completo, favorito, copiar, compartir y la tachita
 function cartaPaper(p, sinQuitar) {
   const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []);
-  const foto = p.imagen ? `<div class="p-foto"><img src="${imgPaper(p)}" alt="" loading="lazy" decoding="async"></div>` : `<div class="p-foto p-sin" style="--tono:${tonoDe(p.id)}"><span>${p.orden || ""}</span></div>`;
-  const ins = [p.mexico ? '<span class="p-ins mx">México</span>' : "", p.trozos ? `<span class="p-ins si">${p.estado === "listo" ? "Completo en español" : "Completo en camino"}</span>` : "", `<span class="p-ins">${d.minutos || 5} min</span>`].join("");
+  const foto = p.imagen ? `<div class="p-foto"><img src="${imgPaper(p)}" alt="" loading="lazy" decoding="async">${moneda(p)}</div>` : `<div class="p-foto p-sin" style="--tono:${tonoDe(p.id)}"><span>${p.orden || ""}</span>${moneda(p)}</div>`;
+  const ins = [insigniaDinero(p), p.mexico ? '<span class="p-ins mx">México</span>' : "", p.trozos ? `<span class="p-ins si">${p.estado === "listo" ? "Completo en español" : "Completo en camino"}</span>` : "", `<span class="p-ins">${d.minutos || 5} min</span>`].join("");
   const titulo = p.titulo || p.titulo_orig, n = p.canal === "top" && p.orden ? `<b class="p-n">#${p.orden}</b><i>·</i>` : "";
   return `<article class="s-nota p-carta" data-id="${esc(p.id)}" data-area="${esc(p.area || "")}" data-mx="${p.mexico ? 1 : 0}" data-orden="${p.orden || 0}">
   <a class="p-liga" href="/papers/${esc(p.id)}">
@@ -961,7 +962,7 @@ export async function directorioPapers(req, env, url, claro) {
     ${pildoras ? `<h2 class="s-h2">Ediciones anteriores</h2>${pildoras}` : ""}
     <h2 class="s-h2" id="p-como">Cómo se hace</h2>
     <p class="s-cuenta">Cada mañana se revisan los papers que publicaron en revistas científicas los 15 lugares que más ciencia de alta calidad producen en el mundo (Nature Index 2026) y los principales centros de México${ed?.revisados ? ` (para esta edición, ${cifra(ed.revisados)})` : ""}. El editor (IA) califica cada uno por su repercusión probable y deja los 100 más altos. Los 10 primeros son los mismos para todos; los otros 90 se acomodan según lo que a ti te interesa. Cada paper se reinterpreta en español: la misma idea, más clara, con las ideas clave en negritas y siempre con la cita del original. Las imágenes las hacemos con IA a partir del paper. Sale todos los días a las 6 de la mañana.</p>
-    <nav class="s-chips p-mas" aria-label="Más de Papers"><a class="s-chip" href="/papers/mexico">Ciencia de México</a><a class="s-chip" href="/papers/lugares">Universidades y centros</a><a class="s-chip" href="/papers/temas">Temas</a><a class="s-chip" href="/papers/archivo">Archivo</a></nav>
+    <nav class="s-chips p-mas" aria-label="Más de Papers"><a class="s-chip s-chip-dinero" href="/papers/monetizables"><span class="p-moneda muy">$</span>Monetizables</a><a class="s-chip" href="/papers/mexico">Ciencia de México</a><a class="s-chip" href="/papers/lugares">Universidades y centros</a><a class="s-chip" href="/papers/temas">Temas</a><a class="s-chip" href="/papers/archivo">Archivo</a></nav>
   </section>
   <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
   <script src="/papers-lector.js?v=2" defer></script>`;
@@ -1046,6 +1047,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     <header class="p-cab">
       <p class="s-meta"><span>${esc(p.revista || "")}</span>${p.fecha ? `<i>·</i><time datetime="${esc(p.fecha)}">${esc(fechaDia(p.fecha))}</time>` : ""}${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}<i>·</i><span>${d.minutos || 5} min de lectura</span></p>
       <h1>${esc(p.titulo || p.titulo_orig)}</h1>
+      ${p.dinero_nivel > 0 ? `<p class="p-dinero-marca"><a href="#p-dinero">${insigniaDinero(p)}</a></p>` : ""}
       ${avisameVarios([...firmantes.slice(0, 3).map((a) => ({ tipo: "autor", clave: a.slug, nombre: a.nombre })), ...lug.filter((l) => LUGAR.has(lugarSlug(l))).slice(0, 2).map((l) => ({ tipo: "lugar", clave: lugarSlug(l), nombre: l })), ...temas.filter((t) => TEMAS_PAPERS[t]).slice(0, 2).map((t) => ({ tipo: "ptema", clave: t, nombre: TEMAS_PAPERS[t] }))])}
       <p class="p-orig" lang="en">${esc(p.titulo_orig)}</p>
       ${firmas ? `<p class="p-firmas">${firmas}</p>` : ""}
@@ -1055,6 +1057,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     ${d.frase ? `<p class="p-frase">${negritas(d.frase)}</p>` : ""}
     ${p.porque && p.canal !== "top" ? `<p class="p-porque">${esc(p.porque)}</p>` : ""}
     ${p.porque && p.canal === "top" ? `<p class="p-porque"><b>#${p.orden} de ${esc(diaCorto(p.dia).toLowerCase() === "hoy" ? "hoy" : diaCorto(p.dia))}${p.puntos ? ` · ${p.puntos} de 100` : ""}.</b> ${esc(p.porque)}</p>` : ""}
+    ${seccionDinero(p)}
     ${clave.length ? `<section class="p-esencial"><h2>Lo esencial</h2><ul>${clave.map((x) => `<li>${negritas(x)}</li>`).join("")}</ul></section>` : ""}
     ${lectura || viejo}
     ${galeria}
@@ -1265,6 +1268,30 @@ export async function mexicoPapers(req, env, url, claro) {
     mainEntity: { "@type": "ItemList", itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: `Ciencia de México: papers de la UNAM, el IPN, el Tec y más, en español${pag > 1 ? " · página " + pag : ""}`, descripcion: "Los papers científicos que publican la UNAM, el IPN, el Cinvestav, el Tec de Monterrey, la UANL, la UdeG y más centros de México, explicados en español con la cita del original.",
     canonica, robots: INDEXAR, migas: [["Papers", BASE + "/papers"], ["México", BASE + "/papers/mexico"]], claro, cuerpo, ld, modo: "papers", imagen: lista[0]?.imagen ? BASE + imgPaper(lista[0]) : undefined }), { headers: cabeceras() });
+}
+// RLR · /papers/monetizables: los papers con los que alguien podría cobrar en los próximos 12 meses (3 + 3 de cada 1,000)
+export async function monetizablesPapers(req, env, url, claro) {
+  const db = env.DB, tope = visibleHasta();
+  const [ps, tot] = await Promise.all([
+    db.prepare(`SELECT * FROM papers WHERE dinero_nivel > 0 AND ${LISTOS} AND dia <= ? ORDER BY dinero_nivel DESC, dinero_fondo DESC`).bind(tope).all().then((x) => x.results).catch(() => []),
+    db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN dinero_rev > 0 THEN 1 ELSE 0 END) AS rev FROM papers WHERE ${LISTOS} AND dia <= ?`).bind(tope).first().catch(() => null),
+  ]);
+  const muy = ps.filter((p) => p.dinero_nivel === 2), si = ps.filter((p) => p.dinero_nivel === 1), base = BASE + "/papers/monetizables";
+  const linea = (p) => { const a = jsonDe(p.dinero, {}); return a.linea ? `<p class="p-dinero-linea">${moneda(p)}<span>${esc(a.linea)}</span></p>` : ""; };
+  const bloque = (id, t, txt, l) => l.length ? `<section class="s-bloque">${tituloSeccion(id, t, base, t)}<p class="s-cuenta">${txt}</p><div class="s-lista p-lista p-dinero-lista">${l.map((p) => `<div class="p-dinero-item">${linea(p)}${cartaPaper(p, true)}</div>`).join("")}</div></section>` : "";
+  const cuerpo = `<section class="s-hero"><h1><span class="p-moneda muy grande">$</span> Papers monetizables</h1>
+  <p>Ciencia con la que alguien podría cobrar en los próximos 12 meses, no en 10 años. De ${cifra(tot?.n || 0)} papers revisados, solo 6 de cada 1,000 llevan la marca: 3 <b>muy monetizables</b> (moneda llena) y 3 <b>monetizables</b> (moneda de contorno). Cada uno trae qué se vende, quién paga, cómo se cobra y qué hacer en los primeros 12 meses.</p>
+  <p class="s-cuenta">Es la lectura del editor (IA) para quien quiera emprender; puede equivocarse. No es asesoría de inversión.</p></section>
+  ${bloque("muy", "Muy monetizables", "Lo más cercano a venderse: producto claro y comprador con el problema hoy.", muy)}
+  ${bloque("monetizables", "Monetizables", "Vale la pena verlos: se puede cobrar en un año con un equipo chico.", si)}
+  ${ps.length ? "" : `<p class="s-cuenta">Se están revisando los papers; aparecen aquí en cuanto quedan.</p>`}
+  <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
+  <script>${ACCIONES_JS}</script>
+  <script src="/papers-lector.js?v=2" defer></script>`;
+  const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base, url: base, inLanguage: "es-MX", name: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses",
+    mainEntity: { "@type": "ItemList", itemListElement: ps.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
+  return new Response(pagina({ titulo: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses", descripcion: "Los papers científicos más cercanos a un negocio: qué se vende, quién paga, cómo se cobra y los primeros 12 meses. Solo 6 de cada 1,000 papers.",
+    canonica: base, robots: INDEXAR, migas: [["Papers", BASE + "/papers"], ["Monetizables", base]], claro, cuerpo, ld, modo: "papers", imagen: ps[0]?.imagen ? BASE + imgPaper(ps[0]) : undefined }), { headers: cabeceras() });
 }
 function filaArchivo(a) {
   const lug = jsonDe(a.lugares, []), aut = jsonDe(a.autores, []);
