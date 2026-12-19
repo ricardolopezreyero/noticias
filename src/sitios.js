@@ -1,4 +1,5 @@
 import { IAS } from "./interpretaciones.js";
+import { conMarca } from "./marca.js";
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
 // Los sitios de los medios: /medios (todos, con buscador en todo el almacén) y /medios/<dominio> (todas sus noticias,
 // de la más nueva a la más vieja, cada una con su fecha). Se arman aquí mismo, ya llenos: se ven sin esperar y los buscadores los leen.
@@ -101,6 +102,8 @@ function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imag
 <meta name="twitter:image" content="${esc(img)}">
 <meta name="twitter:image:alt" content="${esc(imagenAlt || titulo)}">
 ${cabeza || ""}
+<link rel="alternate" type="application/rss+xml" title="Noticias CapitalTorreon" href="/rss.xml">
+<script>${INSERTAR_JS}</script>
 <link rel="icon" type="image/svg+xml" href="/marca.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="/icono-180.png?v=3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -529,6 +532,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+    <button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
   </article>
@@ -542,7 +546,8 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     datePublished: new Date(cuando).toISOString(), dateModified: new Date(Math.max(Math.abs(a.lista || 0), a.modificado || cuando)).toISOString(),   // cuenta cuando escribimos lo importante
     ...(tema ? { articleSection: TEMAS_NOMBRE[tema] } : {}), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" },
     isBasedOn: original, ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
-  const cabeza = `<meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
+  const cabeza = `<link rel="alternate" type="application/json+oembed" href="${BASE}/oembed?url=${encodeURIComponent(BASE + ruta)}&amp;format=json" title="${esc(t)}">
+<meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
   return new Response(pagina({ titulo: corto(t, 70) + " · " + nombre, descripcion: entrada || puntos[0] || t, canonica: BASE + ruta, robots: puntos.length ? INDEXAR : NO_INDEXAR, tipo: "article", imagen: foto || `${BASE}/og/noticia/${a.id}.png`, tarjeta: !foto, imagenAlt: t, cabeza,
     migas: tema ? [[TEMAS_NOMBRE[tema], BASE + "/temas/" + tema], [corto(t, 60), BASE + ruta]] : [[nombre, BASE + "/medios/" + a.dominio], [corto(t, 60), BASE + ruta]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
@@ -933,6 +938,8 @@ const SVG_SALE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 
 export const accionesPagina = (u, t, sitio) => `<div class="s-acciones"><button type="button" class="boton principal s-comp-autor" data-u="${esc(u)}" data-t="${esc(t)}">${SVG_COMP}Compartir</button><button type="button" class="boton s-copiar" data-u="${esc(u)}">${SVG_LIGA}Copiar liga</button>${sitio ? `<a class="boton" href="${esc(sitio)}" target="_blank" rel="noopener">Ir a ${esc(sitio.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, ""))} ${SVG_SALE}</a>` : ""}</div>`;
 // El título de una sección con sus dos botoncitos: compartir y copiar la liga directa a esa sección
 export const tituloSeccion = (id, texto, base, t) => `<h2 class="s-h2 s-h2-acc" id="${id}"><a class="s-ancla" href="#${id}">${texto}</a><span class="s-h2-bot"><button type="button" class="icono s-comp" data-u="${esc(base)}#${id}" data-t="${esc(t)}" title="Compartir esta sección" aria-label="Compartir esta sección">${SVG_COMP}</button><button type="button" class="icono s-copiar" data-u="${esc(base)}#${id}" title="Copiar la liga de esta sección" aria-label="Copiar la liga de esta sección">${SVG_LIGA}</button></span></h2>`;
+// RLR · «Insertar»: copia el código del iframe para pegar la tarjeta en cualquier sitio (con su liga de regreso)
+const INSERTAR_JS = `document.addEventListener('click',function(e){var b=e.target.closest('.s-insertar');if(!b)return;e.preventDefault();var c='<iframe src="'+b.dataset.u+'" width="100%" height="470" style="border:0;max-width:600px;border-radius:14px" loading="lazy" title="'+(b.dataset.t||'').replace(/"/g,'&quot;')+' · Noticias CapitalTorreon"></iframe>';function ok(){var t=b.textContent;b.textContent='Código copiado';setTimeout(function(){b.textContent=t},1800)}(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).then(ok,function(){prompt('Copia el código para insertar:',c)});window.__pulso&&window.__pulso('c','insertar')});`;
 export const ACCIONES_JS = `(function(){var d=document,aviso=d.querySelector('.s-aviso'),at;function avisa(x){if(!aviso)return;aviso.textContent=x;aviso.hidden=false;clearTimeout(at);at=setTimeout(function(){aviso.hidden=true},2200)}
 function copia(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){avisa('Liga copiada');window.__pulso&&window.__pulso('c','mando')},function(){prompt('Copia la liga:',u)})}
 function comparte(u,x){if(navigator.share)navigator.share({title:x,url:u}).then(function(){window.__pulso&&window.__pulso('c','mando')}).catch(function(){});else copia(u)}
@@ -1027,7 +1034,9 @@ export async function imagenPaper(env, url) {
   const llave = m[1] === "img" ? llaveImagen(m[2]) : m[1] === "fig" ? "papers/fig/" + m[2] : m[1] === "logo" ? "papers/logo/" + m[2] + ".webp" : llaveVoz(m[2]);
   const o = await env.FOTOS.get(llave).catch(() => null);
   if (!o) return new Response("no", { status: 404 });
-  return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+  // RLR · nuestras ilustraciones llevan la marca chiquita abajo a la izquierda (las figuras del paper son de sus autores: no se tocan)
+  if (m[1] === "img" && o.customMetadata?.marca !== "1") { const r = await conMarca(env, llave, o); return new Response(r.b, { headers: { "content-type": r.tipo, "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", "x-marca": String(r.por || "").replace(/[^\x20-\x7e]/g, "") } }); }
+  return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" } });
 }
 
 // RLR · La portada del paper; si varias IA la interpretaron, un carrusel que se desliza a la derecha con el nombre de quién hizo cada una
@@ -1132,6 +1141,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
         ${p.pdf ? `<a class="boton" href="${esc(p.pdf)}" target="_blank" rel="noopener">PDF abierto</a>` : ""}
         <button type="button" class="boton p-copia">Copiar la cita</button>
         <button type="button" class="boton p-comp" data-u="${canonica}" data-t="${esc(p.titulo || p.titulo_orig)}">Compartir</button>
+        <button type="button" class="boton s-insertar" data-u="${BASE}/insertar/paper/${esc(p.id)}" data-t="${esc(p.titulo || p.titulo_orig)}">Insertar</button>
         ${AUDIO_PAPERS ? `<audio class="p-audio" controls preload="none" src="/papers/voz/${p.id}.mp3"></audio>` : ""}
       </div>
     </section>
@@ -1152,7 +1162,8 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     ...(temas.length ? { about: temas.filter((t) => TEMAS_PAPERS[t]).map((t) => ({ "@type": "Thing", name: TEMAS_PAPERS[t] })) } : {}), isPartOf: { "@id": BASE + "/#sitio" },
     ...(citas.length ? { citation: citas.slice(0, 40).map((c) => ({ "@type": "ScholarlyArticle", ...(c.titulo ? { name: c.titulo } : {}), url: c.nuestro ? BASE + "/papers/" + c.nuestro : "https://doi.org/" + c.doi, sameAs: "https://doi.org/" + c.doi })) } : {}) };
   return new Response(pagina({ titulo: `${p.titulo || p.titulo_orig} · explicado en español · Papers`, descripcion: sinMarcas(d.frase) || p.porque || p.titulo_orig, canonica, robots: INDEXAR, tipo: "article",
-    migas: [["Papers", BASE + "/papers"], [p.titulo || p.titulo_orig, canonica]], claro, cuerpo, ld, modo: "papers", imagen: p.imagen ? BASE + imgPaper(p) : undefined }), { headers: cabeceras() });
+    migas: [["Papers", BASE + "/papers"], [p.titulo || p.titulo_orig, canonica]], claro, cuerpo, ld, modo: "papers", imagen: p.imagen ? BASE + imgPaper(p) : undefined,
+    cabeza: `<link rel="alternate" type="application/json+oembed" href="${BASE}/oembed?url=${encodeURIComponent(canonica)}&amp;format=json" title="${esc(p.titulo || p.titulo_orig)}">` }), { headers: cabeceras() });
 }
 
 // /papers/lugares y /papers/lugares/<lugar>: los top papers de cada universidad o centro y todo lo suyo en el archivo

@@ -1,6 +1,8 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon · noticias.capitaltorreon.com
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
+import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion } from "./abierto.js";
+import { conMarca } from "./marca.js";
 import { Buscador, importanteDe, SEGUNDOS_EDICION } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
@@ -69,6 +71,20 @@ async function quienEs(req, env, url) {
 const personaDe = (env, id) => (id ? env.DB.prepare("SELECT gustos, perfil FROM personas WHERE quien = ?").bind(id).first() : null);
 const buscadorDe = (env, id) => env.BUSCADOR.get(env.BUSCADOR.idFromName(id));
 function perfilGuardado(p) { try { const o = JSON.parse(p?.perfil || "null"); return o && (o.temas?.length || o.consultas?.length) ? o : null; } catch { return null; } }
+// RLR · guarda lo que le gusta a la persona y deja que su motor lo vuelva a calificar todo
+async function ponerGustos(env, quien, texto) {
+  const db = env.DB, ahora = Date.now();
+  if (!texto) await db.prepare("DELETE FROM personas WHERE quien = ?").bind(quien.id).run();
+  else {
+    const perfil = (await perfilDe(env, texto)) || { temas: PERFIL_DE_CASA.temas, consultas: texto.split(/[,.;\n]+/).map((x) => x.trim()).filter((x) => x.length > 3 && x.length < 60).slice(0, 8).map((q) => ({ q, i: "es" })), resumen: "" };
+    await db.prepare("INSERT INTO personas (quien, gustos, perfil, creado, cambiado) VALUES (?, ?, ?, ?, ?) ON CONFLICT (quien) DO UPDATE SET gustos = excluded.gustos, perfil = excluded.perfil, cambiado = excluded.cambiado").bind(quien.id, texto, JSON.stringify(perfil), ahora, ahora).run();
+  }
+  // Los gustos cambiaron: lo calificado con los de antes ya no vale (lo visto y lo votado se queda)
+  await db.batch([
+    db.prepare("DELETE FROM afinidad WHERE quien = ? AND voto = 0 AND visto = 0").bind(quien.id),
+    db.prepare("UPDATE afinidad SET puntaje = 0, fino = NULL, interes = NULL WHERE quien = ? AND voto = 0 AND visto = 1").bind(quien.id),
+  ]);
+}
 
 // RLR · el feed: cada noticia recibe su puntaje para ESTA persona; solo entra lo que pasa el corte,
 // y sale ordenado por puntaje y frescura, variado y con lo ya visto hasta abajo
@@ -347,7 +363,15 @@ async function foto(req, env, ctx, url) {
   const nada = () => new Response(null, { status: 404, headers: { "cache-control": "public, max-age=600" } });
   // ?m=1: la versión de la casa (mejorada, recreada o ilustración), guardada en R2; sin eso, la del autor
   if (url.searchParams.get("m") === "1" && env.FOTOS) {
-    const o = await env.FOTOS.get(llaveMejorada(id));
+    let o = await env.FOTOS.get(llaveMejorada(id));
+    // RLR · las ilustraciones que pintamos nosotros (noticias sin foto) llevan la marca chiquita; las fotos de los medios no
+    if (o && o.customMetadata?.marca !== "1" && o.customMetadata?.v !== "foto") {
+      const v = o.customMetadata?.v ?? String((await env.DB.prepare("SELECT foto_v FROM articulos WHERE id = ?").bind(id).first())?.foto_v ?? "");
+      if (v === "5") { const r = await conMarca(env, llaveMejorada(id), o); return new Response(r.b, { headers: { "content-type": r.tipo, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } }); }
+      const b = await o.arrayBuffer();
+      ctx.waitUntil(env.FOTOS.put(llaveMejorada(id), b, { httpMetadata: o.httpMetadata, customMetadata: { ...(o.customMetadata || {}), v: "foto" } }).catch(() => null));
+      return new Response(b, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
+    }
     if (o) return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", etag: o.httpEtag, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
   }
   // ?n=1…: las demás fotos de la nota (la galería), en su orden
@@ -728,23 +752,24 @@ async function api(req, env, ctx, url) {
     return json({ lugar: { pais: l.pais, ciudad: l.ciudad }, busqueda });
   }
 
+  // RLR · la IA de la persona le armó su edición (/conectar/<código>): ya entró con Google, se aplica lo que propuso
+  if (ruta === "conectar" && metodo === "POST") {
+    if (!quien.cuenta) return json({ error: "entra" }, 403);
+    const c = await aceptarConexion(env, quien, String(cuerpo.codigo || ""));
+    if (c.error) return json(c, 400);
+    if (c.gustos) await ponerGustos(env, quien, c.gustos);
+    for (const n of c.personas.slice(0, 10)) await seguir(env, quien, n, TOPE_SEGUIDAS).catch(() => null);
+    const busqueda = await lanzar(env, ctx, quien, true);
+    return json({ ok: true, busqueda });
+  }
+
   if (ruta === "gustos") {
-    const texto = String(cuerpo.gustos || "").replace(/\s+/g, " ").trim().slice(0, 900), ahora = Date.now();
-    if (!texto) await db.prepare("DELETE FROM personas WHERE quien = ?").bind(quien.id).run();
-    else {
-      const perfil = (await perfilDe(env, texto)) || { temas: PERFIL_DE_CASA.temas, consultas: texto.split(/[,.;\n]+/).map((x) => x.trim()).filter((x) => x.length > 3 && x.length < 60).slice(0, 8).map((q) => ({ q, i: "es" })), resumen: "" };
-      await db.prepare("INSERT INTO personas (quien, gustos, perfil, creado, cambiado) VALUES (?, ?, ?, ?, ?) ON CONFLICT (quien) DO UPDATE SET gustos = excluded.gustos, perfil = excluded.perfil, cambiado = excluded.cambiado").bind(quien.id, texto, JSON.stringify(perfil), ahora, ahora).run();
-    }
-    // Los gustos cambiaron: lo calificado con los de antes ya no vale (lo visto y lo votado se queda)
-    await db.batch([
-      db.prepare("DELETE FROM afinidad WHERE quien = ? AND voto = 0 AND visto = 0").bind(quien.id),
-      db.prepare("UPDATE afinidad SET puntaje = 0, fino = NULL, interes = NULL WHERE quien = ? AND voto = 0 AND visto = 1").bind(quien.id),
-    ]);
+    const texto = String(cuerpo.gustos || "").replace(/\s+/g, " ").trim().slice(0, 900);
+    await ponerGustos(env, quien, texto);
     const busqueda = await lanzar(env, ctx, quien, true);
     const persona = await personaDe(env, quien.id);
     return json({ propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfilGuardado(persona)?.resumen || PERFIL_DE_CASA.resumen, busqueda });
   }
-
   if (ruta === "vistas") {
     const ids = (Array.isArray(cuerpo.ids) ? cuerpo.ids : []).filter(esId).slice(0, 40), ahora = Date.now();
     if (ids.length) await db.batch(ids.flatMap((id) => [
@@ -839,6 +864,16 @@ export default {
       if (url.pathname === "/api/angulos" && req.method === "GET") return await angulos(env, url);
       // RLR · el monitor público: la página avisa que se vio (solo cuentas por día) y /monitor enseña todos los números
       if (url.pathname === "/api/pulso" && req.method === "POST") { await contarPulso(env, req, await req.json().catch(() => ({}))).catch((e) => console.warn("pulso", e?.message || e)); return new Response(null, { status: 204, headers: { "cache-control": "no-store" } }); }
+      // RLR · abierto para personas y para sus IA: la única regla es mencionarnos con la liga de regreso (src/abierto.js)
+      if (url.pathname === "/robots.txt") return robots();
+      if (url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") return llms();
+      if (url.pathname === "/rss.xml" || url.pathname === "/feed.xml") return await feed(req, env, ctx, url, "rss");
+      if (url.pathname === "/feed.json") return await feed(req, env, ctx, url, "json");
+      if (url.pathname === "/mcp" || url.pathname === "/mcp/") return await mcp(req, env, ctx);
+      if (url.pathname === "/oembed") return await oembed(req, env, url);
+      if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
+      if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
+      if (url.pathname.startsWith("/api/v1")) return await apiAbierta(req, env, ctx, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(medios|noticia|temas|reporteros|capital|papers)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página

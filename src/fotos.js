@@ -251,7 +251,7 @@ async function fotosNuevas(env, n, ids = null) {
     let res;
     try { res = await procesar(env, a); } catch (e) { res = { v: 0, info: { t: Date.now(), error: String(e?.message || e).slice(0, 160) } }; }
     if (res.jpg) {
-      try { await env.FOTOS.put(llaveMejorada(a.id), res.jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } }); }
+      try { await env.FOTOS.put(llaveMejorada(a.id), res.jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { v: res.v === 5 ? "5" : "foto" } }); }
       catch { res = { v: res.imagen ? 1 : 0, imagen: res.imagen, c: res.c, info: { ...res.info, error: "r2" } }; }
     }
     await db.prepare("UPDATE articulos SET foto_v = ?, foto_c = ?, foto_info = ?, imagen = COALESCE(NULLIF(?, ''), imagen), fotos = ? WHERE id = ?")

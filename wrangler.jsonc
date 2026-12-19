@@ -9,7 +9,7 @@
   // Las letras de la imagen que se comparte (src/tarjeta.js) van dentro del Worker
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"] }],
   "compatibility_date": "2026-09-01",
-  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/api/*", "/foto/*", "/medio/*", "/r/*", "/medios", "/medios/*", "/reporteros", "/reporteros/*", "/capital", "/capital/*", "/papers", "/papers/*", "/firma/*", "/og/*", "/voz/*", "/qr/*", "/sitemap*", "/noticia/*", "/temas", "/temas/*", "/", "/index.html", "/manifest.webmanifest"] },
+  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/api/*", "/robots.txt", "/llms.txt", "/llms-full.txt", "/rss.xml", "/feed.xml", "/feed.json", "/mcp", "/mcp/", "/oembed", "/insertar/*", "/conectar/*", "/foto/*", "/medio/*", "/r/*", "/medios", "/medios/*", "/reporteros", "/reporteros/*", "/capital", "/capital/*", "/papers", "/papers/*", "/firma/*", "/og/*", "/voz/*", "/qr/*", "/sitemap*", "/noticia/*", "/temas", "/temas/*", "/", "/index.html", "/manifest.webmanifest"] },
   "routes": [{ "pattern": "noticias.capitaltorreon.com", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
@@ -19,6 +19,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buscador"] }, { "tag": "v2", "new_sqlite_classes": ["Almacen"] }],
   "ai": { "binding": "AI" },
   // Fotos v2: la revisión, la mejora y el encuadre (Images) y las versiones de la casa guardadas (R2)
+  // Cuánto deja pedir cada IP a la API abierta, el MCP y el oEmbed (por minuto, en cada lugar de Cloudflare)
+  "ratelimits": [{ "name": "LIMITE", "namespace_id": "4701", "simple": { "limit": 120, "period": 60 } }],
   "images": { "binding": "IMAGES", "remote": true },   // remote: en la computadora también usa el servicio real (la mejora con IA no existe en local)
   "r2_buckets": [{ "binding": "FOTOS", "bucket_name": "noticias-fotos" }],
   "services": [{ "binding": "COBRO", "service": "cobro-superleads", "entrypoint": "Cobro" },

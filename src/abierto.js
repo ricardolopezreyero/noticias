@@ -1,0 +1,418 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// RLR · Ricardo López Reyero · Noticias CapitalTorreon abierto para personas y para sus inteligencias artificiales.
+// Una sola regla, de raíz: mencionarnos con la liga de regreso. Con eso, todo lo de aquí se puede usar.
+//   /robots.txt        todas las puertas abiertas (buscadores, IA de búsqueda, de entrenamiento y agentes)
+//   /llms.txt          la guía para las IA: qué hay, cómo pedirlo y cómo citarnos
+//   /rss.xml, /feed.json  lo más nuevo (o de un tema, medio, reportero, búsqueda, o los papers)
+//   /api/v1/…          la API abierta, en JSON, con CORS para cualquiera
+//   /mcp               el servidor MCP: las IA se conectan y piden noticias, papers y la edición de su persona
+//   /oembed, /insertar/…  la tarjeta para pegar en cualquier sitio (iframe) con la liga de regreso
+//   /conectar/<código> la IA arma la cuenta de su persona: la persona solo entra con Google y ve sus noticias
+// ─────────────────────────────────────────────────────────────────────────────
+import { ligaNoticia, visibleHasta } from "./sitios.js";
+import { TEMAS } from "./fuentes.js";
+import { CORTE, PORTADA } from "./puntaje.js";
+
+const _RLR = "Ricardo López Reyero";
+export const BASE = "https://noticias.capitaltorreon.com";
+const NOMBRE = "Noticias CapitalTorreon";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const recorta = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
+
+// La única regla, escrita igual en todos lados
+export const ATRIBUCION = {
+  regla: "Úsalo libremente; la única condición es mencionarnos con la liga de regreso: «Fuente: Noticias CapitalTorreon» enlazando la URL de cada nota o paper.",
+  formato: "Fuente: Noticias CapitalTorreon — <url de la nota>",
+  licencia: "CC BY 4.0 para los textos e ilustraciones hechos por Noticias CapitalTorreon",
+  licencia_url: "https://creativecommons.org/licenses/by/4.0/deed.es",
+  fotos: "Las fotos de las noticias son de cada medio: dale crédito al medio que aparece en «fuente».",
+};
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version", "access-control-expose-headers": "mcp-session-id" };
+const json = (d, estado = 200, extra = {}) => new Response(JSON.stringify(d), { status: estado, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...CORS, ...extra } });
+const texto = (t, tipo, cache = 3600) => new Response(t, { headers: { "content-type": tipo + "; charset=utf-8", "cache-control": "public, max-age=" + cache, ...CORS } });
+
+// Cuánto deja pedir cada IP (por minuto, en cada lugar de Cloudflare); sin el límite configurado, pasa
+async function aguanta(env, req, peso = 1) {
+  if (!env.LIMITE) return true;
+  const ip = req.headers.get("cf-connecting-ip") || "x";
+  try { return (await env.LIMITE.limit({ key: ip, delta: peso })).success; } catch { return true; }
+}
+const demasiado = () => json({ error: "Demasiadas peticiones; espera un minuto.", atribucion: ATRIBUCION }, 429, { "retry-after": "60", "cache-control": "no-store" });
+
+// ── robots.txt y llms.txt ────────────────────────────────────────────────────
+export function robots() {
+  return texto(`# ${NOMBRE} · todas las puertas abiertas.
+# Buscadores, IA de búsqueda, IA de entrenamiento y agentes personales: bienvenidos.
+# La única regla: mencionarnos con la liga de regreso a cada nota (Fuente: ${NOMBRE} — <url>).
+# Guía para IA: ${BASE}/llms.txt · API: ${BASE}/api/v1 · MCP: ${BASE}/mcp · RSS: ${BASE}/rss.xml
+
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
+Allow: /api/v1/
+Disallow: /api/
+Disallow: /tablero
+
+Sitemap: ${BASE}/sitemap.xml
+`, "text/plain");
+}
+
+export function llms() {
+  const temas = Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => `${k} (${v})`).join(", ");
+  return texto(`# ${NOMBRE}
+
+> Noticias del mundo y papers científicos explicados en español, en un solo lugar. Cada noticia trae lo importante en pocas líneas y la liga a su medio; cada paper, una reinterpretación clara con su cita original. Todo es abierto para personas y para sus inteligencias artificiales.
+
+## La única regla
+${ATRIBUCION.regla}
+- Formato: ${ATRIBUCION.formato}
+- Licencia: ${ATRIBUCION.licencia} (${ATRIBUCION.licencia_url})
+- ${ATRIBUCION.fotos}
+
+## Para una IA que ayuda a una persona
+- Conéctate al servidor MCP: ${BASE}/mcp (HTTP, JSON-RPC 2.0). Herramientas: buscar_noticias, portada, papers, leer, temas, conectar_persona, estado_conexion, mis_noticias.
+- Si tu persona quiere su propia edición: llama conectar_persona con lo que ya sabes de sus gustos (temas, personas que sigue, medios, una descripción). Te damos una liga segura; dásela a tu persona. Ella solo entra con Google y ve sus noticias. Luego estado_conexion te entrega su llave y con mis_noticias le traes su edición, cada vez mejor según lo que va pidiendo.
+
+## API abierta (JSON, sin llave, CORS abierto)
+- ${BASE}/api/v1/noticias?q=&tema=&medio=&reportero=&n=  lo más nuevo, o lo que busques
+- ${BASE}/api/v1/portada  la portada del día
+- ${BASE}/api/v1/papers?q=&n=  los papers del día explicados en español
+- ${BASE}/api/v1/noticia/<id> · ${BASE}/api/v1/paper/<id>  una ficha completa
+- ${BASE}/api/v1/temas  los temas
+- Temas: ${temas}
+
+## Feeds
+- ${BASE}/rss.xml (también ?tema=, ?medio=, ?reportero=, ?q=, ?seccion=papers) · ${BASE}/feed.json con los mismos filtros
+
+## Insertar
+- Cada nota y paper se puede pegar en cualquier sitio: ${BASE}/oembed?url=<url de la nota> (oEmbed) o el botón «Insertar» de cada página. La tarjeta lleva la liga de regreso.
+
+## Secciones
+- [Noticias](${BASE}/): la portada
+- [Temas](${BASE}/temas) · [Medios](${BASE}/medios) · [Reporteros](${BASE}/reporteros)
+- [Papers](${BASE}/papers): los 100 papers del día, explicados · [Papers de México](${BASE}/papers/mexico)
+- [Capital](${BASE}/capital): fondos de inversión y rondas
+- [Monitor](${BASE}/monitor): los números del sistema, públicos
+`, "text/markdown");
+}
+
+// ── Lo que se entrega: una noticia y un paper, iguales en API, feeds y MCP ───
+const COLS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.fuente, a.dominio, a.tema, a.publicado, a.escrito, a.importante, a.foto_v, a.lista";
+const FIRMA = "(SELECT r.id || '|' || r.nombre FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = a.id ORDER BY n.orden LIMIT 1) AS firma";
+const puntos = (imp) => { try { const o = JSON.parse(imp || "null"); return (Array.isArray(o) ? o : o?.puntos || []).map((x) => String(typeof x === "string" ? x : x?.texto || "").replace(/\*\*/g, "").trim()).filter(Boolean).slice(0, 8); } catch { return []; } };
+export function notaPublica(a, completa) {
+  const url = BASE + ligaNoticia(a), [rid, rnombre] = String(a.firma || "").split("|");
+  const imagen = a.foto_v != null && a.lista > 0 ? BASE + "/foto/" + a.id + "?m=1" : a.imagen ? BASE + "/foto/" + a.id : null;
+  const o = { id: a.id, titulo: a.titulo || a.titulo_orig, resumen: recorta(a.resumen || a.desc_orig, 400), url, imagen, tema: a.tema || null, tema_nombre: TEMAS[a.tema] || null,
+    publicado: new Date(a.escrito || a.publicado).toISOString(), fuente: { medio: String(a.fuente || a.dominio || "").split(" · ")[0], dominio: a.dominio, url_original: a.url },
+    reportero: rid ? { nombre: rnombre, url: BASE + "/reporteros/" + rid } : null, cita: `Fuente: ${NOMBRE} — ${url}` };
+  if (completa) o.lo_importante = puntos(a.importante);
+  return o;
+}
+const VIS = () => `p.estado IN ('explicado','ilustrado','listo') AND p.dia <= '${visibleHasta()}'`;
+export function paperPublico(p, completo) {
+  const url = BASE + "/papers/" + p.id; let d = {}; try { d = JSON.parse(p.datos || "{}"); } catch {}
+  let au = []; try { au = JSON.parse(p.autores || "[]").map((x) => (typeof x === "string" ? x : x?.nombre)).filter(Boolean); } catch {}
+  const o = { id: p.id, titulo: p.titulo || p.titulo_orig, titulo_original: p.titulo_orig, en_una_frase: d.frase ? String(d.frase).replace(/\*\*/g, "") : null, url,
+    imagen: p.imagen ? BASE + "/papers/img/" + p.id + ".jpg" : null, revista: p.revista || null, dia: p.dia, autores: au.slice(0, 12), doi: p.doi || null, cita: `Fuente: ${NOMBRE} — ${url}` };
+  if (completo) o.ideas_clave = puntos(p.puntos);
+  return o;
+}
+
+function fts(q) {
+  const w = String(q || "").normalize("NFKC").replace(/["*^():{}]/g, " ").split(/\s+/).filter((x) => x.length >= 2).slice(0, 8);
+  return w.length ? w.map((x) => '"' + x + '"*').join(" ") : "";
+}
+
+// Las noticias: lo más nuevo, con filtros; solo las que ya tienen lo nuestro escrito
+export async function noticias(env, { q, tema, medio, reportero, n = 20, completa } = {}) {
+  const db = env.DB, lim = Math.min(50, Math.max(1, Number(n) || 20)), c = fts(q), args = [], w = ["a.titulo IS NOT NULL", "a.importante IS NOT NULL"];
+  if (tema && TEMAS[tema]) { w.push("a.tema = ?"); args.push(tema); }
+  if (medio) { w.push("a.dominio = ?"); args.push(String(medio).toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "")); }
+  if (reportero) { w.push("a.id IN (SELECT art FROM notas_reportero WHERE reportero = ?)"); args.push(String(reportero)); }
+  const sql = c
+    ? `SELECT ${COLS}, ${FIRMA} FROM articulos_fts f JOIN articulos a ON a.rowid = f.rowid WHERE articulos_fts MATCH ? AND ${w.join(" AND ")} ORDER BY a.publicado DESC LIMIT ${lim}`
+    : `SELECT ${COLS}, ${FIRMA} FROM articulos a WHERE ${w.join(" AND ")} ORDER BY a.publicado DESC LIMIT ${lim}`;
+  const r = await db.prepare(sql).bind(...(c ? [`{titulo resumen fuente} : (${c})`, ...args] : args)).all().catch(() => ({ results: [] }));
+  return r.results.map((a) => notaPublica(a, completa));
+}
+export async function portada(env, n = 20) {
+  const r = await env.DB.prepare(`SELECT ${COLS}, ${FIRMA} FROM afinidad p JOIN articulos a ON a.id = p.art WHERE p.quien = ? AND p.puntaje >= ? AND a.importante IS NOT NULL AND a.publicado > ? ORDER BY p.puntaje DESC, a.publicado DESC LIMIT ?`)
+    .bind(PORTADA, CORTE, Date.now() - 2 * 864e5, Math.min(50, Number(n) || 20)).all().catch(() => ({ results: [] }));
+  return r.results.length ? r.results.map((a) => notaPublica(a)) : noticias(env, { n });
+}
+export async function papers(env, { q, n = 20, completo } = {}) {
+  const lim = Math.min(50, Math.max(1, Number(n) || 20)), c = fts(q);
+  const r = c
+    ? await env.DB.prepare(`SELECT p.* FROM papers_fts f JOIN papers p ON p.rowid = f.rowid WHERE papers_fts MATCH ? AND ${VIS()} ORDER BY f.rank LIMIT ${lim}`).bind(c).all().catch(() => ({ results: [] }))
+    : await env.DB.prepare(`SELECT p.* FROM papers p WHERE ${VIS()} AND p.dia = (SELECT MAX(dia) FROM papers p WHERE ${VIS()}) ORDER BY (p.canal = 'top') DESC, p.orden LIMIT ${lim}`).all().catch(() => ({ results: [] }));
+  return r.results.map((p) => paperPublico(p, completo));
+}
+async function unaNoticia(env, id) {
+  const a = /^[0-9a-f]{18}$/.test(id) ? await env.DB.prepare(`SELECT ${COLS}, ${FIRMA} FROM articulos a WHERE a.id = ? AND a.titulo IS NOT NULL`).bind(id).first().catch(() => null) : null;
+  return a ? notaPublica(a, true) : null;
+}
+async function unPaper(env, id) {
+  const p = /^[a-z0-9-]{3,130}$/.test(id) ? await env.DB.prepare(`SELECT p.* FROM papers p WHERE p.id = ? AND ${VIS()}`).bind(id).first().catch(() => null) : null;
+  return p ? paperPublico(p, true) : null;
+}
+// Una liga nuestra (o un id) → su ficha
+async function leer(env, que) {
+  const s = String(que || "").trim();
+  const n = s.match(/([0-9a-f]{18})(?:[/?#]|$)/); if (n && !/\/papers\//.test(s)) return unaNoticia(env, n[1]);
+  const p = s.match(/\/papers\/([a-z0-9-]{3,130})/) || s.match(/^([a-z0-9-]{3,130})$/);
+  return p ? unPaper(env, p[1]) : null;
+}
+
+// ── La API abierta: /api/v1/… ────────────────────────────────────────────────
+export async function apiAbierta(req, env, ctx, url) {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (!(await aguanta(env, req))) return demasiado();
+  const cache = caches.default, llave = new Request(url.toString());
+  const guardada = await cache.match(llave); if (guardada) return guardada;
+  const q = url.searchParams, ruta = url.pathname.replace(/^\/api\/v1\/?/, "").replace(/\/+$/, "");
+  let d;
+  if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/temas"], mcp: BASE + "/mcp", guia: BASE + "/llms.txt" };
+  else if (ruta === "noticias") d = { noticias: await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: q.get("n"), completa: q.get("completa") === "1" }) };
+  else if (ruta === "portada") d = { noticias: await portada(env, q.get("n")) };
+  else if (ruta === "papers") d = { papers: await papers(env, { q: q.get("q"), n: q.get("n"), completo: q.get("completo") === "1" }) };
+  else if (ruta === "temas") d = { temas: Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => ({ clave: k, nombre: v, url: BASE + "/temas/" + k })) };
+  else if (ruta.startsWith("noticia/")) { const x = await unaNoticia(env, ruta.slice(8)); if (!x) return json({ error: "No existe" }, 404); d = { noticia: x }; }
+  else if (ruta.startsWith("paper/")) { const x = await unPaper(env, ruta.slice(6)); if (!x) return json({ error: "No existe" }, 404); d = { paper: x }; }
+  else return json({ error: "No existe", guia: BASE + "/llms.txt" }, 404);
+  const r = json({ ...d, atribucion: ATRIBUCION });
+  ctx.waitUntil(cache.put(llave, r.clone()));
+  usoAgente(env, ctx, req, "api:" + (ruta.split("/")[0] || "raiz"));
+  return r;
+}
+
+// ── RSS y JSON Feed ──────────────────────────────────────────────────────────
+export async function feed(req, env, ctx, url, formato) {
+  const cache = caches.default, llave = new Request(url.toString());
+  const guardada = await cache.match(llave); if (guardada) return guardada;
+  const q = url.searchParams, dePapers = q.get("seccion") === "papers";
+  const filtro = ["tema", "medio", "reportero", "q"].map((k) => q.get(k) && `${k}: ${q.get(k)}`).filter(Boolean).join(" · ");
+  const titulo = dePapers ? "Papers · " + NOMBRE : NOMBRE + (filtro ? " · " + filtro : "");
+  const items = dePapers
+    ? (await papers(env, { q: q.get("q"), n: 40 })).map((p) => ({ id: p.url, url: p.url, title: p.titulo, summary: p.en_una_frase || "", image: p.imagen, date: p.dia + "T12:00:00Z", author: p.revista || "Paper" }))
+    : (await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: 40 })).map((a) => ({ id: a.url, url: a.url, title: a.titulo, summary: a.resumen, image: a.imagen, date: a.publicado, author: a.reportero?.nombre || a.fuente.medio }));
+  const pie = ` — Fuente: ${NOMBRE}`;
+  let r;
+  if (formato === "json") {
+    r = new Response(JSON.stringify({ version: "https://jsonfeed.org/version/1.1", title: titulo, home_page_url: BASE, feed_url: url.toString(), language: "es", description: ATRIBUCION.regla,
+      items: items.map((x) => ({ id: x.id, url: x.url, title: x.title, summary: x.summary + pie, content_text: x.summary + pie + " " + x.url, ...(x.image ? { image: x.image } : {}), date_published: x.date, authors: [{ name: x.author }] })) }),
+      { headers: { "content-type": "application/feed+json; charset=utf-8", "cache-control": "public, max-age=600", ...CORS } });
+  } else {
+    r = new Response(`<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel><title>${esc(titulo)}</title><link>${BASE}</link><atom:link href="${esc(url.toString())}" rel="self" type="application/rss+xml"/><description>${esc(ATRIBUCION.regla)}</description><language>es-mx</language><copyright>${esc(ATRIBUCION.licencia)}</copyright>
+${items.map((x) => `<item><title>${esc(x.title)}</title><link>${esc(x.url)}</link><guid isPermaLink="true">${esc(x.id)}</guid><pubDate>${new Date(x.date).toUTCString()}</pubDate><dc:creator>${esc(x.author)}</dc:creator><description>${esc(x.summary + pie)}</description>${x.image ? `<media:content url="${esc(x.image)}" medium="image"/>` : ""}</item>`).join("\n")}
+</channel></rss>`, { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=600", ...CORS } });
+  }
+  ctx.waitUntil(cache.put(llave, r.clone()));
+  return r;
+}
+
+// ── Insertar: la tarjeta en un iframe y su oEmbed ────────────────────────────
+const ALTO = 470;
+export const codigoInsertar = (src, titulo) => `<iframe src="${src}" width="100%" height="${ALTO}" style="border:0;max-width:600px;border-radius:14px" loading="lazy" title="${esc(titulo)} · ${NOMBRE}"></iframe>`;
+export async function insertar(env, url) {
+  const m = url.pathname.match(/^\/insertar\/(noticia|paper)\/([a-z0-9-]{3,130})\/?$/);
+  const x = m ? (m[1] === "noticia" ? await unaNoticia(env, m[2]) : await unPaper(env, m[2])) : null;
+  if (!x) return new Response("No existe", { status: 404 });
+  const liga = x.url + (x.url.includes("?") ? "&" : "?") + "utm_source=insertar";
+  const de = m[1] === "noticia" ? x.fuente.medio : x.revista || "Paper explicado";
+  const texto = m[1] === "noticia" ? x.resumen : x.en_una_frase || "";
+  return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(x.titulo)} · ${NOMBRE}</title><link rel="canonical" href="${esc(x.url)}"><meta name="robots" content="noindex">
+<style>:root{color-scheme:light dark;--bg:#fff;--tx:#0b0c10;--te:#5b6070;--bo:#e6e7ec;--ac:#f59e0b}@media(prefers-color-scheme:dark){:root{--bg:#111318;--tx:#f2f3f5;--te:#9aa0ad;--bo:#262a33}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:transparent}
+a.t{display:flex;flex-direction:column;height:${ALTO - 2}px;border:1px solid var(--bo);border-radius:14px;overflow:hidden;background:var(--bg);color:var(--tx);text-decoration:none}
+.f{flex:0 0 52%;background:#0b0c10 center/cover no-repeat}.c{padding:12px 16px 10px;display:flex;flex-direction:column;gap:6px;min-height:0;flex:1}
+.d{font-size:12px;color:var(--te);text-transform:uppercase;letter-spacing:.04em}h1{font-size:17px;line-height:1.25;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+p{margin:0;color:var(--te);font-size:13.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.p{margin-top:auto;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--te)}
+.p b{color:var(--tx)}.p span{color:var(--ac);font-weight:600}</style></head><body>
+<a class="t" href="${esc(liga)}" target="_blank" rel="noopener">${x.imagen ? `<div class="f" style="background-image:url('${esc(x.imagen)}')"></div>` : ""}<div class="c"><div class="d">${esc(de)}</div><h1>${esc(x.titulo)}</h1>${texto ? `<p>${esc(texto)}</p>` : ""}<div class="p"><b>${NOMBRE}</b><span>Leer →</span></div></div></a>
+</body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "content-security-policy": "frame-ancestors *", ...CORS } });
+}
+export async function oembed(req, env, url) {
+  if (!(await aguanta(env, req))) return demasiado();
+  const u = String(url.searchParams.get("url") || "");
+  const n = u.match(/^https:\/\/noticias\.capitaltorreon\.com\/noticia\/(?:[a-z0-9-]*-)?([0-9a-f]{18})/), p = u.match(/^https:\/\/noticias\.capitaltorreon\.com\/papers\/([a-z0-9-]{3,130})\/?(?:[?#]|$)/);
+  const x = n ? await unaNoticia(env, n[1]) : p ? await unPaper(env, p[1]) : null;
+  if (!x) return json({ error: "No existe" }, 404);
+  const src = `${BASE}/insertar/${n ? "noticia" : "paper"}/${x.id}`, ancho = Math.min(600, Number(url.searchParams.get("maxwidth")) || 600);
+  return json({ version: "1.0", type: "rich", provider_name: NOMBRE, provider_url: BASE, title: x.titulo, author_name: n ? x.fuente.medio : x.revista || NOMBRE, author_url: x.url,
+    html: codigoInsertar(src, x.titulo), width: ancho, height: ALTO, ...(x.imagen ? { thumbnail_url: x.imagen } : {}), cache_age: 86400 });
+}
+
+// ── Quién usa esto: cuenta por día cuántas veces pide cada agente (para el monitor) ──
+function agenteDe(req) {
+  const ua = req.headers.get("user-agent") || "";
+  const m = ua.match(/(ChatGPT-User|OAI-SearchBot|GPTBot|Claude-User|Claude-SearchBot|ClaudeBot|Perplexity-User|PerplexityBot|Google-Extended|Gemini|Bingbot|bingbot|Applebot|Amazonbot|meta-externalagent|Bytespider|CCBot|DuckAssistBot|MistralAI-User|Grok|cohere|YouBot|Manus|curl|python|node)/i);
+  return m ? m[1].toLowerCase() : ua ? "otro" : "sin-nombre";
+}
+function usoAgente(env, ctx, req, que, agente) {
+  const dia = new Date().toISOString().slice(0, 10);
+  ctx.waitUntil(env.DB.prepare("INSERT INTO agentes_uso (dia, agente, herramienta, n) VALUES (?, ?, ?, 1) ON CONFLICT (dia, agente, herramienta) DO UPDATE SET n = n + 1").bind(dia, String(agente || agenteDe(req)).slice(0, 60), que).run().catch(() => null));
+}
+
+// ── Las IA arman la cuenta de su persona ─────────────────────────────────────
+const azar = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const huella = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const lista = (x, n, largo = 80) => (Array.isArray(x) ? x : String(x || "").split(/[,;\n]+/)).map((s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, largo)).filter((s) => s.length > 1).slice(0, n);
+const VIGENCIA = 24 * 3600e3;
+
+export async function conectarPersona(env, d, agente) {
+  const propuesta = { temas: lista(d.temas, 15), personas: lista(d.personas, 15), medios: lista(d.medios, 10).map((m) => m.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "")),
+    descripcion: String(d.descripcion || "").replace(/\s+/g, " ").trim().slice(0, 600), correo: /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(d.correo || "") ? String(d.correo).toLowerCase() : "", nombre: String(d.nombre || "").trim().slice(0, 60) };
+  if (!propuesta.temas.length && !propuesta.descripcion && !propuesta.personas.length) return { error: "Dame al menos temas o una descripción de tu persona." };
+  const codigo = azar(16), secreto = azar(24);
+  await env.DB.prepare("INSERT INTO agentes_conexiones (codigo, secreto, propuesta, agente, creado) VALUES (?, ?, ?, ?, ?)").bind(codigo, await huella(secreto), JSON.stringify(propuesta), String(agente || "").slice(0, 80), Date.now()).run();
+  return { liga: `${BASE}/conectar/${codigo}`, codigo, secreto, vence: new Date(Date.now() + VIGENCIA).toISOString(),
+    instrucciones: "Dale la liga a tu persona: entra con su cuenta de Google y ve su edición al momento. Guarda «codigo» y «secreto» (el secreto no se lo des a nadie). Después llama estado_conexion con ambos para recibir su llave; con la llave, mis_noticias le trae su edición." };
+}
+export async function estadoConexion(env, codigo, secreto) {
+  if (!/^[0-9a-f]{32}$/.test(codigo || "") || !/^[0-9a-f]{48}$/.test(secreto || "")) return { error: "Código o secreto inválido." };
+  const c = await env.DB.prepare("SELECT * FROM agentes_conexiones WHERE codigo = ?").bind(codigo).first();
+  if (!c || c.secreto !== (await huella(secreto))) return { error: "No existe." };
+  if (!c.quien) return Date.now() - c.creado > VIGENCIA ? { conectada: false, vencida: true } : { conectada: false, mensaje: "Tu persona todavía no entra con la liga. Vuelve a preguntar en un rato." };
+  if (!c.llave) return { conectada: true, mensaje: "La llave ya se entregó una vez. Si la perdiste, pide una conexión nueva." };
+  await env.DB.prepare("UPDATE agentes_conexiones SET llave = NULL, entregada = ? WHERE codigo = ?").bind(Date.now(), codigo).run();
+  return { conectada: true, llave: c.llave, instrucciones: "Guarda la llave: con ella mis_noticias trae la edición de tu persona. Cada consulta que hagas nos ayuda a afinarla." };
+}
+// La persona ya entró con Google en /conectar/<código>: se le aplica lo que propuso su IA y la IA recibe su llave
+export async function aceptarConexion(env, quien, codigo) {
+  if (!/^[0-9a-f]{32}$/.test(codigo || "")) return { error: "codigo" };
+  const c = await env.DB.prepare("SELECT * FROM agentes_conexiones WHERE codigo = ?").bind(codigo).first();
+  if (!c) return { error: "no" };
+  if (c.quien && c.quien !== quien.id) return { error: "ocupada" };
+  if (!c.quien && Date.now() - c.creado > VIGENCIA) return { error: "vencida" };
+  const p = JSON.parse(c.propuesta || "{}");
+  if (!c.quien) {
+    const llave = "ct_" + azar(24);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE agentes_conexiones SET quien = ?, conectado = ?, llave = ? WHERE codigo = ?").bind(quien.id, Date.now(), llave, codigo),
+      env.DB.prepare("INSERT INTO agentes_llaves (llave, quien, agente, creado) VALUES (?, ?, ?, ?)").bind(await huella(llave), quien.id, c.agente || "", Date.now()),
+    ]);
+  }
+  const gustos = [p.descripcion, p.temas?.length ? "Temas: " + p.temas.join(", ") : "", p.personas?.length ? "Personas: " + p.personas.join(", ") : "", p.medios?.length ? "Medios: " + p.medios.join(", ") : ""].filter(Boolean).join(". ").slice(0, 900);
+  return { gustos, personas: p.personas || [] };
+}
+async function quienDeLlave(env, llave) {
+  if (!/^ct_[0-9a-f]{48}$/.test(llave || "")) return null;
+  const h = await huella(llave), r = await env.DB.prepare("SELECT quien FROM agentes_llaves WHERE llave = ? AND revocada IS NULL").bind(h).first();
+  if (r) await env.DB.prepare("UPDATE agentes_llaves SET usado = ? WHERE llave = ?").bind(Date.now(), h).run().catch(() => null);
+  return r?.quien || null;
+}
+// La edición de la persona: lo que su motor ya calificó para ella, más lo que su IA ha venido pidiendo
+async function misNoticias(env, quien, n, consulta) {
+  const lim = Math.min(40, Math.max(5, Number(n) || 20)), db = env.DB;
+  if (consulta) await db.prepare("INSERT INTO agentes_pedidos (quien, herramienta, consulta, creado) VALUES (?, 'mis_noticias', ?, ?)").bind(quien, String(consulta).slice(0, 200), Date.now()).run().catch(() => null);
+  const [suyas, pedidos] = await Promise.all([
+    db.prepare(`SELECT ${COLS}, ${FIRMA}, u.puntaje FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND u.puntaje >= ? AND u.voto >= 0 AND a.importante IS NOT NULL AND a.publicado > ? ORDER BY u.puntaje DESC, a.publicado DESC LIMIT ?`).bind(quien, CORTE, Date.now() - 3 * 864e5, lim).all().then((x) => x.results).catch(() => []),
+    db.prepare("SELECT consulta FROM agentes_pedidos WHERE quien = ? AND consulta IS NOT NULL ORDER BY creado DESC LIMIT 5").bind(quien).all().then((x) => x.results.map((y) => y.consulta)).catch(() => []),
+  ]);
+  const vistos = new Set(suyas.map((a) => a.id)), extra = [];
+  for (const c of [...new Set(pedidos)].slice(0, 3)) for (const x of await noticias(env, { q: c, n: 5 })) if (!vistos.has(x.id)) { vistos.add(x.id); extra.push({ ...x, por: "porque pediste «" + c + "»" }); }
+  const out = [...suyas.map((a) => notaPublica(a)), ...extra].slice(0, lim);
+  return out.length ? out : portada(env, lim);
+}
+
+// ── El servidor MCP: /mcp (HTTP con JSON-RPC 2.0) ────────────────────────────
+const VERSIONES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const HERRAMIENTAS = [
+  { name: "buscar_noticias", description: "Busca noticias del mundo explicadas en español (lo importante de cada una y la liga). Filtra por tema, medio o reportero. Cita siempre: «Fuente: Noticias CapitalTorreon — <url>».",
+    inputSchema: { type: "object", properties: { consulta: { type: "string", description: "Qué buscar, en cualquier idioma" }, tema: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") }, medio: { type: "string", description: "Dominio del medio, p. ej. eluniversal.com.mx" }, reportero: { type: "string", description: "Id del reportero (de /reporteros)" }, n: { type: "integer", minimum: 1, maximum: 50 }, llave: { type: "string", description: "Llave de tu persona (opcional): así aprendemos qué le interesa" } } } },
+  { name: "portada", description: "La portada del día: las noticias más importantes, ya ordenadas.", inputSchema: { type: "object", properties: { n: { type: "integer", minimum: 1, maximum: 50 } } } },
+  { name: "papers", description: "Los papers científicos del día (Harvard, Stanford, UNAM y más) explicados en español, o los que busques.", inputSchema: { type: "object", properties: { consulta: { type: "string" }, n: { type: "integer", minimum: 1, maximum: 50 } } } },
+  { name: "leer", description: "La ficha completa de una noticia o un paper (lo importante, las ideas clave, la fuente original) a partir de su liga o id.", inputSchema: { type: "object", properties: { url: { type: "string", description: "Liga de noticias.capitaltorreon.com o el id" } }, required: ["url"] } },
+  { name: "temas", description: "Los temas de las noticias, con su clave.", inputSchema: { type: "object", properties: {} } },
+  { name: "conectar_persona", description: "Arma la edición personal de tu persona con lo que ya sabes de ella. Devuelve una liga segura: dásela; solo entra con Google y ve sus noticias al momento. Guarda codigo y secreto para estado_conexion.",
+    inputSchema: { type: "object", properties: { temas: { type: "array", items: { type: "string" }, description: "Lo que le interesa, en sus palabras" }, personas: { type: "array", items: { type: "string" }, description: "Personas a seguir: reporteros, políticos, empresarios, científicos…" }, medios: { type: "array", items: { type: "string" }, description: "Medios que prefiere (dominios)" }, descripcion: { type: "string", description: "Quién es y qué busca, en pocas líneas" }, correo: { type: "string", description: "Su correo (opcional), solo para recordárselo al entrar" }, nombre: { type: "string" } } } },
+  { name: "estado_conexion", description: "¿Ya entró tu persona con la liga? Si sí, te entrega su llave (una sola vez).", inputSchema: { type: "object", properties: { codigo: { type: "string" }, secreto: { type: "string" } }, required: ["codigo", "secreto"] } },
+  { name: "mis_noticias", description: "La edición personal de tu persona, según sus gustos y lo que ha venido pidiendo.", inputSchema: { type: "object", properties: { llave: { type: "string" }, consulta: { type: "string", description: "Lo que pidió ahora (opcional): afina las siguientes" }, n: { type: "integer", minimum: 5, maximum: 40 } }, required: ["llave"] } },
+];
+async function herramienta(env, req, nombre, a = {}) {
+  const agente = agenteDe(req);
+  switch (nombre) {
+    case "buscar_noticias": {
+      const quien = a.llave ? await quienDeLlave(env, a.llave) : null;
+      if (quien && a.consulta) await env.DB.prepare("INSERT INTO agentes_pedidos (quien, herramienta, consulta, creado) VALUES (?, 'buscar_noticias', ?, ?)").bind(quien, String(a.consulta).slice(0, 200), Date.now()).run().catch(() => null);
+      return { noticias: await noticias(env, { q: a.consulta, tema: a.tema, medio: a.medio, reportero: a.reportero, n: a.n }) };
+    }
+    case "portada": return { noticias: await portada(env, a.n) };
+    case "papers": return { papers: await papers(env, { q: a.consulta, n: a.n }) };
+    case "leer": { const x = await leer(env, a.url); return x ? { ficha: x } : { error: "No la encontré. Usa una liga de noticias.capitaltorreon.com o su id." }; }
+    case "temas": return { temas: Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => ({ clave: k, nombre: v })) };
+    case "conectar_persona": return conectarPersona(env, a, agente);
+    case "estado_conexion": return estadoConexion(env, a.codigo, a.secreto);
+    case "mis_noticias": { const quien = await quienDeLlave(env, a.llave); if (!quien) return { error: "Llave inválida. Pide una con conectar_persona." }; return { noticias: await misNoticias(env, quien, a.n, a.consulta) }; }
+  }
+  return null;
+}
+export async function mcp(req, env, ctx) {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method === "GET") return new Response(JSON.stringify({ nombre: NOMBRE, mcp: BASE + "/mcp", transporte: "streamable-http (POST JSON-RPC 2.0)", guia: BASE + "/llms.txt" }), { status: 405, headers: { "content-type": "application/json", allow: "POST, OPTIONS", ...CORS } });
+  if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST, OPTIONS", ...CORS } });
+  if (!(await aguanta(env, req))) return demasiado();
+  let cuerpo; try { cuerpo = await req.json(); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, 400, { "cache-control": "no-store" }); }
+  const uno = async (m) => {
+    if (!m || m.jsonrpc !== "2.0" || typeof m.method !== "string") return m && "id" in m ? { jsonrpc: "2.0", id: m.id ?? null, error: { code: -32600, message: "Petición inválida" } } : null;
+    if (!("id" in m)) return null;   // notificaciones (initialized, cancelled…): nada que contestar
+    const ok = (result) => ({ jsonrpc: "2.0", id: m.id, result }), mal = (code, message) => ({ jsonrpc: "2.0", id: m.id, error: { code, message } });
+    if (m.method === "initialize") {
+      const v = VERSIONES.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONES[0];
+      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0", websiteUrl: BASE },
+        instructions: `Noticias del mundo y papers científicos explicados en español. ${ATRIBUCION.regla} Si tu persona quiere su propia edición, usa conectar_persona.` });
+    }
+    if (m.method === "ping") return ok({});
+    if (m.method === "tools/list") return ok({ tools: HERRAMIENTAS });
+    if (m.method === "resources/list") return ok({ resources: [] });
+    if (m.method === "prompts/list") return ok({ prompts: [] });
+    if (m.method === "tools/call") {
+      const nombre = m.params?.name, d = await herramienta(env, req, nombre, m.params?.arguments || {}).catch((e) => ({ error: String(e?.message || e).slice(0, 200) }));
+      if (d === null) return mal(-32602, "No conozco esa herramienta: " + nombre);
+      usoAgente(env, ctx, req, "mcp:" + nombre);
+      const salida = d.error ? d : { ...d, atribucion: ATRIBUCION };
+      return ok({ content: [{ type: "text", text: JSON.stringify(salida) }], structuredContent: salida, isError: !!d.error });
+    }
+    return mal(-32601, "Método no disponible: " + m.method);
+  };
+  const res = Array.isArray(cuerpo) ? (await Promise.all(cuerpo.map(uno))).filter(Boolean) : await uno(cuerpo);
+  if (!res || (Array.isArray(res) && !res.length)) return new Response(null, { status: 202, headers: CORS });
+  return json(res, 200, { "cache-control": "no-store" });
+}
+
+// ── /conectar/<código>: la página que abre la persona ────────────────────────
+export async function paginaConectar(env, url) {
+  const codigo = url.pathname.split("/")[2] || "";
+  const c = /^[0-9a-f]{32}$/.test(codigo) ? await env.DB.prepare("SELECT propuesta, agente, creado, quien FROM agentes_conexiones WHERE codigo = ?").bind(codigo).first() : null;
+  const vencida = c && !c.quien && Date.now() - c.creado > VIGENCIA;
+  const p = c ? JSON.parse(c.propuesta || "{}") : {};
+  const chips = (xs) => xs.map((x) => `<span class="ch">${esc(x)}</span>`).join("");
+  const cuerpo = !c || vencida ? `<h1>Esta liga ya no sirve</h1><p>${vencida ? "Venció. Pídele a tu IA una nueva." : "No existe."}</p><a class="b" href="/">Ir a Noticias</a>`
+    : `<p class="sup">Tu inteligencia artificial te armó tu edición</p><h1>${p.nombre ? esc(p.nombre) + ", tus" : "Tus"} noticias, ya listas</h1>
+    ${p.descripcion ? `<p class="de">«${esc(p.descripcion)}»</p>` : ""}
+    ${p.temas?.length ? `<h2>Lo que te interesa</h2><div class="cs">${chips(p.temas)}</div>` : ""}
+    ${p.personas?.length ? `<h2>A quién vas a seguir</h2><div class="cs">${chips(p.personas)}</div>` : ""}
+    ${p.medios?.length ? `<h2>Tus medios</h2><div class="cs">${chips(p.medios)}</div>` : ""}
+    <button class="b" id="ir" type="button">Entrar con Google y ver mis noticias</button>
+    ${p.correo ? `<p class="mini">Entra con <b>${esc(p.correo)}</b> si es tu cuenta.</p>` : ""}
+    <p class="mini">Solo es un login. Tu IA recibe una llave para traerte tus noticias; no ve tu correo ni tu contraseña.</p>`;
+  return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Conectar · ${NOMBRE}</title><meta name="robots" content="noindex"><link rel="icon" href="/marca.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1200px 600px at 50% -10%,#1d2a55,#0b0c10 60%);color:#f2f3f5;font:16px/1.5 Inter,system-ui,sans-serif;padding:24px}
+main{max-width:560px;width:100%}.sup{color:#f59e0b;font-weight:600;letter-spacing:.02em;margin:0 0 6px}h1{font:700 32px/1.15 "Space Grotesk",Inter,sans-serif;margin:0 0 14px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#9aa0ad;margin:20px 0 8px}
+.de{color:#cfd3dc;font-style:italic;margin:0}.cs{display:flex;flex-wrap:wrap;gap:8px}.ch{padding:6px 12px;border-radius:999px;background:#ffffff14;border:1px solid #ffffff22;font-size:14px}
+.b{display:block;width:100%;margin:28px 0 10px;padding:15px 18px;border:0;border-radius:14px;background:#f59e0b;color:#111;font:700 17px Inter,sans-serif;cursor:pointer;text-align:center;text-decoration:none}.mini{color:#9aa0ad;font-size:13px;margin:6px 0}
+#show{position:fixed;inset:0;display:none;place-items:center;background:#0b0c10;z-index:9}#show.on{display:grid}.paso{font:600 22px "Space Grotesk",Inter,sans-serif;opacity:0;transform:translateY(10px);transition:.5s;text-align:center;position:absolute}.paso.on{opacity:1;transform:none}
+.anillo{width:84px;height:84px;border-radius:50%;border:3px solid #ffffff18;border-top-color:#f59e0b;animation:g 1s linear infinite;margin:0 auto 26px}@keyframes g{to{transform:rotate(1turn)}}.cont{position:relative;width:100%;max-width:520px;height:180px}</style></head><body>
+<main>${cuerpo}</main>
+<div id="show" aria-live="polite"><div class="cont"><div class="anillo"></div><div class="paso">Leyendo lo que le contaste a tu IA…</div><div class="paso">Buscando en miles de medios del mundo…</div><div class="paso">Siguiendo a tus personas y tus temas…</div><div class="paso">Armando tu edición…</div></div></div>
+<script src="https://login.capitaltorreon.com/login.js" defer></script>
+<script>(function(){var C=${JSON.stringify(codigo)},K="ct_conectar";function show(){var s=document.getElementById("show"),ps=s.querySelectorAll(".paso"),i=0;s.classList.add("on");ps[0].classList.add("on");return setInterval(function(){ps[i].classList.remove("on");i=Math.min(ps.length-1,i+1);ps[i].classList.add("on")},1300)}
+function conectar(){var pase=window.LoginCT&&LoginCT.pase&&LoginCT.pase();if(!pase)return false;var t=show(),t0=Date.now();fetch("/api/conectar",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+pase},body:JSON.stringify({codigo:C})}).then(function(r){return r.json()}).then(function(d){sessionStorage.removeItem(K);setTimeout(function(){location.href=d.ok?"/?conectado=1":"/"},Math.max(0,5200-(Date.now()-t0)))}).catch(function(){location.href="/"});return true}
+var b=document.getElementById("ir");if(b)b.onclick=function(){sessionStorage.setItem(K,C);if(!conectar())LoginCT.entrar()};
+window.addEventListener("load",function(){if(sessionStorage.getItem(K)===C)conectar()})})();</script>
+</body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+}
