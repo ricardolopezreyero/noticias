@@ -2,12 +2,12 @@
 // Descubrir medios chicos e independientes que hacen bien las cosas: de cada candidato se busca su feed, se traen sus
 // notas recientes y el editor de la casa califica cada una con la misma regla de siempre (0 a 10). Las notas quedan en
 // el almacén (las de 6 para arriba pueden entrar a una tanda) y el medio queda con su promedio para decidir si entra.
-import { bajar } from "./fuentes.js";
+import { bajar, busqueda } from "./fuentes.js";
 import { leerFeed, idDe, claveTitulo } from "./rss.js";
 import { feedDe } from "./medios.js";
 import { calificar, GUSTOS_DE_CASA, horaCara } from "./ia.js";
 
-const POR_VUELTA = 6, NOTAS = 15, DIAS = 120, CANDADO = 10 * 60e3;
+const POR_VUELTA = 40, NOTAS = 15, DIAS = 120, CANDADO = 10 * 60e3;
 const marcas = (n) => Array(n).fill("?").join(",");
 
 async function evaluarUno(env, c, relectura = false) {
@@ -18,6 +18,12 @@ async function evaluarUno(env, c, relectura = false) {
     let base = c.dominio; try { const u = new URL(c.home || "https://" + c.dominio); base = u.hostname + u.pathname.replace(/\/+$/, ""); } catch {}
     const f = await feedDe(base).catch(() => null);
     if (f?.feed) { feed = f.feed; xml = await bajar(feed, 12000, 3_000_000); notas = leerFeed(xml, { n: c.nombre, t: c.tema, i: c.idioma }); }
+  }
+  // Sin RSS propio: sus notas recientes desde el buscador de noticias (solo las que son de su sitio)
+  if (!notas.length) {
+    const b = busqueda(`site:${c.dominio}`, c.idioma === "en" ? "en" : "es");
+    notas = leerFeed(await bajar(b.u, 12000, 2_000_000), { n: c.nombre, t: c.tema, i: c.idioma }).filter((n) => n.dominio === c.dominio || n.dominio.endsWith("." + c.dominio)).map((n) => ({ ...n, fuente: c.nombre }));
+    if (notas.length) feed = b.u;
   }
   if (!notas.length) return db.prepare(`UPDATE medios_candidatos SET ${relectura ? "" : "estado = 'sin_feed', "}feed = COALESCE(?, feed), revisado = ?, tomado = 0 WHERE dominio = ?`).bind(feed || null, Date.now(), c.dominio).run();
   const ahora = Date.now();
