@@ -97,3 +97,20 @@ export async function correosPendientes(env, ahora = Date.now()) {
   }
   return filas.length;
 }
+
+// RLR · el resumen de lo que sigue, por correo: solo a quien tiene cuenta y no recibió el aviso en ningún equipo
+export async function correoResumen(env, quien, asunto, secciones, id) {
+  const f = await env.DB.prepare("SELECT correo, nombre FROM correos WHERE quien = ?").bind(quien).first().catch(() => null);
+  if (!f?.correo) return false;
+  const nombre = primerNombre(f.nombre);
+  const cuerpo = secciones.map((x) => `<p style="margin:18px 0 6px;font-weight:700;color:#16181d"><a href="${SITIO}${x.u}" style="color:#16181d">${esc(x.nombre)}</a> <span style="color:#80858f;font-weight:400">· ${x.n >= 10 ? "10+" : x.n} ${x.n === 1 ? "nueva" : "nuevas"}</span></p>` +
+    tabla(x.notas.slice(0, 5).map((y) => `<tr><td valign="top" style="width:18px;padding:2px 0 8px;color:#f7931a">•</td><td style="padding:0 0 8px"><a href="${y.u.startsWith("http") ? y.u : SITIO + y.u}" style="color:#2b2f37">${esc(y.t)}</a></td></tr>`).join(""))).join("");
+  const html = molde({ previo: secciones.map((x) => x.nombre).join(" · "), titulo: asunto, saludo: nombre ? `Hola, ${nombre}:` : "", cuerpo: `<p style="margin:0">Esto es lo nuevo de lo que sigues.</p>${cuerpo}`, boton: "Ver todo lo nuevo", liga: SITIO + "/notificaciones?desde=correo" })
+    .replace(/Te llegó porque[\s\S]*?<\/td>/, `Te llegó porque pediste que te avisáramos y no tienes los avisos activados en ningún equipo. Cambia el ritmo o quítalo en <a href="${SITIO}/notificaciones" style="color:#80858f">Notificaciones</a>.</td>`);
+  const texto = asunto + "\n\n" + secciones.map((x) => x.nombre + "\n" + x.notas.slice(0, 5).map((y) => "- " + y.t).join("\n")).join("\n\n") + "\n\n" + SITIO + "/notificaciones";
+  if (env.LOCAL === "1") { console.log("correo resumen (local)", asunto); return true; }
+  const llave = await secreto(env.RESEND_API_KEY); if (!llave) return false;
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + llave, "content-type": "application/json", "idempotency-key": ("noticias-sigo-" + id).slice(0, 250) },
+    body: JSON.stringify({ from: DE, to: [f.correo], subject: asunto, html, text: texto }), signal: AbortSignal.timeout(10000) }).catch(() => null);
+  return !!r?.ok;
+}

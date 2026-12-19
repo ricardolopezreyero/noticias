@@ -106,7 +106,9 @@ ${cabeza || ""}
 <link rel="stylesheet" href="/app.css?v=29">
 <link rel="stylesheet" href="/medios.css?v=20">
 <link rel="stylesheet" href="/buscar.css?v=1">
+<link rel="stylesheet" href="/avisame.css?v=1">
 <script src="/buscar.js?v=1" defer></script>
+<script src="/avisame.js?v=1" defer></script>
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -116,6 +118,7 @@ ${ld ? jsonLd(ld) : ""}
   ${modo === "papers" ? `<nav class="modo" aria-label="Qué leer"><a href="/">Noticias</a><a class="on" aria-current="page" href="/papers">Papers</a></nav>` : ""}
   <nav class="s-ruta" aria-label="Secciones"><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a><a href="/capital">Capital</a>${modo === "papers" ? "" : `<a href="/papers">Papers</a>`}</nav>
   <span class="esp"></span>
+  <a class="s-lupa s-campana" href="/notificaciones" aria-label="Notificaciones" title="Notificaciones" data-campana><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><b hidden></b></a>
   <a class="s-lupa" href="/buscar" data-buscar aria-label="Buscar (tecla /)" title="Buscar (tecla /)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></a>
   <a class="boton principal" href="/">Mis noticias</a>
 </header>
@@ -141,6 +144,10 @@ const avatar = (id, nombre, foto, grande) => {
   return `<span class="s-av${grande ? " grande" : ""}" data-l="${esc(iniciales(nombre))}" style="--tono:${h}">${foto ? `<img src="/firma/${esc(id)}" alt=""${grande ? "" : ' loading="lazy"'} onload="this.parentNode.classList.add('ya')" onerror="this.remove()">` : ""}</span>`;
 };
 
+// RLR · el «Avísame» de cada página (lo pinta /avisame.js): una cosa, o varias opciones para escoger (en noticias y papers)
+const avisame = (tipo, clave, nombre) => `<div class="avisame" data-suscribir="${esc(tipo)}" data-clave="${esc(clave)}" data-nombre="${esc(nombre)}"></div>`;
+const avisameVarios = (ops) => ops.length ? `<div class="avisame" data-opciones="${esc(JSON.stringify(ops.slice(0, 8)))}"></div>` : "";
+
 // Una noticia: su foto (si tiene), su fecha completa, el título, lo importante en dos líneas y la liga a su medio
 function noticia(a, conMedio, sinFirma, filtrable) {
   const t = a.titulo || a.titulo_orig, r = a.resumen || a.desc_orig || "", nombre = nombreMedio(a.fuente, a.dominio);
@@ -148,7 +155,7 @@ function noticia(a, conMedio, sinFirma, filtrable) {
   const seccion = (String(a.fuente || "").split(" · ")[1] || "").trim();
   const tema = TEMAS_NOMBRE[a.tema] || "";
   const compartir = filtrable ? `<button class="s-de s-comp" type="button" data-u="${esc(a.imp ? BASE + ligaNoticia(a) : a.url)}" data-t="${esc(t)}" aria-label="Compartir: ${esc(t)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Compartir</button>` : "";
-  return `<article class="s-nota"${filtrable ? ` data-tema="${esc(a.tema || "otros")}" data-medio="${esc(a.dominio)}"` : ""}>
+  return `<article class="s-nota" data-c="${a.creado || a.publicado || 0}"${filtrable ? ` data-tema="${esc(a.tema || "otros")}" data-medio="${esc(a.dominio)}"` : ""}>
   <a class="s-nota-liga" href="${esc(a.url)}" target="_blank" rel="noopener">
     ${a.imagen ? `<span class="s-foto"><img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async"${centro(a.foto_c)} onerror="this.parentNode.remove()"></span>` : ""}
     <span class="s-texto">
@@ -285,6 +292,7 @@ export async function sitioMedio(req, env, ctx, url, claro) {
     ${icono(d, nombre, true)}
     <div class="s-hero-tx">
       <h1>${esc(nombre)}</h1>
+      ${avisame("medio", d, nombre)}
       <p>${cifra(m.total)} noticias${m.primera ? ` · desde el ${esc(fecha(m.primera, false))}` : ""}${m.ultima ? ` · la más reciente ${esc(hace(m.ultima))}` : ""}</p>
       ${accionesPagina(BASE + "/medios/" + d, nombre + " · sus noticias", "https://" + d)}
     </div>
@@ -378,7 +386,7 @@ export async function sitioReportero(req, env, ctx, url, claro) {
   <section class="s-autor">
     ${avatar(id, rep.nombre, !!rep.foto, true)}
     <div class="s-autor-tx">
-      <h1>${esc(rep.nombre)}</h1>
+      <h1>${esc(rep.nombre)}</h1>${avisame("reportero", id, rep.nombre)}
       <p class="s-autor-donde">Periodista${dondeEscribe.length ? " · " + esc(lista3(dondeEscribe.slice(0, 4))) + (dondeEscribe.length > 4 ? ` y ${dondeEscribe.length - 4} más` : "") : ""}</p>
       ${rep.bio ? `<p class="s-bio">${esc(rep.bio)}</p>` : ""}
       <dl class="s-cifras">${cifras.map(([n, t]) => `<div><dt>${esc(t)}</dt><dd>${n}</dd></div>`).join("")}</dl>
@@ -479,6 +487,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     <p class="s-meta">${icono(a.dominio, nombre)}<b>${esc(nombre)}</b><i>·</i><time datetime="${new Date(cuando).toISOString()}">${esc(fecha(cuando))}</time>${tema ? `<i>·</i><a href="/temas/${tema}">${esc(TEMAS_NOMBRE[tema])}</a>` : ""}</p>
     <h1>${esc(t)}</h1>
     ${firmas ? `<p class="s-pies">${firmas}</p>` : ""}
+    ${avisameVarios([...finos.map((k) => ({ tipo: "fino", clave: k, nombre: TEMAS_FINOS[k][0] })), ...(tema ? [{ tipo: "tema", clave: tema, nombre: TEMAS_NOMBRE[tema] }] : []), { tipo: "medio", clave: a.dominio, nombre }, ...reps.map((r) => ({ tipo: "reportero", clave: r.id, nombre: r.nombre }))])}
     ${foto ? `<figure class="s-foto-grande"><img src="/foto/${esc(a.id)}" alt="${esc(t)}" decoding="async" fetchpriority="high"${centro(a.foto_c)} onerror="this.parentNode.remove()"></figure>` : ""}
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
@@ -557,7 +566,7 @@ export async function sitioTema(req, env, ctx, url, claro) {
   const ctas = await cuentasDeTemas(env);
   const finos = Object.entries(TEMAS_FINOS).filter(([k, v]) => v[1] === tema && conPagina(ctas.get(k))).sort((x, y) => (ctas.get(y[0]).semana - ctas.get(x[0]).semana) || (ctas.get(y[0]).n - ctas.get(x[0]).n));
   const finChips = finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de ${esc(nombre)}">${finos.map(([k, v]) => `<a class="s-chip" href="/temas/${k}">${esc(v[0])} <small>${cifra(ctas.get(k).n)}</small></a>`).join("")}</nav>` : "";
-  const cuerpo = `<section class="s-hero"><h1>${esc(titulo)}</h1><p>${cifra(tot?.n)} noticias de ${esc(titulo.toLowerCase())} de ${cifra(tot?.medios)} medios, de la más nueva a la más vieja. Cada una te lleva a su medio.</p></section>
+  const cuerpo = `<section class="s-hero"><h1>${esc(titulo)}</h1>${avisame("tema", tema, nombre)}<p>${cifra(tot?.n)} noticias de ${esc(titulo.toLowerCase())} de ${cifra(tot?.medios)} medios, de la más nueva a la más vieja. Cada una te lleva a su medio.</p></section>
   <nav class="s-chips" aria-label="Temas">${chips}</nav>${etChips}${finChips}
   <section class="s-bloque" aria-label="Noticias de ${esc(nombre)}">
     <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
@@ -589,7 +598,7 @@ async function sitioTemaFino(req, env, url, claro, slug) {
     <h1>${esc(nombre)}</h1>
     <p>${esc(desc)}</p>
     <p class="s-cuenta">${cifra(total)} noticias${medios?.m ? ` de ${cifra(medios.m)} medios` : ""}${r[0] ? ` · la más reciente ${esc(hace(r[0].publicado))}` : ""}. Se actualiza sola en cuanto llega algo nuevo; cada noticia te lleva a su medio.</p>
-    <div class="s-hero-acc" data-suscribir="tema-fino" data-clave="${esc(slug)}" data-nombre="${esc(nombre)}"></div>
+    ${avisame("fino", slug, nombre)}
   </section>
   ${top.length ? `<section class="s-bloque" aria-labelledby="s-tf-top"><h2 class="s-h2" id="s-tf-top">Lo más importante de las últimas dos semanas</h2><div class="s-lista">${top.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
   <section class="s-bloque" aria-labelledby="s-tf-rec"><h2 class="s-h2" id="s-tf-rec">${antes ? "Más antiguas" : "Lo más reciente"}</h2>
@@ -604,6 +613,13 @@ async function sitioTemaFino(req, env, url, claro, slug) {
   const indexar = !antes && (c ? conPagina(c) : r.filter((a) => a.imp).length >= MINIMO_INDEXAR);
   return new Response(pagina({ titulo: `${nombre}: últimas noticias en español · Noticias CapitalTorreon`, descripcion: desc, canonica: BASE + "/temas/" + slug, robots: indexar ? INDEXAR : NO_INDEXAR,
     migas: [[TEMAS_NOMBRE[padre], BASE + "/temas/" + padre], [nombre, BASE + "/temas/" + slug]], claro, cuerpo, ld }), { headers: cabeceras() });
+}
+
+// RLR · /notificaciones: todo lo que sigue cada quien (lo arma /avisame.js con su equipo o su cuenta)
+export function sitioNotificaciones(claro) {
+  const cuerpo = `<section class="s-hero"><h1>Notificaciones</h1><p>Todo lo que sigues, en un solo lugar. Cada cosa con su propio ritmo: al instante, una vez al día, a la semana o al mes. Apágala, cámbiale el ritmo o quítala cuando quieras.</p></section>
+  <div id="notificaciones" class="nt" aria-live="polite"><p class="s-cuenta">Cargando lo que sigues…</p></div>`;
+  return new Response(pagina({ titulo: "Notificaciones · Noticias CapitalTorreon", descripcion: "Todo lo que sigues y cada cuándo quieres enterarte.", canonica: BASE + "/notificaciones", robots: "noindex,nofollow", migas: [["Notificaciones", BASE + "/notificaciones"]], claro, cuerpo }), { headers: { ...cabeceras(), "cache-control": "no-store" } });
 }
 
 // RLR · /buscar?q=: la misma búsqueda de la lupa, como página (para quien llega sin JavaScript o desde el buscador de
@@ -1028,6 +1044,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     <header class="p-cab">
       <p class="s-meta"><span>${esc(p.revista || "")}</span>${p.fecha ? `<i>·</i><time datetime="${esc(p.fecha)}">${esc(fechaDia(p.fecha))}</time>` : ""}${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}<i>·</i><span>${d.minutos || 5} min de lectura</span></p>
       <h1>${esc(p.titulo || p.titulo_orig)}</h1>
+      ${avisameVarios([...firmantes.slice(0, 3).map((a) => ({ tipo: "autor", clave: a.slug, nombre: a.nombre })), ...lug.filter((l) => LUGAR.has(lugarSlug(l))).slice(0, 2).map((l) => ({ tipo: "lugar", clave: lugarSlug(l), nombre: l })), ...temas.filter((t) => TEMAS_PAPERS[t]).slice(0, 2).map((t) => ({ tipo: "ptema", clave: t, nombre: TEMAS_PAPERS[t] }))])}
       <p class="p-orig" lang="en">${esc(p.titulo_orig)}</p>
       ${firmas ? `<p class="p-firmas">${firmas}</p>` : ""}
       ${lug.length ? `<p class="p-lugares">${chipsLugares(lug)}${p.otros ? `<small>y ${cifra(p.otros)} ${p.otros === 1 ? "institución más" : "instituciones más"}</small>` : ""}</p>` : ""}
@@ -1116,6 +1133,7 @@ export async function lugaresPapers(req, env, url, claro) {
   <section class="p-inst">
     ${logoLugar(s, l.completo)}
     <h1>${esc(titulo)}</h1>
+    ${avisame("lugar", s, l.nombre)}
     <p class="p-inst-nombre">${esc(l.completo)}${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ""}</p>
     <dl class="s-cifras p-inst-cifras"><div><dt>${nTodos === 1 ? "explicado en español" : "explicados en español"}</dt><dd>${cifra(nTodos)}</dd></div>${enTop.length ? `<div><dt>en el top 100 del día</dt><dd>${cifra(enTop.length)}</dd></div>` : ""}<div><dt>en el archivo</dt><dd>${cifra(n?.n || 0)}</dd></div></dl>
     <p class="p-inst-tx">Su investigación explicada en español, del paper más reciente al más antiguo, cada uno con su cita y la liga al original.${mx ? " Cada paper nuevo que publica aparece aquí." : ""}</p>
@@ -1199,6 +1217,7 @@ export async function autoresPapers(req, env, url, claro) {
   <section class="p-inst p-autor-cab">
     ${avatar(s, nombre, false, true)}
     <h1>${esc(titulo)}</h1>
+    ${avisame("autor", s, nombre)}
     ${susLugares.length ? `<p class="p-inst-nombre">En sus papers firman también ${susLugares.slice(0, 3).map((l) => LUGAR.has(lugarSlug(l)) ? `<a href="/papers/lugares/${lugarSlug(l)}">${esc(LUGAR.get(lugarSlug(l)).completo || l)}</a>` : esc(l)).join(", ")}</p>` : ""}
     <dl class="s-cifras p-inst-cifras"><div><dt>${n === 1 ? "paper explicado aquí" : "papers explicados aquí"}</dt><dd>${cifra(n)}</dd></div>${enTop ? `<div><dt>en el top 100 del día</dt><dd>${cifra(enTop)}</dd></div>` : ""}${primero ? `<div><dt>como primer autor</dt><dd>${cifra(primero)}</dd></div>` : ""}<div><dt>${coautores.length === 1 ? "coautor" : "coautores"}</dt><dd>${cifra(coautores.length)}</dd></div></dl>
     <p class="p-inst-tx">Sus papers que han pasado nuestro filtro, explicados en español, con la cita y la liga al original.</p>
@@ -1264,7 +1283,7 @@ export async function temasPapers(req, env, url, claro) {
   if (!TEMAS_PAPERS[s]) return null;
   const ps = await db.prepare(`SELECT p.* FROM papers_tema t JOIN papers p ON p.id = t.id WHERE t.tema = ? AND p.${LISTOS} AND p.dia <= ? ORDER BY p.dia DESC, p.canal = 'top' DESC, p.puntos DESC LIMIT 150`).bind(s, tope).all().then((x) => x.results).catch(() => []);
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/papers">Papers</a><i>›</i><a href="/papers/temas">Temas</a><i>›</i><span>${esc(TEMAS_PAPERS[s])}</span></nav>
-  <section class="s-hero"><h1>${esc(TEMAS_PAPERS[s])}</h1><p>${cifra(ps.length)} ${ps.length === 1 ? "paper reinterpretado" : "papers reinterpretados"}, de lo más nuevo a lo más viejo.</p></section>
+  <section class="s-hero"><h1>${esc(TEMAS_PAPERS[s])}</h1>${avisame("ptema", s, TEMAS_PAPERS[s])}<p>${cifra(ps.length)} ${ps.length === 1 ? "paper reinterpretado" : "papers reinterpretados"}, de lo más nuevo a lo más viejo.</p></section>
   ${ps.length ? `<ol class="p-filas">${ps.map(filaPaper).join("")}</ol>` : `<p class="s-cuenta">Todavía no hay papers de este tema.</p>`}`;
   return new Response(pagina({ titulo: `${TEMAS_PAPERS[s]} · Papers en español`, descripcion: `Los papers más importantes de ${TEMAS_PAPERS[s].toLowerCase()}, reinterpretados en español.`, canonica: BASE + "/papers/temas/" + s, migas: [["Papers", BASE + "/papers"], ["Temas", BASE + "/papers/temas"], [TEMAS_PAPERS[s], BASE + "/papers/temas/" + s]], claro, cuerpo, modo: "papers" }), { headers: cabeceras() });
 }

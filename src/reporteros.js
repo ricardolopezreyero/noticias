@@ -119,6 +119,9 @@ export function firmaDe(html, base, medio) {
 export async function guardarFirma(env, art, firma) {
   const db = env.DB, ahora = Date.now(), o = [];
   o.push(db.prepare("UPDATE articulos SET escrito = COALESCE(?, escrito), modificado = COALESCE(?, modificado), autor_rev = 1 WHERE id = ?").bind(firma.escrito, firma.modificado, art.id));
+  // Si la página dice que se escribió días antes de que llegara (pasa con lo que se encuentra buscando), manda su fecha real:
+  // así no se cuela como reciente en el feed, en «lo más importante» ni en los avisos
+  if (firma.escrito) o.push(db.prepare("UPDATE articulos SET publicado = ? WHERE id = ? AND publicado > ? + 3 * 86400000").bind(firma.escrito, art.id, firma.escrito));
   firma.autores.forEach((a, i) => {
     o.push(db.prepare(`INSERT INTO reporteros (id, nombre, foto, bio, perfil, x, linkedin, correo, redes, creado, cambiado) VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, '[]'), ?, ?)
       ON CONFLICT (id) DO UPDATE SET foto = COALESCE(reporteros.foto, excluded.foto), bio = COALESCE(reporteros.bio, excluded.bio), perfil = COALESCE(reporteros.perfil, excluded.perfil),

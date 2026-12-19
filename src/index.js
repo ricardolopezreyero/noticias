@@ -15,7 +15,7 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, sitioIndependientes, sitioBuscar, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers, autoresPapers } from "./sitios.js";
+import { directorio, sitioMedio, sitioIndependientes, sitioBuscar, sitioNotificaciones, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers, autoresPapers } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
@@ -25,6 +25,7 @@ import { avisarBuscadores } from "./buscadores.js";
 import { mapaPaises, paisDe, paisesPendientes, paisesFuera, guardarPaisesFuera, paisesConNoticias } from "./paises.js";
 import { cuentasTemas } from "./temas-finos.js";
 import { buscar, clicBuscar } from "./buscar.js";
+import { suscripcionesDe, estadoDe, cambiarSuscripcion, marcarVisto, todoVisto, enviarSuscripciones, FRECUENCIAS } from "./suscripciones.js";
 import { evaluarCandidatos, leerIndependientes } from "./independientes.js";
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
@@ -492,6 +493,12 @@ async function api(req, env, ctx, url) {
     return json({ fichas });
   }
 
+  // RLR · notificaciones: lo que sigue cada quien y cada cuándo quiere enterarse
+  if (ruta === "suscripciones" && metodo === "GET") return json({ lista: await suscripcionesDe(env, quien.id), frecuencias: FRECUENCIAS, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", equipos: quien.id ? (await db.prepare("SELECT COUNT(*) AS n FROM dispositivos WHERE quien = ?").bind(quien.id).first())?.n || 0 : 0 });
+  if (ruta === "suscripciones/estado" && metodo === "GET") return json({ estado: await estadoDe(env, quien.id, url.searchParams.get("tipo"), url.searchParams.get("clave")) });
+  if (ruta === "suscripciones" && metodo === "POST") return json(await cambiarSuscripcion(env, quien.id, cuerpo));
+  if (ruta === "suscripciones/visto" && metodo === "POST") return json(await marcarVisto(env, quien.id, cuerpo));
+  if (ruta === "suscripciones/todo-visto" && metodo === "POST") return json(await todoVisto(env, quien.id));
   // RLR · el buscador predictivo (la lupa): noticias o papers, mientras teclea
   if (ruta === "buscar" && metodo === "GET") return json(await buscar(env, ctx, quien, url));
   if (ruta === "buscar/clic" && metodo === "POST") return json(await clicBuscar(env, quien, cuerpo));
@@ -589,7 +596,8 @@ async function api(req, env, ctx, url) {
         db.prepare("DELETE FROM dispositivos WHERE quien = ? AND punto NOT IN (SELECT punto FROM dispositivos WHERE quien = ? ORDER BY usado DESC, creado DESC LIMIT 8)").bind(quien.id, quien.id),
       ]);
     }
-    await guardarAvisos(env, quien.id, cuerpo);
+    // Desde «Avísame» solo se da de alta el equipo: no lo inscribe a los dos resúmenes diarios
+    if (!cuerpo.soloEquipo) await guardarAvisos(env, quien.id, cuerpo);
     return json({ avisos: await avisosDe(env, quien.id) });
   }
 
@@ -842,6 +850,7 @@ export default {
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       if (url.pathname === "/buscar") return await sitioBuscar(req, env, ctx, url, esClaro(req));
+      if (url.pathname === "/notificaciones") return sitioNotificaciones(esClaro(req));
       if (url.pathname === "/temas" || url.pathname === "/temas/") return await directorioTemas(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/temas/")) return (await sitioTema(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       // RLR · los reporteros: /reporteros (todos) y /reporteros/<nombre> (todo lo que ha escrito, en todos los medios)
@@ -887,7 +896,8 @@ export default {
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
       if (m % 30 === 10) tareas.push(avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
-      tareas.push(cuentasTemas(env).catch((e) => console.warn("temas finos", e?.message || e)));   // las cuentas de los temas finos, 30 por vuelta
+      tareas.push(cuentasTemas(env).catch((e) => console.warn("temas finos", e?.message || e)));
+      tareas.push(enviarSuscripciones(env, llaves, evento.scheduledTime).catch((e) => console.warn("suscripciones", e?.message || e)));   // «Avísame» de cada página   // las cuentas de los temas finos, 30 por vuelta
       tareas.push(edicionesDelDia(env, ctx));
       // Lo pesado que puede esperar solo corre cuando DeepSeek cobra la mitad (fuera de sus horas pico)
       if (!horaCara(d)) {
