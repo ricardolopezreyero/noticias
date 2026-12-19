@@ -21,7 +21,7 @@ export async function mediosDe(env, quien) {
 const sirve = (xml) => !!xml && /<(rss|feed|rdf:RDF)\b/i.test(xml.slice(0, 2000)) && leerFeed(xml, { n: "", t: "", i: "es" }).length > 0;
 
 // RLR · de una página de inicio a su feed: lo que la página anuncia y, si no, las direcciones de costumbre
-async function feedDe(dominio) {
+export async function feedDe(dominio) {
   const base = "https://" + dominio + "/";
   const html = await bajar(base, 8000, 600_000);
   const nombre = (html.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{2,60})["']/i) || html.match(/<title[^>]*>([^<|·–—-]{2,60})/i) || [])[1]?.trim() || "";

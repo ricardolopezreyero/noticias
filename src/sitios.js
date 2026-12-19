@@ -101,7 +101,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=28">
-<link rel="stylesheet" href="/medios.css?v=18">
+<link rel="stylesheet" href="/medios.css?v=19">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -180,6 +180,7 @@ export async function directorio(req, env, url, claro) {
   const cuerpo = `<section class="s-hero">
     <h1>Medios</h1>
     <p>${cifra(total?.n)} noticias de ${cifra(medios.length)} medios, juntas en un solo lugar. Cada noticia te lleva a su medio.</p>
+    <div class="s-chips"><a class="s-chip" href="/medios/independientes">Independientes <small>medios chicos y periodistas por su cuenta</small></a></div>
     <form class="s-busca" action="/medios" method="get" role="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input type="search" name="q" value="${esc(q)}" placeholder="Buscar en todas las noticias" aria-label="Buscar en todas las noticias" autocomplete="off">
@@ -195,6 +196,36 @@ export async function directorio(req, env, url, claro) {
 }
 
 const cabeceras = () => ({ "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=120", vary: "cookie" });
+
+// RLR · /medios/independientes: los medios chicos y los periodistas por su cuenta que hacen bien las cosas. Entran solo si
+// pasan la misma vara que el resto (40 % o más de lo que publican con calidad de 6 para arriba); la lista vive en la base
+// (medios_candidatos con aceptado = 1) y crece sola.
+const PAISES = { MX: "México", US: "Estados Unidos", ES: "España", AR: "Argentina", CO: "Colombia", CL: "Chile", PE: "Perú", BR: "Brasil", VE: "Venezuela", GT: "Guatemala", SV: "El Salvador", HN: "Honduras", NI: "Nicaragua", CR: "Costa Rica", PA: "Panamá", CU: "Cuba", DO: "República Dominicana", PR: "Puerto Rico", EC: "Ecuador", BO: "Bolivia", PY: "Paraguay", UY: "Uruguay", GB: "Reino Unido", UK: "Reino Unido", FR: "Francia", DE: "Alemania", IT: "Italia", PT: "Portugal", NL: "Países Bajos", BE: "Bélgica", CH: "Suiza", AT: "Austria", IE: "Irlanda", PL: "Polonia", UA: "Ucrania", SE: "Suecia", NO: "Noruega", DK: "Dinamarca", FI: "Finlandia", CA: "Canadá", IN: "India", JP: "Japón", AU: "Australia", EU: "Europa", LATAM: "Latinoamérica" };
+export async function sitioIndependientes(req, env, url, claro) {
+  const db = env.DB;
+  const ms = (await db.prepare("SELECT dominio, nombre, home, pais, tipo, porque, prom, n6, n7 FROM medios_candidatos WHERE aceptado = 1 ORDER BY n7 DESC, prom DESC").all().catch(() => ({ results: [] }))).results;
+  const nombres = ms.map((m) => m.nombre);
+  const [notas, suyos] = nombres.length ? await Promise.all([
+    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.fuente IN (${nombres.map(() => "?").join(",")}) AND a.titulo IS NOT NULL AND a.calidad >= 6 ORDER BY a.publicado DESC LIMIT 40`).bind(...nombres).all().then((x) => x.results).catch(() => []),
+    db.prepare(`SELECT fuente, dominio, COUNT(*) AS n FROM articulos WHERE fuente IN (${nombres.map(() => "?").join(",")}) AND titulo IS NOT NULL GROUP BY fuente, dominio`).bind(...nombres).all().then((x) => x.results).catch(() => []),
+  ]) : [[], []];
+  const dom = new Map(suyos.sort((a, b) => a.n - b.n).map((x) => [x.fuente, x]));
+  const ficha = (m) => {
+    const d = dom.get(m.nombre), liga = d ? "/medios/" + d.dominio : m.home || "https://" + m.dominio, fuera = !d;
+    return `<li><a href="${esc(liga)}"${fuera ? ' target="_blank" rel="noopener"' : ""}>${icono(d?.dominio || m.dominio, m.nombre)}<span class="s-mtx"><b>${esc(m.nombre)}</b><small>${esc([PAISES[m.pais] || m.pais, m.porque].filter(Boolean).join(" · "))}</small></span><span class="s-mnum"><b>${String(m.prom ?? "").replace(".", ".")}</b><small>de 10</small></span></a></li>`;
+  };
+  const ind = ms.filter((m) => m.tipo === "independiente"), med = ms.filter((m) => m.tipo !== "independiente");
+  const bloque = (id, titulo, txt, l) => l.length ? `<section class="s-bloque" aria-labelledby="${id}"><h2 class="s-h2" id="${id}">${titulo}</h2><p class="s-nota-ind">${txt}</p><ul class="s-medios s-ind">${l.map(ficha).join("")}</ul></section>` : "";
+  const cuerpo = `<section class="s-hero">
+    <h1>Independientes</h1>
+    <p>Medios chicos y periodistas por su cuenta que hacen bien las cosas: reportean, citan sus fuentes y escriben claro. No importa su tamaño; entran porque pasan la misma vara que cualquier otro medio de la casa. El número es su calidad promedio en lo que publicaron hace poco.</p>
+  </section>
+  ${bloque("s-ind1", "Periodistas y autores independientes", "Una persona o un equipo muy chico, con su propio blog o boletín.", ind)}
+  ${bloque("s-ind2", "Medios chicos que hacen bien las cosas", "Redacciones independientes, locales o especializadas.", med)}
+  ${notas.length ? `<section class="s-bloque" aria-labelledby="s-ind3"><h2 class="s-h2" id="s-ind3">Lo mejor que han publicado</h2><div class="s-lista">${notas.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
+  <a class="boton s-mas" href="/medios">Todos los medios</a>`;
+  return new Response(pagina({ titulo: "Independientes: medios chicos y periodistas que hacen bien las cosas · Noticias CapitalTorreon", descripcion: `${cifra(ms.length)} medios chicos y periodistas independientes de México, Latinoamérica, Estados Unidos y Europa, escogidos por la calidad de lo que publican.`, canonica: BASE + "/medios/independientes", robots: ms.length >= 5 ? INDEXAR : NO_INDEXAR, migas: [["Medios", BASE + "/medios"], ["Independientes", BASE + "/medios/independientes"]], claro, cuerpo }), { headers: cabeceras() });
+}
 
 // RLR · /medios/<dominio>: todas sus noticias (40 por página), sus temas y un buscador solo dentro de ese medio
 export async function sitioMedio(req, env, ctx, url, claro) {
@@ -518,7 +549,7 @@ export async function mapaDelSitio(env, url) {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-medios.xml") {
     const r = await db.prepare("SELECT dominio, ultima FROM medios WHERE total >= 3 ORDER BY total DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);

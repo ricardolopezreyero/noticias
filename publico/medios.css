@@ -417,3 +417,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-firmas a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 .p-firmas a:hover{text-decoration-color:var(--ac)}
 .p-inst-nombre a{color:inherit;text-underline-offset:3px}
+/* RLR · Independientes */
+.s-nota-ind{margin:-4px 0 12px;color:var(--su);font-size:14px}
+.s-ind{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.s-ind .s-mtx small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

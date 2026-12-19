@@ -15,13 +15,14 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers, autoresPapers } from "./sitios.js";
+import { directorio, sitioMedio, sitioIndependientes, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers, autoresPapers } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
 import { capitalAlDia } from "./capital.js";
 import { papersAlDia } from "./papers.js";
 import { avisarBuscadores } from "./buscadores.js";
+import { evaluarCandidatos, leerIndependientes } from "./independientes.js";
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
@@ -819,6 +820,7 @@ export default {
       if (url.pathname.startsWith("/medio/")) return await iconoMedio(req, env, ctx, url);
       // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores
       if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));
+      if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
@@ -873,6 +875,7 @@ export default {
         tareas.push(etiquetarPendientes(env));
         tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
         tareas.push(papersAlDia(env));   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
+        tareas.push(evaluarCandidatos(env).then(() => leerIndependientes(env)));   // medios e independientes por descubrir: feed, notas y su calidad
         tareas.push(alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100
       }
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
