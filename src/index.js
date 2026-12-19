@@ -12,6 +12,8 @@ import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe, DE_CASA } f
 import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
 import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor, espejoMonitor } from "./monitor.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
@@ -41,6 +43,14 @@ import { saldoDe, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIV
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
+
+// RLR · Espejo: el Data Room muestra el monitor de Noticias tal cual, en vivo y sin copia (enlace interno, sin URL pública)
+export class Espejo extends WorkerEntrypoint {
+  async monitor(nombre) {
+    if (nombre !== "noticias") return null;
+    return espejoMonitor(await fotoDe(this.env, this.ctx));
+  }
+}
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const DIA = 864e5, HORA = 36e5;
@@ -828,8 +838,13 @@ export default {
     try {
       // Prensa SuperLeads: los temas de educación que más publican los medios (src/angulos.js). Público, solo lectura.
       if (url.pathname === "/api/angulos" && req.method === "GET") return await angulos(env, url);
+      // RLR · el monitor público: la página avisa que se vio (solo cuentas por día) y /monitor enseña todos los números
+      if (url.pathname === "/api/pulso" && req.method === "POST") { await contarPulso(env, req, await req.json().catch(() => ({}))).catch((e) => console.warn("pulso", e?.message || e)); return new Response(null, { status: 204, headers: { "cache-control": "no-store" } }); }
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(medios|noticia|temas|reporteros|capital|papers)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
+      // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
+      if (req.method === "GET" && (url.pathname === "/" || /^\/(medios|noticia|temas|reporteros|capital|papers|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/papers\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
+      if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx), req), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
       // RLR · el código QR de una noticia (para la imagen que se comparte): lleva a su página, con el código de quien invita
@@ -896,6 +911,8 @@ export default {
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
       if (m % 30 === 10) tareas.push(avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
+      if (m % 10 === 5 && m !== 25) tareas.push(armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));   // los números del monitor público
+      if (m === 25) tareas.push(historiasAlDia(env).then(() => armarFoto(env)).catch((e) => console.warn("historias", e?.message || e)));   // las historias que más medios contaron
       tareas.push(cuentasTemas(env).catch((e) => console.warn("temas finos", e?.message || e)));
       tareas.push(enviarSuscripciones(env, llaves, evento.scheduledTime).catch((e) => console.warn("suscripciones", e?.message || e)));   // «Avísame» de cada página   // las cuentas de los temas finos, 30 por vuelta
       tareas.push(edicionesDelDia(env, ctx));

@@ -11,6 +11,7 @@ import { SECTOR_SLUG } from "./capital.js";
 import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, autorSlug, TEMAS_PAPERS, AREAS, diaMx, horaMx, HORA_EDICION, AUDIO_PAPERS, llaveImagen, llaveVoz } from "./papers.js";
 import { mapaYa, paisDe, bandera, NOMBRE_PAIS } from "./paises.js";
 import { buscar } from "./buscar.js";
+import { PULSO_JS } from "./pulso.js";
 import { TEMAS_FINOS, consultaTema, temasDeTexto, cuentasDeTemas, conPagina, MINIMO_INDEXAR } from "./temas-finos.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
@@ -125,7 +126,8 @@ ${ld ? jsonLd(ld) : ""}
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio.</span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a></span></footer>
+<script>${PULSO_JS}</script>
 <script>/* RLR · quien llega por la liga de alguien: se anota su código para cuando abra sus noticias */try{var c=(new URLSearchParams(location.search).get("ref")||"").toUpperCase();if(/^[A-Z0-9]{5,12}$/.test(c)&&!localStorage.getItem("noticias_ref")&&!localStorage.getItem("noticias_yo"))localStorage.setItem("noticias_ref",JSON.stringify({c:c,t:Date.now()}))}catch(e){}</script>
 </body>
 </html>`;
@@ -437,8 +439,8 @@ var u=new URLSearchParams();if(t)u.set('tema',t);if(m)u.set('medio',m);history.r
 function cambia(fn){var fuera=A.filter(function(a){return !a.hidden});fn();var van=fuera.filter(function(a){return !ve(a)});if(!van.length||quieto)return pinta(true);van.forEach(function(a){a.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.96)'}],{duration:160,easing:'ease-in',fill:'forwards'})});setTimeout(function(){van.forEach(function(a){a.getAnimations().forEach(function(x){x.cancel()})});pinta(true)},150)}
 T.forEach(function(b){b.onclick=function(){cambia(function(){t=t===b.dataset.tema?'':b.dataset.tema})}});M.forEach(function(b){b.onclick=function(){cambia(function(){m=m===b.dataset.medio?'':b.dataset.medio})}});todos.onclick=function(){cambia(function(){t='';m=''})};
 var aviso=d.querySelector('.s-aviso'),at;function avisa(x){aviso.textContent=x;aviso.hidden=false;clearTimeout(at);at=setTimeout(function(){aviso.hidden=true},2200)}
-function copia(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){avisa('Liga copiada')},function(){prompt('Copia la liga:',u)})}
-function comparte(u,x){if(navigator.share)navigator.share({title:x,url:u}).catch(function(){});else copia(u)}
+function copia(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){avisa('Liga copiada');window.__pulso&&window.__pulso('c','mando')},function(){prompt('Copia la liga:',u)})}
+function comparte(u,x){if(navigator.share)navigator.share({title:x,url:u}).then(function(){window.__pulso&&window.__pulso('c','mando')}).catch(function(){});else copia(u)}
 d.addEventListener('click',function(e){var b=e.target.closest('.s-comp,.s-comp-autor,.s-copiar');if(!b)return;e.preventDefault();if(b.classList.contains('s-copiar'))copia(b.dataset.u);else comparte(b.dataset.u,b.dataset.t)});
 pinta(false)})();`;
 
@@ -661,7 +663,7 @@ export async function mapaDelSitio(env, url) {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-temas.xml") {   // los temas finos que ya tienen suficientes noticias con página propia
     const ctas = await cuentasDeTemas(env);
@@ -883,8 +885,8 @@ export const accionesPagina = (u, t, sitio) => `<div class="s-acciones"><button 
 // El título de una sección con sus dos botoncitos: compartir y copiar la liga directa a esa sección
 export const tituloSeccion = (id, texto, base, t) => `<h2 class="s-h2 s-h2-acc" id="${id}"><a class="s-ancla" href="#${id}">${texto}</a><span class="s-h2-bot"><button type="button" class="icono s-comp" data-u="${esc(base)}#${id}" data-t="${esc(t)}" title="Compartir esta sección" aria-label="Compartir esta sección">${SVG_COMP}</button><button type="button" class="icono s-copiar" data-u="${esc(base)}#${id}" title="Copiar la liga de esta sección" aria-label="Copiar la liga de esta sección">${SVG_LIGA}</button></span></h2>`;
 export const ACCIONES_JS = `(function(){var d=document,aviso=d.querySelector('.s-aviso'),at;function avisa(x){if(!aviso)return;aviso.textContent=x;aviso.hidden=false;clearTimeout(at);at=setTimeout(function(){aviso.hidden=true},2200)}
-function copia(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){avisa('Liga copiada')},function(){prompt('Copia la liga:',u)})}
-function comparte(u,x){if(navigator.share)navigator.share({title:x,url:u}).catch(function(){});else copia(u)}
+function copia(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){avisa('Liga copiada');window.__pulso&&window.__pulso('c','mando')},function(){prompt('Copia la liga:',u)})}
+function comparte(u,x){if(navigator.share)navigator.share({title:x,url:u}).then(function(){window.__pulso&&window.__pulso('c','mando')}).catch(function(){});else copia(u)}
 d.addEventListener('click',function(e){var b=e.target.closest('.s-comp,.s-comp-autor,.s-copiar');if(!b||b.closest('.s-filtros-js'))return;e.preventDefault();if(b.classList.contains('s-copiar'))copia(b.dataset.u);else comparte(b.dataset.u,b.dataset.t)})})();`;
 const logoLugar = (slug, nombre, chico) => `<span class="p-logo${chico ? " chico" : ""}"><img src="/papers/logo/${esc(slug)}.webp" alt="Logotipo de ${esc(nombre)}"${chico ? ' loading="lazy"' : ""} decoding="async" onerror="this.parentNode.classList.add('sin');this.remove()"></span>`;
 // «la UNAM», «el IPN», «Harvard»: para decir «Papers de la UNAM»
