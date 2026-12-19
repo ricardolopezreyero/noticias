@@ -810,3 +810,10 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 .modo a.on{background:var(--tx);color:var(--bg)}
 .modo a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 @media (max-width:699px){.modo{margin-left:4px}.modo a{height:32px;padding:0 12px;font-size:13px}.barra .marca b,.s-cabeza .s-marca b{display:none}}
+/* RLR · banderas y países */
+.band{margin-right:5px;font-size:13px;line-height:1;vertical-align:-1px}
+.pa-lista{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 18px}
+.pa-lista .pa{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--borde);background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.pa-lista .pa small{opacity:.55;font-size:12px}
+.pa-lista .pa.fuera{opacity:.4;text-decoration:line-through}
+.pa-lista .pa .pa-b{font-size:16px}

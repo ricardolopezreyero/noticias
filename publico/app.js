@@ -175,7 +175,10 @@
   function fuenteDe(f, cont) {
     cont.textContent = "";
     const t = crea("time", "", hace(f.p)); t.dateTime = new Date(f.p).toISOString();
-    cont.append(medioDe(f), t);
+    const m = medioDe(f);
+    // La bandera: el país donde se escribió (el del medio)
+    if (f.pm && /^[A-Z]{2}$/.test(f.pm)) { const b = crea("span", "band", String.fromCodePoint(...[...f.pm].map((c) => 0x1f1a5 + c.charCodeAt(0)))); b.title = "Escrita en " + ((E.yo && E.yo.paises && E.yo.paises[f.pm]) || f.pm); m.prepend(b); }
+    cont.append(m, t);
   }
   function metaDe(f, cont) {
     cont.textContent = "";
@@ -1374,7 +1377,7 @@
   });
 
   function abrirAjustes(p) {
-    texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio); pintarLugar();
+    texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio); pintarLugar(); pintarPaises();
     panel(p || ajustes.panel || "gustos");
     if (!hoja.open) hoja.showModal();
     if (matchMedia("(min-width:700px)").matches) { if ((p || ajustes.panel) === "personas") $("#p-nombre").focus(); else if (!p || p === "gustos") texto.focus(); }
@@ -1390,6 +1393,27 @@
   });
   function ideasEn(caja, campo) { caja.replaceChildren(...IDEAS.map((t) => { const b = crea("button", "", t); b.type = "button"; b.onclick = () => { const v = campo.value.trim(); campo.value = v ? v.replace(/[.,;\s]+$/, "") + ", " + t.toLowerCase() : t; b.remove(); }; return b; })); }
   ideasEn($("#g-ideas"), texto);
+  // RLR · países de su feed: cada uno con su bandera y cuántas noticias trae; tocarlo lo quita (o lo vuelve a poner)
+  let paisesFuera = null;
+  async function pintarPaises() {
+    const caja = $("[data-paises]"); if (!caja) return;
+    try {
+      const r = await api("paises"); paisesFuera = new Set(r.fuera || []);
+      caja.replaceChildren(...r.paises.map((p) => {
+        const b = crea("button", "pa" + (paisesFuera.has(p.cc) ? " fuera" : "")); b.type = "button";
+        b.append(crea("span", "pa-b", p.b), crea("span", "", p.nombre), crea("small", "", cifra(p.n)));
+        b.setAttribute("aria-pressed", paisesFuera.has(p.cc) ? "false" : "true");
+        b.title = paisesFuera.has(p.cc) ? "Volver a ver noticias de " + p.nombre : "Quitar las noticias de " + p.nombre;
+        b.onclick = async () => {
+          const quita = !paisesFuera.has(p.cc); quita ? paisesFuera.add(p.cc) : paisesFuera.delete(p.cc);
+          b.classList.toggle("fuera", quita); b.setAttribute("aria-pressed", quita ? "false" : "true");
+          USO.ev("paises", quita ? "quitó" : "puso", p.cc);
+          try { await api("paises", { fuera: [...paisesFuera] }); capaCambio = true; } catch { aviso("No se pudo guardar. Intenta otra vez."); }
+        };
+        return b;
+      }));
+    } catch { caja.replaceChildren(crea("p", "a-nota", "No se pudieron cargar los países.")); }
+  }
   async function guardarGustos(valor) {
     USO.ev("gustos", valor ? "cambió" : "borró", null, (valor || "").length);
     const b = $("#g-guardar"), rotulo = b.textContent; b.disabled = true; b.textContent = "Guardando…";

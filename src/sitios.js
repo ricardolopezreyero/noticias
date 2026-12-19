@@ -9,6 +9,7 @@ import { COLOR_TEMA } from "./tarjeta.js";
 import { ETIQUETAS } from "./etiquetas.js";
 import { SECTOR_SLUG } from "./capital.js";
 import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, autorSlug, TEMAS_PAPERS, AREAS, diaMx, horaMx, HORA_EDICION, AUDIO_PAPERS, llaveImagen, llaveVoz } from "./papers.js";
+import { mapaYa, paisDe, bandera, NOMBRE_PAIS } from "./paises.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -100,7 +101,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=28">
+<link rel="stylesheet" href="/app.css?v=29">
 <link rel="stylesheet" href="/medios.css?v=19">
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
@@ -146,7 +147,7 @@ function noticia(a, conMedio, sinFirma, filtrable) {
   <a class="s-nota-liga" href="${esc(a.url)}" target="_blank" rel="noopener">
     ${a.imagen ? `<span class="s-foto"><img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async"${centro(a.foto_c)} onerror="this.parentNode.remove()"></span>` : ""}
     <span class="s-texto">
-      <span class="s-meta">${conMedio ? `<b>${esc(nombre)}</b><i>·</i>` : ""}<time datetime="${new Date(cuando).toISOString()}" title="${a.escrito ? "Escrita el " + esc(fecha(a.escrito)) + " · " : ""}Llegó a Noticias el ${esc(fecha(a.creado))}">${esc(fecha(cuando))}</time>${tema ? `<i>·</i><span>${esc(tema)}</span>` : ""}${seccion ? `<i>·</i><span>${esc(seccion)}</span>` : ""}</span>
+      <span class="s-meta">${(() => { const pm = paisDe(mapaYa(), a.dominio); return pm ? `<span class="s-band" title="Escrita en ${esc(NOMBRE_PAIS[pm] || pm)}">${bandera(pm)}</span>` : ""; })()}${conMedio ? `<b>${esc(nombre)}</b><i>·</i>` : ""}<time datetime="${new Date(cuando).toISOString()}" title="${a.escrito ? "Escrita el " + esc(fecha(a.escrito)) + " · " : ""}Llegó a Noticias el ${esc(fecha(a.creado))}">${esc(fecha(cuando))}</time>${tema ? `<i>·</i><span>${esc(tema)}</span>` : ""}${seccion ? `<i>·</i><span>${esc(seccion)}</span>` : ""}</span>
       <h2>${esc(t)}</h2>
       ${r ? `<p>${esc(r)}</p>` : ""}
     </span>

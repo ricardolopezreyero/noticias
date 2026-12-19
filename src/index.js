@@ -22,6 +22,7 @@ import { angulos } from "./angulos.js";
 import { capitalAlDia } from "./capital.js";
 import { papersAlDia } from "./papers.js";
 import { avisarBuscadores } from "./buscadores.js";
+import { mapaPaises, paisDe, paisesPendientes, paisesFuera, guardarPaisesFuera, paisesConNoticias } from "./paises.js";
 import { evaluarCandidatos, leerIndependientes } from "./independientes.js";
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
@@ -102,8 +103,11 @@ async function armarFeed(env, quien, propio, perfil, o) {
   const [modelo, quitadas, suyos, lugar] = o.guardadas || !quien.id ? [null, [], [], null]
     : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio)), lugarDe(env, quien.id)]);
   const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
+  // RLR · los países que quitó de su feed (el país del medio, donde se escribió la noticia)
+  const [fuera, mp] = await Promise.all([quien.id && !o.guardadas ? paisesFuera(env, quien.id) : [], mapaPaises(env)]);
+  const sinPais = new Set(fuera);
 
-  const filas = r.results.filter((x) => (!quitadas.length || !quitadas.some((k) => parecidas(clavesDe(x.titulo), k))) && !(veto && veto(x.titulo, x.resumen, x.fuente, x.dominio))).map((x) => {
+  const filas = r.results.filter((x) => (!sinPais.size || !sinPais.has(paisDe(mp, x.dominio))) && (!quitadas.length || !quitadas.some((k) => parecidas(clavesDe(x.titulo), k))) && !(veto && veto(x.titulo, x.resumen, x.fuente, x.dominio))).map((x) => {
     const suya = propio || x.pp == null, interes = suya ? x.iu : x.ip;
     const gusto = gustoDe(suya ? x.pu : x.pp, suya ? x.fu : x.fp);
     const cerca = lugar ? (esDeSuCiudad(lugar, x.titulo + " " + (x.resumen || "")) ? 2 : x.pais === lugar.pais ? 1 : 0) : 0;
@@ -194,10 +198,10 @@ async function fichasDeCorte(env, yo, pagina) {
   const det = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.tono, ${FOTO_SQL}, ${FIRMA_SQL}, (a.importante IS NOT NULL) AS lista, ${CLAVES_SQL},
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
-  const porId = new Map(det.results.map((x) => [x.id, x]));
+  const porId = new Map(det.results.map((x) => [x.id, x])), mp = await mapaPaises(env);
   return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, cl: clavesEn(a.claves, a.resumen), lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0 }, a.firma);
+    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, cl: clavesEn(a.claves, a.resumen), lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0, pm: paisDe(mp, a.dominio) || undefined }, a.firma);
   }).filter(Boolean);
 }
 
@@ -209,11 +213,11 @@ async function fichasDe(env, quien, ids) {
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? LEFT JOIN afinidad p ON p.art = a.id AND p.quien = '${PORTADA}'
     WHERE a.id IN (${marcas(ids.length)}) AND COALESCE(u.voto, 0) >= 0`).bind(quien.id || "nadie", ...ids).all();
-  const porId = new Map(r.results.map((x) => [x.id, x]));
+  const porId = new Map(r.results.map((x) => [x.id, x])), mp = await mapaPaises(env);
   return ids.map((id) => porId.get(id)).filter(Boolean).map((a) => {
     const suya = a.pu != null && a.pu > 0, base = suya ? a.pu : a.pp;
     return { id: a.id, t: a.t, r: a.r, f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema || "otros", tono: a.tono || "", foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, cl: clavesEn(a.claves, a.r), lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0,
-      pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1, ...conFirma({}, a.firma) };
+      pts: base == null ? 0 : tope(Math.round(puntajeBase(gustoDe(base, suya ? a.fu : a.fp), a.calidad)), 0, 100), por: "", medios: 1, hoy: 1, pm: paisDe(mp, a.dominio) || undefined, ...conFirma({}, a.firma) };
   });
 }
 
@@ -486,6 +490,12 @@ async function api(req, env, ctx, url) {
     return json({ fichas });
   }
 
+  // RLR · los países de su feed: los que tenemos estos días (con su bandera) y los que quitó
+  if (ruta === "paises") {
+    if (metodo === "POST" && quien.id) return json({ fuera: await guardarPaisesFuera(env, quien.id, cuerpo.fuera) });
+    const [lista, fuera] = await Promise.all([paisesConNoticias(env), paisesFuera(env, quien.id)]);
+    return json({ paises: lista, fuera });
+  }
   if (ruta === "lotes" && metodo === "GET") return json({ lotes: quien.id ? await lotesVista(env, quien) : [] });
 
   if (ruta === "busqueda" && metodo === "GET") {
@@ -806,6 +816,7 @@ export default {
       // Prensa SuperLeads: los temas de educación que más publican los medios (src/angulos.js). Público, solo lectura.
       if (url.pathname === "/api/angulos" && req.method === "GET") return await angulos(env, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
+      if (/^\/(medios|noticia|temas|reporteros|capital|papers)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
       // RLR · el código QR de una noticia (para la imagen que se comparte): lleva a su página, con el código de quien invita
@@ -875,7 +886,8 @@ export default {
         tareas.push(etiquetarPendientes(env));
         tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
         tareas.push(papersAlDia(env));   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
-        tareas.push(evaluarCandidatos(env).then(() => leerIndependientes(env)));   // medios e independientes por descubrir: feed, notas y su calidad
+        tareas.push(evaluarCandidatos(env).then(() => leerIndependientes(env)));
+        tareas.push(paisesPendientes(env));   // el país de cada medio (para su bandera y el filtro por país)   // medios e independientes por descubrir: feed, notas y su calidad
         tareas.push(alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100
       }
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));

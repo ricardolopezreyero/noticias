@@ -421,3 +421,4 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-nota-ind{margin:-4px 0 12px;color:var(--su);font-size:14px}
 .s-ind{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .s-ind .s-mtx small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.s-band{margin-right:5px}
