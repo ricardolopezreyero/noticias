@@ -19,9 +19,15 @@ export async function avisarBuscadores(env) {
   ]);
   const urls = [...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id)];
   if (!urls.length) return 0;
-  const r = await fetch("https://www.bing.com/indexnow", { method: "POST", headers: { "content-type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) }) }).catch(() => null);
-  if (!r || r.status >= 300 && r.status !== 202) { console.warn("indexnow:", r?.status); return 0; }
+  // Cualquier buscador de IndexNow comparte el aviso con los demás: si uno contesta 429 (a la dirección compartida de Cloudflare), se prueba el siguiente
+  const cuerpo = JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) });
+  let r = null;
+  for (const e of ["https://www.bing.com/indexnow", "https://yandex.com/indexnow", "https://search.seznam.cz/indexnow"]) {
+    r = await fetch(e, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: cuerpo }).catch(() => null);
+    if (r && r.status < 300) break;
+    console.warn("indexnow:", e, r?.status);
+  }
+  if (!r || r.status >= 300) return 0;
   const sts = [];
   if (ns.length) sts.push(guardar(env, "noticias", ns[ns.length - 1].lista));
   if (ps.length) sts.push(guardar(env, "papers", ps[ps.length - 1].listo));
