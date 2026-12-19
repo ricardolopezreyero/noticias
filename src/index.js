@@ -3,6 +3,7 @@
 import { verificarPase } from "./verificar.js";
 import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion } from "./abierto.js";
 import { conMarca, MARCA } from "./marca.js";
+import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
 import { Buscador, importanteDe, SEGUNDOS_EDICION } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
@@ -526,6 +527,8 @@ async function api(req, env, ctx, url) {
   if (ruta === "suscripciones" && metodo === "POST") return json(await cambiarSuscripcion(env, quien.id, cuerpo));
   if (ruta === "suscripciones/visto" && metodo === "POST") return json(await marcarVisto(env, quien.id, cuerpo));
   if (ruta === "suscripciones/todo-visto" && metodo === "POST") return json(await todoVisto(env, quien.id));
+  // RLR · «Llévalo a tu sitio»: los webhooks de la persona (src/ganchos.js)
+  if (ruta === "ganchos") return json(await ganchosApi(env, quien, metodo, url, cuerpo));
   // RLR · un aviso de prueba con lo que sigue (para ver cómo le llegan)
   if (ruta === "suscripciones/prueba" && metodo === "POST") {
     if (!(await gastar(env, quien.id + "#sp", 6))) return json({ ok: false, tope: true });
@@ -883,6 +886,7 @@ export default {
       if (url.pathname === "/feed.json") return await feed(req, env, ctx, url, "json");
       if (url.pathname === "/mcp" || url.pathname === "/mcp/") return await mcp(req, env, ctx);
       if (url.pathname === "/oembed") return await oembed(req, env, url);
+      if (url.pathname === "/insertar/lista") return await recuadro(env, ctx, url);
       if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
       if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
       if (url.pathname.startsWith("/api/v1")) return await apiAbierta(req, env, ctx, url);
@@ -966,6 +970,7 @@ export default {
       if (m % 10 === 5 && m !== 25) tareas.push(armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));   // los números del monitor público
       if (m === 25) tareas.push(historiasAlDia(env).then(() => armarFoto(env)).catch((e) => console.warn("historias", e?.message || e)));   // las historias que más medios contaron
       tareas.push(cuentasTemas(env).catch((e) => console.warn("temas finos", e?.message || e)));
+      tareas.push(enviarGanchos(env, evento.scheduledTime).catch((e) => console.warn("ganchos", e?.message || e)));   // webhooks de «Llévalo a tu sitio»
       tareas.push(enviarSuscripciones(env, llaves, evento.scheduledTime).catch((e) => console.warn("suscripciones", e?.message || e)));   // «Avísame» de cada página   // las cuentas de los temas finos, 30 por vuelta
       tareas.push(edicionesDelDia(env, ctx));
       // Lo pesado que puede esperar solo corre cuando DeepSeek cobra la mitad (fuera de sus horas pico)

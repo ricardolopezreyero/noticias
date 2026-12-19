@@ -21,8 +21,8 @@ const diaDe = (t) => new Date(t - 6 * HORA).toISOString().slice(0, 10);
 
 // Cada tipo: su página, cómo se valida su clave y qué hay de nuevo desde cierto momento
 const NOTA = "a.id, a.titulo, a.titulo_orig, a.creado, a.publicado, a.importante IS NOT NULL AS imp, a.url";
-const notaDe = (a) => ({ t: a.titulo || a.titulo_orig, u: a.imp ? ligaNoticia(a) : a.url, c: a.creado });
-const paperDe = (p) => ({ t: p.titulo || p.titulo_orig, u: "/papers/" + p.id, c: p.listo || p.creado });
+const notaDe = (a) => ({ id: a.id, t: a.titulo || a.titulo_orig, u: a.imp ? ligaNoticia(a) : a.url, c: a.creado });
+const paperDe = (p) => ({ id: p.id, t: p.titulo || p.titulo_orig, u: "/papers/" + p.id, c: p.listo || p.creado });
 export const TIPOS = {
   tema: { ok: (k) => !!TEMAS[k] && k !== "otros", u: (k) => "/temas/" + k, nombre: (k) => TEMAS[k],
     nuevas: (db, k, desde, n) => db.prepare(`SELECT ${NOTA} FROM articulos a WHERE a.tema = ? AND a.importante IS NOT NULL AND a.calidad >= 6 AND a.creado > ? AND a.publicado > ? - 3 * 86400000 ORDER BY a.calidad DESC, a.creado DESC LIMIT ?`).bind(k, desde, desde, n).all().then((x) => x.results.map(notaDe)) },

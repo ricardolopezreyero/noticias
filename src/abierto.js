@@ -97,8 +97,8 @@ ${ATRIBUCION.regla}
 }
 
 // ── Lo que se entrega: una noticia y un paper, iguales en API, feeds y MCP ───
-const COLS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.fuente, a.dominio, a.tema, a.publicado, a.escrito, a.importante, a.foto_v, a.lista";
-const FIRMA = "(SELECT r.id || '|' || r.nombre FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = a.id ORDER BY n.orden LIMIT 1) AS firma";
+export const COLS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.fuente, a.dominio, a.tema, a.publicado, a.escrito, a.importante, a.foto_v, a.lista";
+export const FIRMA = "(SELECT r.id || '|' || r.nombre FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = a.id ORDER BY n.orden LIMIT 1) AS firma";
 const puntos = (imp) => { try { const o = JSON.parse(imp || "null"); return (Array.isArray(o) ? o : o?.puntos || []).map((x) => String(typeof x === "string" ? x : x?.texto || "").replace(/\*\*/g, "").trim()).filter(Boolean).slice(0, 8); } catch { return []; } };
 export function notaPublica(a, completa) {
   const url = BASE + ligaNoticia(a), [rid, rnombre] = String(a.firma || "").split("|");
@@ -172,10 +172,11 @@ export async function apiAbierta(req, env, ctx, url) {
   const guardada = await cache.match(llave); if (guardada) return guardada;
   const q = url.searchParams, ruta = url.pathname.replace(/^\/api\/v1\/?/, "").replace(/\/+$/, "");
   let d;
-  if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/temas"], mcp: BASE + "/mcp", guia: BASE + "/llms.txt" };
+  if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", guia: BASE + "/llms.txt" };
   else if (ruta === "noticias") d = { noticias: await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: q.get("n"), completa: q.get("completa") === "1" }) };
   else if (ruta === "portada") d = { noticias: await portada(env, q.get("n")) };
   else if (ruta === "papers") d = { papers: await papers(env, { q: q.get("q"), n: q.get("n"), completo: q.get("completo") === "1" }) };
+  else if (ruta === "lista") { const l = await listaDe(env, q.get("tipo"), q.get("clave") || "", q.get("n"), q.get("nombre")); if (!l) return json({ error: "No existe", tipos: ["tema", "fino", "medio", "reportero", "autor", "lugar", "ptema"] }, 404); d = l; }
   else if (ruta === "temas") d = { temas: Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => ({ clave: k, nombre: v, url: BASE + "/temas/" + k })) };
   else if (ruta.startsWith("noticia/")) { const x = await unaNoticia(env, ruta.slice(8)); if (!x) return json({ error: "No existe" }, 404); d = { noticia: x }; }
   else if (ruta.startsWith("paper/")) { const x = await unPaper(env, ruta.slice(6)); if (!x) return json({ error: "No existe" }, 404); d = { paper: x }; }
@@ -187,15 +188,26 @@ export async function apiAbierta(req, env, ctx, url) {
 }
 
 // ── RSS y JSON Feed ──────────────────────────────────────────────────────────
+// RLR · la lista de un tema, medio, reportero, autor, universidad o tema de papers (src/ganchos.js)
+import { listaDe } from "./ganchos.js";
 export async function feed(req, env, ctx, url, formato) {
   const cache = caches.default, llave = new Request(url.toString());
   const guardada = await cache.match(llave); if (guardada) return guardada;
   const q = url.searchParams, dePapers = q.get("seccion") === "papers";
+  if (q.get("tipo")) {
+    const l = await listaDe(env, q.get("tipo"), q.get("clave") || "", 40, q.get("nombre"));
+    if (!l) return new Response("No existe", { status: 404 });
+    return guardarFeed(ctx, llave, armarFeed(url, l.nombre + " · " + NOMBRE, l.items.map((a) => ({ id: a.url, url: a.url, title: a.titulo, summary: a.resumen || "", image: a.imagen, date: a.publicado, author: a.reportero?.nombre || a.fuente?.medio || NOMBRE })), formato));
+  }
   const filtro = ["tema", "medio", "reportero", "q"].map((k) => q.get(k) && `${k}: ${q.get(k)}`).filter(Boolean).join(" · ");
   const titulo = dePapers ? "Papers · " + NOMBRE : NOMBRE + (filtro ? " · " + filtro : "");
   const items = dePapers
     ? (await papers(env, { q: q.get("q"), n: 40 })).map((p) => ({ id: p.url, url: p.url, title: p.titulo, summary: p.en_una_frase || "", image: p.imagen, date: p.dia + "T12:00:00Z", author: p.revista || "Paper" }))
     : (await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: 40 })).map((a) => ({ id: a.url, url: a.url, title: a.titulo, summary: a.resumen, image: a.imagen, date: a.publicado, author: a.reportero?.nombre || a.fuente.medio }));
+  return guardarFeed(ctx, llave, armarFeed(url, titulo, items, formato));
+}
+const guardarFeed = (ctx, llave, r) => { ctx.waitUntil(caches.default.put(llave, r.clone())); return r; };
+function armarFeed(url, titulo, items, formato) {
   const pie = ` — Fuente: ${NOMBRE}`;
   let r;
   if (formato === "json") {
@@ -209,7 +221,6 @@ export async function feed(req, env, ctx, url, formato) {
 ${items.map((x) => `<item><title>${esc(x.title)}</title><link>${esc(x.url)}</link><guid isPermaLink="true">${esc(x.id)}</guid><pubDate>${new Date(x.date).toUTCString()}</pubDate><dc:creator>${esc(x.author)}</dc:creator><description>${esc(x.summary + pie)}</description>${x.image ? `<media:content url="${esc(x.image)}" medium="image"/>` : ""}</item>`).join("\n")}
 </channel></rss>`, { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=600", ...CORS } });
   }
-  ctx.waitUntil(cache.put(llave, r.clone()));
   return r;
 }
 

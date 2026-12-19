@@ -11,7 +11,7 @@
   const cab = (json) => { const h = { "x-equipo": equipo() }; const p = window.LoginCT && LoginCT.pase && LoginCT.pase(); if (p) h.authorization = "Bearer " + p; if (json) h["content-type"] = "application/json"; return h; };
   const api = (ruta, datos) => fetch("/api/" + ruta, datos === undefined ? { headers: cab() } : { method: "POST", headers: cab(true), body: JSON.stringify(datos) }).then((r) => r.json());
   const crea = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const SVG = { campana: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>', x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' };
+  const SVG = { campana: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>', x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', codigo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>', ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' };
   const RITMOS = [["instante", "Al instante", "En cuanto llegue algo nuevo."], ["dia", "Una vez al día", "Un solo aviso en la mañana con lo del día."], ["semana", "Una vez a la semana", "El resumen de la semana, en un aviso."], ["mes", "Una vez al mes", "Lo del mes, en un solo aviso."]];
   const CORTO = { instante: "al instante", dia: "a diario", semana: "cada semana", mes: "cada mes" };
   const TIPO = { tema: "Tema", fino: "Tema", medio: "Medio", reportero: "Periodista", autor: "Autor de papers", lugar: "Universidad o centro", ptema: "Tema de papers" };
@@ -150,6 +150,86 @@
     hoja.replaceChildren(caja); hoja.showModal();
   }
 
+
+  // ── «Llévalo a tu sitio»: recuadro para insertar, webhook o RSS/API de esta misma página
+  const BASEU = location.origin;
+  async function copiar(texto, b) { try { await navigator.clipboard.writeText(texto); const t = b.textContent; b.textContent = "Copiado"; setTimeout(() => (b.textContent = t), 1600); } catch { prompt("Copia esto:", texto); } }
+  function campoCopiar(etq, valor, multi) {
+    const w = crea("div", "ls-campo"); w.append(crea("label", "", etq));
+    const f = crea(multi ? "textarea" : "input"); f.readOnly = true; f.value = valor; if (multi) f.rows = 3; f.onclick = () => f.select();
+    const b = crea("button", "boton", "Copiar"); b.type = "button"; b.onclick = () => copiar(f.value, b);
+    const fila = crea("div", "ls-fila"); fila.append(f, b); w.append(fila); return { w, f };
+  }
+  let hojaSitio;
+  function llevar(op) {
+    if (!hojaSitio) { hojaSitio = crea("dialog", "av-hoja ls-hoja"); document.body.append(hojaSitio); hojaSitio.addEventListener("click", (ev) => { if (ev.target === hojaSitio) hojaSitio.close(); }); }
+    const q = "tipo=" + encodeURIComponent(op.tipo) + "&clave=" + encodeURIComponent(op.clave);
+    const caja = crea("div", "av-caja ls-caja");
+    const x = crea("button", "av-cerrar"); x.type = "button"; x.innerHTML = SVG.x; x.setAttribute("aria-label", "Cerrar"); x.onclick = () => hojaSitio.close();
+    caja.append(x, crea("p", "av-tipo", "Llévalo a tu sitio"), crea("h2", "", op.nombre), crea("p", "av-pre", "Pon lo más nuevo de aquí en tu página, tu CRM o tu chat. Gratis; la única regla es dejar la liga a cada nota."));
+    const pest = crea("nav", "ls-pest"), cuerpo = crea("div", "ls-cuerpo");
+    const vistas = {
+      recuadro() {
+        let n = 5, tema = "auto";
+        const prev = crea("iframe", "ls-prev"); prev.loading = "lazy"; prev.title = "Vista previa";
+        const cod = campoCopiar("Código para pegar en tu sitio", "", true);
+        const pinta = () => { const src = `${BASEU}/insertar/lista?${q}&n=${n}${tema === "auto" ? "" : "&tema=" + tema}`; const alto = 64 + n * 84 + 46; prev.src = src; prev.style.height = Math.min(alto, 420) + "px"; cod.f.value = `<iframe src="${src}" width="100%" height="${alto}" style="border:0;max-width:520px;border-radius:14px" loading="lazy" title="${op.nombre.replace(/"/g, "&quot;")} · Noticias CapitalTorreon"></iframe>`; };
+        const opc = crea("div", "ls-opc");
+        const grupo = (etq, vals, act, fn) => { const g = crea("div", "nt-ritmo ls-seg"); g.setAttribute("aria-label", etq); for (const [v, t] of vals) { const b = crea("button", v === act ? "on" : "", t); b.type = "button"; b.onclick = () => { g.querySelectorAll("button").forEach((y) => y.classList.toggle("on", y === b)); fn(v); pinta(); }; g.append(b); } const w = crea("div"); w.append(crea("label", "", etq), g); return w; };
+        opc.append(grupo("Cuántas", [[3, "3"], [5, "5"], [10, "10"]], 5, (v) => (n = v)), grupo("Colores", [["auto", "Automático"], ["claro", "Claro"], ["oscuro", "Oscuro"]], "auto", (v) => (tema = v)));
+        pinta();
+        return [opc, prev, cod.w, crea("p", "ls-nota", "Se actualiza solo cada 5 minutos. Funciona en WordPress, Wix, Webflow, Shopify, Squarespace o cualquier HTML.")];
+      },
+      webhook() {
+        const out = [crea("p", "ls-nota", "Cada que haya algo nuevo te lo mandamos en JSON a tu URL. Funciona tal cual con Zapier, Make, n8n, Slack, Discord y Google Chat (pega la URL de su webhook entrante), o con tu propio servidor.")];
+        if (!conCuenta()) {
+          const g = crea("button", "av-google"); g.type = "button"; g.innerHTML = G; g.append(crea("span", "", "Entrar con Google para crear el webhook"));
+          g.onclick = () => entrarPara({ sitio: op, vista: "webhook" });
+          out.push(g, crea("p", "ls-nota", "Con tu cuenta lo ves, lo pruebas y lo quitas desde cualquier equipo."));
+          return out;
+        }
+        const form = crea("form", "ls-form");
+        const u = crea("input"); u.type = "url"; u.required = true; u.placeholder = "https://hooks.zapier.com/… o https://tu-sitio.com/recibir"; u.setAttribute("aria-label", "URL de tu webhook");
+        let frec = "instante";
+        const g = crea("div", "nt-ritmo ls-seg"); for (const [v, t] of [["instante", "Al instante"], ["dia", "Una vez al día"]]) { const b = crea("button", v === frec ? "on" : "", t); b.type = "button"; b.onclick = () => { frec = v; g.querySelectorAll("button").forEach((y) => y.classList.toggle("on", y === b)); }; g.append(b); }
+        const crear = crea("button", "boton principal", "Crear y mandar una prueba"); crear.type = "submit";
+        const res = crea("div", "ls-res"); const lista = crea("ul", "ls-lista");
+        form.append(u, g, crear);
+        form.onsubmit = async (ev) => {
+          ev.preventDefault(); crear.disabled = true; crear.textContent = "Creando…";
+          const r = await api("ganchos", { tipo: op.tipo, clave: op.clave, nombre: op.nombre, url: u.value, frecuencia: frec }).catch(() => ({ error: 1 }));
+          crear.disabled = false; crear.textContent = "Crear y mandar una prueba";
+          if (r.error) { res.replaceChildren(crea("p", "ls-mal", r.mensaje || (r.error === "tope" ? "Ya tienes " + r.tope + " webhooks. Quita alguno." : "No se pudo crear. Revisa la URL."))); return; }
+          u.value = "";
+          const s = campoCopiar("Tu secreto para verificar la firma (solo se muestra esta vez)", r.secreto);
+          res.replaceChildren(crea("p", r.prueba.ok ? "ls-bien" : "ls-mal", r.prueba.ok ? "Listo: ya te llegó la prueba (respuesta " + r.prueba.estado + ")." : "Creado, pero la prueba no llegó (respuesta " + (r.prueba.estado || "sin respuesta") + "). Revisa la URL."), s.w,
+            crea("p", "ls-nota", "Cada envío trae el encabezado x-noticias-firma = sha256=HMAC(secreto, cuerpo)."));
+          cargar();
+        };
+        const cargar = async () => {
+          const r = await api(`ganchos?${q}`).catch(() => ({ lista: [] }));
+          lista.replaceChildren(...r.lista.map((w) => {
+            const li = crea("li"); const t = crea("div"); t.append(crea("b", "", w.url.replace(/^https:\/\//, "").slice(0, 60)), crea("small", "", (w.frecuencia === "dia" ? "Una vez al día" : "Al instante") + (w.activo ? "" : " · apagado por fallas") + (w.ultimo ? " · última respuesta " + w.ultimo : "")));
+            const pr = crea("button", "boton", "Probar"); pr.type = "button"; pr.onclick = async () => { pr.disabled = true; const z = await api("ganchos", { accion: "probar", id: w.id }).catch(() => ({})); aviso(z.prueba && z.prueba.ok ? "Prueba entregada (" + z.prueba.estado + ")." : "No llegó la prueba (" + ((z.prueba && z.prueba.estado) || "sin respuesta") + ")."); pr.disabled = false; cargar(); };
+            const qt = crea("button", "nt-x"); qt.type = "button"; qt.innerHTML = SVG.x; qt.setAttribute("aria-label", "Quitar webhook"); qt.onclick = async () => { await api("ganchos", { accion: "quitar", id: w.id }); cargar(); aviso("Webhook quitado."); };
+            li.append(t, pr, qt); return li;
+          }));
+        };
+        cargar();
+        out.push(form, res, lista);
+        return out;
+      },
+      rss() {
+        return [campoCopiar("RSS (lectores de noticias, WordPress, Zapier, IFTTT)", `${BASEU}/rss.xml?${q}`).w, campoCopiar("JSON Feed", `${BASEU}/feed.json?${q}`).w, campoCopiar("API JSON (sin llave)", `${BASEU}/api/v1/lista?${q}&n=10`).w,
+          crea("p", "ls-nota", "Para agentes de IA también está el servidor MCP en " + BASEU + "/mcp y la guía en /llms.txt.")];
+      },
+    };
+    const ir = (k) => { pest.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === k)); cuerpo.replaceChildren(...vistas[k]()); };
+    for (const [k, t] of [["recuadro", "Recuadro"], ["webhook", "Webhook"], ["rss", "RSS y API"]]) { const b = crea("button", "", t); b.type = "button"; b.dataset.k = k; b.onclick = () => ir(k); pest.append(b); }
+    caja.append(pest, cuerpo);
+    hojaSitio.replaceChildren(caja); hojaSitio.showModal(); ir(op.vista || "recuadro");
+  }
+
   // ── El botón en cada página
   function boton(estado) {
     const b = crea("button", "av-boton" + (estado && estado.activa ? " on" : "")); b.type = "button";
@@ -159,7 +239,8 @@
   async function pintarUno(div) {
     const op = { tipo: div.dataset.suscribir, clave: div.dataset.clave, nombre: div.dataset.nombre };
     let estado = (await api(`suscripciones/estado?tipo=${encodeURIComponent(op.tipo)}&clave=${encodeURIComponent(op.clave)}`).catch(() => ({}))).estado || null;
-    const pinta = (pop) => { const b = boton(estado); if (pop) b.classList.add("pop"); b.onclick = () => escoger(op, estado, (e) => { estado = e; pinta(true); }); div.replaceChildren(b); };
+    const sitio = crea("button", "av-boton av-sitio"); sitio.type = "button"; sitio.innerHTML = SVG.codigo; sitio.append(crea("span", "", "Llévalo a tu sitio")); sitio.onclick = () => llevar(op);
+    const pinta = (pop) => { const b = boton(estado); if (pop) b.classList.add("pop"); b.onclick = () => escoger(op, estado, (e) => { estado = e; pinta(true); }); div.replaceChildren(b, sitio); };
     div.__poner = (e) => { estado = e; pinta(true); };
     pinta();
     return { op, estado };
@@ -270,7 +351,7 @@
     // Volvió del login con algo por activar: se activa y se festeja
     let festejo = null;
     if (it && it.op && conCuenta()) { if (await guardar(it.op, it.f || "dia")) festejo = it; }
-    else if (it && it.op) aviso("No se completó el login. Puedes activarlo sin cuenta en «Avísame».");
+    else if (it && it.op && !it.sitio) aviso("No se completó el login. Puedes activarlo sin cuenta en «Avísame».");
     const unos = [...document.querySelectorAll(".avisame[data-suscribir]")], varios = [...document.querySelectorAll(".avisame[data-opciones]")];
     const hechos = await Promise.all(unos.map(pintarUno));
     varios.forEach(pintarVarios);
@@ -278,6 +359,7 @@
     const raiz = document.getElementById("notificaciones"); if (raiz) centro(raiz); else campana(false);
     if (festejo) setTimeout(() => fiesta(festejo.op, festejo.f || "dia", true), 250);
     else if (it && it.centro && conCuenta()) aviso("Listo: tus notificaciones ya quedaron en tu cuenta.");
+    else if (it && it.sitio && conCuenta()) setTimeout(() => llevar({ ...it.sitio, vista: it.vista }), 200);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", arrancar); else arrancar();
 })();

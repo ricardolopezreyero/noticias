@@ -94,3 +94,21 @@
 .nt-cuenta .av-google{width:auto;padding:0 18px;margin:0}
 .nt-push .boton{margin-left:auto}
 @media (prefers-reduced-motion:reduce){.av-fb>svg,.av-onda,.s-campana.suena svg,.s-campana.suena::after,.av-boton.pop{animation:none}.av-fok{transform:none;animation:none}}
+/* RLR · «Llévalo a tu sitio» */
+.avisame{display:inline-flex;gap:8px;flex-wrap:wrap}
+.av-sitio{color:var(--su)}
+.ls-caja{width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto}
+.ls-pest{display:flex;gap:4px;background:var(--carta2);border-radius:999px;padding:3px;margin:4px 0 14px;width:max-content;max-width:100%}
+.ls-pest button{border:0;background:transparent;color:var(--su);font:600 13.5px Inter,system-ui,sans-serif;padding:8px 14px;border-radius:999px;cursor:pointer}
+.ls-pest button.on{background:var(--tx);color:var(--carta)}
+.ls-cuerpo{display:grid;gap:12px}
+.ls-opc{display:flex;gap:16px;flex-wrap:wrap}.ls-opc label,.ls-campo label{display:block;color:var(--te);font-size:12px;margin:0 0 5px;text-transform:uppercase;letter-spacing:.05em}
+.ls-seg{margin:0}
+.ls-prev{width:100%;border:0;border-radius:14px;background:transparent}
+.ls-fila{display:flex;gap:8px;align-items:stretch}.ls-fila input,.ls-fila textarea,.ls-form input{flex:1;min-width:0;background:var(--carta2);color:var(--tx);border:1px solid var(--borde);border-radius:10px;padding:9px 11px;font:12.5px ui-monospace,Menlo,monospace;resize:none}
+.ls-form{display:grid;gap:10px}.ls-form input{font:14px Inter,system-ui,sans-serif;padding:11px 12px}
+.ls-nota{margin:0;color:var(--te);font-size:12.5px;line-height:1.45}
+.ls-bien{margin:0;color:#3fb950;font-weight:600;font-size:14px}.ls-mal{margin:0;color:#f0883e;font-weight:600;font-size:14px}
+.ls-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ls-lista li{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;border:1px solid var(--borde);border-radius:12px;padding:10px 12px}
+.ls-lista b{display:block;font:600 13.5px Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ls-lista small{color:var(--te);font-size:12px}
+@media (max-width:600px){.av-sitio span{display:none}.av-sitio{padding:0 12px}}
