@@ -75,7 +75,7 @@ export class Almacen extends DurableObject {
   }
 }
 
-async function completar(env, ids) {
+export async function completar(env, ids) {
   if (!ids.length) return 0;
   const db = env.DB, ahora = Date.now();
   // Candado: dos vueltas (o dos personas viendo lo mismo) no trabajan la misma noticia a la vez

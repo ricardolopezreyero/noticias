@@ -139,14 +139,14 @@ export const horaMx = (t = Date.now()) => new Date(t - 6 * 3600e3).getUTCHours()
 const sumaDias = (dia, n) => new Date(Date.parse(dia + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
 const sinEtiquetas = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
-const llaveTexto = (id) => "papers/txt/" + id + ".md";
+export const llaveTexto = (id) => "papers/txt/" + id + ".md";
 export const llaveImagen = (id) => "papers/img/" + id;          // portada: papers/img/<id>; las que explican: papers/img/<id>-1, -2
 export const llaveFigura = (id, k) => "papers/fig/" + id + "-" + k;
 export const llaveVoz = (id) => "papers/voz/" + id + ".mp3";
-const NO_ES = /\b(correction|corrigendum|erratum|retraction|retracted|expression of concern|reply to|response to|editorial|in memoriam|obituary|author correction|publisher correction)\b/i;
+export const NO_ES = /\b(correction|corrigendum|erratum|retraction|retracted|expression of concern|reply to|response to|editorial|in memoriam|obituary|author correction|publisher correction)\b/i;
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-async function pedir(u, ms = 30000, tipo = "json") {
+export async function pedir(u, ms = 30000, tipo = "json") {
   for (let i = 0; i < 2; i++) {
     try {
       const r = await fetch(u, { headers: { "user-agent": AGENTE, accept: tipo === "json" ? "application/json" : "*/*" }, signal: AbortSignal.timeout(ms) });
@@ -197,8 +197,8 @@ const licenciaDe = (ls) => {
   }
   return "";
 };
-const SEL_CR = "DOI,title,container-title,author,abstract,license,link,published,type";
-function deCrossref(x) {
+export const SEL_CR = "DOI,title,container-title,author,abstract,license,link,published,type";
+export function deCrossref(x) {
   const titulo = sinEtiquetas((x.title || [])[0]); if (!titulo || !x.DOI) return null;
   const afi = (x.author || []).flatMap((a) => (a.affiliation || []).map((f) => f.name || ""));
   const lugares = LUGARES.filter((l) => afi.some((f) => l[3].test(f))).map((l) => l[1]);
@@ -212,11 +212,11 @@ function deCrossref(x) {
     area: "", autores: (x.author || []).slice(0, 12).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean), n_autores: (x.author || []).length,
     lugares, otros: Math.min(instituciones.size, 99), resumen: sinEtiquetas(x.abstract).replace(/^Abstract\s*/i, ""), licencia: lic, landing: "https://doi.org/" + x.DOI, pdf };
 }
-const esMx = (c) => c.lugares.some((l) => DE_MEXICO.has(l));
+export const esMx = (c) => c.lugares.some((l) => DE_MEXICO.has(l));
 // Muchas revistas no le dan el resumen a Crossref; Europe PMC sí lo tiene para buena parte (medicina y biología)
-async function completarResumenes(cs, tope = 80) {
+export async function completarResumenes(cs, tope = 80, aLaVez = 6) {
   const faltan = cs.filter((c) => c.resumen.length < 200 && c.doi).slice(0, tope);
-  for (let k = 0; k < faltan.length; k += 6) await Promise.all(faltan.slice(k, k + 6).map(async (c) => {
+  for (let k = 0; k < faltan.length; k += aLaVez) await Promise.all(faltan.slice(k, k + aLaVez).map(async (c) => {
     const j = await pedir(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('DOI:"' + c.doi + '"')}&format=json&resultType=core&pageSize=1`, 15000);
     const r = sinEtiquetas(j?.resultList?.result?.[0]?.abstractText || ""); if (r.length >= 200) c.resumen = r;
   }));
@@ -246,7 +246,7 @@ async function archivar(env, dia, cand) {
 
 // ── 3 · Escoger los 100 del día, en orden de importancia ────────────────────
 const SIS1 = "Eres el editor científico de un periódico. Te paso papers recién publicados (número|revista|título). Escoge los que pueden tener MÁS repercusión: descubrimientos, avances que cambian un campo, primeras veces, récords, resultados con aplicaciones grandes en salud, energía, computación, materiales, clima o el entendimiento del universo. Pesa la revista (Nature, Science, Cell, Lancet, NEJM, JAMA y sus familias, PRL, JACS, PNAS, etc.). Deja fuera revisiones, encuestas, comentarios, métodos menores y estudios incrementales. Contesta JSON {\"ids\":[números]}.";
-const SIS2 = `Eres el editor científico de un periódico en español. Califica CADA paper de 0 a 100 por su repercusión probable (qué tanto cambia su campo o la vida de la gente), con esta escala: 90-100 cambia un campo o es histórico; 75-89 avance importante en una revista de primer nivel; 60-74 resultado sólido y relevante; 40-59 útil pero acotado; menos de 40 incremental. No regales puntos: la escala es la misma para todas las tandas.
+export const SIS2 = `Eres el editor científico de un periódico en español. Califica CADA paper de 0 a 100 por su repercusión probable (qué tanto cambia su campo o la vida de la gente), con esta escala: 90-100 cambia un campo o es histórico; 75-89 avance importante en una revista de primer nivel; 60-74 resultado sólido y relevante; 40-59 útil pero acotado; menos de 40 incremental. No regales puntos: la escala es la misma para todas las tandas.
 Para cada uno da: "i" (su número), "puntos", "titulo" (en español claro, fiel, sin exagerar; máximo 120 caracteres), "area" (una de: ${AREAS.join(", ")}) y "porque" (una o dos frases concretas, con el dato clave, de por qué importa; sin adjetivos inflados).
 Contesta JSON {"papers":[{"i":0,"puntos":0,"titulo":"…","area":"…","porque":"…"}]} con TODOS los papers que te paso.`;
 
@@ -294,7 +294,7 @@ async function elegir(env, dia) {
 
 const idDe = (titulo, clave) => (slug(titulo).slice(0, 72).replace(/-[^-]*$/, "") || "paper") + "-" + slug(clave).replace(/-/g, "").slice(-5);
 // Guarda un paper (top: si ya estaba en el canal de México, sube al top con su lugar del día)
-function guardarPaper(env, c, f, ahora) {
+export function guardarPaper(env, c, f, ahora) {
   const titulo = recorta(f.titulo || c.titulo, 140), id = idDe(titulo, c.clave);
   const ins = env.DB.prepare(`INSERT INTO papers (id, openalex, doi, dia, orden, puntos, mexico, canal, titulo_orig, titulo, revista, fecha, area, autores, n_autores, lugares, otros, resumen_orig, licencia, landing, pdf, porque, estado, creado)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'elegido', ?) ON CONFLICT(openalex) DO ` + (f.canal === "top"
@@ -511,7 +511,7 @@ Contesta JSON con:
 "imagenes": de 1 a 3 objetos {"prompt","pie"}: la primera es la portada (la idea central); agrega una o dos más SOLO si ayudan a entender (el mecanismo, cómo se hizo el experimento, la escala). "prompt" EN INGLÉS describe qué se ve y cómo se explica la idea (objetos, cortes, flechas, composición); nunca pidas letras, palabras, etiquetas, números, ejes ni gráficas con texto; "pie" en español dice qué muestra,
 "figuras": si te paso figuras del paper, para cada una {"n": su número de la lista, "pie": su pie reinterpretado en español (1-2 frases)}.`;
 
-async function reinterpretar(env, p) {
+export async function reinterpretar(env, p) {
   // Los citados (canal 'cita') se explican solo con su resumen: cortos y baratos
   const t = p.canal === "cita" ? {} : await textoCompleto(env, p);
   if (t.licencia && t.licencia !== p.licencia) p.licencia = t.licencia;
@@ -570,7 +570,7 @@ async function dibujar(env, modelo, prompt) {
   } catch (e) { console.warn("papers: dibujar", String(e?.message || e).slice(0, 160)); return null; }
 }
 const guardar = (env, llave, b, tipo) => env.FOTOS.put(llave, b, { httpMetadata: { contentType: tipo || tipoImagen(b) || "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
-async function ilustrar(env, p) {
+export async function ilustrar(env, p) {
   const d = JSON.parse(p.datos || "{}"), imgs = d.imagenes || [];
   const portada = await dibujar(env, PORTADA, imgs[0]?.prompt || p.titulo_orig);
   if (!portada && (p.intentos || 0) < 3) return false;   // se reintenta en la siguiente vuelta; a la tercera se queda sin portada
@@ -593,7 +593,7 @@ async function ilustrar(env, p) {
 }
 
 // ── 7 · El paper completo reescrito en español, parte por parte (solo licencias abiertas) ──
-const SIS_REESCRIBE = `Eres un divulgador científico que escribe en español de México. Te paso una parte de un paper con licencia abierta. REESCRÍBELA en español claro (no es traducción literal): frases más cortas, una rayita menos densa, explicando en pocas palabras los términos técnicos, pero SIN perder ningún dato, cifra, unidad, método, resultado ni matiz, y sin agregar nada que no esté. Conserva los nombres propios, de genes, proteínas, especies y siglas, y las citas como [12]. Las líneas que empiezan con "## " son títulos de sección: reescríbelos como títulos. Quita la basura de conversión (números de línea, encabezados repetidos, palabras partidas con guion). En cada párrafo marca con **doble asterisco** la idea ancla (máximo dos por párrafo).
+export const SIS_REESCRIBE = `Eres un divulgador científico que escribe en español de México. Te paso una parte de un paper con licencia abierta. REESCRÍBELA en español claro (no es traducción literal): frases más cortas, una rayita menos densa, explicando en pocas palabras los términos técnicos, pero SIN perder ningún dato, cifra, unidad, método, resultado ni matiz, y sin agregar nada que no esté. Conserva los nombres propios, de genes, proteínas, especies y siglas, y las citas como [12]. Las líneas que empiezan con "## " son títulos de sección: reescríbelos como títulos. Quita la basura de conversión (números de línea, encabezados repetidos, palabras partidas con guion). En cada párrafo marca con **doble asterisco** la idea ancla (máximo dos por párrafo).
 Contesta JSON {"bloques":[{"t":"h" o "p","x":"…"}]}, un bloque por título o párrafo, en el orden del original.`;
 async function reescribir(env, p) {
   const o = await env.FOTOS.get(llaveTexto(p.id)).catch(() => null);

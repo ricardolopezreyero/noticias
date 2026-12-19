@@ -36,6 +36,7 @@ import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
 import { marcarClaves, CLAVES_SQL, clavesEn } from "./claves.js";
 import qrcode from "qrcode-generator";
 import { exponer, despertarAlmacen, estadoAlmacen, alimentarTanda } from "./completa.js";
+import { ordenar, arrancarOrdenes, trabajar, estadoFabrica } from "./fabrica.js";
 export { Almacen } from "./completa.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
@@ -545,6 +546,12 @@ async function api(req, env, ctx, url) {
     if (!(await esDueno(env, quien))) return json({ error: "no" }, 403);
     return json(await referidosTablero(env));
   }
+  // RLR · la fábrica: «500 papers», «300 noticias» de una vez, en paralelo (solo para quien está en «duenos»)
+  if (ruta === "fabrica") {
+    if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
+    if (metodo === "POST") { const o = await ordenar(env, { papers: cuerpo.papers, notas: cuerpo.notas, quien: quien.id }); if (o.id) ctx.waitUntil(arrancarOrdenes(env)); return json(o); }
+    return json({ ordenes: await estadoFabrica(env) });
+  }
   // RLR · el tablero de uso: solo para quien está en «duenos»
   if (ruta === "tablero" && metodo === "GET") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
@@ -893,6 +900,9 @@ export default {
 
   // RLR · el reloj de la casa, cada cinco minutos: se revisa a las personas que alguien sigue y se manda el resumen
   // a quien le toca; cada media hora, además, la portada se pone al día sola
+  // RLR · la fábrica: la fila reparte papers y noticias entre muchos trabajadores a la vez
+  async queue(lote, env) { await trabajar(lote, env); },
+
   async scheduled(evento, env, ctx) {
     ctx.waitUntil((async () => {
       const d = new Date(evento.scheduledTime), m = d.getUTCMinutes();
@@ -920,6 +930,7 @@ export default {
         tareas.push(alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100
       }
       tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
+      tareas.push(arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)));   // por si una orden quedó sin arrancar
       for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
     })());
   },
