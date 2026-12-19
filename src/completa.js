@@ -11,7 +11,7 @@ import { vozDe, nuevasHoy } from "./voz.js";
 import { horaCara } from "./ia.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
-const POR_VUELTA = 12, INTENTOS = 3, CANDADO = 6 * 60_000, FILA_MAXIMA = 400;
+const POR_VUELTA = 30, INTENTOS = 3, CANDADO = 6 * 60_000, FILA_MAXIMA = 400;
 // Narraciones que se hacen solas al exponer, por día. En 0, la voz se hace cuando alguien le pica «Escuchar»
 // (y de ahí queda guardada). Cada narración gasta unos 1,150 caracteres del plan de voz.
 export const NARRAR_AL_EXPONER = 0;
