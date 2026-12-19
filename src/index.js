@@ -12,9 +12,8 @@ import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe, DE_CASA } f
 import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
 import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
-import { WorkerEntrypoint } from "cloudflare:workers";
 import { dineroAlDia } from "./dinero.js";
-import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor, espejoMonitor } from "./monitor.js";
+import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor } from "./monitor.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
@@ -44,14 +43,6 @@ import { saldoDe, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIV
 import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
-
-// RLR · Espejo: el Data Room muestra el monitor de Noticias tal cual, en vivo y sin copia (enlace interno, sin URL pública)
-export class Espejo extends WorkerEntrypoint {
-  async monitor(nombre) {
-    if (nombre !== "noticias") return null;
-    return espejoMonitor(await fotoDe(this.env, this.ctx));
-  }
-}
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const DIA = 864e5, HORA = 36e5;

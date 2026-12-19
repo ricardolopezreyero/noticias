@@ -2,7 +2,7 @@
 // El monitor público (/monitor): «que todo mundo pueda ver las métricas… si todo mundo oculta sus datos, aquí están
 // expuestos… todo real». Cuántas noticias, papers, medios, reporteros y centros hay; lo que entra cada día; quién
 // escribe más; la historia que más medios contaron; los temas; y la gente: visitas, de dónde llegan, corazones,
-// compartidas y minutos. Pensado para la pantalla grande de la oficina; también se ve en el Data Room (espejo).
+// compartidas y minutos. Pensado para la pantalla grande de la oficina. Vive solo aquí: noticias.capitaltorreon.com/monitor.
 //
 // Lo pesado (contar 45 mil notas, agrupar historias) lo hace el reloj y deja una foto; la página solo la lee.
 // De las visitas solo se guardan cuentas por día: nada que identifique a nadie.
@@ -417,23 +417,6 @@ export function documentoMonitor(f, req) {
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>html,body{margin:0;background:#00081f;font-family:"Plus Jakarta Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}body{padding:20px 24px 32px}.mon-marco{max-width:2400px;margin:0 auto}</style>
 </head><body data-author="RLR">${paginaMonitor(f)}<script>${PULSO_JS}</script></body></html>`;
-}
-
-// Espejo: lo que el Data Room pide por su enlace interno (sin cabecera: el Data Room pone la suya)
-export function espejoMonitor(f) {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Noticias en números · espejo</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-html,body{margin:0;background:transparent;font-family:"Plus Jakarta Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-a{color:inherit;text-decoration:none}
-.mon-marco{padding:0}
-.mon{background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:4px 0 8px!important}
-.mon::before{display:none!important}
-.mon-logo-caja,.mon-logo,.mon-nombre,.mon-vistas,.mon-cambia-caja,.mon-fecha,.mon-hora,#mon-completa,#mon-pantalla,#mon-pdf{display:none!important}
-</style></head><body class="espejo">${paginaMonitor(f, { espejo: true })}</body></html>`;
 }
 
 // ---------- Las gráficas (en el navegador; hover con los números de cada día) ----------
