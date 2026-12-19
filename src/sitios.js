@@ -399,7 +399,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   const m = url.pathname.match(/^\/noticia\/(?:[a-z0-9-]*-)?([0-9a-f]{18})\/?$/);
   if (!m) return null;
   const db = env.DB;
-  const a = await db.prepare(`SELECT ${COLUMNAS}, a.importante, a.modificado, a.idioma FROM articulos a WHERE a.id = ? AND a.titulo IS NOT NULL`).bind(m[1]).first();
+  const a = await db.prepare(`SELECT ${COLUMNAS}, a.importante, a.modificado, a.idioma, a.lista FROM articulos a WHERE a.id = ? AND a.titulo IS NOT NULL`).bind(m[1]).first();
   if (!a) return null;
   const ruta = ligaNoticia(a);
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
@@ -407,8 +407,8 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   const nombre = nombreMedio(a.fuente, a.dominio), t = a.titulo || a.titulo_orig, cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] ? a.tema : "";
   const [reps, delMedio, delTema] = await Promise.all([
     db.prepare("SELECT r.id, r.nombre, r.foto IS NOT NULL AS foto, r.total FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = ? ORDER BY n.orden").bind(a.id).all().then((x) => x.results).catch(() => []),
-    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
-    tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL ORDER BY a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio).all().then((x) => x.results).catch(() => []) : [],
+    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
+    tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL AND a.publicado BETWEEN ? AND ? ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio, a.publicado - 3 * 864e5, a.publicado + 3 * 864e5).all().then((x) => x.results).catch(() => []) : [],
   ]);
   const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   const firmas = reps.map((r) => `<a class="s-de s-firma" href="/reporteros/${esc(r.id)}">${avatar(r.id, r.nombre, r.foto)}Por ${esc(r.nombre)}</a>`).join("");
@@ -431,7 +431,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ...(reps.length ? { author: reps.map((r) => ({ "@type": "Person", name: r.nombre, url: BASE + "/reporteros/" + r.id })) } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "NewsArticle", "@id": BASE + ruta, mainEntityOfPage: BASE + ruta, url: BASE + ruta,
     headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", image: [foto || `${BASE}/og/noticia/${a.id}.png`],
-    datePublished: new Date(cuando).toISOString(), dateModified: new Date(a.modificado || cuando).toISOString(),
+    datePublished: new Date(cuando).toISOString(), dateModified: new Date(Math.max(a.lista > 0 ? a.lista : 0, a.modificado || cuando)).toISOString(),   // cuenta cuando escribimos lo importante
     ...(tema ? { articleSection: TEMAS_NOMBRE[tema] } : {}), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" },
     isBasedOn: original, ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
   const cabeza = `<meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
@@ -545,8 +545,8 @@ export async function mapaDelSitio(env, url) {
   const m = p.match(/^\/sitemap-noticias-(\d{1,5})\.xml$/);
   if (m) {
     const n = Number(m[1]); if (n < 1) return null;
-    const r = await db.prepare(`SELECT a.id, a.titulo, a.titulo_orig, a.publicado, a.escrito, a.modificado, a.imagen IS NOT NULL AS img FROM articulos a WHERE ${FICHA_INDEXABLE} AND a.rowid > ? AND a.rowid <= ? ORDER BY a.rowid`).bind((n - 1) * TRAMO, n * TRAMO).all().then((x) => x.results).catch(() => []);
-    return xmlResp(conjunto(r.map((a) => urlXml(BASE + ligaNoticia(a), a.modificado || a.escrito || a.publicado, a.img ? `<image:image><image:loc>${BASE}/foto/${a.id}</image:loc></image:image>` : "")).join("\n")));
+    const r = await db.prepare(`SELECT a.id, a.titulo, a.titulo_orig, a.publicado, a.escrito, a.modificado, a.lista, a.imagen IS NOT NULL AS img FROM articulos a WHERE ${FICHA_INDEXABLE} AND a.rowid > ? AND a.rowid <= ? ORDER BY a.rowid`).bind((n - 1) * TRAMO, n * TRAMO).all().then((x) => x.results).catch(() => []);
+    return xmlResp(conjunto(r.map((a) => urlXml(BASE + ligaNoticia(a), Math.max(a.lista > 0 ? a.lista : 0, a.modificado || a.escrito || a.publicado || 0) || null, a.img ? `<image:image><image:loc>${BASE}/foto/${a.id}</image:loc></image:image>` : "")).join("\n")));
   }
   return null;
 }
@@ -709,7 +709,7 @@ const imgPaper = (p, k) => p.imagen ? `/papers/img/${p.id}${k ? "-" + k : ""}.jp
 const LISTOS = "estado IN ('explicado','ilustrado','listo')";
 const mesCorto = (f) => { if (!/^\d{4}-\d{2}/.test(f || "")) return ""; return new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", month: "short", year: "2-digit" }).format(new Date(f.slice(0, 7) + "-15T12:00:00Z")).replace(/\./g, ""); };
 // La edición de hoy se ve a partir de las 6 de la mañana (México)
-const visibleHasta = () => (horaMx() >= HORA_EDICION ? diaMx() : new Date(Date.parse(diaMx() + "T12:00:00Z") - 864e5).toISOString().slice(0, 10));
+export const visibleHasta = () => (horaMx() >= HORA_EDICION ? diaMx() : new Date(Date.parse(diaMx() + "T12:00:00Z") - 864e5).toISOString().slice(0, 10));
 // Las ideas ancla vienen marcadas con **…**: se escapan y se vuelven negritas
 const negritas = (s) => esc(s).replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/\*\*/g, "");
 const sinMarcas = (s) => String(s || "").replace(/\*\*/g, "");

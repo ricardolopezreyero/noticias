@@ -307,26 +307,37 @@ function guardarPaper(env, c, f, ahora) {
 }
 
 // ── 3b · Los centros de México: sus últimos 100 papers del año, uno por uno, poco a poco (sin saturar la fila)
+// RLR · El tope de todo el relleno (México y mundo) vive en la base, en papers_relleno con lugar = '_meta': para pedir
+// más papers basta subir ese número (UPDATE papers_relleno SET puestos = … WHERE lugar = '_meta'), sin tocar código.
+// Primero los centros de México (sus últimos 100 del año); después, de cada institución del mundo, sus 30 papers del año más citados.
+const RELLENO_MUNDO = 30;
 async function rellenarMexico(env, dia) {
-  const fila = await env.DB.prepare("SELECT COUNT(*) AS n FROM papers WHERE canal = 'mx' AND estado = 'elegido'").first();
+  const [fila, meta, van] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS n FROM papers WHERE canal IN ('mx', 'mundo') AND estado = 'elegido'").first(),
+    env.DB.prepare("SELECT puestos FROM papers_relleno WHERE lugar = '_meta'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM papers WHERE canal IN ('mx', 'mundo')").first(),
+  ]);
   if ((fila?.n || 0) > 40) return 0;
+  if (meta && (van?.n || 0) >= meta.puestos) return 0;
   const hechos = new Set((await env.DB.prepare("SELECT lugar FROM papers_relleno").all()).results.map((x) => x.lugar));
-  const l = LUGARES.find((x) => x[4] === "mx" && !hechos.has(slug(x[1])));
+  const l = LUGARES.find((x) => x[4] === "mx" && !hechos.has(slug(x[1]))) || LUGARES.find((x) => x[4] !== "mx" && !hechos.has(slug(x[1])));
   if (!l) return 0;
-  const [, nombre, busca] = l, porDoi = new Map();
-  // Por relevancia (con «cursor» Crossref deja de ordenar por relevancia y casi nada es del centro): dos páginas de 500
-  for (let i = 0; i < 2; i++) {
-    const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${DESDE_RELLENO},until-pub-date:${dia},type:journal-article&rows=500&offset=${i * 500}&select=${SEL_CR}`, 50000);
+  const [, nombre, busca] = l, porDoi = new Map(), mx = l[4] === "mx", cuantos = mx ? RELLENO_MX : RELLENO_MUNDO;
+  // México: por relevancia (con «cursor» Crossref deja de ordenar por relevancia y casi nada es del centro), dos páginas de 500.
+  // Mundo: los más citados del año, una página
+  for (let i = 0; i < (mx ? 2 : 1); i++) {
+    const j = await pedir(`https://api.crossref.org/works?query.affiliation=${encodeURIComponent(busca)}&filter=from-pub-date:${DESDE_RELLENO},until-pub-date:${dia},type:journal-article&rows=500&offset=${i * 500}${mx ? "" : "&sort=is-referenced-by-count&order=desc"}&select=${SEL_CR}`, 50000);
     const items = j?.message?.items || [];
     for (const x of items) { const c = deCrossref(x); if (c && c.lugares.includes(nombre) && !NO_ES.test(c.titulo)) porDoi.set(c.doi, c); }
     if (items.length < 500) break;
   }
-  const recientes = [...porDoi.values()].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")).slice(0, Math.round(RELLENO_MX * 1.5));
+  const todos = [...porDoi.values()];   // los del mundo ya vienen en orden de citas
+  const recientes = (mx ? todos.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")) : todos).slice(0, Math.round(cuantos * 1.5));
   await completarResumenes(recientes, 120);
-  const listos = recientes.filter((c) => c.resumen.length >= 200).slice(0, RELLENO_MX);
+  const listos = recientes.filter((c) => c.resumen.length >= 200).slice(0, cuantos);
   await archivar(env, dia, listos);
   const ahora = Date.now(), sts = [];
-  for (const c of listos) sts.push(...guardarPaper(env, c, { dia, orden: 0, puntos: 0, canal: "mx" }, ahora));
+  for (const c of listos) sts.push(...guardarPaper(env, c, { dia, orden: 0, puntos: 0, canal: mx ? "mx" : "mundo" }, ahora));
   sts.push(env.DB.prepare("INSERT OR REPLACE INTO papers_relleno (lugar, encontrados, puestos, creado) VALUES (?, ?, ?, ?)").bind(slug(nombre), porDoi.size, listos.length, ahora));
   for (let i = 0; i < sts.length; i += 80) await env.DB.batch(sts.slice(i, i + 80));
   console.log("papers: relleno", nombre, porDoi.size, "→", listos.length);

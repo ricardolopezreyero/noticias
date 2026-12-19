@@ -21,6 +21,7 @@ import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
 import { capitalAlDia } from "./capital.js";
 import { papersAlDia } from "./papers.js";
+import { avisarBuscadores } from "./buscadores.js";
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
@@ -865,6 +866,7 @@ export default {
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
+      if (m % 30 === 10) tareas.push(avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
       tareas.push(edicionesDelDia(env, ctx));
       // Lo pesado que puede esperar solo corre cuando DeepSeek cobra la mitad (fuera de sus horas pico)
       if (!horaCara(d)) {
