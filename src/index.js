@@ -15,7 +15,7 @@ import { anotar, tablero, esDueno } from "./uso.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, sitioIndependientes, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers, autoresPapers } from "./sitios.js";
+import { directorio, sitioMedio, sitioIndependientes, sitioBuscar, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, fichasPapers, autoresPapers } from "./sitios.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
@@ -24,6 +24,7 @@ import { papersAlDia } from "./papers.js";
 import { avisarBuscadores } from "./buscadores.js";
 import { mapaPaises, paisDe, paisesPendientes, paisesFuera, guardarPaisesFuera, paisesConNoticias } from "./paises.js";
 import { cuentasTemas } from "./temas-finos.js";
+import { buscar, clicBuscar } from "./buscar.js";
 import { evaluarCandidatos, leerIndependientes } from "./independientes.js";
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
@@ -491,6 +492,9 @@ async function api(req, env, ctx, url) {
     return json({ fichas });
   }
 
+  // RLR · el buscador predictivo (la lupa): noticias o papers, mientras teclea
+  if (ruta === "buscar" && metodo === "GET") return json(await buscar(env, ctx, quien, url));
+  if (ruta === "buscar/clic" && metodo === "POST") return json(await clicBuscar(env, quien, cuerpo));
   // RLR · los países de su feed: los que tenemos estos días (con su bandera) y los que quitó
   if (ruta === "paises") {
     if (metodo === "POST" && quien.id) return json({ fuera: await guardarPaisesFuera(env, quien.id, cuerpo.fuera) });
@@ -837,6 +841,7 @@ export default {
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
+      if (url.pathname === "/buscar") return await sitioBuscar(req, env, ctx, url, esClaro(req));
       if (url.pathname === "/temas" || url.pathname === "/temas/") return await directorioTemas(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/temas/")) return (await sitioTema(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       // RLR · los reporteros: /reporteros (todos) y /reporteros/<nombre> (todo lo que ha escrito, en todos los medios)

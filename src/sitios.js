@@ -10,6 +10,7 @@ import { ETIQUETAS } from "./etiquetas.js";
 import { SECTOR_SLUG } from "./capital.js";
 import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, autorSlug, TEMAS_PAPERS, AREAS, diaMx, horaMx, HORA_EDICION, AUDIO_PAPERS, llaveImagen, llaveVoz } from "./papers.js";
 import { mapaYa, paisDe, bandera, NOMBRE_PAIS } from "./paises.js";
+import { buscar } from "./buscar.js";
 import { TEMAS_FINOS, consultaTema, temasDeTexto, cuentasDeTemas, conPagina, MINIMO_INDEXAR } from "./temas-finos.js";
 
 const BASE = "https://noticias.capitaltorreon.com";
@@ -61,7 +62,7 @@ const INDEXAR = "index,follow,max-image-preview:large,max-snippet:-1,max-video-p
 const NO_INDEXAR = "noindex,follow";
 const CASA = { "@type": "Organization", "@id": BASE + "/#casa", name: "Noticias CapitalTorreon", url: BASE + "/", logo: { "@type": "ImageObject", url: BASE + "/icono-512.png", width: 512, height: 512 } };
 const SITIO = { "@type": "WebSite", "@id": BASE + "/#sitio", name: "Noticias CapitalTorreon", alternateName: "Noticias", url: BASE + "/", inLanguage: "es-MX", publisher: { "@id": BASE + "/#casa" },
-  potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: BASE + "/medios?q={q}" }, "query-input": "required name=q" } };
+  potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: BASE + "/buscar?q={q}" }, "query-input": "required name=q" } };
 const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tarjeta, tipo, migas, cabeza, modo }) {
@@ -104,6 +105,8 @@ ${cabeza || ""}
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=29">
 <link rel="stylesheet" href="/medios.css?v=20">
+<link rel="stylesheet" href="/buscar.css?v=1">
+<script src="/buscar.js?v=1" defer></script>
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -113,6 +116,7 @@ ${ld ? jsonLd(ld) : ""}
   ${modo === "papers" ? `<nav class="modo" aria-label="Qué leer"><a href="/">Noticias</a><a class="on" aria-current="page" href="/papers">Papers</a></nav>` : ""}
   <nav class="s-ruta" aria-label="Secciones"><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a><a href="/capital">Capital</a>${modo === "papers" ? "" : `<a href="/papers">Papers</a>`}</nav>
   <span class="esp"></span>
+  <a class="s-lupa" href="/buscar" data-buscar aria-label="Buscar (tecla /)" title="Buscar (tecla /)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></a>
   <a class="boton principal" href="/">Mis noticias</a>
 </header>
 <main class="s-main">
@@ -600,6 +604,21 @@ async function sitioTemaFino(req, env, url, claro, slug) {
   const indexar = !antes && (c ? conPagina(c) : r.filter((a) => a.imp).length >= MINIMO_INDEXAR);
   return new Response(pagina({ titulo: `${nombre}: últimas noticias en español · Noticias CapitalTorreon`, descripcion: desc, canonica: BASE + "/temas/" + slug, robots: indexar ? INDEXAR : NO_INDEXAR,
     migas: [[TEMAS_NOMBRE[padre], BASE + "/temas/" + padre], [nombre, BASE + "/temas/" + slug]], claro, cuerpo, ld }), { headers: cabeceras() });
+}
+
+// RLR · /buscar?q=: la misma búsqueda de la lupa, como página (para quien llega sin JavaScript o desde el buscador de
+// Google con la caja de búsqueda del sitio). No se indexa; sus ligas sí se siguen.
+export async function sitioBuscar(req, env, ctx, url, claro) {
+  const q = String(url.searchParams.get("q") || "").trim().slice(0, 120), ambito = url.searchParams.get("ambito") === "papers" ? "papers" : "noticias";
+  const r = await buscar(env, ctx, { id: "" }, new URL(`https://x/?q=${encodeURIComponent(q)}&ambito=${ambito}&n=30`));
+  const pest = (a, t) => `<a class="s-chip${ambito === a ? " on" : ""}" href="/buscar?ambito=${a}${q ? "&q=" + encodeURIComponent(q) : ""}">${t}</a>`;
+  const cuerpo = `<section class="s-hero"><h1>${q ? `«${esc(q)}»` : "Buscar"}</h1>
+    <form class="s-busca" action="/buscar" method="get" role="search"><input type="search" name="q" value="${esc(q)}" placeholder="Busca noticias, temas, medios o papers" aria-label="Buscar"><input type="hidden" name="ambito" value="${ambito}"><button class="boton principal" type="submit">Buscar</button></form>
+    <nav class="s-chips" aria-label="Dónde buscar">${pest("noticias", "Noticias")}${pest("papers", "Papers")}</nav></section>
+  ${r.sugerencias.length ? `<nav class="s-chips s-finos" aria-label="Sugerencias">${r.sugerencias.filter((x) => x.u).map((x) => `<a class="s-chip" href="${esc(x.u)}">${esc(x.t)}${x.d ? ` <small>${esc(x.d)}</small>` : ""}</a>`).join("")}</nav>` : ""}
+  <section class="s-bloque" aria-label="Resultados"><h2 class="s-h2">${r.vacio ? "Lo más reciente" : r.resultados.length ? "Resultados" : "No encontré nada con eso"}</h2>
+    <ol class="s-res">${r.resultados.map((x) => `<li><a href="${esc(x.u)}"${x.propia ? "" : ' target="_blank" rel="noopener"'}><b>${esc(x.t)}</b>${x.r ? `<span>${esc(x.r)}</span>` : ""}<small>${x.pm ? bandera(x.pm) + " " : ""}${esc(x.f)} · ${esc(hace(x.p))}</small></a></li>`).join("")}</ol></section>`;
+  return new Response(pagina({ titulo: (q ? `«${q}» · ` : "") + "Buscar · Noticias CapitalTorreon", descripcion: "Busca entre todas las noticias y papers de la casa, en español.", canonica: BASE + "/buscar", robots: NO_INDEXAR, migas: [["Buscar", BASE + "/buscar"]], claro, cuerpo, modo: ambito === "papers" ? "papers" : undefined }), { headers: { ...cabeceras(), "cache-control": "no-store" } });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

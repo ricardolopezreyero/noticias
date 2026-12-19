@@ -43,6 +43,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
 <link rel="stylesheet" href="/app.css?v=29">
+<link rel="stylesheet" href="/buscar.css?v=1">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
 <noscript><nav aria-label="Secciones"><a href="/temas">Temas</a> · <a href="/medios">Medios</a> · <a href="/reporteros">Reporteros</a> · <a href="/papers">Papers</a></nav></noscript>
@@ -58,6 +59,7 @@
       <button type="button" data-ajustes class="solo-movil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span></button>
     </nav>
     <span class="esp"></span>
+    <button class="lupa-boton" type="button" data-buscar aria-label="Buscar (tecla /)" title="Buscar (tecla /)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
     <button class="boton solo-escritorio" id="abrir-ajustes" type="button" title="Ajustes (G)" data-ajustes>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span>
     </button>
@@ -455,7 +457,8 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=32" defer></script>
+<script src="/app.js?v=33" defer></script>
+<script src="/buscar.js?v=1" defer></script>
 <!-- RLR · Ricardo López Reyero -->
 </body>
 </html>

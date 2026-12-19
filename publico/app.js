@@ -670,6 +670,7 @@
       [...puntos.children, ...extras.filter((x) => !x.hidden)].forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 480, delay: 40 + i * 55, easing: curva, fill: "backwards" }));
     } catch {}
   }
+  window.NoticiasAbrir = (id) => abrir(id);   // la lupa abre aquí mismo lo que tiene nuestra página
   async function abrir(id, sinHistoria) {
     const f = E.porId.get(id); if (!f) return;
     if (cerrando) cerrarYa();
