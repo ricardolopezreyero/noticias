@@ -549,7 +549,7 @@ async function api(req, env, ctx, url) {
   // RLR · la fábrica: «500 papers», «300 noticias» de una vez, en paralelo (solo para quien está en «duenos»)
   if (ruta === "fabrica") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
-    if (metodo === "POST") { const o = await ordenar(env, { papers: cuerpo.papers, notas: cuerpo.notas, quien: quien.id }); if (o.id) ctx.waitUntil(arrancarOrdenes(env)); return json(o); }
+    if (metodo === "POST") { const o = await ordenar(env, { papers: cuerpo.papers, notas: cuerpo.notas, fotos: cuerpo.fotos, quien: quien.id }); if (o.id) ctx.waitUntil(arrancarOrdenes(env)); return json(o); }
     return json({ ordenes: await estadoFabrica(env) });
   }
   // RLR · el tablero de uso: solo para quien está en «duenos»
