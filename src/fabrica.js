@@ -10,6 +10,7 @@
 import { pedirJSON } from "./ia.js";
 import { reinterpretar, ilustrar, partes, llaveTexto, SIS_REESCRIBE, SIS2, guardarPaper, deCrossref, SEL_CR, completarResumenes, esMx, pedir, NO_ES, AREAS } from "./papers.js";
 import { completar } from "./completa.js";
+import { interpretar } from "./interpretaciones.js";
 
 const _RLR = "Ricardo López Reyero";
 const PARTES_A_LA_VEZ = 12;          // las partes de un paper que se reescriben al mismo tiempo
@@ -26,12 +27,13 @@ async function aLaVez(xs, n, fn) {
 
 // ── Las órdenes ──────────────────────────────────────────────────────────────
 // Una orden pide N papers y/o N noticias. Se surte (se escogen las piezas), se mete a la fila y se cuenta lo hecho.
-export async function ordenar(env, { papers = 0, notas = 0, quien = "" } = {}) {
+export async function ordenar(env, { papers = 0, notas = 0, fotos = 0, quien = "" } = {}) {
   papers = Math.max(0, Math.min(2000, Math.round(Number(papers) || 0)));
   notas = Math.max(0, Math.min(5000, Math.round(Number(notas) || 0)));
-  if (!papers && !notas) return { error: "pide papers o notas" };
-  const r = await env.DB.prepare("INSERT INTO fabrica_ordenes (papers, notas, quien, creada) VALUES (?, ?, ?, ?) RETURNING id").bind(papers, notas, String(quien).slice(0, 80), Date.now()).first();
-  return { id: r.id, papers, notas };
+  fotos = Math.max(0, Math.min(20000, Math.round(Number(fotos) || 0)));
+  if (!papers && !notas && !fotos) return { error: "pide papers, notas o fotos" };
+  const r = await env.DB.prepare("INSERT INTO fabrica_ordenes (papers, notas, fotos, quien, creada) VALUES (?, ?, ?, ?, ?) RETURNING id").bind(papers, notas, fotos, String(quien).slice(0, 80), Date.now()).first();
+  return { id: r.id, papers, notas, fotos };
 }
 
 // Toma las órdenes que nadie ha empezado (la llama la página al ordenar y el reloj por si acaso)
@@ -45,13 +47,13 @@ export async function arrancarOrdenes(env) {
 }
 
 async function surtir(env, o) {
-  const [ps, ns] = await Promise.all([o.papers ? surtirPapers(env, o.papers) : [], o.notas ? surtirNotas(env, o.notas) : []]);
-  const msjs = [...ps.map((c) => ({ k: "paper", c, o: o.id })), ...ns.map((id) => ({ k: "nota", id, o: o.id }))];
+  const [ps, ns, fs, is] = await Promise.all([o.papers ? surtirPapers(env, o.papers) : [], o.notas ? surtirNotas(env, o.notas) : [], o.fotos ? surtirFotos(env, o.fotos) : [], o.interpreta ? surtirInterpreta(env, o.interpreta) : []]);
+  const msjs = [...ps.map((c) => ({ k: "paper", c, o: o.id })), ...[...ns, ...fs].map((id) => ({ k: "nota", id, o: o.id })), ...is.map((id) => ({ k: "interpreta", id, o: o.id }))];
   await env.DB.prepare("UPDATE fabrica_ordenes SET surtida = ?, en_fila = ? WHERE id = ?").bind(Date.now(), msjs.length, o.id).run();
   // A la fila de 100 en 100 (el tope de un envío)
   await Promise.all(trozos(msjs, 100).map((g) => env.FABRICA.sendBatch(g.map((body) => ({ body })))));
   if (!msjs.length) await env.DB.prepare("UPDATE fabrica_ordenes SET terminada = ?, nota = 'no había qué surtir' WHERE id = ?").bind(Date.now(), o.id).run();
-  console.log("fábrica: orden", o.id, "papers", ps.length, "notas", ns.length);
+  console.log("fábrica: orden", o.id, "papers", ps.length, "notas", ns.length, "fotos", fs.length);
 }
 
 // ── Surtir papers: lo mejor del archivo que todavía no se ha explicado ────────
@@ -88,15 +90,28 @@ async function surtirPapers(env0, n) {
   return orden.map(([c]) => c.clave);
 }
 
-// ── Surtir noticias: las mejores que todavía no tienen su resumen propio (máximo 25 por medio) ────
+// ── Surtir noticias: las mejores (calidad 6 o más) que todavía no tienen su resumen propio ────
 async function surtirNotas(env, n) {
   const db = env.DB;
   const r = await db.prepare(`SELECT id FROM (SELECT id, calidad, creado, ROW_NUMBER() OVER (PARTITION BY dominio ORDER BY calidad DESC, creado DESC) AS k
-    FROM articulos WHERE titulo IS NOT NULL AND importante IS NULL AND lista IS NULL AND calidad >= 6) WHERE k <= 25 ORDER BY calidad DESC, creado DESC LIMIT ?`).bind(n).all();
+    FROM articulos WHERE titulo IS NOT NULL AND importante IS NULL AND lista IS NULL AND calidad >= 6) WHERE k <= 1000 ORDER BY calidad DESC, creado DESC LIMIT ?`).bind(n).all();
   const ids = r.results.map((x) => x.id);
   // Entran a la fila del almacén con hora vieja (así lo que alguien está viendo en vivo sigue yendo primero)
   for (const g of trozos(ids, 90)) await db.batch(g.map((id, i) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(id, 1000 + i)));
   return ids;
+}
+
+// ── Surtir fotos: las noticias que quedaron «a medias» sin su foto mejorada vuelven a la fila para completarse ────
+async function surtirFotos(env, n) {
+  const db = env.DB;
+  const ids = (await db.prepare("SELECT id FROM articulos WHERE lista < 0 AND foto_v IS NULL ORDER BY calidad DESC, creado DESC LIMIT ?").bind(n).all()).results.map((x) => x.id);
+  for (const g of trozos(ids, 90)) await db.batch([db.prepare(`UPDATE articulos SET lista = NULL WHERE id IN (${marcas(g.length)})`).bind(...g), ...g.map((id, i) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(id, 500 + i))]);
+  return ids;
+}
+
+// ── Surtir interpretaciones: los N primeros de la última edición de papers ────
+async function surtirInterpreta(env, n) {
+  return (await env.DB.prepare("SELECT id FROM papers WHERE canal = 'top' AND imagen IS NOT NULL AND dia = (SELECT MAX(dia) FROM papers_dias WHERE estado = 'listo') ORDER BY orden LIMIT ?").bind(n).all()).results.map((x) => x.id);
 }
 
 // ── El trabajador: una pieza completa, de principio a fin ─────────────────────
@@ -146,6 +161,7 @@ export async function trabajar(lote, env0) {
       let ok = false;
       if (b.k === "paper") ok = ["listo", "no existe", "se rindió"].includes(await hacerPaper(env, b.c));
       else if (b.k === "nota") { await completar(env, [b.id]); ok = true; }
+      else if (b.k === "interpreta") ok = (await interpretar(env, b.id)) !== "a medias";
       if (ok || m.attempts >= 3) { m.ack(); if (b.o) cuenta.set(b.o, (cuenta.get(b.o) || 0) + 1); }
       else m.retry({ delaySeconds: 30 });
     } catch (e) { console.error("fábrica: trabajo", b.k, e?.message || e); m.attempts >= 3 ? m.ack() : m.retry({ delaySeconds: 30 }); }

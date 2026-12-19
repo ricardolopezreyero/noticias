@@ -1,3 +1,4 @@
+import { IAS } from "./interpretaciones.js";
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
 // Los sitios de los medios: /medios (todos, con buscador en todo el almacén) y /medios/<dominio> (todas sus noticias,
 // de la más nueva a la más vieja, cada una con su fecha). Se arman aquí mismo, ya llenos: se ven sin esperar y los buscadores los leen.
@@ -106,7 +107,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=29">
-<link rel="stylesheet" href="/medios.css?v=23">
+<link rel="stylesheet" href="/medios.css?v=25">
 <link rel="stylesheet" href="/buscar.css?v=3">
 <link rel="stylesheet" href="/avisame.css?v=1">
 <script src="/buscar.js?v=1" defer></script>
@@ -1029,6 +1030,19 @@ export async function imagenPaper(env, url) {
   return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
 }
 
+// RLR · La portada del paper; si varias IA la interpretaron, un carrusel que se desliza a la derecha con el nombre de quién hizo cada una
+const ORDEN_IA = ["mj", "oa", "nb"];
+function figuraPaper(p, d) {
+  const pie = (d.imagenes || [])[0]?.pie || "", alt = esc(sinMarcas(pie) || "Ilustración del paper");
+  const nota = `${esc(pie)}<span>${pie ? " · " : ""}Ilustración hecha con IA a partir del paper; no es una figura del paper.</span>`;
+  let otras = []; try { otras = JSON.parse(p.interpretaciones || "[]"); } catch {}
+  otras = ORDEN_IA.map((k) => otras.find((x) => x.ia === k)).filter(Boolean);
+  if (!otras.length) return `<figure class="p-figura"><img src="${imgPaper(p)}" alt="${alt}" decoding="async"><figcaption>${nota}</figcaption></figure>`;
+  const sello = (k) => `<span class="p-qia p-qia-${k}"><b>${esc(IAS[k].nombre)}</b><small>${esc(IAS[k].de)}</small></span>`;
+  const lam = [["flux", imgPaper(p)], ...otras.map((x) => [x.ia, imgPaper(p, x.ia)])];
+  return `<figure class="p-figura p-carrusel"><div class="p-car" tabindex="0" aria-label="La misma idea interpretada por ${lam.length} inteligencias artificiales; desliza a la derecha">${lam.map(([k, src], i) => `<div class="p-lam"><img src="${src}" alt="${alt} · ${esc(IAS[k].nombre)}" ${i ? 'loading="lazy" ' : ""}decoding="async">${sello(k)}</div>`).join("")}</div><div class="p-car-pie"><span>${lam.length} IA · la misma idea · desliza →</span><span class="p-car-pts">${lam.map((_, i) => `<i${i ? "" : ' class="si"'}></i>`).join("")}</span></div><figcaption>${nota}</figcaption><script>(()=>{const c=document.currentScript.parentNode,r=c.querySelector('.p-car'),ps=c.querySelectorAll('.p-car-pts i');r.addEventListener('scroll',()=>{const k=Math.round(r.scrollLeft/r.clientWidth);ps.forEach((x,j)=>x.classList.toggle('si',j===k))},{passive:true})})()</script></figure>`;
+}
+
 const recortaTxt = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
 // RLR · Lo que teje cada paper con los demás: en qué se apoya (escritos aquí), su bibliografía completa (a nuestra página
 // si ya la tenemos o al original), los nuestros que lo citan y, hasta abajo, hasta 3 videos que de verdad valen la pena
@@ -1100,7 +1114,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
       ${firmas ? `<p class="p-firmas">${firmas}</p>` : ""}
       ${lug.length ? `<p class="p-lugares">${chipsLugares(lug)}${p.otros ? `<small>y ${cifra(p.otros)} ${p.otros === 1 ? "institución más" : "instituciones más"}</small>` : ""}</p>` : ""}
     </header>
-    ${p.imagen ? `<figure class="p-figura"><img src="${imgPaper(p)}" alt="${esc(sinMarcas((d.imagenes || [])[0]?.pie) || "Ilustración del paper")}" decoding="async"><figcaption>${esc((d.imagenes || [])[0]?.pie || "")}<span>${(d.imagenes || [])[0]?.pie ? " · " : ""}Ilustración hecha con IA a partir del paper; no es una figura del paper.</span></figcaption></figure>` : ""}
+    ${p.imagen ? figuraPaper(p, d) : ""}
     ${d.frase ? `<p class="p-frase">${negritas(d.frase)}</p>` : ""}
     ${p.porque && p.canal !== "top" ? `<p class="p-porque">${esc(p.porque)}</p>` : ""}
     ${p.porque && p.canal === "top" ? `<p class="p-porque"><b>#${p.orden} de ${esc(diaCorto(p.dia).toLowerCase() === "hoy" ? "hoy" : diaCorto(p.dia))}${p.puntos ? ` · ${p.puntos} de 100` : ""}.</b> ${esc(p.porque)}</p>` : ""}
