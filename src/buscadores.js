@@ -1,11 +1,12 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
 // Avisar a los buscadores (IndexNow: Bing, Yandex, Seznam, Naver…) de cada página nueva o mejorada, en cuanto queda lista.
+// De 2,000 en 2,000 cada media hora (con miles de golpe responde 429). Bing reparte el aviso a los demás.
 // Google no usa IndexNow: a Google le llegan por el mapa del sitio (con su fecha de cambio) y Search Console.
 // (lista negativa = quedó sin foto o sin firma, pero con lo importante: también cuenta)
 // La llave de IndexNow es pública por diseño: vive también en /<llave>.txt para que comprueben que el sitio es nuestro.
 import { ligaNoticia, visibleHasta } from "./sitios.js";
 
-const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 9000;
+const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
 
 async function ultimo(env, que) { return (await env.DB.prepare("SELECT t FROM avisos_buscadores WHERE que = ?").bind(que).first().catch(() => null))?.t || 0; }
 const guardar = (env, que, t) => env.DB.prepare("INSERT INTO avisos_buscadores (que, t) VALUES (?, ?) ON CONFLICT(que) DO UPDATE SET t = excluded.t").bind(que, t);
@@ -14,11 +15,11 @@ export async function avisarBuscadores(env) {
   const [tn, tp] = await Promise.all([ultimo(env, "noticias"), ultimo(env, "papers")]);
   const [ns, ps] = await Promise.all([
     env.DB.prepare("SELECT id, titulo, titulo_orig, ABS(lista) AS lista FROM articulos WHERE ABS(lista) > ? AND titulo IS NOT NULL AND importante IS NOT NULL ORDER BY ABS(lista) LIMIT ?").bind(tn, TOPE).all().then((x) => x.results),
-    env.DB.prepare("SELECT id, listo FROM papers WHERE estado = 'listo' AND listo > ? AND dia <= ? ORDER BY listo LIMIT 1000").bind(tp, visibleHasta()).all().then((x) => x.results),
+    env.DB.prepare("SELECT id, listo FROM papers WHERE estado = 'listo' AND listo > ? AND dia <= ? ORDER BY listo LIMIT 200").bind(tp, visibleHasta()).all().then((x) => x.results),
   ]);
   const urls = [...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id)];
   if (!urls.length) return 0;
-  const r = await fetch("https://api.indexnow.org/indexnow", { method: "POST", headers: { "content-type": "application/json; charset=utf-8" },
+  const r = await fetch("https://www.bing.com/indexnow", { method: "POST", headers: { "content-type": "application/json; charset=utf-8" },
     body: JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) }) }).catch(() => null);
   if (!r || r.status >= 300 && r.status !== 202) { console.warn("indexnow:", r?.status); return 0; }
   const sts = [];
