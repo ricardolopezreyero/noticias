@@ -121,8 +121,8 @@ export async function alimentarTanda(env, despertar = true) {
   if (!r.results.length) return 0;
   const ahora = Date.now();
   await db.batch([...r.results.map((x) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(x.art, 1_000_000 - x.orden)),
-    // D1 acepta máximo 100 valores por consulta: se marcan por su lugar en la fila, no por id
-    db.prepare("UPDATE tandas SET puesta = ? WHERE puesta IS NULL AND orden <= ?").bind(ahora, Math.max(...r.results.map((x) => x.orden)))]);
+    // D1 acepta máximo 100 valores por consulta: se marcan de 90 en 90
+    ...Array.from({ length: Math.ceil(r.results.length / 90) }, (_, k) => r.results.slice(k * 90, k * 90 + 90)).map((g) => db.prepare(`UPDATE tandas SET puesta = ? WHERE art IN (${marcas(g.length)})`).bind(ahora, ...g.map((x) => x.art)))]);
   if (despertar) await almacen(env).avisar();
   return r.results.length;
 }

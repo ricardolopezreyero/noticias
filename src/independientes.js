@@ -55,10 +55,10 @@ async function evaluarUno(env, c, relectura = false) {
   // entra si al menos 40 % de lo reciente es de 6 para arriba, con mínimo tres notas así, y su promedio es de 5 o más
   // En la relectura de un medio ya aceptado, su lugar no se mueve: solo se ponen al día sus números
   const aceptado = relectura ? c.aceptado : cs.length >= 3 && n6 >= 3 && n6 >= 0.4 * cs.length && prom >= 5 ? 1 : 0;
-  // Lo suyo de 6 para arriba entra a la tanda de independientes (para escribirle su resumen propio, en horario barato)
+  // Lo suyo de 6 para arriba entra a la tanda de independientes, al frente de la fila (su resumen propio, en horario barato)
   if (aceptado) {
     const buenas = toma.filter((n) => (cal.get(n.id) ?? 0) >= 6);
-    if (buenas.length) await db.batch(buenas.map((n) => db.prepare("INSERT OR IGNORE INTO tandas (art, nombre, orden) SELECT ?, 'independientes', ? WHERE EXISTS (SELECT 1 FROM articulos WHERE id = ? AND importante IS NULL)").bind(n.id, 20000 + (10 - cal.get(n.id)), n.id)));
+    if (buenas.length) await db.batch(buenas.map((n) => db.prepare("INSERT OR IGNORE INTO tandas (art, nombre, orden) SELECT ?, 'independientes', ? WHERE EXISTS (SELECT 1 FROM articulos WHERE id = ? AND importante IS NULL)").bind(n.id, 10 - cal.get(n.id), n.id)));
   }
   await db.prepare("UPDATE medios_candidatos SET estado = 'evaluado', feed = ?, notas = ?, recientes = ?, prom = ?, n6 = ?, n7 = ?, ejemplos = ?, aceptado = ?, revisado = ?, tomado = 0 WHERE dominio = ?")
     .bind(feed, notas.length, recientes.length, Math.round(prom * 10) / 10, n6, n7, JSON.stringify(cs.sort((a, b) => b.c - a.c).slice(0, 6).map((x) => [x.c, x.t])), aceptado, Date.now(), c.dominio).run();
