@@ -1,5 +1,5 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ricardolopezreyero/noticias",
   "title": "Noticias CapitalTorreon",
   "description": "World news from 3,000+ outlets and daily science papers, explained in Spanish. Free, no key.",

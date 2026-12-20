@@ -1,0 +1,22 @@
+# RLR · Publica el servidor MCP de Noticias CapitalTorreon en el registro oficial de MCP (registry.modelcontextprotocol.io).
+# Se corre a mano o cada vez que cambia server.json. Entra con la identidad de GitHub Actions: no guarda llaves.
+name: Registro de MCP
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [server.json]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar mcp-publisher
+        run: curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - name: Entrar con GitHub
+        run: ./mcp-publisher login github-oidc
+      - name: Publicar
+        run: ./mcp-publisher publish
