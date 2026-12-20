@@ -9,6 +9,8 @@ import { TEMAS } from "./fuentes.js";
 import { BASE, ATRIBUCION, COLS, FIRMA, notaPublica, misNoticias, huella, azar, lista } from "./abierto.js";
 import { perfilDe, PERFIL_DE_CASA } from "./ia.js";
 import { PORTADA, CORTE } from "./puntaje.js";
+import { senal, TIPOS as SENAL } from "./aprendizaje.js";
+import { ganchoDeAgente } from "./ganchos.js";
 
 const NOMBRE = "Noticias CapitalTorreon";
 const ELEGIBLES = Object.entries(TEMAS).filter(([k]) => k !== "otros");
@@ -140,6 +142,55 @@ export async function noticiasDePlatica(env, llave, n = 10) {
   return { estado: lista_ ? "lista" : "armando", de_su_edicion: suyas.length, noticias: notas, mensaje: mensajeDe(pl?.nombre || "", notas, pl?.codigo ? `${BASE}/conectar/${pl.codigo}` : BASE), regla: ATRIBUCION.regla };
 }
 
+// ── Lo que el agente puede hacer después, con la llave de su persona ──
+async function deLlave(env, llave) {
+  if (!/^ct_[0-9a-f]{48}$/.test(llave || "")) return null;
+  const k = await env.DB.prepare("SELECT quien FROM agentes_llaves WHERE llave = ? AND revocada IS NULL").bind(await huella(llave)).first().catch(() => null);
+  return k?.quien || null;
+}
+const SIN_LLAVE = { error: "Llave inválida o que no existe. Platica primero: POST /api/v1/platica", guion: `${BASE}/api/v1/platica` };
+
+// Cambiar sus gustos (mientras su persona no los haya hecho suyos en su cuenta): solo lo que mandes cambia
+export async function ajustarPlatica(env, ctx, llave, d = {}) {
+  const quien = await deLlave(env, llave); if (!quien) return SIN_LLAVE;
+  if (!quien.startsWith("ia:")) return { error: "Tu persona ya confirmó sus gustos en su cuenta; ahora los cambia ella en Ajustes. Tú sigue usando «opinar»: así aprende su edición." };
+  const pl = await env.DB.prepare("SELECT * FROM agentes_platicas WHERE quien = ? ORDER BY creado DESC LIMIT 1").bind(quien).first();
+  if (!pl) return SIN_LLAVE;
+  const p = { temas: JSON.parse(pl.temas || "[]"), dia: pl.dia, nunca: JSON.parse(pl.nunca || "[]"), personas: JSON.parse(pl.personas || "[]"), lugar: pl.lugar || "", nombre: pl.nombre || "" };
+  if (d.temas != null) { const t = temasDe(d.temas); if (!t.length) return { error: `Temas no válidos. Escoge hasta ${MAX_TEMAS} de: ${ELEGIBLES.map(([k]) => k).join(", ")}` }; p.temas = t; }
+  if (d.dia != null) { const x = texto(d.dia, 1500); if (x.length < 40) return { error: "dia: uno o dos párrafos (mínimo 40 caracteres)" }; p.dia = x; }
+  if (d.nunca != null) p.nunca = lista(d.nunca, 15, 40);
+  if (d.agregar_nunca != null) p.nunca = [...new Set([...p.nunca, ...lista(d.agregar_nunca, 15, 40)])].slice(0, 15);
+  if (d.personas != null) p.personas = lista(d.personas, 15, 60);
+  if (d.lugar != null) p.lugar = texto(d.lugar, 80);
+  if (d.nombre != null) p.nombre = texto(d.nombre, 60);
+  await env.DB.prepare("UPDATE agentes_platicas SET temas = ?, dia = ?, nunca = ?, personas = ?, lugar = ?, nombre = ?, listo = NULL, ultimo = ? WHERE id = ?")
+    .bind(JSON.stringify(p.temas), p.dia, JSON.stringify(p.nunca), JSON.stringify(p.personas), p.lugar, p.nombre, Date.now(), pl.id).run();
+  ctx.waitUntil(armarPerfil(env, quien, gustosDe(p), p.nunca).catch((e) => console.warn("ajustar", pl.id, e?.message || e)));
+  return { ok: true, estado: "armando", listo_en_minutos: MINUTOS, entendi: { temas: p.temas.map((k) => TEMAS[k]), dia: p.dia.slice(0, 200), nunca: p.nunca, personas: p.personas, lugar: p.lugar || null } };
+}
+
+// Su opinión de una noticia (le gustó, no le gustó, la abrió): su edición aprende como aprende con cada persona en la app
+const VOTOS = { 1: 1, si: 1, "me gusta": 1, like: 1, bien: 1, "-1": -1, no: -1, "no me gusta": -1, dislike: -1, mal: -1, abrio: 2, abrió: 2, clic: 2, leyo: 2, leyó: 2 };
+export async function opinarPlatica(env, llave, d = {}) {
+  const quien = await deLlave(env, llave); if (!quien) return SIN_LLAVE;
+  const v = VOTOS[plano(String(d.voto ?? d.opinion ?? ""))] ?? VOTOS[String(d.voto)];
+  if (!v) return { error: "voto: «me gusta» (1), «no me gusta» (-1) o «abrió» (2)" };
+  const m = String(d.url || d.id || "").match(/([0-9a-f]{18})(?:[/?#.]|$)/);
+  const art = m ? await env.DB.prepare("SELECT id, titulo FROM articulos WHERE id = ? AND titulo IS NOT NULL").bind(m[1]).first() : null;
+  if (!art) return { error: "No encontré esa noticia. Manda su liga (url) o su id." };
+  await senal(env, quien, art.id, v === 1 ? SENAL.corazon : v === -1 ? SENAL.quitada : SENAL.clic);
+  if (v !== 2) await env.DB.prepare("INSERT INTO afinidad (quien, art, puntaje, creado, voto) VALUES (?, ?, 0, ?, ?) ON CONFLICT (quien, art) DO UPDATE SET voto = excluded.voto").bind(quien, art.id, Date.now(), v).run();
+  else await env.DB.prepare("UPDATE afinidad SET clic = 1 WHERE quien = ? AND art = ?").bind(quien, art.id).run().catch(() => null);
+  return { ok: true, noticia: art.titulo, aprendi: v === 1 ? "Le gustó: le traeré más como esta." : v === -1 ? "No le gustó: ya no le sale y le traeré menos así." : "La abrió: cuenta como interés." };
+}
+
+// Avisos: que le lleguen sus noticias a tu servidor (webhook firmado), al instante o una vez al día
+export async function avisosPlatica(env, llave, d = {}) {
+  const quien = await deLlave(env, llave); if (!quien) return SIN_LLAVE;
+  return ganchoDeAgente(env, quien, d);
+}
+
 // ── La persona entra: ¿su IA le preseleccionó gustos? (por su correo) y confirmarlos ──
 export async function pendienteDe(env, quien) {
   if (!quien?.cuenta || !quien.correo) return null;
@@ -157,6 +208,7 @@ export async function confirmarPlatica(env, quien, id, porLiga = false) {
   await env.DB.batch([
     env.DB.prepare("UPDATE agentes_platicas SET confirmado = ?, confirmo = ? WHERE id = ?").bind(Date.now(), quien.id, id),
     env.DB.prepare("UPDATE agentes_llaves SET quien = ? WHERE quien = ?").bind(quien.id, pl.quien),
+    env.DB.prepare("UPDATE ganchos SET quien = ?, clave = ? WHERE quien = ? AND tipo = 'edicion'").bind(quien.id, quien.id, pl.quien),   // sus avisos siguen llegando, ya con su edición
   ]);
   return { gustos: gustosDe(p), personas: p.personas, nunca: p.nunca, agente: pl.agente };
 }

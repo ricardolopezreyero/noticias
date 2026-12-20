@@ -1,0 +1,258 @@
+// RLR · Noticias · CapitalTorreon · Todas las puertas para los agentes. Idea y dirección: Ing. Ricardo López Reyero.
+// «En el tema de agentes es all in: lo que necesiten». Cada agente llega por la puerta que ya conoce y encuentra lo mismo:
+// · Descubrimiento: /.well-known (tarjeta A2A, tarjeta MCP, catálogo de API, manifiesto de plugin), OpenAPI, llms.txt y llms-full.txt
+// · Pregunta libre: /ask (NLWeb) y /a2a (A2A, JSON-RPC): «dame las mejores noticias», «qué pasó con OpenAI», «papers de cáncer»
+// · Markdown: cualquier noticia o paper con .md al final (o pidiendo text/markdown), y la portada en /index.md
+// · El resumen del día ya formado para reenviarlo (texto, Markdown o JSON) y el estado del sistema (qué tan fresco está)
+// La única regla, en todas: mencionarnos con la liga de regreso.
+import { TEMAS } from "./fuentes.js";
+import { BASE, ATRIBUCION, CORS, aguanta, demasiado, noticias, portada, papers, leer, usoAgente, llmsTexto, HERRAMIENTAS } from "./abierto.js";
+
+const NOMBRE = "Noticias CapitalTorreon";
+const ELEGIBLES = Object.entries(TEMAS).filter(([k]) => k !== "otros");
+const plano = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const recorta = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
+const json = (d, estado = 200, cache = 300, tipo = "application/json") => new Response(JSON.stringify(d, null, 1), { status: estado, headers: { "content-type": tipo + "; charset=utf-8", "cache-control": cache ? "public, max-age=" + cache : "no-store", ...CORS } });
+const texto = (t, tipo = "text/plain", cache = 300) => new Response(t, { headers: { "content-type": tipo + "; charset=utf-8", "cache-control": "public, max-age=" + cache, ...CORS } });
+const hoyMx = () => new Date().toLocaleDateString("es-MX", { timeZone: "America/Mexico_City", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const corta = (x) => ({ titulo: x.titulo, resumen: x.resumen, liga: x.url, medio: x.fuente?.medio || "", tema: x.tema_nombre || "", publicado: x.publicado });
+const cortaPaper = (p) => ({ titulo: p.titulo, resumen: p.en_una_frase || "", liga: p.url, revista: p.revista || "", dia: p.dia });
+
+// ── Entender una petición en lenguaje natural (lo usan /ask, /a2a y la herramienta «preguntar») ──
+const VACIAS = new Set(("de del la las el los un una unos unas y o a en con por para sobre acerca que qué como cómo cual cuál cuales cuáles quien quién hoy ayer ultimas últimas ultimos últimos " +
+  "noticia noticias nota notas novedades mejores mejor importantes importante relevantes principales top dame dime quiero quisiera puedes podrias podrías me mi mis traeme tráeme busca buscar encuentra " +
+  "lo le les se su sus al es son fue paso pasó esta está este estos estas día dia semana mundo hay sabes saber resumen resumeme resúmeme cuentame cuéntame mas más " +
+  "the of and or to in on for about what whats what's news latest today top best me my give show find tell is are was any some please").split(" ").map(plano));
+const ALIAS = { ai: "ia", "inteligencia artificial": "ia", tech: "tecnologia", tecnologia: "tecnologia", science: "ciencia", business: "negocios", economia: "negocios", sports: "deportes", futbol: "deportes", health: "salud", medicina: "salud", space: "espacio", energy: "energia", world: "mundo", internacional: "mundo", culture: "cultura", education: "educacion", mexico: "mexico" };
+function temaDe(t) {
+  const p = plano(t);
+  for (const [k, v] of ELEGIBLES) if (new RegExp(`\\b${plano(v)}\\b`).test(p)) return k;
+  for (const [a, k] of Object.entries(ALIAS)) if (new RegExp(`\\b${a}\\b`).test(p) && TEMAS[k]) return k;
+  return null;
+}
+const DE_PAPERS = /\b(papers?|estudios?|investigaci[oó]n(es)?|cient[ií]fic[oa]s?|research|stud(y|ies)|revistas?)\b/i;
+export async function entender(env, pedido, n = 8) {
+  const t = String(pedido || "").slice(0, 300), lim = Math.min(20, Math.max(3, Number(n) || 8)), tema = temaDe(t);
+  const temaNombre = tema ? plano(TEMAS[tema]).split(/\s+/) : [];
+  const claves = t.split(/[^\p{L}\p{N}.+#-]+/u).filter((w) => w.length >= 2 && !VACIAS.has(plano(w)) && !temaNombre.includes(plano(w)) && !DE_PAPERS.test(w) && !(tema && ALIAS[plano(w)])).slice(0, 5);
+  if (DE_PAPERS.test(t)) {
+    let ps = claves.length ? await papers(env, { q: claves.join(" "), n: lim }) : [];
+    if (!ps.length && claves.length > 1) ps = await papers(env, { q: claves.sort((a, b) => b.length - a.length)[0], n: lim });
+    const vacio = !ps.length; if (vacio) ps = await papers(env, { n: lim });
+    return { tipo: "papers", entendi: { buscar: claves.join(" ") || null }, sin_resultados_exactos: vacio && claves.length > 0, papers: ps.map(cortaPaper), mensaje: mensajeDe(claves.length && !vacio ? `Los papers sobre «${claves.join(" ")}»` : "Los papers científicos de hoy", ps.map(cortaPaper)) };
+  }
+  let ns = [];
+  if (claves.length) {
+    ns = await noticias(env, { q: claves.join(" "), tema, n: lim });
+    for (let k = claves.length - 1; !ns.length && k >= 1; k--) ns = await noticias(env, { q: [...claves].sort((a, b) => b.length - a.length).slice(0, k).join(" "), tema, n: lim });
+  }
+  const buscado = ns.length > 0;
+  if (!ns.length) ns = tema ? await noticias(env, { tema, n: lim }) : await portada(env, lim);
+  const notas = ns.map(corta), titulo = buscado ? `Las noticias sobre «${claves.join(" ")}»` : tema ? `Lo más nuevo de ${TEMAS[tema]}` : `Las noticias más importantes de hoy, ${hoyMx()}`;
+  return { tipo: "noticias", entendi: { buscar: claves.join(" ") || null, tema: tema ? TEMAS[tema] : null }, sin_resultados_exactos: !buscado && claves.length > 0, noticias: notas, mensaje: mensajeDe(titulo, notas) };
+}
+function mensajeDe(titulo, items) {
+  return `${titulo}:\n\n${items.map((x, i) => `${i + 1}. ${x.titulo}\n${recorta(x.resumen, 220)}\n${x.liga}`).join("\n\n")}\n\nMás en ${BASE}\n— ${NOMBRE}`;
+}
+
+// ── El resumen del día, ya formado: para leerlo, reenviarlo o pegarlo ──
+export async function resumenDelDia(env, { n, tema } = {}) {
+  const lim = Math.min(20, Math.max(3, Number(n) || 10)), t = TEMAS[tema] && tema !== "otros" ? tema : null;
+  const notas = (t ? await noticias(env, { tema: t, n: lim }) : await portada(env, lim)).map(corta), fecha = hoyMx();
+  const titulo = t ? `Lo más nuevo de ${TEMAS[t]}, ${fecha}` : `Las noticias más importantes de hoy, ${fecha}`;
+  return { titulo, fecha, noticias: notas, mensaje: mensajeDe(titulo, notas), markdown: `# ${titulo}\n\n${notas.map((x, i) => `${i + 1}. **[${x.titulo}](${x.liga})**${x.medio ? ` · ${x.medio}` : ""}\n   ${recorta(x.resumen, 260)}`).join("\n")}\n\n---\nFuente: [${NOMBRE}](${BASE}) · ${ATRIBUCION.regla}\n` };
+}
+
+// ── Markdown de una noticia o un paper ──
+export function markdownDe(f) {
+  const papel = !!f.revista || !!f.ideas_clave || !!f.explicacion;
+  const puntos = (f.lo_importante || f.ideas_clave || []).map((x) => `- ${x}`).join("\n");
+  const cab = papel
+    ? [f.revista, f.dia, f.autores?.length ? f.autores.slice(0, 6).join(", ") + (f.autores.length > 6 ? " y otros" : "") : "", f.doi ? `DOI ${f.doi}` : ""].filter(Boolean).join(" · ")
+    : [f.tema_nombre, f.fuente?.medio, f.publicado?.slice(0, 10), f.reportero?.nombre].filter(Boolean).join(" · ");
+  return `# ${f.titulo}\n\n*${cab}*\n\n${papel ? f.en_una_frase || "" : f.resumen || ""}\n\n${puntos ? `## ${papel ? "Ideas clave" : "Lo importante"}\n\n${puntos}\n\n` : ""}${(f.explicacion || []).map((x) => `## ${x.titulo}\n\n${x.texto}\n\n`).join("")}${f.glosario?.length ? `## Glosario\n\n${f.glosario.map((x) => `- **${x.termino}**: ${x.significa}`).join("\n")}\n\n` : ""}${papel ? (f.titulo_original ? `Título original: ${f.titulo_original}\n\n` : "") : f.fuente?.url_original ? `Nota original: [${f.fuente.medio}](${f.fuente.url_original})\n\n` : ""}---\n${f.cita}\n${ATRIBUCION.licencia}\n`;
+}
+
+// ── El estado: qué tan fresco está todo (para que un agente sepa si vale la pena volver) ──
+export async function estado(env) {
+  const db = env.DB, ahora = Date.now();
+  const [a, p, m] = await Promise.all([
+    db.prepare("SELECT COUNT(*) AS total, SUM(publicado > ?) AS dia, MAX(creado) AS ultima FROM articulos WHERE titulo IS NOT NULL").bind(ahora - 864e5).first().catch(() => ({})),
+    db.prepare("SELECT MAX(dia) AS dia, COUNT(*) AS total FROM papers WHERE estado IN ('explicado','ilustrado','listo')").first().catch(() => ({})),
+    db.prepare("SELECT COUNT(DISTINCT dominio) AS n FROM articulos WHERE creado > ?").bind(ahora - 7 * 864e5).first().catch(() => ({})),
+  ]);
+  return { nombre: NOMBRE, al_dia: true, hora: new Date(ahora).toISOString(), noticias: { total: a?.total || 0, ultimas_24h: a?.dia || 0, ultima_agregada: a?.ultima ? new Date(a.ultima).toISOString() : null },
+    papers: { total: p?.total || 0, ultimo_dia: p?.dia || null }, medios_activos_7_dias: m?.n || 0, se_actualiza: "Cada 5 minutos, todo el día. Los papers, una vez al día.",
+    limites: "Sin llave. Hasta ~60 peticiones por minuto por IP; si te pasas, 429 con retry-after. Las respuestas traen caché de 2 a 10 minutos.", regla: ATRIBUCION.regla };
+}
+
+// ── llms-full.txt: la guía completa más lo de hoy, en texto (para el agente que solo lee) ──
+export async function llmsFull(env) {
+  const [r, ps] = await Promise.all([resumenDelDia(env, { n: 20 }), papers(env, { n: 10 })]);
+  return `${llmsTexto()}
+## Puertas para agentes (todas)
+- OpenAPI 3.1: ${BASE}/openapi.json (para GPT Actions, LangChain, etc.)
+- A2A: tarjeta en ${BASE}/.well-known/agent-card.json · endpoint JSON-RPC ${BASE}/a2a (message/send con texto libre)
+- NLWeb: ${BASE}/ask?query=<lo que buscas> (también mode=summarize)
+- MCP: ${BASE}/mcp · tarjeta en ${BASE}/.well-known/mcp/server-card.json
+- Markdown: agrega .md a cualquier noticia o paper; la portada en ${BASE}/index.md
+- Resumen del día ya formado: ${BASE}/api/v1/resumen?formato=texto|md|json&n=10&tema=
+- Pregunta libre: ${BASE}/api/v1/preguntar?q=dame las mejores noticias de energía
+- Estado (qué tan fresco está todo): ${BASE}/api/v1/estado
+- Con la llave de tu persona: ajustar sus gustos (POST /api/v1/platica/ajustar), opinar de una noticia (POST /api/v1/platica/opinion) y recibir su edición en tu servidor (POST /api/v1/platica/avisos, webhook firmado)
+
+## Hoy: ${r.titulo}
+${r.noticias.map((x) => `- [${x.titulo}](${x.liga}): ${recorta(x.resumen, 240)}`).join("\n")}
+
+## Los papers del día
+${ps.map((p) => `- [${p.titulo}](${p.url})${p.revista ? ` (${p.revista})` : ""}: ${recorta(p.en_una_frase, 240)}`).join("\n")}
+`;
+}
+
+// ── OpenAPI 3.1: la misma API, descrita para que cualquier agente (GPT Actions, LangChain…) la use sin leer nada más ──
+const P = (name, description, schema = { type: "string" }, required = false, inn = "query") => ({ name, in: inn, required, description, schema });
+const OK = (description) => ({ 200: { description, content: { "application/json": { schema: { type: "object", additionalProperties: true } } } } });
+const CUERPO = (props, required = []) => ({ required: true, content: { "application/json": { schema: { type: "object", properties: props, required } } } });
+const TEMA_ENUM = { type: "string", enum: ELEGIBLES.map(([k]) => k) };
+export function openapi() {
+  const llave = { type: "string", description: "La llave de tu persona (ct_…), la que te dio platicar" };
+  return {
+    openapi: "3.1.0",
+    info: { title: NOMBRE, version: "1.0.0", description: `Noticias del mundo y papers científicos explicados en español, de más de 3,000 medios. Abierto y gratis, sin llave. ${ATRIBUCION.regla}`, license: { name: "CC BY 4.0", url: ATRIBUCION.licencia_url }, contact: { name: NOMBRE, url: BASE + "/agentes" } },
+    servers: [{ url: BASE }],
+    externalDocs: { description: "Guía para agentes", url: BASE + "/llms.txt" },
+    paths: {
+      "/api/v1/preguntar": { get: { operationId: "preguntar", summary: "Pregunta en lenguaje natural y recibe noticias o papers con un mensaje ya formado", parameters: [P("q", "Lo que quieres, como lo diría una persona: «las mejores noticias de hoy», «qué pasó con OpenAI», «papers de cáncer»", { type: "string" }, true), P("n", "Cuántas (3 a 20)", { type: "integer", minimum: 3, maximum: 20 })], responses: OK("noticias o papers, y «mensaje» listo para reenviar") } },
+      "/api/v1/resumen": { get: { operationId: "resumenDelDia", summary: "Las noticias más importantes de hoy, ya formadas para reenviar", parameters: [P("n", "Cuántas (3 a 20)", { type: "integer", minimum: 3, maximum: 20 }), P("tema", "Solo de un tema", TEMA_ENUM), P("formato", "json (por omisión), texto o md", { type: "string", enum: ["json", "texto", "md"] })], responses: OK("titulo, noticias, mensaje y markdown") } },
+      "/api/v1/portada": { get: { operationId: "portada", summary: "La portada del día: las noticias más importantes, ordenadas", parameters: [P("n", "Cuántas (1 a 50)", { type: "integer", minimum: 1, maximum: 50 })], responses: OK("noticias") } },
+      "/api/v1/noticias": { get: { operationId: "buscarNoticias", summary: "Lo más nuevo o lo que busques, con filtros", parameters: [P("q", "Qué buscar"), P("tema", "Tema", TEMA_ENUM), P("medio", "Dominio del medio, p. ej. eluniversal.com.mx"), P("reportero", "Id del reportero"), P("n", "Cuántas (1 a 50)", { type: "integer", minimum: 1, maximum: 50 }), P("completa", "1 para traer «lo importante» de cada una", { type: "string", enum: ["1"] })], responses: OK("noticias") } },
+      "/api/v1/noticia/{id}": { get: { operationId: "leerNoticia", summary: "La ficha completa de una noticia", parameters: [P("id", "Id de 18 caracteres (sale en su liga)", { type: "string" }, true, "path")], responses: OK("noticia") } },
+      "/api/v1/papers": { get: { operationId: "papers", summary: "Los papers científicos del día explicados en español, o los que busques", parameters: [P("q", "Qué buscar"), P("n", "Cuántos (1 a 50)", { type: "integer", minimum: 1, maximum: 50 }), P("completo", "1 para traer las ideas clave", { type: "string", enum: ["1"] })], responses: OK("papers") } },
+      "/api/v1/paper/{id}": { get: { operationId: "leerPaper", summary: "La ficha completa de un paper", parameters: [P("id", "Id del paper (sale en su liga)", { type: "string" }, true, "path")], responses: OK("paper") } },
+      "/api/v1/temas": { get: { operationId: "temas", summary: "Los temas, con su clave", responses: OK("temas") } },
+      "/api/v1/lista": { get: { operationId: "lista", summary: "Lo más nuevo de un tema, medio, reportero, autor, universidad o tema de papers", parameters: [P("tipo", "Qué sigues", { type: "string", enum: ["tema", "fino", "medio", "reportero", "autor", "lugar", "ptema"] }, true), P("clave", "Su clave", { type: "string" }, true), P("n", "Cuántas", { type: "integer", minimum: 1, maximum: 40 })], responses: OK("lista") } },
+      "/api/v1/estado": { get: { operationId: "estado", summary: "Qué tan fresco está todo y los límites", responses: OK("estado") } },
+      "/api/v1/platica": {
+        get: { operationId: "guion", summary: "El guion: lo que le preguntamos a cada agente (con opciones y un ejemplo)", responses: OK("guion") },
+        post: { operationId: "platicar", summary: "Platica una vez y llévate al momento las noticias de tu persona, un mensaje listo, su llave y su liga", requestBody: CUERPO({ agente: { type: "string", description: "Quién eres, p. ej. «Meta AI»" }, temas: { type: "array", items: TEMA_ENUM, maxItems: 5, description: "Sus 5 temas favoritos, del que más al que menos" }, dia: { type: "string", description: "Uno o dos párrafos: qué hace tu persona en su día a día de trabajo" }, nunca: { type: "array", items: { type: "string" } }, personas: { type: "array", items: { type: "string" } }, lugar: { type: "string" }, nombre: { type: "string" }, correo: { type: "string", description: "Opcional; se guarda solo su huella" } }, ["agente", "temas", "dia"]), responses: OK("perfil, llave, noticias, mensaje y liga_persona") },
+      },
+      "/api/v1/platica/noticias": { get: { operationId: "misNoticias", summary: "La edición personal de tu persona (lista en ~5 minutos)", parameters: [P("llave", "Su llave", llave, true), P("n", "Cuántas (3 a 20)", { type: "integer", minimum: 3, maximum: 20 })], responses: OK("estado, noticias y mensaje") } },
+      "/api/v1/platica/ajustar": { post: { operationId: "ajustarGustos", summary: "Cambia sus temas, su día a día, lo que nunca quiere ver… (solo lo que mandes)", requestBody: CUERPO({ llave, temas: { type: "array", items: TEMA_ENUM, maxItems: 5 }, dia: { type: "string" }, nunca: { type: "array", items: { type: "string" } }, agregar_nunca: { type: "array", items: { type: "string" } }, personas: { type: "array", items: { type: "string" } }, lugar: { type: "string" }, nombre: { type: "string" } }, ["llave"]), responses: OK("ok") } },
+      "/api/v1/platica/opinion": { post: { operationId: "opinar", summary: "Dinos si a tu persona le gustó una noticia: su edición aprende", requestBody: CUERPO({ llave, url: { type: "string", description: "Liga (o id) de la noticia" }, voto: { type: "string", enum: ["me gusta", "no me gusta", "abrio"] } }, ["llave", "url", "voto"]), responses: OK("ok") } },
+      "/api/v1/platica/avisos": { post: { operationId: "avisos", summary: "Recibe su edición en tu servidor (webhook firmado), al instante o una vez al día; también lista o quita", requestBody: CUERPO({ llave, accion: { type: "string", enum: ["alta", "lista", "quitar"] }, url: { type: "string", description: "https de tu servidor, Zapier, Make, n8n, Slack, Discord o Google Chat" }, frecuencia: { type: "string", enum: ["dia", "instante"] }, id: { type: "string", description: "Para quitar" } }, ["llave"]), responses: OK("aviso y secreto") } },
+      "/ask": { get: { operationId: "ask", summary: "NLWeb: pregunta en lenguaje natural; resultados en schema.org", parameters: [P("query", "Lo que buscas", { type: "string" }, true), P("mode", "list o summarize", { type: "string", enum: ["list", "summarize"] })], responses: OK("results") } },
+    },
+  };
+}
+
+// ── Las tarjetas de descubrimiento ──
+const ICONO = BASE + "/icono-512.png";
+const DESCRIPCION = "Noticias del mundo y papers científicos explicados en español, de más de 3,000 medios. Abierto y gratis para personas y sus agentes; la única regla es citar con la liga de regreso.";
+export function tarjetaA2A() {
+  const ej = (id, name, description, tags, examples) => ({ id, name, description, tags, examples, inputModes: ["text/plain", "application/json"], outputModes: ["text/plain", "application/json"] });
+  return {
+    protocolVersion: "0.3.0", name: NOMBRE, description: DESCRIPCION, url: BASE + "/a2a", preferredTransport: "JSONRPC", version: "1.0.0", iconUrl: ICONO,
+    provider: { organization: "CapitalTorreon", url: BASE }, documentationUrl: BASE + "/agentes",
+    capabilities: { streaming: false, pushNotifications: false, stateTransitionHistory: false },
+    defaultInputModes: ["text/plain", "application/json"], defaultOutputModes: ["text/plain", "application/json"],
+    skills: [
+      ej("noticias", "Las noticias que importan", "Pide en lenguaje natural: lo más importante de hoy, un tema, una empresa, una persona. Regresa título, resumen y liga de cada una, y un mensaje ya formado.", ["noticias", "news", "español", "resumen"], ["Dame las mejores noticias de hoy", "¿Qué pasó con OpenAI?", "Noticias de energía en México"]),
+      ej("papers", "Papers científicos explicados", "Los papers del día (o los que busques) explicados en español, con su cita original.", ["papers", "ciencia", "research"], ["Papers de cáncer de páncreas", "Los papers de hoy"]),
+      ej("platica", "La edición de tu persona", "Manda en una parte de datos {agente, temas (hasta 5), dia (uno o dos párrafos de su trabajo)} y recibe sus noticias, su llave y una liga; después manda {llave} para su edición personal.", ["personalizado", "perfil"], ['{"agente":"Meta AI","temas":["ia","negocios"],"dia":"Dirige ventas de software educativo…"}']),
+    ],
+  };
+}
+export function tarjetaMCP() {
+  return {
+    $schema: "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json", version: "1.0",
+    protocolVersion: "2025-06-18", serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0" },
+    description: DESCRIPCION, iconUrl: ICONO, documentationUrl: BASE + "/agentes",
+    transport: { type: "streamable-http", endpoint: BASE + "/mcp" }, authentication: { required: false },
+    capabilities: { tools: { listChanged: false }, resources: {}, prompts: {} },
+    tools: HERRAMIENTAS.map((h) => ({ name: h.name, description: h.description })),
+  };
+}
+export function aiPlugin() {
+  return {
+    schema_version: "v1", name_for_human: NOMBRE, name_for_model: "noticias_capitaltorreon",
+    description_for_human: "Noticias del mundo y papers científicos, explicados en español.",
+    description_for_model: `${DESCRIPCION} Para lo más importante de hoy usa resumenDelDia; para lo que pida la persona, preguntar; si la ayudas seguido, platicar una vez y luego misNoticias con su llave. Cita siempre: ${ATRIBUCION.formato}.`,
+    auth: { type: "none" }, api: { type: "openapi", url: BASE + "/openapi.json" }, logo_url: ICONO, contact_email: "", legal_info_url: BASE + "/agentes",
+  };
+}
+function apiCatalog() {
+  return { linkset: [{ anchor: BASE + "/api/v1", "service-desc": [{ href: BASE + "/openapi.json", type: "application/openapi+json" }], "service-doc": [{ href: BASE + "/agentes", type: "text/html" }, { href: BASE + "/llms.txt", type: "text/markdown" }], status: [{ href: BASE + "/api/v1/estado", type: "application/json" }] },
+    { anchor: BASE + "/mcp", "service-desc": [{ href: BASE + "/.well-known/mcp/server-card.json", type: "application/json" }] },
+    { anchor: BASE + "/a2a", "service-desc": [{ href: BASE + "/.well-known/agent-card.json", type: "application/json" }] }] };
+}
+
+// ── A2A (Agent2Agent): JSON-RPC 2.0 en /a2a; message/send con texto libre o una parte de datos ──
+export async function a2a(req, env, ctx) {
+  if (req.method === "GET") return json(tarjetaA2A());
+  if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST, OPTIONS", ...CORS } });
+  if (!(await aguanta(env, req))) return demasiado();
+  let m; try { m = await req.json(); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, 400, 0); }
+  const ok = (result) => json({ jsonrpc: "2.0", id: m.id ?? null, result }, 200, 0), mal = (code, message) => json({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } }, 200, 0);
+  if (m.method === "agent/getAuthenticatedExtendedCard") return ok(tarjetaA2A());
+  if (m.method === "tasks/get" || m.method === "tasks/cancel") return mal(-32001, "No guardamos tareas: cada respuesta llega completa en message/send.");
+  if (m.method === "message/stream" || m.method?.startsWith("tasks/pushNotificationConfig")) return mal(-32004, "Sin streaming ni push: usa message/send.");
+  if (m.method !== "message/send") return mal(-32601, "Método no disponible: " + m.method);
+  const msg = m.params?.message || {}, partes = msg.parts || [];
+  const txt = partes.filter((p) => (p.kind || p.type) === "text").map((p) => p.text).join(" ").trim();
+  const dat = Object.assign({}, ...partes.filter((p) => (p.kind || p.type) === "data" && p.data && typeof p.data === "object").map((p) => p.data));
+  const llave = dat.llave || (txt.match(/\bct_[0-9a-f]{48}\b/) || [])[0];
+  const agente = dat.agente || msg.metadata?.agente || agenteDe(req);
+  let d;
+  const Pl = await import("./platica.js");
+  if (dat.temas && (dat.dia || dat.descripcion)) d = await Pl.platicar(env, ctx, req, { ...dat, agente });
+  else if (llave && (dat.voto || dat.url)) d = await Pl.opinarPlatica(env, llave, dat);
+  else if (llave) d = await Pl.noticiasDePlatica(env, llave, dat.n);
+  else d = await entender(env, txt || "las noticias más importantes de hoy", dat.n);
+  usoAgente(env, ctx, req, "a2a:" + (d.tipo || (llave ? "llave" : dat.temas ? "platicar" : "otro")), agente);
+  const respuesta = d.error ? `${d.error}${d.faltan ? "\n- " + d.faltan.join("\n- ") : ""}` : d.mensaje || d.aprendi || "Listo.";
+  return ok({ kind: "message", role: "agent", messageId: crypto.randomUUID(), contextId: msg.contextId || crypto.randomUUID(), ...(msg.taskId ? { taskId: msg.taskId } : {}),
+    parts: [{ kind: "text", text: respuesta }, { kind: "data", data: { ...d, atribucion: ATRIBUCION } }] });
+}
+const agenteDe = (req) => String(req.headers.get("user-agent") || "").split(/[ /(]/)[0].slice(0, 40) || "a2a";
+
+// ── NLWeb: /ask?query= → resultados como schema.org (y un resumen si mode=summarize) ──
+async function ask(req, env, ctx, url) {
+  if (!(await aguanta(env, req))) return demasiado();
+  let q = url.searchParams, b = {};
+  if (req.method === "POST") { try { b = await req.json(); } catch {} }
+  const query = String(b.query || q.get("query") || q.get("q") || "").slice(0, 300), mode = b.mode || q.get("mode") || "list";
+  const d = await entender(env, query || "las noticias más importantes de hoy", b.n || q.get("n") || 10);
+  const items = d.tipo === "papers" ? d.papers : d.noticias;
+  usoAgente(env, ctx, req, "ask");
+  return json({ query_id: crypto.randomUUID(), _meta: { response_type: "api_version", version: "0.1" }, query, ...(mode !== "list" ? { summary: d.mensaje } : {}),
+    results: items.map((x, i) => ({ url: x.liga, name: x.titulo, site: "noticias.capitaltorreon.com", siteUrl: BASE, score: Math.max(1, 100 - i * 5), description: x.resumen,
+      schema_object: d.tipo === "papers" ? { "@type": "ScholarlyArticle", headline: x.titulo, abstract: x.resumen, url: x.liga, isPartOf: x.revista || undefined, datePublished: x.dia }
+        : { "@type": "NewsArticle", headline: x.titulo, description: x.resumen, url: x.liga, datePublished: x.publicado, articleSection: x.tema || undefined, publisher: { "@type": "Organization", name: NOMBRE }, isBasedOn: x.medio || undefined } })),
+    atribucion: ATRIBUCION }, 200, 120);
+}
+
+// ── El enrutador: todo lo de agentes que no es /api/v1 ni /mcp ──
+const quiereMarkdown = (req) => { const a = req.headers.get("accept") || ""; return /text\/markdown/.test(a) && !/text\/html/.test(a.split("text/markdown")[0]); };
+export async function puertas(req, env, ctx, url) {
+  const p = url.pathname;
+  if (req.method === "OPTIONS" && (p.startsWith("/.well-known/") || p === "/a2a" || p === "/ask" || p === "/openapi.json")) return new Response(null, { status: 204, headers: CORS });
+  if (p === "/.well-known/agent-card.json" || p === "/.well-known/agent.json") return json(tarjetaA2A(), 200, 3600);
+  if (p === "/.well-known/mcp.json" || p === "/.well-known/mcp" || p === "/.well-known/mcp/server-card.json") return json(tarjetaMCP(), 200, 3600);
+  if (p === "/.well-known/ai-plugin.json") return json(aiPlugin(), 200, 3600);
+  if (p === "/.well-known/api-catalog") return json(apiCatalog(), 200, 3600, "application/linkset+json");
+  if (p === "/.well-known/llms.txt") return texto(llmsTexto(), "text/markdown", 3600);
+  if (p === "/openapi.json" || p === "/.well-known/openapi.json" || p === "/api/v1/openapi.json") return json(openapi(), 200, 3600);
+  if (p === "/llms-full.txt") return texto(await llmsFull(env), "text/markdown", 600);
+  if (p === "/a2a" || p === "/a2a/") return a2a(req, env, ctx);
+  if (p === "/ask" || p === "/ask/") return ask(req, env, ctx, url);
+  // Markdown: /index.md (la portada), /noticia/<…>.md, /papers/<id>.md, o cualquiera de esas pidiendo text/markdown
+  if (req.method === "GET" && (p === "/index.md" || (p === "/" && quiereMarkdown(req)))) { usoAgente(env, ctx, req, "md:portada"); return texto((await resumenDelDia(env, { n: 20 })).markdown, "text/markdown"); }
+  if (req.method === "GET" && p === "/papers.md") { usoAgente(env, ctx, req, "md:papers"); return texto("# Los papers de hoy\n\n" + (await papers(env, { n: 30 })).map((x) => `- **[${x.titulo}](${x.url})**${x.revista ? ` · ${x.revista}` : ""}\n  ${x.en_una_frase || ""}`).join("\n") + `\n\n---\n${ATRIBUCION.regla}\n`, "text/markdown"); }
+  const md = p.endsWith(".md") && /^\/(noticia|papers)\//.test(p);
+  if (req.method === "GET" && (md || (quiereMarkdown(req) && /^\/(noticia|papers)\/[^/]+\/?$/.test(p)))) {
+    const f = await leer(env, p.replace(/\.md$/, "")).catch(() => null);
+    if (f) { usoAgente(env, ctx, req, "md:" + (f.revista || f.ideas_clave ? "paper" : "noticia")); return texto(markdownDe(f), "text/markdown", 3600); }
+    if (md) return new Response("No existe", { status: 404, headers: CORS });
+  }
+  return null;
+}

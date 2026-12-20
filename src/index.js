@@ -913,7 +913,11 @@ export default {
       if (url.pathname === "/api/pulso" && req.method === "POST") { await contarPulso(env, req, await req.json().catch(() => ({}))).catch((e) => console.warn("pulso", e?.message || e)); return new Response(null, { status: 204, headers: { "cache-control": "no-store" } }); }
       // RLR · abierto para personas y para sus IA: la única regla es mencionarnos con la liga de regreso (src/abierto.js)
       if (url.pathname === "/robots.txt") return robots();
-      if (url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") return llms();
+      // RLR · todas las puertas para los agentes: .well-known, OpenAPI, A2A, NLWeb (/ask), Markdown y llms-full (src/agentes.js)
+      if (/^\/(\.well-known\/|a2a|ask|openapi\.json|llms-full\.txt|index\.md|papers\.md|api\/v1\/openapi\.json)/.test(url.pathname) || url.pathname.endsWith(".md") || (url.pathname === "/" || /^\/(noticia|papers)\//.test(url.pathname)) && /text\/markdown/.test(req.headers.get("accept") || "")) {
+        const r = await (await import("./agentes.js")).puertas(req, env, ctx, url); if (r) return r;
+      }
+      if (url.pathname === "/llms.txt") return llms();
       if (url.pathname === "/rss.xml" || url.pathname === "/feed.xml") return await feed(req, env, ctx, url, "rss");
       if (url.pathname === "/feed.json") return await feed(req, env, ctx, url, "json");
       if (url.pathname === "/mcp" || url.pathname === "/mcp/") return await mcp(req, env, ctx);

@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { TIPOS } from "./suscripciones.js";
 import { BASE, ATRIBUCION, COLS, FIRMA, notaPublica, paperPublico } from "./abierto.js";
+import { CORTE } from "./puntaje.js";
 
 const _RLR = "Ricardo López Reyero";
 const NOMBRE = "Noticias CapitalTorreon";
@@ -152,9 +153,31 @@ export async function enviarGanchos(env, ahora = Date.now()) {
   const r = (await db.prepare(`SELECT * FROM ganchos WHERE activo = 1 AND ((frecuencia = 'instante' AND enviado < ?) ${manana ? "OR (frecuencia = 'dia' AND enviado < ?)" : ""}) ORDER BY enviado LIMIT 60`).bind(ahora - CADA_INSTANTE, ...(manana ? [ahora - CADA_DIA] : [])).all().catch(() => ({ results: [] }))).results;
   let enviados = 0;
   for (let i = 0; i < r.length; i += 10) await Promise.all(r.slice(i, i + 10).map(async (g) => {
-    const l = await listaDe(env, g.tipo, g.clave, 20, g.nombre, g.enviado).catch(() => null);
+    const l = await (g.tipo === "edicion" ? edicionDe(env, g.clave, g.enviado) : listaDe(env, g.tipo, g.clave, 20, g.nombre, g.enviado)).catch(() => null);
     await db.prepare("UPDATE ganchos SET enviado = ? WHERE id = ?").bind(ahora, g.id).run();
     if (l && l.items.length && (await entregar(env, g, l, "noticias")).ok) enviados++;
   }));
   return enviados;
+}
+
+// ── Los avisos de un agente: la edición personal de su persona, a su servidor ──
+// RLR · Lo que el motor calificó para esa persona (pasa el corte) desde la última entrega
+async function edicionDe(env, quien, desde = 0, n = 20) {
+  const r = await env.DB.prepare(`SELECT ${COLS}, ${FIRMA} FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND u.puntaje >= ? AND COALESCE(u.voto, 0) >= 0 AND a.titulo IS NOT NULL AND u.creado > ? AND a.publicado > ? ORDER BY u.puntaje DESC, a.publicado DESC LIMIT ?`)
+    .bind(quien, CORTE, desde, Date.now() - 2 * 864e5, n).all();
+  return { tipo: "edicion", clave: quien, nombre: "Edición personal", url: BASE, items: r.results.map((a) => ({ tipo: "noticia", ...notaPublica(a) })), atribucion: ATRIBUCION };
+}
+export async function ganchoDeAgente(env, quien, d = {}) {
+  const db = env.DB, accion = d.accion || (d.url ? "alta" : "lista");
+  if (accion === "lista") return { avisos: (await db.prepare("SELECT * FROM ganchos WHERE quien = ? AND tipo = 'edicion' ORDER BY creado DESC").bind(quien).all()).results.map(publico) };
+  if (accion === "quitar") { await db.prepare("DELETE FROM ganchos WHERE id = ? AND quien = ? AND tipo = 'edicion'").bind(String(d.id || ""), quien).run(); return { ok: true }; }
+  const destino = urlValida(d.url);
+  if (!destino) return { error: "url: pon una URL https de tu servidor (o de Zapier, Make, n8n, Slack, Discord o Google Chat)." };
+  const n = await db.prepare("SELECT COUNT(*) AS n FROM ganchos WHERE quien = ?").bind(quien).first();
+  if ((n?.n || 0) >= 5) return { error: "Ya tiene 5 avisos. Quita uno con accion «quitar»." };
+  const g = { id: "wh_" + azar(10), quien, tipo: "edicion", clave: quien, nombre: "Edición personal", url: destino, secreto: "whsec_" + azar(20), frecuencia: d.frecuencia === "instante" ? "instante" : "dia", creado: Date.now() };
+  await db.prepare("INSERT INTO ganchos (id, quien, tipo, clave, nombre, url, secreto, frecuencia, creado, enviado, activo, fallas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)").bind(g.id, g.quien, g.tipo, g.clave, g.nombre, g.url, g.secreto, g.frecuencia, g.creado, g.creado).run();
+  const l = await edicionDe(env, quien, 0, 3), prueba = await entregar(env, g, l, "prueba");
+  return { ok: true, aviso: publico({ ...g, activo: 1, fallas: prueba.ok ? 0 : 1, ultimo: prueba.estado }), secreto: g.secreto, prueba,
+    como_verificar: "Cada envío trae la cabecera x-noticias-firma: «sha256=» más el HMAC-SHA256 del cuerpo con tu secreto, en hexadecimal.", frecuencia: g.frecuencia === "dia" ? "Una vez al día, en la mañana de México." : "Cada 10 minutos, si hay algo nuevo." };
 }

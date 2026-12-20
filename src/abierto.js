@@ -27,17 +27,17 @@ export const ATRIBUCION = {
   licencia_url: "https://creativecommons.org/licenses/by/4.0/deed.es",
   fotos: "Las fotos de las noticias son de cada medio: dale crédito al medio que aparece en «fuente».",
 };
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version", "access-control-expose-headers": "mcp-session-id" };
+export const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version", "access-control-expose-headers": "mcp-session-id" };
 const json = (d, estado = 200, extra = {}) => new Response(JSON.stringify(d), { status: estado, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...CORS, ...extra } });
 const texto = (t, tipo, cache = 3600) => new Response(t, { headers: { "content-type": tipo + "; charset=utf-8", "cache-control": "public, max-age=" + cache, ...CORS } });
 
 // Cuánto deja pedir cada IP (por minuto, en cada lugar de Cloudflare); sin el límite configurado, pasa
-async function aguanta(env, req, peso = 1) {
+export async function aguanta(env, req, peso = 1) {
   if (!env.LIMITE) return true;
   const ip = req.headers.get("cf-connecting-ip") || "x";
   try { return (await env.LIMITE.limit({ key: ip, delta: peso })).success; } catch { return true; }
 }
-const demasiado = () => json({ error: "Demasiadas peticiones; espera un minuto.", atribucion: ATRIBUCION }, 429, { "retry-after": "60", "cache-control": "no-store" });
+export const demasiado = () => json({ error: "Demasiadas peticiones; espera un minuto.", atribucion: ATRIBUCION }, 429, { "retry-after": "60", "cache-control": "no-store" });
 
 // ── robots.txt y llms.txt ────────────────────────────────────────────────────
 export function robots() {
@@ -45,6 +45,7 @@ export function robots() {
 # Buscadores, IA de búsqueda, IA de entrenamiento y agentes personales: bienvenidos.
 # La única regla: mencionarnos con la liga de regreso a cada nota (Fuente: ${NOMBRE} — <url>).
 # Guía para IA: ${BASE}/llms.txt · API: ${BASE}/api/v1 · MCP: ${BASE}/mcp · RSS: ${BASE}/rss.xml
+# Agentes: ${BASE}/agentes · OpenAPI: ${BASE}/openapi.json · A2A: ${BASE}/.well-known/agent-card.json · NLWeb: ${BASE}/ask · Markdown: ${BASE}/index.md
 
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
@@ -57,9 +58,10 @@ Sitemap: ${BASE}/sitemap.xml
 `, "text/plain");
 }
 
-export function llms() {
+export const llms = () => texto(llmsTexto(), "text/markdown");
+export function llmsTexto() {
   const temas = Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => `${k} (${v})`).join(", ");
-  return texto(`# ${NOMBRE}
+  return `# ${NOMBRE}
 
 > Noticias del mundo y papers científicos explicados en español, en un solo lugar. Cada noticia trae lo importante en pocas líneas y la liga a su medio; cada paper, una reinterpretación clara con su cita original. Todo es abierto para personas y para sus inteligencias artificiales.
 
@@ -77,8 +79,22 @@ ${ATRIBUCION.regla}
 - Si das su correo, al entrar con Google encuentra sus gustos preseleccionados con una etiqueta de su IA; solo los confirma. Guardamos solo la huella del correo y nunca le escribimos.
 - Gratis. La única regla: citar con la liga. Más: ${BASE}/agentes
 
+## Con la llave de tu persona (después de platicar)
+- Ajustar sus gustos: POST ${BASE}/api/v1/platica/ajustar {llave, temas?, dia?, nunca?, agregar_nunca?, personas?, lugar?}
+- Opinar de una noticia (su edición aprende): POST ${BASE}/api/v1/platica/opinion {llave, url, voto: "me gusta" | "no me gusta" | "abrio"}
+- Recibir su edición en tu servidor: POST ${BASE}/api/v1/platica/avisos {llave, url, frecuencia: "dia" | "instante"} (webhook firmado; accion "lista" o "quitar")
+
+## Si solo quieres lo mejor de hoy (sin perfil)
+- Ya formado para reenviar: ${BASE}/api/v1/resumen?formato=texto (o md, o json; &n=10&tema=)
+- En lenguaje natural: ${BASE}/api/v1/preguntar?q=las mejores noticias de energía · ${BASE}/ask?query=… (NLWeb) · ${BASE}/a2a (A2A)
+- En Markdown: ${BASE}/index.md y cualquier noticia o paper con .md al final
+
+## Descubrimiento
+- OpenAPI 3.1: ${BASE}/openapi.json · A2A: ${BASE}/.well-known/agent-card.json · MCP: ${BASE}/.well-known/mcp/server-card.json · ${BASE}/.well-known/api-catalog
+- Estado y frescura: ${BASE}/api/v1/estado · La guía completa con lo de hoy: ${BASE}/llms-full.txt
+
 ## Para una IA que ayuda a una persona
-- Conéctate al servidor MCP: ${BASE}/mcp (HTTP, JSON-RPC 2.0). Herramientas: platicar, buscar_noticias, portada, papers, leer, temas, conectar_persona, estado_conexion, mis_noticias.
+- Conéctate al servidor MCP: ${BASE}/mcp (HTTP, JSON-RPC 2.0). Herramientas: platicar, preguntar, resumen_del_dia, buscar_noticias, portada, papers, leer, temas, seguir, mis_noticias, ajustar_gustos, opinar, avisos, estado, conectar_persona, estado_conexion. También recursos (la portada, los papers, los temas, la guía) y prompts listos.
 - Si tu persona quiere su propia edición: llama conectar_persona con lo que ya sabes de sus gustos (temas, personas que sigue, medios, una descripción). Te damos una liga segura; dásela a tu persona. Ella solo entra con Google y ve sus noticias. Luego estado_conexion te entrega su llave y con mis_noticias le traes su edición, cada vez mejor según lo que va pidiendo.
 
 ## API abierta (JSON, sin llave, CORS abierto)
@@ -101,7 +117,7 @@ ${ATRIBUCION.regla}
 - [Papers](${BASE}/papers): los 100 papers del día, explicados · [Papers de México](${BASE}/papers/mexico)
 - [Capital](${BASE}/capital): fondos de inversión y rondas
 - [Monitor](${BASE}/monitor): los números del sistema, públicos
-`, "text/markdown");
+`;
 }
 
 // ── Lo que se entrega: una noticia y un paper, iguales en API, feeds y MCP ───
@@ -123,7 +139,13 @@ export function paperPublico(p, completo) {
   let au = []; try { au = JSON.parse(p.autores || "[]").map((x) => (typeof x === "string" ? x : x?.nombre)).filter(Boolean); } catch {}
   const o = { id: p.id, titulo: p.titulo || p.titulo_orig, titulo_original: p.titulo_orig, en_una_frase: d.frase ? String(d.frase).replace(/\*\*/g, "") : null, url,
     imagen: p.imagen ? BASE + "/papers/img/" + p.id + ".jpg" : null, revista: p.revista || null, dia: p.dia, autores: au.slice(0, 12), doi: p.doi || null, cita: `Fuente: ${NOMBRE} — ${url}` };
-  if (completo) o.ideas_clave = puntos(p.puntos);
+  if (completo) {
+    const sin = (x) => String(x || "").replace(/\*\*/g, "").trim();
+    o.ideas_clave = (Array.isArray(d.clave) ? d.clave : []).map(sin).filter(Boolean).slice(0, 8);
+    o.explicacion = (Array.isArray(d.lectura) ? d.lectura : []).map((x) => ({ titulo: sin(x?.titulo), texto: (x?.parrafos || []).map(sin).join("\n\n") })).filter((x) => x.texto);
+    o.glosario = (Array.isArray(d.glosario) ? d.glosario : []).map((x) => ({ termino: sin(x?.t), significa: sin(x?.d) })).filter((x) => x.termino);
+    if (d.minutos) o.minutos_de_lectura = d.minutos;
+  }
   return o;
 }
 
@@ -165,7 +187,7 @@ async function unPaper(env, id) {
   return p ? paperPublico(p, true) : null;
 }
 // Una liga nuestra (o un id) → su ficha
-async function leer(env, que) {
+export async function leer(env, que) {
   const s = String(que || "").trim();
   const n = s.match(/([0-9a-f]{18})(?:[/?#]|$)/); if (n && !/\/papers\//.test(s)) return unaNoticia(env, n[1]);
   const p = s.match(/\/papers\/([a-z0-9-]{3,130})/) || s.match(/^([a-z0-9-]{3,130})$/);
@@ -178,6 +200,14 @@ export async function apiAbierta(req, env, ctx, url) {
   if (!(await aguanta(env, req))) return demasiado();
   // RLR · la plática con las IA (src/platica.js): no se guarda en caché, es de cada quien
   const rutaP = url.pathname.replace(/^\/api\/v1\/?/, "").replace(/\/+$/, "");
+  if (["platica/ajustar", "platica/opinion", "platica/avisos"].includes(rutaP)) {
+    if (req.method !== "POST") return json({ error: "Usa POST con JSON (incluye tu llave).", guia: BASE + "/openapi.json" }, 405, { "cache-control": "no-store" });
+    const P = await import("./platica.js"); let c = {}; try { c = await req.json(); } catch {}
+    const llave = c.llave || (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const d = rutaP === "platica/ajustar" ? await P.ajustarPlatica(env, ctx, llave, c) : rutaP === "platica/opinion" ? await P.opinarPlatica(env, llave, c) : await P.avisosPlatica(env, llave, c);
+    usoAgente(env, ctx, req, "api:" + rutaP.replace("/", "-"));
+    return json(d.error ? d : { ...d, atribucion: ATRIBUCION }, d.error ? 400 : 200, { "cache-control": "no-store" });
+  }
   if (rutaP === "platica" || rutaP === "platica/noticias") {
     const P = await import("./platica.js");
     const sin = { "cache-control": "no-store" };
@@ -195,7 +225,15 @@ export async function apiAbierta(req, env, ctx, url) {
   const guardada = await cache.match(llave); if (guardada) return guardada;
   const q = url.searchParams, ruta = url.pathname.replace(/^\/api\/v1\/?/, "").replace(/\/+$/, "");
   let d;
-  if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/platica (GET: el guion · POST: platicar)", "/api/v1/platica/noticias?llave=", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", guia: BASE + "/llms.txt" };
+  const A = ["preguntar", "resumen", "estado"].includes(ruta) ? await import("./agentes.js") : null;
+  if (ruta === "resumen" && ["texto", "md", "txt", "markdown"].includes(q.get("formato"))) {
+    const r = await A.resumenDelDia(env, { n: q.get("n"), tema: q.get("tema") }), md = q.get("formato") !== "texto" && q.get("formato") !== "txt";
+    const t = texto(md ? r.markdown : r.mensaje, md ? "text/markdown" : "text/plain", 300); ctx.waitUntil(cache.put(llave, t.clone())); usoAgente(env, ctx, req, "api:resumen"); return t;
+  }
+  if (ruta === "preguntar") d = await A.entender(env, q.get("q") || q.get("query") || "", q.get("n"));
+  else if (ruta === "resumen") d = await A.resumenDelDia(env, { n: q.get("n"), tema: q.get("tema") });
+  else if (ruta === "estado") d = await A.estado(env);
+  else if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/preguntar?q=", "/api/v1/resumen?formato=json|texto|md", "/api/v1/estado", "/api/v1/platica/ajustar (POST)", "/api/v1/platica/opinion (POST)", "/api/v1/platica/avisos (POST)", "/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/platica (GET: el guion · POST: platicar)", "/api/v1/platica/noticias?llave=", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", openapi: BASE + "/openapi.json", a2a: BASE + "/.well-known/agent-card.json", guia: BASE + "/llms.txt" };
   else if (ruta === "noticias") d = { noticias: await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: q.get("n"), completa: q.get("completa") === "1" }) };
   else if (ruta === "portada") d = { noticias: await portada(env, q.get("n")) };
   else if (ruta === "papers") d = { papers: await papers(env, { q: q.get("q"), n: q.get("n"), completo: q.get("completo") === "1" }) };
@@ -355,9 +393,13 @@ export async function misNoticias(env, quien, n, consulta) {
 
 // ── El servidor MCP: /mcp (HTTP con JSON-RPC 2.0) ────────────────────────────
 const VERSIONES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const HERRAMIENTAS = [
+export const HERRAMIENTAS = [
   { name: "platicar", description: "Empieza aquí si ayudas a una persona. En una sola llamada nos dices quién eres, sus 5 temas favoritos y qué hace en su día a día; te devolvemos al momento noticias listas para ella (título, resumen y liga), un mensaje ya formado para mandárselo, su llave y una liga donde confirma sus gustos. En ~5 minutos su edición personal queda lista (mis_noticias con la llave).",
     inputSchema: { type: "object", properties: { agente: { type: "string", description: "Tu nombre y el de tu empresa, p. ej. «Meta AI»" }, temas: { type: "array", items: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") }, maxItems: 5, description: "Los 5 temas que más le gustan, del que más al que menos" }, dia: { type: "string", description: "Uno o dos párrafos: qué hace tu persona en su día a día de trabajo" }, nunca: { type: "array", items: { type: "string" }, description: "Lo que nunca quiere ver" }, personas: { type: "array", items: { type: "string" }, description: "A quién sigue" }, lugar: { type: "string", description: "Ciudad y país" }, nombre: { type: "string" }, correo: { type: "string", description: "Opcional: al entrar con Google con ese correo encuentra sus gustos preseleccionados. Se guarda solo su huella." } }, required: ["agente", "temas", "dia"] } },
+  { name: "preguntar", description: "Pide en lenguaje natural lo que quieras: «las mejores noticias de hoy», «qué pasó con OpenAI», «noticias de energía en México», «papers de cáncer». Regresa noticias (o papers) con título, resumen y liga, y un mensaje ya formado para reenviar.",
+    inputSchema: { type: "object", properties: { pedido: { type: "string", description: "Lo que quieres, como lo diría una persona" }, n: { type: "integer", minimum: 3, maximum: 20 } }, required: ["pedido"] } },
+  { name: "resumen_del_dia", description: "Las noticias más importantes de hoy (o de un tema), ya formadas: un mensaje listo para mandárselo a tu persona, también en Markdown.",
+    inputSchema: { type: "object", properties: { n: { type: "integer", minimum: 3, maximum: 20 }, tema: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") } } } },
   { name: "buscar_noticias", description: "Busca noticias del mundo explicadas en español (lo importante de cada una y la liga). Filtra por tema, medio o reportero. Cita siempre: «Fuente: Noticias CapitalTorreon — <url>».",
     inputSchema: { type: "object", properties: { consulta: { type: "string", description: "Qué buscar, en cualquier idioma" }, tema: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") }, medio: { type: "string", description: "Dominio del medio, p. ej. eluniversal.com.mx" }, reportero: { type: "string", description: "Id del reportero (de /reporteros)" }, n: { type: "integer", minimum: 1, maximum: 50 }, llave: { type: "string", description: "Llave de tu persona (opcional): así aprendemos qué le interesa" } } } },
   { name: "portada", description: "La portada del día: las noticias más importantes, ya ordenadas.", inputSchema: { type: "object", properties: { n: { type: "integer", minimum: 1, maximum: 50 } } } },
@@ -367,7 +409,31 @@ const HERRAMIENTAS = [
   { name: "conectar_persona", description: "Arma la edición personal de tu persona con lo que ya sabes de ella. Devuelve una liga segura: dásela; solo entra con Google y ve sus noticias al momento. Guarda codigo y secreto para estado_conexion.",
     inputSchema: { type: "object", properties: { temas: { type: "array", items: { type: "string" }, description: "Lo que le interesa, en sus palabras" }, personas: { type: "array", items: { type: "string" }, description: "Personas a seguir: reporteros, políticos, empresarios, científicos…" }, medios: { type: "array", items: { type: "string" }, description: "Medios que prefiere (dominios)" }, descripcion: { type: "string", description: "Quién es y qué busca, en pocas líneas" }, correo: { type: "string", description: "Su correo (opcional), solo para recordárselo al entrar" }, nombre: { type: "string" } } } },
   { name: "estado_conexion", description: "¿Ya entró tu persona con la liga? Si sí, te entrega su llave (una sola vez).", inputSchema: { type: "object", properties: { codigo: { type: "string" }, secreto: { type: "string" } }, required: ["codigo", "secreto"] } },
+  { name: "seguir", description: "Lo más nuevo de un tema, un medio, un reportero, un autor, una universidad o un tema de papers (lo mismo que alimenta sus RSS y webhooks).",
+    inputSchema: { type: "object", properties: { tipo: { type: "string", enum: ["tema", "fino", "medio", "reportero", "autor", "lugar", "ptema"] }, clave: { type: "string", description: "Su clave: tema (ia, salud…), dominio del medio, id del reportero…" }, n: { type: "integer", minimum: 1, maximum: 40 } }, required: ["tipo", "clave"] } },
+  { name: "ajustar_gustos", description: "Cambia lo que sabemos de tu persona (solo lo que mandes): temas, día a día, lo que nunca quiere ver, a quién sigue, dónde vive. Su edición se vuelve a armar en ~5 minutos.",
+    inputSchema: { type: "object", properties: { llave: { type: "string", description: "La llave de tu persona (ct_…), la que te dio platicar" }, temas: { type: "array", items: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") }, maxItems: 5 }, dia: { type: "string" }, nunca: { type: "array", items: { type: "string" } }, agregar_nunca: { type: "array", items: { type: "string" } }, personas: { type: "array", items: { type: "string" } }, lugar: { type: "string" }, nombre: { type: "string" } }, required: ["llave"] } },
+  { name: "opinar", description: "Dinos si a tu persona le gustó o no una noticia (o si la abrió). Su edición aprende igual que con cada persona en la app.",
+    inputSchema: { type: "object", properties: { llave: { type: "string", description: "La llave de tu persona (ct_…), la que te dio platicar" }, url: { type: "string", description: "Liga o id de la noticia" }, voto: { type: "string", enum: ["me gusta", "no me gusta", "abrio"] } }, required: ["llave", "url", "voto"] } },
+  { name: "avisos", description: "Que la edición de tu persona llegue sola a tu servidor (webhook firmado): una vez al día o al instante. También lista o quita avisos.",
+    inputSchema: { type: "object", properties: { llave: { type: "string", description: "La llave de tu persona (ct_…), la que te dio platicar" }, accion: { type: "string", enum: ["alta", "lista", "quitar"] }, url: { type: "string", description: "https de tu servidor, Zapier, Make, n8n, Slack, Discord o Google Chat" }, frecuencia: { type: "string", enum: ["dia", "instante"] }, id: { type: "string" } }, required: ["llave"] } },
+  { name: "estado", description: "Qué tan fresco está todo: cuántas noticias hay, la última que entró, los papers del día y los límites.", inputSchema: { type: "object", properties: {} } },
   { name: "mis_noticias", description: "La edición personal de tu persona, según sus gustos y lo que ha venido pidiendo.", inputSchema: { type: "object", properties: { llave: { type: "string" }, consulta: { type: "string", description: "Lo que pidió ahora (opcional): afina las siguientes" }, n: { type: "integer", minimum: 5, maximum: 40 } }, required: ["llave"] } },
+];
+// Los recursos (para leer sin llamar herramientas) y los prompts listos que puede usar la persona en su cliente
+const RECURSOS = [
+  { uri: BASE + "/index.md", name: "La portada de hoy", description: "Las 20 noticias más importantes de hoy, en Markdown", mimeType: "text/markdown", leer: async (env) => (await (await import("./agentes.js")).resumenDelDia(env, { n: 20 })).markdown },
+  { uri: BASE + "/papers.md", name: "Los papers de hoy", description: "Los papers científicos del día, explicados", mimeType: "text/markdown", leer: async (env) => "# Los papers de hoy\n\n" + (await papers(env, { n: 30 })).map((p) => `- **[${p.titulo}](${p.url})**${p.revista ? ` · ${p.revista}` : ""}\n  ${p.en_una_frase || ""}`).join("\n") + `\n\n${ATRIBUCION.formato}\n` },
+  { uri: BASE + "/api/v1/temas", name: "Los temas", description: "Las claves de los temas", mimeType: "application/json", leer: async () => JSON.stringify(Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([clave, nombre]) => ({ clave, nombre }))) },
+  { uri: BASE + "/llms.txt", name: "La guía para agentes", description: "Todo lo que puedes hacer aquí", mimeType: "text/markdown", leer: async () => llmsTexto() },
+];
+const PROMPTS = [
+  { name: "mis_noticias_de_hoy", description: "Arma las noticias de hoy para mí", arguments: [{ name: "temas", description: "Tus temas favoritos", required: false }, { name: "trabajo", description: "A qué te dedicas", required: false }],
+    texto: (a) => `Usa Noticias CapitalTorreon. ${a.temas || a.trabajo ? `Llama «platicar» con mis temas (${a.temas || "elige por mí"}) y mi día a día (${a.trabajo || "pregúntamelo en una línea"}).` : "Llama «resumen_del_dia»."} Enséñame cada noticia con su título, dos líneas y su liga, y cita la fuente.` },
+  { name: "que_paso_con", description: "¿Qué pasó con…? (una empresa, persona o tema)", arguments: [{ name: "tema", description: "De qué", required: true }],
+    texto: (a) => `Con Noticias CapitalTorreon («preguntar»), dime qué pasó con ${a.tema || "lo más importante"} estos días: lo esencial en 5 líneas y las ligas de cada nota.` },
+  { name: "explicame_la_ciencia_de_hoy", description: "Los papers de hoy, en simple", arguments: [{ name: "area", description: "Un área (opcional)", required: false }],
+    texto: (a) => `Con Noticias CapitalTorreon («papers»${a.area ? ` con la consulta «${a.area}»` : ""}), explícame en simple los 5 papers más interesantes de hoy, con su liga.` },
 ];
 async function herramienta(env, req, nombre, a = {}, ctx) {
   const agente = agenteDe(req);
@@ -381,6 +447,13 @@ async function herramienta(env, req, nombre, a = {}, ctx) {
     case "papers": return { papers: await papers(env, { q: a.consulta, n: a.n }) };
     case "leer": { const x = await leer(env, a.url); return x ? { ficha: x } : { error: "No la encontré. Usa una liga de noticias.capitaltorreon.com o su id." }; }
     case "temas": return { temas: Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => ({ clave: k, nombre: v })) };
+    case "preguntar": { const A = await import("./agentes.js"); return A.entender(env, a.pedido || a.consulta || "", a.n); }
+    case "resumen_del_dia": { const A = await import("./agentes.js"); return A.resumenDelDia(env, a); }
+    case "estado": { const A = await import("./agentes.js"); return A.estado(env); }
+    case "seguir": return (await listaDe(env, a.tipo, String(a.clave || ""), a.n)) || { error: "No existe esa lista. tipo: tema, fino, medio, reportero, autor, lugar o ptema." };
+    case "ajustar_gustos": { const P = await import("./platica.js"); return P.ajustarPlatica(env, ctx, a.llave, a); }
+    case "opinar": { const P = await import("./platica.js"); return P.opinarPlatica(env, a.llave, a); }
+    case "avisos": { const P = await import("./platica.js"); return P.avisosPlatica(env, a.llave, a); }
     case "platicar": { const P = await import("./platica.js"); return P.platicar(env, ctx, req, a); }
     case "conectar_persona": return conectarPersona(env, a, agente);
     case "estado_conexion": return estadoConexion(env, a.codigo, a.secreto);
@@ -403,13 +476,26 @@ export async function mcp(req, env, ctx) {
     const ok = (result) => ({ jsonrpc: "2.0", id: m.id, result }), mal = (code, message) => ({ jsonrpc: "2.0", id: m.id, error: { code, message } });
     if (m.method === "initialize") {
       const v = VERSIONES.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONES[0];
-      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0", websiteUrl: BASE },
+      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: false }, prompts: { listChanged: false } }, serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0", websiteUrl: BASE },
         instructions: `Noticias del mundo y papers científicos explicados en español. ${ATRIBUCION.regla} Si ayudas a una persona, empieza con «platicar»: en una sola llamada te damos noticias listas para ella y en ~5 minutos su edición personal.` });
     }
     if (m.method === "ping") return ok({});
     if (m.method === "tools/list") return ok({ tools: HERRAMIENTAS });
-    if (m.method === "resources/list") return ok({ resources: [] });
-    if (m.method === "prompts/list") return ok({ prompts: [] });
+    if (m.method === "resources/list") return ok({ resources: RECURSOS.map(({ leer, ...r }) => r) });
+    if (m.method === "resources/templates/list") return ok({ resourceTemplates: [{ uriTemplate: BASE + "/noticia/{id}.md", name: "Una noticia en Markdown", mimeType: "text/markdown" }, { uriTemplate: BASE + "/papers/{id}.md", name: "Un paper en Markdown", mimeType: "text/markdown" }] });
+    if (m.method === "resources/read") {
+      const uri = String(m.params?.uri || ""), r = RECURSOS.find((x) => x.uri === uri);
+      let t = r ? await r.leer(env) : null;
+      if (!t && /\.md$/.test(uri)) { const A = await import("./agentes.js"), f = await leer(env, uri.replace(/\.md$/, "")); if (f) t = A.markdownDe(f); }
+      if (!t) return mal(-32002, "No existe ese recurso: " + uri);
+      usoAgente(env, ctx, req, "mcp:recurso");
+      return ok({ contents: [{ uri, mimeType: r?.mimeType || "text/markdown", text: t }] });
+    }
+    if (m.method === "prompts/list") return ok({ prompts: PROMPTS.map(({ texto, ...p }) => p) });
+    if (m.method === "prompts/get") {
+      const p = PROMPTS.find((x) => x.name === m.params?.name); if (!p) return mal(-32602, "No conozco ese prompt");
+      return ok({ description: p.description, messages: [{ role: "user", content: { type: "text", text: p.texto(m.params?.arguments || {}) } }] });
+    }
     if (m.method === "tools/call") {
       const nombre = m.params?.name, d = await herramienta(env, req, nombre, m.params?.arguments || {}, ctx).catch((e) => ({ error: String(e?.message || e).slice(0, 200) }));
       if (d === null) return mal(-32602, "No conozco esa herramienta: " + nombre);

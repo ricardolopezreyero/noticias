@@ -768,7 +768,35 @@ export async function paginaAgentes(env, claro) {
   <pre class="ag-pre">curl -X POST ${esc(BASE)}/api/v1/platica \\
   -H 'content-type: application/json' \\
   -d '${esc(ej)}'</pre>
-  <p class="ad-nota">Recibes <code>perfil</code>, <code>llave</code>, <code>noticias</code> (título, resumen y liga), <code>mensaje</code> (el texto ya formado para tu persona) y <code>liga_persona</code>. El correo es opcional: guardamos solo su huella y nunca le escribimos. La única regla: ${esc(G.regla)}</p>`;
+  <p class="ad-nota">Recibes <code>perfil</code>, <code>llave</code>, <code>noticias</code> (título, resumen y liga), <code>mensaje</code> (el texto ya formado para tu persona) y <code>liga_persona</code>. El correo es opcional: guardamos solo su huella y nunca le escribimos. La única regla: ${esc(G.regla)}</p>
+  <h2 class="s-h2" id="despues">Después, con su llave</h2>
+  <ul class="ag-preg">
+    <li><code>GET /api/v1/platica/noticias?llave=</code>Su edición personal, cada vez mejor.</li>
+    <li><code>POST /api/v1/platica/opinion</code>Le gustó o no le gustó una noticia: su edición aprende.</li>
+    <li><code>POST /api/v1/platica/ajustar</code>Cambiar sus temas, su día a día o lo que nunca quiere ver.</li>
+    <li><code>POST /api/v1/platica/avisos</code>Que su edición llegue sola a tu servidor (webhook firmado), al día o al instante.</li>
+  </ul>
+  <h2 class="s-h2" id="puertas">Todas las puertas</h2>
+  <p class="ad-nota">Entra por la que ya conoces. Todas son gratis, sin llave y con CORS abierto.</p>
+  <ul class="ag-preg">
+    ${[["MCP", "/mcp", "Para Claude, ChatGPT, Cursor y cualquier cliente MCP: 16 herramientas, recursos y prompts."],
+      ["OpenAPI 3.1", "/openapi.json", "Para GPT Actions, LangChain o cualquier agente que lea una especificación."],
+      ["A2A", "/.well-known/agent-card.json", "Agent2Agent: manda un mensaje con texto libre a /a2a y recibe noticias y un mensaje listo."],
+      ["NLWeb", "/ask?query=las mejores noticias de hoy", "Pregunta en lenguaje natural; resultados en schema.org."],
+      ["Pregunta libre", "/api/v1/preguntar?q=qué pasó con OpenAI", "Noticias o papers con un mensaje ya formado."],
+      ["Resumen del día", "/api/v1/resumen?formato=texto", "Lo más importante de hoy, listo para reenviar (texto, Markdown o JSON)."],
+      ["Markdown", "/index.md", "La portada, y cualquier noticia o paper con .md al final."],
+      ["Guía para IA", "/llms.txt", "Todo en una página; con lo de hoy en /llms-full.txt."],
+      ["RSS y JSON Feed", "/rss.xml", "Por tema, medio, reportero o búsqueda; también /feed.json."],
+      ["Estado", "/api/v1/estado", "Qué tan fresco está todo y los límites."],
+      ["Descubrimiento", "/.well-known/api-catalog", "Catálogo de API, tarjeta MCP y manifiesto de plugin."]].map(([n, u, d]) => `<li><code><a href="${esc(u)}">${esc(n)}</a></code>${esc(d)}</li>`).join("")}
+  </ul>
+  <h2 class="s-h2" id="conectar">Conectarlo a tu IA</h2>
+  <p class="ad-nota"><b>Claude</b> (Ajustes → Conectores → Agregar conector personalizado) y <b>ChatGPT</b> (Ajustes → Conectores, modo desarrollador): pega <code>${esc(BASE)}/mcp</code>. Para <b>Claude Code</b>:</p>
+  <pre class="ag-pre">claude mcp add --transport http noticias ${esc(BASE)}/mcp</pre>
+  <p class="ad-nota"><b>Cursor</b>, <b>Claude Desktop</b> y otros clientes, en su archivo de configuración MCP:</p>
+  <pre class="ag-pre">${esc(JSON.stringify({ mcpServers: { noticias: { url: BASE + "/mcp" } } }, null, 2))}</pre>
+  <p class="ad-nota">Para un <b>GPT personalizado</b>: Acciones → Importar desde URL → <code>${esc(BASE)}/openapi.json</code>.</p>`;
   return new Response(pagina({ titulo: "La puerta para las IA · Noticias CapitalTorreon", descripcion: "Las inteligencias artificiales entran, platican con nosotros y se llevan las noticias de su persona listas: título, resumen y liga. Gratis.", canonica: BASE + "/agentes", migas: [["Agentes", BASE + "/agentes"]], claro, cuerpo, cabeza: AG_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
 }
 
