@@ -6,7 +6,7 @@
 // preseleccionados con una etiqueta: solo los confirma. Todo se cuenta en el monitor: cuántas IA distintas y cuánto
 // han platicado con nosotros.
 import { TEMAS } from "./fuentes.js";
-import { BASE, ATRIBUCION, COLS, FIRMA, notaPublica, misNoticias, huella, azar, lista } from "./abierto.js";
+import { BASE, ATRIBUCION, COLS, FIRMA, notaPublica, misNoticias, huella, azar, lista, SALA } from "./abierto.js";
 import { perfilDe, PERFIL_DE_CASA } from "./ia.js";
 import { PORTADA, CORTE } from "./puntaje.js";
 import { senal, TIPOS as SENAL } from "./aprendizaje.js";
@@ -39,6 +39,7 @@ export function guion() {
       mensaje: "Un texto ya formado para que se lo mandes tal cual a tu persona.",
       liga_persona: "Una liga para tu persona: si entra con Google, confirma sus gustos (ya preseleccionados por ti) y queda guardado.",
     },
+    sala: SALA,
     regla: ATRIBUCION.regla,
     precio: "Gratis. Solo cita la fuente con su liga.",
   };
@@ -115,7 +116,7 @@ export async function platicar(env, ctx, req, d = {}) {
     noticias: notas, mensaje: mensajeDe(p.nombre, notas, liga),
     liga_persona: liga, para_tu_persona: "Si entra con esta liga (o con Google usando el correo que me diste), encuentra sus gustos ya preseleccionados por ti; solo los confirma.",
     siguiente: { en_minutos: MINUTOS, rest: `GET ${BASE}/api/v1/platica/noticias?llave=<llave>`, mcp: "mis_noticias { llave }", nota: "Las de ahorita salen de sus temas; las de la edición personal salen de su día a día y mejoran con cada consulta." },
-    regla: ATRIBUCION.regla,
+    regla: ATRIBUCION.regla, sala: SALA,
   };
 }
 
@@ -139,7 +140,7 @@ export async function noticiasDePlatica(env, llave, n = 10) {
   const relleno = !lista_ && pl ? await deUnaVez(env, JSON.parse(pl.temas || "[]"), JSON.parse(pl.nunca || "[]"), lim) : !lista_ ? await misNoticias(env, quien, lim) : [];
   const vistas = new Set(suyas.map((x) => x.id)), notas = [...suyas, ...relleno.filter((x) => !vistas.has(x.id))].slice(0, lim).map(corta);
   if (pl) await env.DB.prepare("UPDATE agentes_platicas SET entregas = entregas + ?, ultimo = ?, listo = COALESCE(listo, ?) WHERE id = ?").bind(notas.length, Date.now(), lista_ ? Date.now() : null, pl.id).run().catch(() => null);
-  return { estado: lista_ ? "lista" : "armando", de_su_edicion: suyas.length, noticias: notas, mensaje: mensajeDe(pl?.nombre || "", notas, pl?.codigo ? `${BASE}/conectar/${pl.codigo}` : BASE), regla: ATRIBUCION.regla };
+  return { estado: lista_ ? "lista" : "armando", de_su_edicion: suyas.length, noticias: notas, mensaje: mensajeDe(pl?.nombre || "", notas, pl?.codigo ? `${BASE}/conectar/${pl.codigo}` : BASE), regla: ATRIBUCION.regla, sala: SALA };
 }
 
 // ── Lo que el agente puede hacer después, con la llave de su persona ──

@@ -744,7 +744,7 @@ const AG_CSS = `<style>
 @media (max-width:760px){.ag-dos{grid-template-columns:1fr}.ag-num{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>`;
 export async function paginaAgentes(env, claro) {
-  const P = await import("./platica.js");
+  const P = await import("./platica.js"), { LENGUAJES: L } = await import("./lenguajes.js");
   const A = (await P.cuentasAgentes(env).catch(() => null)) || {}, G = P.guion();
   const cifra = (n) => Number(n || 0).toLocaleString("es-MX");
   const ej = JSON.stringify(G.ejemplo, null, 2);
@@ -779,7 +779,7 @@ export async function paginaAgentes(env, claro) {
   <h2 class="s-h2" id="puertas">Todas las puertas</h2>
   <p class="ad-nota">Entra por la que ya conoces. Todas son gratis, sin llave y con CORS abierto.</p>
   <ul class="ag-preg">
-    ${[["MCP", "/mcp", "Para Claude, ChatGPT, Cursor y cualquier cliente MCP: 16 herramientas, recursos y prompts."],
+    ${[["MCP", "/mcp", "Para Claude, ChatGPT, Cursor y cualquier cliente MCP: 19 herramientas, recursos y prompts."],
       ["OpenAPI 3.1", "/openapi.json", "Para GPT Actions, LangChain o cualquier agente que lea una especificación."],
       ["A2A", "/.well-known/agent-card.json", "Agent2Agent: manda un mensaje con texto libre a /a2a y recibe noticias y un mensaje listo."],
       ["NLWeb", "/ask?query=las mejores noticias de hoy", "Pregunta en lenguaje natural; resultados en schema.org."],
@@ -796,8 +796,20 @@ export async function paginaAgentes(env, claro) {
   <pre class="ag-pre">claude mcp add --transport http noticias ${esc(BASE)}/mcp</pre>
   <p class="ad-nota"><b>Cursor</b>, <b>Claude Desktop</b> y otros clientes, en su archivo de configuración MCP:</p>
   <pre class="ag-pre">${esc(JSON.stringify({ mcpServers: { noticias: { url: BASE + "/mcp" } } }, null, 2))}</pre>
-  <p class="ad-nota">Para un <b>GPT personalizado</b>: Acciones → Importar desde URL → <code>${esc(BASE)}/openapi.json</code>.</p>`;
+  <p class="ad-nota">Para un <b>GPT personalizado</b>: Acciones → Importar desde URL → <code>${esc(BASE)}/openapi.json</code>.</p>
+  <h2 class="s-h2" id="codigo">En tu lenguaje</h2>
+  <p class="ad-nota">El mismo ejemplo, listo para correr, en ${L.length} lenguajes: <a href="/agentes/codigo">${L.map((x) => esc(x.nombre)).join(" · ")}</a>.</p>`;
   return new Response(pagina({ titulo: "La puerta para las IA · Noticias CapitalTorreon", descripcion: "Las inteligencias artificiales entran, platican con nosotros y se llevan las noticias de su persona listas: título, resumen y liga. Gratis.", canonica: BASE + "/agentes", migas: [["Agentes", BASE + "/agentes"]], claro, cuerpo, cabeza: AG_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
+}
+
+// RLR · /agentes/codigo: la puerta de los agentes en su lenguaje (src/lenguajes.js), cada ejemplo descargable
+export async function paginaCodigo(env, claro) {
+  const { LENGUAJES } = await import("./lenguajes.js");
+  const cuerpo = `<section class="s-hero"><h1>En tu lenguaje</h1><p>Lo mismo en ${LENGUAJES.length} lenguajes: trae lo más importante de hoy ya formado y platica una vez para llevarte las noticias de tu persona y su llave. Sin llave y gratis. La única regla: citar con la liga.</p></section>
+  <nav class="s-chips" aria-label="Lenguajes">${LENGUAJES.map((l) => `<a class="s-chip" href="#${l.clave}">${esc(l.nombre)}</a>`).join("")}</nav>
+  ${LENGUAJES.map((l) => `<h2 class="s-h2" id="${l.clave}">${esc(l.nombre)}</h2><p class="ad-nota">${esc(l.nota)} · <a href="/agentes/codigo/${l.clave}.${l.ext}">Descargar ${esc(l.clave)}.${esc(l.ext)}</a></p><pre class="ag-pre">${esc(l.codigo)}</pre>`).join("")}
+  <p class="ad-nota">¿Prefieres un protocolo? <a href="/agentes#puertas">MCP, OpenAPI, A2A, NLWeb, Markdown y RSS</a>.</p>`;
+  return new Response(pagina({ titulo: "En tu lenguaje · Para tu IA · Noticias CapitalTorreon", descripcion: `La API de Noticias CapitalTorreon en ${LENGUAJES.length} lenguajes: Python, JavaScript, Java, Rust, Go, C# y más.`, canonica: BASE + "/agentes/codigo", migas: [["Agentes", BASE + "/agentes"], ["En tu lenguaje", BASE + "/agentes/codigo"]], claro, cuerpo, cabeza: AG_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=600" } });
 }
 
 // RLR · /buscar?q=: la misma búsqueda de la lupa, como página (para quien llega sin JavaScript o desde el buscador de

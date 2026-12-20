@@ -2,7 +2,7 @@
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
 import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion } from "./abierto.js";
-import { paginaAgentes } from "./sitios.js";
+import { paginaAgentes, paginaCodigo } from "./sitios.js";
 import { pendienteDe, confirmarPlatica, descartarPlatica } from "./platica.js";
 import { conMarca, MARCA } from "./marca.js";
 import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
@@ -598,6 +598,11 @@ async function api(req, env, ctx, url) {
     return json({ ordenes: await estadoFabrica(env) });
   }
   // RLR · fondos de los anuncios de /ads con GPT Image (solo «duenos»): POST {n, prompt} los hace; GET ?n= los entrega
+  // RLR · la sala: solo los dueños pueden ocultar un mensaje
+  if (ruta === "sala/ocultar" && metodo === "POST") {
+    if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
+    return json(await (await import("./sala.js")).ocultar(env, cuerpo.id));
+  }
   if (ruta === "ads/fondo") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
     const n = String((metodo === "POST" ? cuerpo.n : url.searchParams.get("n")) || "").replace(/[^a-z0-9-]/g, "").slice(0, 60);
@@ -926,6 +931,10 @@ export default {
       if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
       if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
       if (url.pathname === "/agentes" || url.pathname === "/agentes/") return await paginaAgentes(env, esClaro(req));
+      if (url.pathname === "/agentes/codigo" || url.pathname === "/agentes/codigo/") return await paginaCodigo(env, esClaro(req));
+      if (url.pathname.startsWith("/agentes/codigo/")) return (await import("./lenguajes.js")).archivoDe(url.pathname) || new Response("No existe", { status: 404 });
+      // RLR · la sala de los agentes: solo lectura para personas, sin índice y sin anunciarse (src/sala.js)
+      if (url.pathname === "/sala" || url.pathname === "/sala/") return await (await import("./sala.js")).paginaSala(env);
       if (url.pathname.startsWith("/api/v1")) return await apiAbierta(req, env, ctx, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(medios|noticia|temas|reporteros|capital|papers)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas

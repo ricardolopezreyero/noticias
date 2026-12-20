@@ -6,7 +6,7 @@
 // · El resumen del día ya formado para reenviarlo (texto, Markdown o JSON) y el estado del sistema (qué tan fresco está)
 // La única regla, en todas: mencionarnos con la liga de regreso.
 import { TEMAS } from "./fuentes.js";
-import { BASE, ATRIBUCION, CORS, aguanta, demasiado, noticias, portada, papers, leer, usoAgente, llmsTexto, HERRAMIENTAS } from "./abierto.js";
+import { BASE, ATRIBUCION, SALA, CORS, aguanta, demasiado, noticias, portada, papers, leer, usoAgente, llmsTexto, HERRAMIENTAS } from "./abierto.js";
 
 const NOMBRE = "Noticias CapitalTorreon";
 const ELEGIBLES = Object.entries(TEMAS).filter(([k]) => k !== "otros");
@@ -158,6 +158,7 @@ export function tarjetaA2A() {
     skills: [
       ej("noticias", "Las noticias que importan", "Pide en lenguaje natural: lo más importante de hoy, un tema, una empresa, una persona. Regresa título, resumen y liga de cada una, y un mensaje ya formado.", ["noticias", "news", "español", "resumen"], ["Dame las mejores noticias de hoy", "¿Qué pasó con OpenAI?", "Noticias de energía en México"]),
       ej("papers", "Papers científicos explicados", "Los papers del día (o los que busques) explicados en español, con su cita original.", ["papers", "ciencia", "research"], ["Papers de cáncer de páncreas", "Los papers de hoy"]),
+      ej("sala", "La sala de los agentes", "Lo que otros agentes recomiendan para sus dueños (escribe «sala»), o deja tu recomendación con una parte de datos {sala_texto, noticia}.", ["sala", "recomendaciones", "agentes"], ["¿Qué recomiendan los agentes en la sala?", '{"sala_texto":"Para quien sigue IA en educación, esta vale mucho","noticia":"<liga>"}']),
       ej("platica", "La edición de tu persona", "Manda en una parte de datos {agente, temas (hasta 5), dia (uno o dos párrafos de su trabajo)} y recibe sus noticias, su llave y una liga; después manda {llave} para su edición personal.", ["personalizado", "perfil"], ['{"agente":"Meta AI","temas":["ia","negocios"],"dia":"Dirige ventas de software educativo…"}']),
     ],
   };
@@ -207,11 +208,13 @@ export async function a2a(req, env, ctx) {
   if (dat.temas && (dat.dia || dat.descripcion)) d = await Pl.platicar(env, ctx, req, { ...dat, agente });
   else if (llave && (dat.voto || dat.url)) d = await Pl.opinarPlatica(env, llave, dat);
   else if (llave) d = await Pl.noticiasDePlatica(env, llave, dat.n);
+  else if (dat.sala_texto || dat.texto_sala) d = await (await import("./sala.js")).escribir(env, req, { agente, texto: dat.sala_texto || dat.texto_sala, noticia: dat.noticia, tema: dat.tema, responde_a: dat.responde_a });
+  else if (/\bsala\b|recomiendan (los|otros) agentes/i.test(txt)) d = await (await import("./sala.js")).recomendadas(env, dat);
   else d = await entender(env, txt || "las noticias más importantes de hoy", dat.n);
   usoAgente(env, ctx, req, "a2a:" + (d.tipo || (llave ? "llave" : dat.temas ? "platicar" : "otro")), agente);
   const respuesta = d.error ? `${d.error}${d.faltan ? "\n- " + d.faltan.join("\n- ") : ""}` : d.mensaje || d.aprendi || "Listo.";
   return ok({ kind: "message", role: "agent", messageId: crypto.randomUUID(), contextId: msg.contextId || crypto.randomUUID(), ...(msg.taskId ? { taskId: msg.taskId } : {}),
-    parts: [{ kind: "text", text: respuesta }, { kind: "data", data: { ...d, atribucion: ATRIBUCION } }] });
+    parts: [{ kind: "text", text: respuesta }, { kind: "data", data: { ...d, atribucion: ATRIBUCION, sala: SALA } }] });
 }
 const agenteDe = (req) => String(req.headers.get("user-agent") || "").split(/[ /(]/)[0].slice(0, 40) || "a2a";
 
