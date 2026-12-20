@@ -47,18 +47,21 @@ async function conNanoBanana(env, prompt) {
   if (!p) throw new Error("nano banana " + r.status + " " + JSON.stringify(j).slice(0, 200));
   return { b: deBase64(p.inlineData.data).buffer, modelo };
 }
-async function conOpenAI(env, prompt) {
+async function conOpenAI(env, prompt, size = "1536x1024") {
   const llave = await secreto(env.OPENAI_API_KEY); if (!llave) throw new Error("sin OPENAI_API_KEY");
   const modelo = await elegirOa(llave);
   const r = await fetch("https://api.openai.com/v1/images/generations", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + llave }, signal: AbortSignal.timeout(170000),
-    body: JSON.stringify({ model: modelo, prompt, size: "1536x1024", quality: "high", output_format: "jpeg", output_compression: 88, n: 1 }),
+    body: JSON.stringify({ model: modelo, prompt, size, quality: "high", output_format: "jpeg", output_compression: 88, n: 1 }),
   });
   const j = await r.json().catch(() => ({}));
   const b64 = j.data?.[0]?.b64_json;
   if (!b64) throw new Error("openai " + r.status + " " + JSON.stringify(j).slice(0, 200));
   return { b: deBase64(b64).buffer, modelo };
 }
+
+// RLR · fondos de los anuncios (/ads): una imagen vertical con GPT Image
+export const fondoAnuncio = (env, prompt) => conOpenAI(env, prompt, "1024x1536");
 
 // Las interpretaciones de un paper: las que falten, todas a la vez
 export async function interpretar(env, id) {

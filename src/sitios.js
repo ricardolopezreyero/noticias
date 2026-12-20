@@ -664,16 +664,24 @@ export function sitioNotificaciones(claro) {
   return new Response(pagina({ titulo: "Notificaciones · Noticias CapitalTorreon", descripcion: "Todo lo que sigues y cada cuándo quieres enterarte.", canonica: BASE + "/notificaciones", robots: "noindex,nofollow", migas: [["Notificaciones", BASE + "/notificaciones"]], claro, cuerpo }), { headers: { ...cabeceras(), "cache-control": "no-store" } });
 }
 
-// RLR · /ads: cómo nos vemos hacia afuera. Seis anuncios con texto (fondos hechos en Midjourney) y los fondos solos
-// con el prompt de cada uno. No es pauta pagada: es la vitrina de cómo imaginamos la publicidad de Noticias.
+// RLR · /ads: cómo nos vemos hacia afuera. Doce anuncios con texto, cada uno en los tres tamaños de Google Ads
+// (horizontal 1.91:1, cuadrado 1:1 y vertical 4:5), con sus textos listos. No es pauta pagada: es la vitrina.
+// [archivo, título, descripción, título corto (≤30 para Google)]
 const ADS = [
-  ["01-en-orden", "Las noticias, por fin en orden.", "Lo importante primero. Cada nota con su medio y su liga, sin ruido alrededor.", "Editorial still life photograph: a single neatly folded newspaper on a clean dark walnut desk at dawn, one warm amber beam of window light, calm and uncluttered, deep navy shadows, minimalist, large empty dark space in the upper half for headline text, no text, no letters, no logos --ar 4:5 --v 9"],
-  ["02-sin-futbol", "¿No quieres fútbol? No te sale fútbol.", "Dile qué te interesa y qué nunca quieres ver. Tu portada se arma con eso.", "Cinematic photograph of an empty football stadium at night, the last floodlight switching off, rows of empty navy seats, a soft warm amber glow fading, quiet and peaceful mood, wide composition with large empty dark sky in the upper half, no people, no text, no logos --ar 4:5 --v 9"],
-  ["03-tres-mil-medios", "Más de 3,000 medios. Una sola página.", "De México y del mundo, en español. Cada nota te lleva a su medio original.", "Conceptual editorial photograph: hundreds of newspaper pages swirling in the air and converging into one perfectly neat stack on a dark navy background, warm amber rim light, a sense of order emerging from chaos, large empty space in the upper half, no readable text, no logos --ar 4:5 --v 9"],
-  ["04-un-cafe", "Tu mañana, en lo que dura un café.", "Lo que sí importa del día, ordenado y en una sola pantalla.", "Minimalist editorial photograph: a small espresso cup with rising steam next to a classic brass pocket watch on a dark navy linen surface, warm amber morning light, crisp and calm, generous empty dark space in the upper half, no text, no logos --ar 4:5 --v 9"],
-  ["05-ciencia", "La ciencia de hoy, explicada en español.", "Papers de las grandes revistas, en palabras claras y siempre con su fuente.", "Elegant paper-craft illustration of a DNA double helix and molecules floating above an open science journal, deep navy background, warm amber and soft teal accents, cinematic lighting, sophisticated and clean, large empty dark space in the upper half, no text, no letters --ar 4:5 --v 9"],
-  ["06-avisos", "Te avisamos solo de lo que sigues.", "Un tema, un medio o un periodista. Al instante o una vez al día.", "Cinematic close-up photograph of a polished brass service bell on a dark navy desk, a soft amber glow and subtle sound ripples in the air, minimalist and premium, shallow depth of field, large empty dark space in the upper half, no text, no logos --ar 4:5 --v 9"],
+  ["01-en-orden", "Las noticias, por fin en orden.", "Lo importante primero. Cada nota con su medio y su liga, sin ruido alrededor.", "Noticias, por fin en orden"],
+  ["02-sin-futbol", "¿No quieres fútbol? No te sale fútbol.", "Dile qué te interesa y qué nunca quieres ver. Tu portada se arma con eso.", "¿Sin fútbol? Tú decides"],
+  ["03-tres-mil-medios", "Más de 3,000 medios. Una sola página.", "De México y del mundo, en español. Cada nota te lleva a su medio original.", "3,000 medios en una página"],
+  ["04-un-cafe", "Tu mañana, en lo que dura un café.", "Lo que sí importa del día, ordenado y en una sola pantalla.", "Tu mañana en un café"],
+  ["05-ciencia", "La ciencia de hoy, explicada en español.", "Papers de las grandes revistas, en palabras claras y siempre con su fuente.", "Ciencia de hoy, en español"],
+  ["06-avisos", "Te avisamos solo de lo que sigues.", "Un tema, un medio o un periodista. Al instante o una vez al día.", "Solo avisos de lo que sigues"],
+  ["07-sin-anzuelos", "Títulos claros. Cero anzuelos.", "Desde el título sabes qué pasó. Sin trucos para que le piques.", "Títulos claros, sin anzuelos"],
+  ["08-periodistas", "Sigue a tus periodistas, no solo a sus medios.", "Cada reportero con su página: todo lo que publica, en un solo lugar.", "Sigue a tus periodistas"],
+  ["09-ciencia-mexico", "La ciencia que se hace en México.", "Los papers de universidades e institutos mexicanos, explicados para todos.", "La ciencia hecha en México"],
+  ["10-en-tu-celular", "En tu celular, como una app.", "Se instala desde el navegador. Sin tienda de apps y sin anuncios.", "En tu celular, como app"],
+  ["11-tu-sitio", "Las noticias de tu tema, en tu propia página.", "Un recuadro para pegar, un webhook o RSS. Gratis: solo deja la liga.", "Noticias en tu propia página"],
+  ["12-buscar", "Busca un tema. Lo tienes al instante.", "Una persona, un lugar o una empresa: todas sus notas, juntas.", "Busca un tema al instante"],
 ];
+const TAMANOS = [["", "Vertical", "1080 × 1350", "4:5"], ["-cuadrado", "Cuadrado", "1200 × 1200", "1:1"], ["-horizontal", "Horizontal", "1200 × 628", "1.91:1"]];
 const ADS_CSS = `<style>
 .ad-rej{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:6px 0 34px}
 .ad{display:flex;flex-direction:column;gap:10px;margin:0}
@@ -683,24 +691,35 @@ const ADS_CSS = `<style>
 .ad figcaption{display:flex;flex-direction:column;gap:4px}
 .ad b{font:700 16px/1.25 var(--titulos)}
 .ad span{color:var(--su);font-size:14px;line-height:1.4}
-.ad-bajar{align-self:flex-start;font-size:13px;color:var(--ac);text-decoration:none;font-weight:600}
-.ad-bajar:hover{text-decoration:underline}
-.ad-prompt{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--te);background:var(--carta);border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin:0}
+.ad-bajar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ad-bajar em{font-style:normal;font-size:12.5px;color:var(--te);margin-right:2px}
+.ad-bajar a{font-size:12.5px;font-weight:600;color:var(--tx);text-decoration:none;border:1px solid var(--borde);border-radius:999px;padding:5px 10px}
+.ad-bajar a:hover{border-color:var(--ac);color:var(--ac)}
+.ad-bajar a small{color:var(--te);font-weight:500;margin-left:4px}
 .ad-nota{color:var(--te);font-size:14px;margin:-6px 0 16px}
+.ad-todo{display:inline-flex;margin:0 0 22px}
+.ad-tabla{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 30px}
+.ad-tabla th,.ad-tabla td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--borde)}
+.ad-tabla th{color:var(--te);font-weight:600;font-size:12.5px}
+.ad-tabla td small{color:var(--te);margin-left:6px;font-variant-numeric:tabular-nums}
 @media (max-width:900px){.ad-rej{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:560px){.ad-rej{grid-template-columns:1fr}}
+@media (max-width:560px){.ad-rej{grid-template-columns:1fr}.ad-tabla{font-size:13px}.ad-tabla th:nth-child(1),.ad-tabla td:nth-child(1){display:none}}
 </style>`;
 export function sitioAds(claro) {
-  const anuncios = ADS.map(([n, t, b]) => `<figure class="ad"><a class="ad-img" href="/ads/${n}.jpg" target="_blank" rel="noopener"><img src="/ads/${n}.jpg" alt="${esc(t)}" width="1080" height="1350" loading="lazy" decoding="async"></a><figcaption><b>${esc(t)}</b><span>${esc(b)}</span></figcaption><a class="ad-bajar" href="/ads/${n}.jpg" download="Noticias CapitalTorreon · ${esc(t)}.jpg">Descargar (1080 × 1350)</a></figure>`).join("");
-  const fondos = ADS.map(([n, t, , pr]) => `<figure class="ad"><a class="ad-img" href="/ads/midjourney/${n}.jpg" target="_blank" rel="noopener"><img src="/ads/midjourney/${n}.jpg" alt="Fondo de «${esc(t)}», hecho en Midjourney" width="1080" height="1351" loading="lazy" decoding="async"></a><p class="ad-prompt">${esc(pr)}</p><a class="ad-bajar" href="/ads/midjourney/${n}.jpg" download="Midjourney · ${esc(n)}.jpg">Descargar el fondo</a></figure>`).join("");
+  const tarjeta = ([n, t, b]) => `<figure class="ad"><a class="ad-img" href="/ads/${n}.jpg" target="_blank" rel="noopener"><img src="/ads/${n}.jpg" alt="${esc(t)}" width="1080" height="1350" loading="lazy" decoding="async"></a><figcaption><b>${esc(t)}</b><span>${esc(b)}</span></figcaption><div class="ad-bajar"><em>Descargar</em>${TAMANOS.map(([s, nom, px, r]) => `<a href="/ads/${n}${s}.jpg" download="Noticias CapitalTorreon · ${esc(t)} · ${px.replace(" × ", "x")}.jpg" title="Descargar ${nom.toLowerCase()} ${r} (${px})">${r}</a>`).join("")}</div></figure>`;
+  const c = (x) => `${esc(x)}<small>${[...x].length}</small>`;
+  const tabla = `<table class="ad-tabla"><thead><tr><th>#</th><th>Título corto (máx. 30)</th><th>Título largo (máx. 90)</th><th>Descripción (máx. 90)</th></tr></thead><tbody>${ADS.map(([n, t, b, k]) => `<tr><td>${n.slice(0, 2)}</td><td>${c(k)}</td><td>${c(t)}</td><td>${c(b)}</td></tr>`).join("")}</tbody></table>`;
   const cuerpo = `<section class="s-hero"><h1>Ads</h1><p>Así nos vemos hacia afuera. Hicimos Noticias porque leer las noticias se había vuelto un desorden: todo revuelto, mal puesto y lleno de lo que no buscabas. Estos anuncios cuentan eso en una imagen.</p></section>
+  <p class="ad-nota">Cada anuncio viene en los tres tamaños que pide Google Ads: vertical 4:5, cuadrado y horizontal. Los textos de abajo ya respetan sus límites.</p>
+  <a class="boton principal ad-todo" href="/ads/noticias-ads.zip" download>Descargar los 36 archivos (.zip)</a>
   <h2 class="s-h2" id="anuncios">Los anuncios</h2>
-  <p class="ad-nota">Seis piezas en formato 4:5 (1080 × 1350), listas para Instagram, Facebook o X.</p>
-  <div class="ad-rej">${anuncios}</div>
-  <h2 class="s-h2" id="midjourney">Midjourney</h2>
-  <p class="ad-nota">Los fondos, tal como salieron de Midjourney (versión 9), con el prompt de cada uno.</p>
-  <div class="ad-rej">${fondos}</div>`;
-  return new Response(pagina({ titulo: "Ads · Noticias CapitalTorreon", descripcion: "Cómo nos vemos hacia afuera: seis anuncios de Noticias CapitalTorreon y sus fondos hechos en Midjourney.", canonica: BASE + "/ads", imagen: BASE + "/ads/01-en-orden.jpg", imagenAlt: "Las noticias, por fin en orden.", migas: [["Ads", BASE + "/ads"]], claro, cuerpo, cabeza: ADS_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
+  <div class="ad-rej">${ADS.slice(0, 6).map(tarjeta).join("")}</div>
+  <h2 class="s-h2" id="mas">Seis más</h2>
+  <div class="ad-rej">${ADS.slice(6).map(tarjeta).join("")}</div>
+  <h2 class="s-h2" id="google">Textos para Google Ads</h2>
+  <p class="ad-nota">Nombre del negocio: Noticias CapitalTorreon. Liga final: https://noticias.capitaltorreon.com. El número al lado de cada texto es su largo.</p>
+  ${tabla}`;
+  return new Response(pagina({ titulo: "Ads · Noticias CapitalTorreon", descripcion: "Cómo nos vemos hacia afuera: doce anuncios de Noticias CapitalTorreon en los tres tamaños de Google Ads.", canonica: BASE + "/ads", imagen: BASE + "/ads/01-en-orden-horizontal.jpg", imagenAlt: "Las noticias, por fin en orden.", migas: [["Ads", BASE + "/ads"]], claro, cuerpo, cabeza: ADS_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
 }
 
 // RLR · /buscar?q=: la misma búsqueda de la lupa, como página (para quien llega sin JavaScript o desde el buscador de

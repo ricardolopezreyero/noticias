@@ -588,6 +588,20 @@ async function api(req, env, ctx, url) {
     if (metodo === "POST") { const o = await ordenar(env, { papers: cuerpo.papers, notas: cuerpo.notas, fotos: cuerpo.fotos, quien: quien.id }); if (o.id) ctx.waitUntil(arrancarOrdenes(env)); return json(o); }
     return json({ ordenes: await estadoFabrica(env) });
   }
+  // RLR · fondos de los anuncios de /ads con GPT Image (solo «duenos»): POST {n, prompt} los hace; GET ?n= los entrega
+  if (ruta === "ads/fondo") {
+    if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
+    const n = String((metodo === "POST" ? cuerpo.n : url.searchParams.get("n")) || "").replace(/[^a-z0-9-]/g, "").slice(0, 60);
+    if (!n) return json({ error: "falta n" }, 400);
+    if (metodo === "POST") {
+      const { fondoAnuncio } = await import("./interpretaciones.js");
+      const r = await fondoAnuncio(env, String(cuerpo.prompt || "").slice(0, 3000));
+      await env.FOTOS.put("ads/fondos/" + n + ".jpg", r.b, { httpMetadata: { contentType: "image/jpeg" } });
+      return json({ ok: true, n, modelo: r.modelo, bytes: r.b.byteLength });
+    }
+    const o = await env.FOTOS.get("ads/fondos/" + n + ".jpg");
+    return o ? new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } }) : json({ error: "no hay" }, 404);
+  }
   // RLR · el tablero de uso: solo para quien está en «duenos»
   if (ruta === "tablero" && metodo === "GET") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
