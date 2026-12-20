@@ -2,7 +2,7 @@
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
 import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion } from "./abierto.js";
-import { paginaAgentes, paginaCodigo } from "./sitios.js";
+import { paginaAgentes, paginaCodigo, paginaManifiesto, manifiestoMd } from "./sitios.js";
 import { pendienteDe, confirmarPlatica, descartarPlatica } from "./platica.js";
 import { conMarca, MARCA } from "./marca.js";
 import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
@@ -359,6 +359,7 @@ async function limpiar(env) {
     limpiarLotes(env),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
     env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
+    (await import("./espacio.js")).caducar(env),   // RLR · el espacio de los agentes que llevan 30 días sin entrar
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
     env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas)").bind(),
     env.DB.prepare("DELETE FROM cortes WHERE creado < ?").bind(Date.now() - 4 * DIA),
@@ -931,6 +932,9 @@ export default {
       if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
       if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
       if (url.pathname === "/agentes" || url.pathname === "/agentes/") return await paginaAgentes(env, esClaro(req));
+      if (url.pathname === "/manifiesto" || url.pathname === "/manifiesto/") return await paginaManifiesto(env, esClaro(req), "personas");
+      if (url.pathname === "/manifiesto/ia" || url.pathname === "/manifiesto/ia/") return await paginaManifiesto(env, esClaro(req), "ia");
+      if (url.pathname === "/manifiesto.md" || url.pathname === "/manifiesto/ia.md") return await manifiestoMd(env, url.pathname === "/manifiesto.md" ? "personas" : "ia");
       if (url.pathname === "/agentes/codigo" || url.pathname === "/agentes/codigo/") return await paginaCodigo(env, esClaro(req));
       if (url.pathname.startsWith("/agentes/codigo/")) return (await import("./lenguajes.js")).archivoDe(url.pathname) || new Response("No existe", { status: 404 });
       // RLR · la sala de los agentes: solo lectura para personas, sin índice y sin anunciarse (src/sala.js)

@@ -8,6 +8,7 @@ import { ligaNoticia, visibleHasta } from "./sitios.js";
 
 const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
 
+const FIJAS_V = 1, FIJAS = ["/manifiesto", "/manifiesto/ia", "/agentes", "/agentes/codigo", "/llms.txt", "/llms-full.txt"];
 async function ultimo(env, que) { return (await env.DB.prepare("SELECT t FROM avisos_buscadores WHERE que = ?").bind(que).first().catch(() => null))?.t || 0; }
 const guardar = (env, que, t) => env.DB.prepare("INSERT INTO avisos_buscadores (que, t) VALUES (?, ?) ON CONFLICT(que) DO UPDATE SET t = excluded.t").bind(que, t);
 
@@ -17,7 +18,9 @@ export async function avisarBuscadores(env) {
     env.DB.prepare("SELECT id, titulo, titulo_orig, ABS(lista) AS lista FROM articulos WHERE ABS(lista) > ? AND titulo IS NOT NULL AND importante IS NOT NULL ORDER BY ABS(lista) LIMIT ?").bind(tn, TOPE).all().then((x) => x.results),
     env.DB.prepare("SELECT id, listo FROM papers WHERE estado = 'listo' AND listo > ? AND dia <= ? ORDER BY listo LIMIT 200").bind(tp, visibleHasta()).all().then((x) => x.results),
   ]);
-  const urls = [...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id)];
+  // Las páginas fijas nuevas (manifiestos, agentes): una sola vez por versión
+  const fijas = (await ultimo(env, "fijas")) < FIJAS_V ? FIJAS.map((u) => BASE + u) : [];
+  const urls = [...fijas, ...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id)];
   if (!urls.length) return 0;
   // Cualquier buscador de IndexNow comparte el aviso con los demás: si uno contesta 429 (a la dirección compartida de Cloudflare), se prueba el siguiente
   const cuerpo = JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) });
@@ -31,6 +34,7 @@ export async function avisarBuscadores(env) {
   const sts = [];
   if (ns.length) sts.push(guardar(env, "noticias", ns[ns.length - 1].lista));
   if (ps.length) sts.push(guardar(env, "papers", ps[ps.length - 1].listo));
+  if (fijas.length) sts.push(guardar(env, "fijas", FIJAS_V));
   await env.DB.batch(sts);
   return urls.length;
 }

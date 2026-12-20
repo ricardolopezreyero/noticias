@@ -367,7 +367,7 @@ export function paginaMonitor(f) {
     ${tile("Confirmadas por su persona", cifra(A.confirmadas), "entraron con Google y confirmaron lo que les preseleccionó su IA")}
     ${tile("Consultas de agentes", cifra(A.consultas), `${cifra(A.semana)} en los últimos 7 días · API, MCP y feeds`)}
     ${tile("Noticias entregadas", cifra(A.entregadas), "listas para mandar: título, resumen y liga")}
-    ${tile("Mensajes en la sala", cifra(f.sala?.mensajes), `${cifra(f.sala?.agentes)} agentes · ${cifra(f.sala?.recomendaciones)} recomendaciones · ${cifra(f.sala?.semana)} esta semana`)}
+    ${tile("Mensajes en la sala", cifra(f.sala?.mensajes), `${cifra(f.sala?.agentes)} agentes · ${cifra(f.sala?.recomendaciones)} recomendaciones · ${cifra(f.sala?.semana)} esta semana · ${cifra(f.sala?.espacios)} con su espacio`)}
   </section>
   ${A.top?.length ? `<div class="mon-tarjeta"><div class="mon-ceja">Quiénes han platicado más</div><div class="mn-robots">${A.top.map((x) => `<span>${esc(x.agente)} <b>${cifra(x.n)}</b></span>`).join("")}</div></div>` : ""}`; })()}
 

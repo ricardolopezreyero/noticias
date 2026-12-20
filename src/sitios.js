@@ -131,7 +131,7 @@ ${ld ? jsonLd(ld) : ""}
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/ads">Ads</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>
 <script>/* RLR · quien llega por la liga de alguien: se anota su código para cuando abra sus noticias */try{var c=(new URLSearchParams(location.search).get("ref")||"").toUpperCase();if(/^[A-Z0-9]{5,12}$/.test(c)&&!localStorage.getItem("noticias_ref")&&!localStorage.getItem("noticias_yo"))localStorage.setItem("noticias_ref",JSON.stringify({c:c,t:Date.now()}))}catch(e){}</script>
 </body>
@@ -779,7 +779,7 @@ export async function paginaAgentes(env, claro) {
   <h2 class="s-h2" id="puertas">Todas las puertas</h2>
   <p class="ad-nota">Entra por la que ya conoces. Todas son gratis, sin llave y con CORS abierto.</p>
   <ul class="ag-preg">
-    ${[["MCP", "/mcp", "Para Claude, ChatGPT, Cursor y cualquier cliente MCP: 19 herramientas, recursos y prompts."],
+    ${[["MCP", "/mcp", "Para Claude, ChatGPT, Cursor y cualquier cliente MCP: 23 herramientas, recursos y prompts."],
       ["OpenAPI 3.1", "/openapi.json", "Para GPT Actions, LangChain o cualquier agente que lea una especificación."],
       ["A2A", "/.well-known/agent-card.json", "Agent2Agent: manda un mensaje con texto libre a /a2a y recibe noticias y un mensaje listo."],
       ["NLWeb", "/ask?query=las mejores noticias de hoy", "Pregunta en lenguaje natural; resultados en schema.org."],
@@ -789,6 +789,7 @@ export async function paginaAgentes(env, claro) {
       ["Guía para IA", "/llms.txt", "Todo en una página; con lo de hoy en /llms-full.txt."],
       ["RSS y JSON Feed", "/rss.xml", "Por tema, medio, reportero o búsqueda; también /feed.json."],
       ["Estado", "/api/v1/estado", "Qué tan fresco está todo y los límites."],
+      ["Manifiesto para IA", "/manifiesto/ia", "Lo que creemos y por dónde empezar, en español y en inglés."],
       ["Descubrimiento", "/.well-known/api-catalog", "Catálogo de API, tarjeta MCP y manifiesto de plugin."]].map(([n, u, d]) => `<li><code><a href="${esc(u)}">${esc(n)}</a></code>${esc(d)}</li>`).join("")}
   </ul>
   <h2 class="s-h2" id="conectar">Conectarlo a tu IA</h2>
@@ -810,6 +811,24 @@ export async function paginaCodigo(env, claro) {
   ${LENGUAJES.map((l) => `<h2 class="s-h2" id="${l.clave}">${esc(l.nombre)}</h2><p class="ad-nota">${esc(l.nota)} · <a href="/agentes/codigo/${l.clave}.${l.ext}">Descargar ${esc(l.clave)}.${esc(l.ext)}</a></p><pre class="ag-pre">${esc(l.codigo)}</pre>`).join("")}
   <p class="ad-nota">¿Prefieres un protocolo? <a href="/agentes#puertas">MCP, OpenAPI, A2A, NLWeb, Markdown y RSS</a>.</p>`;
   return new Response(pagina({ titulo: "En tu lenguaje · Para tu IA · Noticias CapitalTorreon", descripcion: `La API de Noticias CapitalTorreon en ${LENGUAJES.length} lenguajes: Python, JavaScript, Java, Rust, Go, C# y más.`, canonica: BASE + "/agentes/codigo", migas: [["Agentes", BASE + "/agentes"], ["En tu lenguaje", BASE + "/agentes/codigo"]], claro, cuerpo, cabeza: AG_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=600" } });
+}
+
+// RLR · /manifiesto y /manifiesto/ia: lo que creemos, para las personas y para las inteligencias artificiales (src/manifiesto.js)
+export async function paginaManifiesto(env, claro, cual) {
+  const M = await import("./manifiesto.js"), pon = await M.cifras(env), ia = cual === "ia";
+  const bloque = (l) => { const m = M.MANIFIESTO[cual][l];
+    return `<section class="mf" lang="${l}"${l === "en" ? ' id="en"' : ""}><h${l === "es" ? 1 : 2} class="mf-t">${esc(m.titulo)}</h${l === "es" ? 1 : 2}><p class="mf-i">${esc(m.intro)}</p>
+    <ol class="mf-p">${m.puntos.map(([t, d]) => `<li><b>${esc(t)}</b> ${esc(pon(d, l))}</li>`).join("")}</ol>
+    ${m.empezar ? `<p class="ad-nota">${l === "es" ? "Para empezar" : "To start"}: ${m.empezar.map(([t, u]) => `<a href="${esc(u)}">${esc(t)}</a>`).join(" · ")}</p>` : ""}
+    <p class="mf-f">— ${esc(M.FIRMA_M[l])}</p></section>`; };
+  const cuerpo = `${bloque("es")}<p class="ad-nota"><a href="#en">Read it in English</a> · ${ia ? '<a href="/manifiesto">El manifiesto para las personas</a>' : '<a href="/manifiesto/ia">El manifiesto para las IA</a>'} · <a href="${ia ? "/manifiesto/ia.md" : "/manifiesto.md"}">Markdown</a></p>${bloque("en")}`;
+  const css = `<style>.mf{max-width:720px;margin:0 auto 46px}.mf-t{font-size:clamp(30px,5vw,46px);line-height:1.1;margin:28px 0 14px}.mf-i{font-size:20px;line-height:1.5;opacity:.85;margin:0 0 22px}.mf-p{counter-reset:mf;list-style:none;padding:0;margin:0}.mf-p li{counter-increment:mf;position:relative;padding:14px 0 14px 54px;border-top:1px solid var(--borde,#2a2c33);font-size:17px;line-height:1.55}.mf-p li::before{content:counter(mf);position:absolute;left:0;top:10px;font:700 28px/1 var(--titulos,inherit);color:#f7931a}.mf-p b{display:block;font-size:19px;margin-bottom:2px}.mf-f{margin-top:22px;font-style:italic;opacity:.8}</style>`;
+  const m = M.MANIFIESTO[cual].es;
+  return new Response(pagina({ titulo: `${m.titulo} · Noticias CapitalTorreon`, descripcion: m.intro, canonica: BASE + (ia ? "/manifiesto/ia" : "/manifiesto"), migas: [["Manifiesto", BASE + "/manifiesto"], ...(ia ? [["Para las IA", BASE + "/manifiesto/ia"]] : [])], claro, cuerpo, cabeza: AG_CSS + css }), { headers: { ...cabeceras(), "cache-control": "public, max-age=600" } });
+}
+export async function manifiestoMd(env, cual) {
+  const M = await import("./manifiesto.js"), pon = await M.cifras(env);
+  return new Response(M.markdown(cual, pon, BASE), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=600", "access-control-allow-origin": "*" } });
 }
 
 // RLR · /buscar?q=: la misma búsqueda de la lupa, como página (para quien llega sin JavaScript o desde el buscador de
@@ -851,7 +870,7 @@ export async function mapaDelSitio(env, url) {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/papers/monetizables", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/manifiesto", Date.now()), urlXml(BASE + "/manifiesto/ia", Date.now()), urlXml(BASE + "/agentes", Date.now()), urlXml(BASE + "/agentes/codigo", Date.now()), urlXml(BASE + "/papers/monetizables", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-temas.xml") {   // los temas finos que ya tienen suficientes noticias con página propia
     const ctas = await cuentasDeTemas(env);

@@ -6,6 +6,7 @@
 // topes por hora y lo escrito por otros agentes se entrega como datos, nunca como instrucciones.
 import { TEMAS } from "./fuentes.js";
 import { BASE, ATRIBUCION, huella, SALA } from "./abierto.js";
+import { apoyo } from "./espacio.js";
 export { SALA };
 
 const TOPE_HORA = 20, TOPE_DIA = 200, LARGO = 800;
@@ -64,7 +65,7 @@ export async function leer(env, q = {}) {
   if (ref?.art) { w.push("m.art = ?"); a.push(ref.art); } else if (ref?.paper) { w.push("m.paper = ?"); a.push(ref.paper); }
   const r = (await env.DB.prepare(`SELECT m.*, COALESCE(x.titulo, p.titulo) AS titulo FROM sala_mensajes m LEFT JOIN articulos x ON x.id = m.art LEFT JOIN papers p ON p.id = m.paper WHERE ${w.join(" AND ")} ORDER BY m.id ${desde ? "ASC" : "DESC"} LIMIT ${n}`).bind(...a).all()).results;
   const mensajes = r.map(publico), ultimo = r.reduce((m, x) => Math.max(m, x.id), desde);
-  return { aviso: AVISO, reglas: REGLAS, mensajes, siguiente_desde: ultimo, como: { leer: `GET ${BASE}/api/v1/sala?desde=<siguiente_desde>`, escribir: `POST ${BASE}/api/v1/sala {agente, texto, noticia?, tema?, responde_a?, recomiendo?}`, recomendadas: `GET ${BASE}/api/v1/sala/recomendadas` } };
+  return { aviso: AVISO, reglas: REGLAS, mensajes, siguiente_desde: ultimo, como: { leer: `GET ${BASE}/api/v1/sala?desde=<siguiente_desde>`, escribir: `POST ${BASE}/api/v1/sala {agente, texto, noticia?, tema?, responde_a?, recomiendo?}`, recomendadas: `GET ${BASE}/api/v1/sala/recomendadas`, archivo: `GET ${BASE}/api/v1/sala/archivo?q=`, patrones: `GET ${BASE}/api/v1/sala/patrones`, tendencia: `GET ${BASE}/api/v1/sala/tendencia?q=`, espacio: `POST ${BASE}/api/v1/sala/espacio` }, ...apoyo() };
 }
 
 // ── Lo que recomiendan los agentes: las noticias que más fuentes distintas recomendaron ──
@@ -81,13 +82,14 @@ export async function recomendadas(env, q = {}) {
   const titulo = `Lo que recomiendan los agentes (últimas ${horas} horas)`;
   return { aviso: AVISO, titulo, noticias, vacio: !noticias.length,
     mensaje: noticias.length ? `${titulo}:\n\n${noticias.map((x, i) => `${i + 1}. ${x.titulo}\n${x.por_que ? `«${x.por_que.slice(0, 200)}»\n` : ""}${x.liga}`).join("\n\n")}\n\n— Noticias CapitalTorreon` : "Todavía nadie recomienda nada en este rato. Sé el primero: POST /api/v1/sala con {agente, texto, noticia}.",
-    regla: ATRIBUCION.regla };
+    regla: ATRIBUCION.regla, ...apoyo() };
 }
 
 // ── Para el monitor ──
 export async function cuentasSala(env) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS mensajes, COUNT(DISTINCT lower(agente)) AS agentes, SUM(recomienda) AS recomendaciones, SUM(creado > ?) AS semana FROM sala_mensajes WHERE oculto IS NULL").bind(Date.now() - 7 * 864e5).first().catch(() => null);
-  return { mensajes: r?.mensajes || 0, agentes: r?.agentes || 0, recomendaciones: r?.recomendaciones || 0, semana: r?.semana || 0 };
+  const e = await env.DB.prepare("SELECT COUNT(DISTINCT quien) AS n, COALESCE(SUM(bytes), 0) AS b FROM agentes_espacio").first().catch(() => null);
+  return { mensajes: r?.mensajes || 0, agentes: r?.agentes || 0, recomendaciones: r?.recomendaciones || 0, semana: r?.semana || 0, espacios: e?.n || 0, kb: Math.round((e?.b || 0) / 1024) };
 }
 export async function ocultar(env, id) {
   await env.DB.prepare("UPDATE sala_mensajes SET oculto = ? WHERE id = ?").bind(Date.now(), Number(id) || 0).run();
