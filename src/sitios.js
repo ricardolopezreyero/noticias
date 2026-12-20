@@ -131,7 +131,7 @@ ${ld ? jsonLd(ld) : ""}
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>
 <script>/* RLR · quien llega por la liga de alguien: se anota su código para cuando abra sus noticias */try{var c=(new URLSearchParams(location.search).get("ref")||"").toUpperCase();if(/^[A-Z0-9]{5,12}$/.test(c)&&!localStorage.getItem("noticias_ref")&&!localStorage.getItem("noticias_yo"))localStorage.setItem("noticias_ref",JSON.stringify({c:c,t:Date.now()}))}catch(e){}</script>
 </body>
@@ -662,6 +662,45 @@ export function sitioNotificaciones(claro) {
   const cuerpo = `<section class="s-hero"><h1>Notificaciones</h1><p>Todo lo que sigues, en un solo lugar. Cada cosa con su propio ritmo: al instante, una vez al día, a la semana o al mes. Apágala, cámbiale el ritmo o quítala cuando quieras.</p></section>
   <div id="notificaciones" class="nt" aria-live="polite"><p class="s-cuenta">Cargando lo que sigues…</p></div>`;
   return new Response(pagina({ titulo: "Notificaciones · Noticias CapitalTorreon", descripcion: "Todo lo que sigues y cada cuándo quieres enterarte.", canonica: BASE + "/notificaciones", robots: "noindex,nofollow", migas: [["Notificaciones", BASE + "/notificaciones"]], claro, cuerpo }), { headers: { ...cabeceras(), "cache-control": "no-store" } });
+}
+
+// RLR · /ads: cómo nos vemos hacia afuera. Seis anuncios con texto (fondos hechos en Midjourney) y los fondos solos
+// con el prompt de cada uno. No es pauta pagada: es la vitrina de cómo imaginamos la publicidad de Noticias.
+const ADS = [
+  ["01-en-orden", "Las noticias, por fin en orden.", "Lo importante primero. Cada nota con su medio y su liga, sin ruido alrededor.", "Editorial still life photograph: a single neatly folded newspaper on a clean dark walnut desk at dawn, one warm amber beam of window light, calm and uncluttered, deep navy shadows, minimalist, large empty dark space in the upper half for headline text, no text, no letters, no logos --ar 4:5 --v 9"],
+  ["02-sin-futbol", "¿No quieres fútbol? No te sale fútbol.", "Dile qué te interesa y qué nunca quieres ver. Tu portada se arma con eso.", "Cinematic photograph of an empty football stadium at night, the last floodlight switching off, rows of empty navy seats, a soft warm amber glow fading, quiet and peaceful mood, wide composition with large empty dark sky in the upper half, no people, no text, no logos --ar 4:5 --v 9"],
+  ["03-tres-mil-medios", "Más de 3,000 medios. Una sola página.", "De México y del mundo, en español. Cada nota te lleva a su medio original.", "Conceptual editorial photograph: hundreds of newspaper pages swirling in the air and converging into one perfectly neat stack on a dark navy background, warm amber rim light, a sense of order emerging from chaos, large empty space in the upper half, no readable text, no logos --ar 4:5 --v 9"],
+  ["04-un-cafe", "Tu mañana, en lo que dura un café.", "Lo que sí importa del día, ordenado y en una sola pantalla.", "Minimalist editorial photograph: a small espresso cup with rising steam next to a classic brass pocket watch on a dark navy linen surface, warm amber morning light, crisp and calm, generous empty dark space in the upper half, no text, no logos --ar 4:5 --v 9"],
+  ["05-ciencia", "La ciencia de hoy, explicada en español.", "Papers de las grandes revistas, en palabras claras y siempre con su fuente.", "Elegant paper-craft illustration of a DNA double helix and molecules floating above an open science journal, deep navy background, warm amber and soft teal accents, cinematic lighting, sophisticated and clean, large empty dark space in the upper half, no text, no letters --ar 4:5 --v 9"],
+  ["06-avisos", "Te avisamos solo de lo que sigues.", "Un tema, un medio o un periodista. Al instante o una vez al día.", "Cinematic close-up photograph of a polished brass service bell on a dark navy desk, a soft amber glow and subtle sound ripples in the air, minimalist and premium, shallow depth of field, large empty dark space in the upper half, no text, no logos --ar 4:5 --v 9"],
+];
+const ADS_CSS = `<style>
+.ad-rej{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:6px 0 34px}
+.ad{display:flex;flex-direction:column;gap:10px;margin:0}
+.ad a.ad-img{display:block;border-radius:14px;overflow:hidden;border:1px solid var(--borde);background:var(--carta);aspect-ratio:4/5}
+.ad img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .35s ease}
+.ad a.ad-img:hover img{transform:scale(1.025)}
+.ad figcaption{display:flex;flex-direction:column;gap:4px}
+.ad b{font:700 16px/1.25 var(--titulos)}
+.ad span{color:var(--su);font-size:14px;line-height:1.4}
+.ad-bajar{align-self:flex-start;font-size:13px;color:var(--ac);text-decoration:none;font-weight:600}
+.ad-bajar:hover{text-decoration:underline}
+.ad-prompt{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--te);background:var(--carta);border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin:0}
+.ad-nota{color:var(--te);font-size:14px;margin:-6px 0 16px}
+@media (max-width:900px){.ad-rej{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.ad-rej{grid-template-columns:1fr}}
+</style>`;
+export function sitioAds(claro) {
+  const anuncios = ADS.map(([n, t, b]) => `<figure class="ad"><a class="ad-img" href="/ads/${n}.jpg" target="_blank" rel="noopener"><img src="/ads/${n}.jpg" alt="${esc(t)}" width="1080" height="1350" loading="lazy" decoding="async"></a><figcaption><b>${esc(t)}</b><span>${esc(b)}</span></figcaption><a class="ad-bajar" href="/ads/${n}.jpg" download="Noticias CapitalTorreon · ${esc(t)}.jpg">Descargar (1080 × 1350)</a></figure>`).join("");
+  const fondos = ADS.map(([n, t, , pr]) => `<figure class="ad"><a class="ad-img" href="/ads/midjourney/${n}.jpg" target="_blank" rel="noopener"><img src="/ads/midjourney/${n}.jpg" alt="Fondo de «${esc(t)}», hecho en Midjourney" width="1080" height="1351" loading="lazy" decoding="async"></a><p class="ad-prompt">${esc(pr)}</p><a class="ad-bajar" href="/ads/midjourney/${n}.jpg" download="Midjourney · ${esc(n)}.jpg">Descargar el fondo</a></figure>`).join("");
+  const cuerpo = `<section class="s-hero"><h1>Ads</h1><p>Así nos vemos hacia afuera. Hicimos Noticias porque leer las noticias se había vuelto un desorden: todo revuelto, mal puesto y lleno de lo que no buscabas. Estos anuncios cuentan eso en una imagen.</p></section>
+  <h2 class="s-h2" id="anuncios">Los anuncios</h2>
+  <p class="ad-nota">Seis piezas en formato 4:5 (1080 × 1350), listas para Instagram, Facebook o X.</p>
+  <div class="ad-rej">${anuncios}</div>
+  <h2 class="s-h2" id="midjourney">Midjourney</h2>
+  <p class="ad-nota">Los fondos, tal como salieron de Midjourney (versión 9), con el prompt de cada uno.</p>
+  <div class="ad-rej">${fondos}</div>`;
+  return new Response(pagina({ titulo: "Ads · Noticias CapitalTorreon", descripcion: "Cómo nos vemos hacia afuera: seis anuncios de Noticias CapitalTorreon y sus fondos hechos en Midjourney.", canonica: BASE + "/ads", imagen: BASE + "/ads/01-en-orden.jpg", imagenAlt: "Las noticias, por fin en orden.", migas: [["Ads", BASE + "/ads"]], claro, cuerpo, cabeza: ADS_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
 }
 
 // RLR · /buscar?q=: la misma búsqueda de la lupa, como página (para quien llega sin JavaScript o desde el buscador de
