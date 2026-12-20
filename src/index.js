@@ -2,6 +2,8 @@
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
 import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion } from "./abierto.js";
+import { paginaAgentes } from "./sitios.js";
+import { pendienteDe, confirmarPlatica, descartarPlatica } from "./platica.js";
 import { conMarca, MARCA } from "./marca.js";
 import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
 import { Buscador, importanteDe, SEGUNDOS_EDICION } from "./buscador.js";
@@ -73,6 +75,12 @@ const personaDe = (env, id) => (id ? env.DB.prepare("SELECT gustos, perfil FROM 
 const buscadorDe = (env, id) => env.BUSCADOR.get(env.BUSCADOR.idFromName(id));
 function perfilGuardado(p) { try { const o = JSON.parse(p?.perfil || "null"); return o && (o.temas?.length || o.consultas?.length) ? o : null; } catch { return null; } }
 // RLR · guarda lo que le gusta a la persona y deja que su motor lo vuelva a calificar todo
+// RLR · lo que su IA le preseleccionó: gustos, a quién sigue y lo que nunca quiere ver
+async function aplicarDeIa(env, quien, c) {
+  if (c.gustos) await ponerGustos(env, quien, c.gustos);
+  for (const n of (c.personas || []).slice(0, 10)) await seguir(env, quien, n, TOPE_SEGUIDAS).catch(() => null);
+  if (c.nunca?.length) { const capa = await capaDe(env, quien.id); await guardarCapa(env, quien.id, { nunca: [...new Set([...(capa.nunca || []), ...c.nunca])].slice(0, TOPE_NUNCA) }).catch(() => null); }
+}
 async function ponerGustos(env, quien, texto) {
   const db = env.DB, ahora = Date.now();
   if (!texto) await db.prepare("DELETE FROM personas WHERE quien = ?").bind(quien.id).run();
@@ -481,7 +489,8 @@ async function api(req, env, ctx, url) {
     if (codigoValido(ref)) await anotarLlegada(env, quien, ref).catch((e) => console.warn("referido", e?.message || e));
     const [persona, avisos, seguidas, nuevas, medios, apr, cuentas, lugar] = await Promise.all([personaDe(env, quien.id), avisosDe(env, quien.id), seguidasDe(env, quien.id), nuevasDePersonas(env, quien.id), mediosDe(env, quien.id), aprendizajeDe(env, quien.id), cuentasDe(env, quien.id), lugarDe(env, quien.id)]);
     const dia = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("dia") || "") ? url.searchParams.get("dia") : "";
-    const perfil = perfilGuardado(persona), [dueno, capa, recargas, invitacion, racha] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id), saldoDe(env, quien.id), invitacionDe(env, quien).catch(() => null), rachaDe(env, quien.id, dia).catch(() => null)]);
+    const perfil = perfilGuardado(persona), [dueno, capa, recargas, invitacion, racha, iaPendiente, deIa] = await Promise.all([esDueno(env, quien), capaDe(env, quien.id), saldoDe(env, quien.id), invitacionDe(env, quien).catch(() => null), rachaDe(env, quien.id, dia).catch(() => null),
+      pendienteDe(env, quien).catch(() => null), env.DB.prepare("SELECT agente FROM agentes_platicas WHERE confirmo = ? ORDER BY confirmado DESC LIMIT 1").bind(quien.id).first().then((x) => x?.agente || "").catch(() => "")]);
     const extra = invitacion?.extra || { medios: 0, seguidas: 0 };
     ctx.waitUntil(presente(env, quien, req.headers.get("x-equipo")).catch(() => {}));
     if (invitacion?.nuevos) ctx.waitUntil(invitacionesVistas(env, quien.id).catch(() => {}));
@@ -490,7 +499,7 @@ async function api(req, env, ctx, url) {
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS + extra.medios, racha,
       recargas, invitacion, lotes: await lotesVista(env, quien).catch(() => []), capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
       lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
-      aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] } });
+      aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] }, iaPendiente, deIa });
   }
 
   if (ruta === "feed" && metodo === "GET") {
@@ -783,11 +792,20 @@ async function api(req, env, ctx, url) {
     if (!quien.cuenta) return json({ error: "entra" }, 403);
     const c = await aceptarConexion(env, quien, String(cuerpo.codigo || ""));
     if (c.error) return json(c, 400);
-    if (c.gustos) await ponerGustos(env, quien, c.gustos);
-    for (const n of c.personas.slice(0, 10)) await seguir(env, quien, n, TOPE_SEGUIDAS).catch(() => null);
+    await aplicarDeIa(env, quien, c);
     const busqueda = await lanzar(env, ctx, quien, true);
     return json({ ok: true, busqueda });
   }
+  // RLR · su IA platicó con nosotros y le preseleccionó gustos (por su correo): los confirma o los descarta
+  if (ruta === "platica/confirmar" && metodo === "POST") {
+    if (!quien.cuenta) return json({ error: "entra" }, 403);
+    const c = await confirmarPlatica(env, quien, String(cuerpo.id || ""));
+    if (c.error) return json(c, 400);
+    await aplicarDeIa(env, quien, c);
+    const busqueda = await lanzar(env, ctx, quien, true);
+    return json({ ok: true, busqueda });
+  }
+  if (ruta === "platica/descartar" && metodo === "POST") return json(await descartarPlatica(env, quien, String(cuerpo.id || "")));
 
   if (ruta === "gustos") {
     const texto = String(cuerpo.gustos || "").replace(/\s+/g, " ").trim().slice(0, 900);
@@ -903,6 +921,7 @@ export default {
       if (url.pathname === "/insertar/lista") return await recuadro(env, ctx, url);
       if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
       if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
+      if (url.pathname === "/agentes" || url.pathname === "/agentes/") return await paginaAgentes(env, esClaro(req));
       if (url.pathname.startsWith("/api/v1")) return await apiAbierta(req, env, ctx, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(medios|noticia|temas|reporteros|capital|papers)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas

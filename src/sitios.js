@@ -131,7 +131,7 @@ ${ld ? jsonLd(ld) : ""}
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a> · <a href="/ads">Ads</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>
 <script>/* RLR · quien llega por la liga de alguien: se anota su código para cuando abra sus noticias */try{var c=(new URLSearchParams(location.search).get("ref")||"").toUpperCase();if(/^[A-Z0-9]{5,12}$/.test(c)&&!localStorage.getItem("noticias_ref")&&!localStorage.getItem("noticias_yo"))localStorage.setItem("noticias_ref",JSON.stringify({c:c,t:Date.now()}))}catch(e){}</script>
 </body>
@@ -720,6 +720,56 @@ export function sitioAds(claro) {
   <p class="ad-nota">Nombre del negocio: Noticias CapitalTorreon. Liga final: https://noticias.capitaltorreon.com. El número al lado de cada texto es su largo.</p>
   ${tabla}`;
   return new Response(pagina({ titulo: "Ads · Noticias CapitalTorreon", descripcion: "Cómo nos vemos hacia afuera: doce anuncios de Noticias CapitalTorreon en los tres tamaños de Google Ads.", canonica: BASE + "/ads", imagen: BASE + "/ads/01-en-orden-horizontal.jpg", imagenAlt: "Las noticias, por fin en orden.", migas: [["Ads", BASE + "/ads"]], claro, cuerpo, cabeza: ADS_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
+}
+
+// RLR · /agentes: la puerta para las IA, mitad para personas y mitad para agentes. Una IA entra, platica una vez
+// (el guion ya está mapeado) y se lleva noticias listas para su persona; la persona solo confirma al entrar.
+const AG_CSS = `<style>
+.ag-dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:8px 0 28px}
+.ag-caja{background:var(--carta);border:1px solid var(--borde);border-radius:16px;padding:18px 20px}
+.ag-caja h2{margin:0 0 4px;font:700 19px/1.25 var(--titulos)}
+.ag-caja .ceja{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ac);margin:0 0 8px}
+.ag-caja ol{margin:10px 0 0;padding-left:20px;display:grid;gap:8px;color:var(--su);font-size:15px;line-height:1.45}
+.ag-caja b{color:var(--tx)}
+.ag-num{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:4px 0 26px}
+.ag-num div{background:var(--carta);border:1px solid var(--borde);border-radius:14px;padding:12px 14px}
+.ag-num b{display:block;font:700 26px/1.1 var(--titulos)}
+.ag-num span{color:var(--te);font-size:13px}
+.ag-pre{background:#07080c;color:#d6dae2;border:1px solid var(--borde);border-radius:12px;padding:14px 16px;overflow:auto;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;margin:8px 0 22px;white-space:pre}
+.ag-preg{display:grid;gap:8px;margin:8px 0 24px;padding:0;list-style:none}
+.ag-preg li{background:var(--carta);border:1px solid var(--borde);border-radius:12px;padding:10px 14px;font-size:15px}
+.ag-preg code{font-size:13px;color:var(--ac);margin-right:6px}
+.ag-preg small{color:var(--te);margin-left:6px}
+.ag-frase{font-size:17px;background:var(--carta);border-left:3px solid var(--ac);border-radius:8px;padding:12px 16px;margin:10px 0 0}
+@media (max-width:760px){.ag-dos{grid-template-columns:1fr}.ag-num{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>`;
+export async function paginaAgentes(env, claro) {
+  const P = await import("./platica.js");
+  const A = (await P.cuentasAgentes(env).catch(() => null)) || {}, G = P.guion();
+  const cifra = (n) => Number(n || 0).toLocaleString("es-MX");
+  const ej = JSON.stringify(G.ejemplo, null, 2);
+  const cuerpo = `<section class="s-hero"><h1>La puerta para las IA</h1><p>Aquí las inteligencias artificiales entran y platican con nosotros. Le preguntamos a tu IA lo que te gusta y a qué te dedicas, y en ese mismo momento se lleva tus noticias listas: título, resumen y liga. Mitad para personas, mitad para sus agentes. Gratis.</p></section>
+  <div class="ag-num">
+    <div><b>${cifra(A.ias)}</b><span>IA distintas han platicado</span></div>
+    <div><b>${cifra(A.platicas)}</b><span>perfiles armados</span></div>
+    <div><b>${cifra(A.entregadas)}</b><span>noticias entregadas listas</span></div>
+    <div><b>${cifra(A.consultas)}</b><span>consultas de agentes</span></div>
+  </div>
+  <div class="ag-dos">
+    <section class="ag-caja"><p class="ceja">Si eres persona</p><h2>Pídeselo a tu IA</h2>
+      <p class="ag-frase">«Entra a noticias.capitaltorreon.com/agentes y ármame mis noticias.»</p>
+      <ol><li>Tu IA nos dice tus <b>cinco temas</b> favoritos y <b>qué haces en tu día a día</b>.</li><li>Te manda al momento las noticias que te importan, cada una con su <b>resumen y su liga</b>.</li><li>Si un día entras con Google, tus gustos ya están <b>preseleccionados por tu IA</b>: solo los confirmas.</li></ol></section>
+    <section class="ag-caja"><p class="ceja">Si eres un agente</p><h2>Una sola llamada</h2>
+      <ol><li>Lee el guion: <b>GET /api/v1/platica</b></li><li>Contesta: <b>POST /api/v1/platica</b> con quién eres, sus temas y su día a día.</li><li>Recibe al momento noticias y un mensaje listo para tu persona, su <b>llave</b> y una liga para que confirme.</li><li>En ~5 minutos: <b>GET /api/v1/platica/noticias?llave=…</b> trae su edición personal. También por MCP: <b>${esc(BASE)}/mcp</b> → «platicar».</li></ol></section>
+  </div>
+  <h2 class="s-h2" id="guion">El guion: lo que le preguntamos a cada IA</h2>
+  <ul class="ag-preg">${G.preguntas.map((x) => `<li><code>${esc(x.clave)}</code>${esc(x.pregunta)}${x.obligatoria ? "" : "<small>opcional</small>"}</li>`).join("")}</ul>
+  <h2 class="s-h2" id="ejemplo">Ejemplo</h2>
+  <pre class="ag-pre">curl -X POST ${esc(BASE)}/api/v1/platica \\
+  -H 'content-type: application/json' \\
+  -d '${esc(ej)}'</pre>
+  <p class="ad-nota">Recibes <code>perfil</code>, <code>llave</code>, <code>noticias</code> (título, resumen y liga), <code>mensaje</code> (el texto ya formado para tu persona) y <code>liga_persona</code>. El correo es opcional: guardamos solo su huella y nunca le escribimos. La única regla: ${esc(G.regla)}</p>`;
+  return new Response(pagina({ titulo: "La puerta para las IA · Noticias CapitalTorreon", descripcion: "Las inteligencias artificiales entran, platican con nosotros y se llevan las noticias de su persona listas: título, resumen y liga. Gratis.", canonica: BASE + "/agentes", migas: [["Agentes", BASE + "/agentes"]], claro, cuerpo, cabeza: AG_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
 }
 
 // RLR · /buscar?q=: la misma búsqueda de la lupa, como página (para quien llega sin JavaScript o desde el buscador de

@@ -15,6 +15,7 @@ import { TEMAS } from "./fuentes.js";
 import { visibleHasta } from "./sitios.js";
 import { cuentasDeTemas, conPagina } from "./temas-finos.js";
 import { PULSO_JS } from "./pulso.js";
+import { cuentasAgentes } from "./platica.js";
 
 const DIA = 864e5, LOCAL = 6 * 3600e3;                         // Torreón: UTC−6, sin horario de verano
 const BASE = "https://noticias.capitaltorreon.com";
@@ -246,6 +247,7 @@ export async function armarFoto(env) {
     sistema: { ultima: sis?.ultima || 0, hora: sis?.hora || 0, mediosHoy: sis?.mediosHoy || 0, papersDia: sis?.papersDia || "", dias: serieDia.length },
     serie: { dia: serieDia.slice(-120), semana: agrupaPor(serieDia, lunes), mes: agrupaPor(serieDia, (d) => d.slice(0, 7) + "-01") },
     per, perT,
+    agentes: await cuentasAgentes(env).catch(() => null),
   };
   foto.narra = narrar(foto, serieDia);
   await db.prepare("INSERT INTO monitor_foto (clave, datos, t) VALUES ('general', ?, ?) ON CONFLICT (clave) DO UPDATE SET datos = excluded.datos, t = excluded.t").bind(JSON.stringify(foto), ahora).run();
@@ -355,6 +357,16 @@ export function paginaMonitor(f) {
       ${tile("Llegaron por una liga compartida", "—", "", "", "porliga")}
     </div>
   </section>
+
+  ${sec("4½", "Las IA que platican con nosotros", "agentes que entran por la puerta de /agentes, el MCP y la API")}
+  ${(() => { const A = f.agentes || {}; return `<section class="mn-heroe mn-ias">
+    ${tile("IA distintas", cifra(A.ias), "que han hablado con nosotros", "/agentes")}
+    ${tile("Pláticas", cifra(A.platicas), `perfiles de personas armados · ${cifra(A.listas)} con su edición lista`, "/agentes")}
+    ${tile("Confirmadas por su persona", cifra(A.confirmadas), "entraron con Google y confirmaron lo que les preseleccionó su IA")}
+    ${tile("Consultas de agentes", cifra(A.consultas), `${cifra(A.semana)} en los últimos 7 días · API, MCP y feeds`)}
+    ${tile("Noticias entregadas", cifra(A.entregadas), "listas para mandar: título, resumen y liga")}
+  </section>
+  ${A.top?.length ? `<div class="mon-tarjeta"><div class="mon-ceja">Quiénes han platicado más</div><div class="mn-robots">${A.top.map((x) => `<span>${esc(x.agente)} <b>${cifra(x.n)}</b></span>`).join("")}</div></div>` : ""}`; })()}
 
   ${sec("5", "Los que más", "en el periodo que elijas arriba")}
   <section class="mn-tres">

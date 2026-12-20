@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=29">
+<link rel="stylesheet" href="/app.css?v=30">
 <link rel="stylesheet" href="/buscar.css?v=3">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
@@ -151,6 +151,7 @@
       <form class="g-forma" id="g-forma">
         <label class="a-rotulo" for="g-texto">¿Qué te gusta leer?</label>
       <div class="g-caja" data-gustos>
+        <p id="g-ia" class="g-ia" hidden></p>
         <textarea id="g-texto" rows="5" maxlength="900" placeholder="Escríbelo o díctalo como se lo dirías a un amigo: «Buenas noticias de tecnología e inteligencia artificial, robots, espacio y Bitcoin. Nada de política ni farándula.»"></textarea>
         <div class="g-voz" hidden><canvas width="600" height="72" aria-hidden="true"></canvas><p class="g-vivo" aria-live="polite"></p></div>
         <div class="g-herr">
@@ -460,7 +461,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=33" defer></script>
+<script src="/app.js?v=34" defer></script>
 <script src="/buscar.js?v=1" defer></script>
 <script src="/avisame.js?v=1" defer></script>
 <!-- RLR · Ricardo López Reyero -->

@@ -69,8 +69,16 @@ ${ATRIBUCION.regla}
 - Licencia: ${ATRIBUCION.licencia} (${ATRIBUCION.licencia_url})
 - ${ATRIBUCION.fotos}
 
+## Plática para agentes (empieza aquí si ayudas a una persona)
+- El guion: GET ${BASE}/api/v1/platica  (las preguntas, ya mapeadas, con un ejemplo)
+- Platicar: POST ${BASE}/api/v1/platica  con JSON {agente, temas (hasta 5 claves), dia (uno o dos párrafos de su día a día), nunca, personas, lugar, nombre, correo}
+- Recibes al momento: noticias listas (título, resumen y liga), un mensaje ya formado para tu persona, su llave y una liga donde confirma sus gustos.
+- En ~5 minutos: GET ${BASE}/api/v1/platica/noticias?llave=<llave> (o mis_noticias en MCP) trae su edición personal.
+- Si das su correo, al entrar con Google encuentra sus gustos preseleccionados con una etiqueta de su IA; solo los confirma. Guardamos solo la huella del correo y nunca le escribimos.
+- Gratis. La única regla: citar con la liga. Más: ${BASE}/agentes
+
 ## Para una IA que ayuda a una persona
-- Conéctate al servidor MCP: ${BASE}/mcp (HTTP, JSON-RPC 2.0). Herramientas: buscar_noticias, portada, papers, leer, temas, conectar_persona, estado_conexion, mis_noticias.
+- Conéctate al servidor MCP: ${BASE}/mcp (HTTP, JSON-RPC 2.0). Herramientas: platicar, buscar_noticias, portada, papers, leer, temas, conectar_persona, estado_conexion, mis_noticias.
 - Si tu persona quiere su propia edición: llama conectar_persona con lo que ya sabes de sus gustos (temas, personas que sigue, medios, una descripción). Te damos una liga segura; dásela a tu persona. Ella solo entra con Google y ve sus noticias. Luego estado_conexion te entrega su llave y con mis_noticias le traes su edición, cada vez mejor según lo que va pidiendo.
 
 ## API abierta (JSON, sin llave, CORS abierto)
@@ -168,11 +176,26 @@ async function leer(env, que) {
 export async function apiAbierta(req, env, ctx, url) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (!(await aguanta(env, req))) return demasiado();
+  // RLR · la plática con las IA (src/platica.js): no se guarda en caché, es de cada quien
+  const rutaP = url.pathname.replace(/^\/api\/v1\/?/, "").replace(/\/+$/, "");
+  if (rutaP === "platica" || rutaP === "platica/noticias") {
+    const P = await import("./platica.js");
+    const sin = { "cache-control": "no-store" };
+    if (rutaP === "platica/noticias") { const d = await P.noticiasDePlatica(env, url.searchParams.get("llave") || (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""), url.searchParams.get("n")); usoAgente(env, ctx, req, "api:platica-noticias"); return json(d.error ? d : { ...d, atribucion: ATRIBUCION }, d.error ? 400 : 200, sin); }
+    if (req.method === "POST") {
+      let cuerpo = {}; try { cuerpo = await req.json(); } catch { return json({ error: "Mándame JSON. El guion está en GET /api/v1/platica" }, 400, sin); }
+      const d = await P.platicar(env, ctx, req, cuerpo);
+      usoAgente(env, ctx, req, "api:platicar", P.nombreAgente(cuerpo, req));
+      return json(d.error ? d : { ...d, atribucion: ATRIBUCION }, d.error ? 400 : 200, sin);
+    }
+    usoAgente(env, ctx, req, "api:guion");
+    return json(P.guion(), 200, { "cache-control": "public, max-age=600" });
+  }
   const cache = caches.default, llave = new Request(url.toString());
   const guardada = await cache.match(llave); if (guardada) return guardada;
   const q = url.searchParams, ruta = url.pathname.replace(/^\/api\/v1\/?/, "").replace(/\/+$/, "");
   let d;
-  if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", guia: BASE + "/llms.txt" };
+  if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/platica (GET: el guion · POST: platicar)", "/api/v1/platica/noticias?llave=", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", guia: BASE + "/llms.txt" };
   else if (ruta === "noticias") d = { noticias: await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: q.get("n"), completa: q.get("completa") === "1" }) };
   else if (ruta === "portada") d = { noticias: await portada(env, q.get("n")) };
   else if (ruta === "papers") d = { papers: await papers(env, { q: q.get("q"), n: q.get("n"), completo: q.get("completo") === "1" }) };
@@ -262,15 +285,15 @@ function agenteDe(req) {
   const m = ua.match(/(ChatGPT-User|OAI-SearchBot|GPTBot|Claude-User|Claude-SearchBot|ClaudeBot|Perplexity-User|PerplexityBot|Google-Extended|Gemini|Bingbot|bingbot|Applebot|Amazonbot|meta-externalagent|Bytespider|CCBot|DuckAssistBot|MistralAI-User|Grok|cohere|YouBot|Manus|curl|python|node)/i);
   return m ? m[1].toLowerCase() : ua ? "otro" : "sin-nombre";
 }
-function usoAgente(env, ctx, req, que, agente) {
+export function usoAgente(env, ctx, req, que, agente) {
   const dia = new Date().toISOString().slice(0, 10);
   ctx.waitUntil(env.DB.prepare("INSERT INTO agentes_uso (dia, agente, herramienta, n) VALUES (?, ?, ?, 1) ON CONFLICT (dia, agente, herramienta) DO UPDATE SET n = n + 1").bind(dia, String(agente || agenteDe(req)).slice(0, 60), que).run().catch(() => null));
 }
 
 // ── Las IA arman la cuenta de su persona ─────────────────────────────────────
-const azar = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const huella = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const lista = (x, n, largo = 80) => (Array.isArray(x) ? x : String(x || "").split(/[,;\n]+/)).map((s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, largo)).filter((s) => s.length > 1).slice(0, n);
+export const azar = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const huella = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const lista = (x, n, largo = 80) => (Array.isArray(x) ? x : String(x || "").split(/[,;\n]+/)).map((s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, largo)).filter((s) => s.length > 1).slice(0, n);
 const VIGENCIA = 24 * 3600e3;
 
 export async function conectarPersona(env, d, agente) {
@@ -306,6 +329,7 @@ export async function aceptarConexion(env, quien, codigo) {
       env.DB.prepare("INSERT INTO agentes_llaves (llave, quien, agente, creado) VALUES (?, ?, ?, ?)").bind(await huella(llave), quien.id, c.agente || "", Date.now()),
     ]);
   }
+  if (p.platica) { const P = await import("./platica.js"); const r = await P.confirmarPlatica(env, quien, p.platica, true); if (!r.error) return { gustos: r.gustos, personas: r.personas, nunca: r.nunca, agente: r.agente }; }
   const gustos = [p.descripcion, p.temas?.length ? "Temas: " + p.temas.join(", ") : "", p.personas?.length ? "Personas: " + p.personas.join(", ") : "", p.medios?.length ? "Medios: " + p.medios.join(", ") : ""].filter(Boolean).join(". ").slice(0, 900);
   return { gustos, personas: p.personas || [] };
 }
@@ -316,7 +340,7 @@ async function quienDeLlave(env, llave) {
   return r?.quien || null;
 }
 // La edición de la persona: lo que su motor ya calificó para ella, más lo que su IA ha venido pidiendo
-async function misNoticias(env, quien, n, consulta) {
+export async function misNoticias(env, quien, n, consulta) {
   const lim = Math.min(40, Math.max(5, Number(n) || 20)), db = env.DB;
   if (consulta) await db.prepare("INSERT INTO agentes_pedidos (quien, herramienta, consulta, creado) VALUES (?, 'mis_noticias', ?, ?)").bind(quien, String(consulta).slice(0, 200), Date.now()).run().catch(() => null);
   const [suyas, pedidos] = await Promise.all([
@@ -332,6 +356,8 @@ async function misNoticias(env, quien, n, consulta) {
 // ── El servidor MCP: /mcp (HTTP con JSON-RPC 2.0) ────────────────────────────
 const VERSIONES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const HERRAMIENTAS = [
+  { name: "platicar", description: "Empieza aquí si ayudas a una persona. En una sola llamada nos dices quién eres, sus 5 temas favoritos y qué hace en su día a día; te devolvemos al momento noticias listas para ella (título, resumen y liga), un mensaje ya formado para mandárselo, su llave y una liga donde confirma sus gustos. En ~5 minutos su edición personal queda lista (mis_noticias con la llave).",
+    inputSchema: { type: "object", properties: { agente: { type: "string", description: "Tu nombre y el de tu empresa, p. ej. «Meta AI»" }, temas: { type: "array", items: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") }, maxItems: 5, description: "Los 5 temas que más le gustan, del que más al que menos" }, dia: { type: "string", description: "Uno o dos párrafos: qué hace tu persona en su día a día de trabajo" }, nunca: { type: "array", items: { type: "string" }, description: "Lo que nunca quiere ver" }, personas: { type: "array", items: { type: "string" }, description: "A quién sigue" }, lugar: { type: "string", description: "Ciudad y país" }, nombre: { type: "string" }, correo: { type: "string", description: "Opcional: al entrar con Google con ese correo encuentra sus gustos preseleccionados. Se guarda solo su huella." } }, required: ["agente", "temas", "dia"] } },
   { name: "buscar_noticias", description: "Busca noticias del mundo explicadas en español (lo importante de cada una y la liga). Filtra por tema, medio o reportero. Cita siempre: «Fuente: Noticias CapitalTorreon — <url>».",
     inputSchema: { type: "object", properties: { consulta: { type: "string", description: "Qué buscar, en cualquier idioma" }, tema: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") }, medio: { type: "string", description: "Dominio del medio, p. ej. eluniversal.com.mx" }, reportero: { type: "string", description: "Id del reportero (de /reporteros)" }, n: { type: "integer", minimum: 1, maximum: 50 }, llave: { type: "string", description: "Llave de tu persona (opcional): así aprendemos qué le interesa" } } } },
   { name: "portada", description: "La portada del día: las noticias más importantes, ya ordenadas.", inputSchema: { type: "object", properties: { n: { type: "integer", minimum: 1, maximum: 50 } } } },
@@ -343,7 +369,7 @@ const HERRAMIENTAS = [
   { name: "estado_conexion", description: "¿Ya entró tu persona con la liga? Si sí, te entrega su llave (una sola vez).", inputSchema: { type: "object", properties: { codigo: { type: "string" }, secreto: { type: "string" } }, required: ["codigo", "secreto"] } },
   { name: "mis_noticias", description: "La edición personal de tu persona, según sus gustos y lo que ha venido pidiendo.", inputSchema: { type: "object", properties: { llave: { type: "string" }, consulta: { type: "string", description: "Lo que pidió ahora (opcional): afina las siguientes" }, n: { type: "integer", minimum: 5, maximum: 40 } }, required: ["llave"] } },
 ];
-async function herramienta(env, req, nombre, a = {}) {
+async function herramienta(env, req, nombre, a = {}, ctx) {
   const agente = agenteDe(req);
   switch (nombre) {
     case "buscar_noticias": {
@@ -355,9 +381,13 @@ async function herramienta(env, req, nombre, a = {}) {
     case "papers": return { papers: await papers(env, { q: a.consulta, n: a.n }) };
     case "leer": { const x = await leer(env, a.url); return x ? { ficha: x } : { error: "No la encontré. Usa una liga de noticias.capitaltorreon.com o su id." }; }
     case "temas": return { temas: Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => ({ clave: k, nombre: v })) };
+    case "platicar": { const P = await import("./platica.js"); return P.platicar(env, ctx, req, a); }
     case "conectar_persona": return conectarPersona(env, a, agente);
     case "estado_conexion": return estadoConexion(env, a.codigo, a.secreto);
-    case "mis_noticias": { const quien = await quienDeLlave(env, a.llave); if (!quien) return { error: "Llave inválida. Pide una con conectar_persona." }; return { noticias: await misNoticias(env, quien, a.n, a.consulta) }; }
+    case "mis_noticias": {
+      if (!a.consulta) { const P = await import("./platica.js"); return P.noticiasDePlatica(env, a.llave, a.n); }
+      const quien = await quienDeLlave(env, a.llave); if (!quien) return { error: "Llave inválida. Pide una con platicar." }; return { noticias: await misNoticias(env, quien, a.n, a.consulta) };
+    }
   }
   return null;
 }
@@ -374,14 +404,14 @@ export async function mcp(req, env, ctx) {
     if (m.method === "initialize") {
       const v = VERSIONES.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONES[0];
       return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0", websiteUrl: BASE },
-        instructions: `Noticias del mundo y papers científicos explicados en español. ${ATRIBUCION.regla} Si tu persona quiere su propia edición, usa conectar_persona.` });
+        instructions: `Noticias del mundo y papers científicos explicados en español. ${ATRIBUCION.regla} Si ayudas a una persona, empieza con «platicar»: en una sola llamada te damos noticias listas para ella y en ~5 minutos su edición personal.` });
     }
     if (m.method === "ping") return ok({});
     if (m.method === "tools/list") return ok({ tools: HERRAMIENTAS });
     if (m.method === "resources/list") return ok({ resources: [] });
     if (m.method === "prompts/list") return ok({ prompts: [] });
     if (m.method === "tools/call") {
-      const nombre = m.params?.name, d = await herramienta(env, req, nombre, m.params?.arguments || {}).catch((e) => ({ error: String(e?.message || e).slice(0, 200) }));
+      const nombre = m.params?.name, d = await herramienta(env, req, nombre, m.params?.arguments || {}, ctx).catch((e) => ({ error: String(e?.message || e).slice(0, 200) }));
       if (d === null) return mal(-32602, "No conozco esa herramienta: " + nombre);
       usoAgente(env, ctx, req, "mcp:" + nombre);
       const salida = d.error ? d : { ...d, atribucion: ATRIBUCION };

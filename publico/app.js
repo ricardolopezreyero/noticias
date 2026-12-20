@@ -1377,7 +1377,31 @@
     finally { b.disabled = false; }
   });
 
+  // RLR · su IA platicó con nosotros y le preseleccionó sus gustos (por su correo): aquí solo los confirma
+  function confirmarIa(ia) {
+    if (document.getElementById("ia-conf")) return;
+    const e = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const chips = (xs) => xs.map((x) => '<span class="ia-ch">' + e(x) + "</span>").join("");
+    const d = document.createElement("dialog"); d.id = "ia-conf"; d.className = "ia-conf";
+    d.innerHTML = '<p class="ia-tag">✦ Preseleccionado por tu IA · ' + e(ia.agente) + '</p><h2>Tu IA ya te armó tus noticias</h2><p class="ia-sub">Esto es lo que le contó de ti a Noticias. Si está bien, confírmalo y tu edición se arma con esto.</p>' +
+      (ia.temas && ia.temas.length ? '<h3>Tus temas</h3><div class="ia-chs">' + chips(ia.temas) + "</div>" : "") +
+      (ia.dia ? '<h3>Tu día a día</h3><p class="ia-dia">' + e(ia.dia.length > 320 ? ia.dia.slice(0, 319) + "…" : ia.dia) + "</p>" : "") +
+      (ia.personas && ia.personas.length ? '<h3>A quién sigues</h3><div class="ia-chs">' + chips(ia.personas) + "</div>" : "") +
+      (ia.nunca && ia.nunca.length ? '<h3>Nunca quieres ver</h3><div class="ia-chs ia-no">' + chips(ia.nunca) + "</div>" : "") +
+      '<div class="ia-bots"><button type="button" class="ia-si">Confirmar mis gustos</button><button type="button" class="ia-cambia">Confirmar y cambiar algo</button><button type="button" class="ia-no-son">No son míos</button></div>';
+    document.body.appendChild(d); d.showModal(); USO.ev("ia", "preseleccion", ia.agente);
+    const listo = async (cambiar) => {
+      d.querySelectorAll("button").forEach((b) => (b.disabled = true)); d.querySelector(".ia-si").textContent = "Armando tu edición…";
+      try { await api("platica/confirmar", { id: ia.id }); ajustes.bienvenida = VERSION_B; if (cambiar) ajustes._abrir = "gustos"; ponAjustes(); USO.ev("ia", "confirmo", ia.agente); location.reload(); }
+      catch { d.close(); d.remove(); aviso("No pude confirmarlos. Intenta de nuevo."); }
+    };
+    d.querySelector(".ia-si").onclick = () => listo(false);
+    d.querySelector(".ia-cambia").onclick = () => listo(true);
+    d.querySelector(".ia-no-son").onclick = () => { ajustes["iaNo_" + ia.id] = 1; ponAjustes(); api("platica/descartar", { id: ia.id }).catch(() => null); d.close(); d.remove(); };
+    d.addEventListener("cancel", () => { ajustes["iaNo_" + ia.id] = 1; ponAjustes(); d.remove(); });
+  }
   function abrirAjustes(p) {
+    const gi = $("#g-ia"); if (gi) { gi.hidden = !(E.yo && E.yo.deIa); gi.textContent = "✦ Preseleccionado por tu IA · " + ((E.yo && E.yo.deIa) || ""); }
     texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio); pintarLugar(); pintarPaises();
     panel(p || ajustes.panel || "gustos");
     if (!hoja.open) hoja.showModal();
@@ -2021,6 +2045,7 @@
     sondear(); cuidarAvisos(); pintarRed(); setTimeout(() => precargar(), 2500); setTimeout(recargaSola, 3500);
     if (hoja.open) panel(ajustes.panel);
     // La bienvenida nueva (con dónde vive): quien ya la había hecho entra directo a la pregunta nueva, con todo lo demás puesto
+    if (E.yo && E.yo.iaPendiente && !lector.open && !ajustes['iaNo_' + E.yo.iaPendiente.id]) { setTimeout(() => confirmarIa(E.yo.iaPendiente), 700); return; }
     if ((ajustes.bienvenida || 0) < VERSION_B && !lector.open && navigator.onLine) {
       if (ajustes.bienvenida && E.yo.lugar) { ajustes.bienvenida = VERSION_B; ponAjustes(); }
       else { if (hoja.open) hoja.close(); abrirBienvenida(ajustes.bienvenida ? PASO_LUGAR : 1); return; }
