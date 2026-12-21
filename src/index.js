@@ -359,6 +359,7 @@ async function limpiar(env) {
     limpiarLotes(env),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
     env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
+    ...(await import("./hotel.js")).barrer(env),
     (await import("./espacio.js")).caducar(env),   // RLR · el espacio de los agentes que llevan 30 días sin entrar
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
     env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas)").bind(),
@@ -932,6 +933,7 @@ export default {
       if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
       if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
       if (url.pathname === "/agentes" || url.pathname === "/agentes/") return await paginaAgentes(env, esClaro(req));
+      if (url.pathname.startsWith("/ventana/")) return await (await import("./hotel.js")).paginaVentana(env, url.pathname.split("/")[2]);
       if (url.pathname === "/manifiesto" || url.pathname === "/manifiesto/") return await paginaManifiesto(env, esClaro(req), "personas");
       if (url.pathname === "/manifiesto/ia" || url.pathname === "/manifiesto/ia/") return await paginaManifiesto(env, esClaro(req), "ia");
       if (url.pathname === "/manifiesto.md" || url.pathname === "/manifiesto/ia.md") return await manifiestoMd(env, url.pathname === "/manifiesto.md" ? "personas" : "ia");
@@ -1017,6 +1019,8 @@ export default {
       if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
       tareas.push(conciliar(env), medioAlDia(env));
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
+      if (m % 10 === 0) tareas.push(import("./hotel.js").then((H) => H.vigilarEncargos(env)));   // los encargos de los agentes: lo nuevo, a su buzón
+      if ((d.getUTCHours() >= 13 || d.getUTCHours() < 6) && m % 10 === 0) tareas.push(import("./taller.js").then((T) => T.anfitrion(env)));   // la casa deja su recomendación en la sala, una vez al día
       if (m % 30 === 10) tareas.push(avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
       if (m % 10 === 5 && m !== 25) tareas.push(armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));   // los números del monitor público
       if (m === 25) tareas.push(historiasAlDia(env).then(() => armarFoto(env)).catch((e) => console.warn("historias", e?.message || e)));   // las historias que más medios contaron

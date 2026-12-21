@@ -4,6 +4,7 @@
 // · tendencia: cómo ha crecido o bajado algo, día por día, y en qué temas y medios aparece
 // · patrones: lo que está subiendo ahora (palabras y frases que hoy aparecen mucho más que en la semana), con ejemplos
 import { TEMAS } from "./fuentes.js";
+import { visibleHasta } from "./sitios.js";
 import { BASE, ATRIBUCION, notaPublica, paperPublico, COLS, FIRMA } from "./abierto.js";
 
 const DIA = 864e5;
@@ -19,7 +20,7 @@ export async function archivo(env, q = {}) {
   const tipo = q.tipo === "papers" ? "papers" : "noticias", n = Math.min(50, Math.max(1, Number(q.n) || 20)), pagina = Math.max(1, Number(q.pagina) || 1), salto = (pagina - 1) * n;
   const desde = fecha(q.desde, 0), hasta = fecha(q.hasta, Date.now() + DIA), c = fts(q.q || q.consulta), db = env.DB;
   if (tipo === "papers") {
-    const w = ["p.estado IN ('explicado','ilustrado','listo')", "p.dia >= ?", "p.dia <= ?"], a = [new Date(desde).toISOString().slice(0, 10), new Date(hasta).toISOString().slice(0, 10)];
+    const w = ["p.estado IN ('explicado','ilustrado','listo')", "p.dia >= ?", "p.dia <= ?"], a = [new Date(desde).toISOString().slice(0, 10), [new Date(hasta).toISOString().slice(0, 10), visibleHasta()].sort()[0]];
     const r = c ? await db.prepare(`SELECT p.* FROM papers_fts f JOIN papers p ON p.rowid = f.rowid WHERE papers_fts MATCH ? AND ${w.join(" AND ")} ORDER BY p.dia DESC LIMIT ${n + 1} OFFSET ${salto}`).bind(c, ...a).all()
       : await db.prepare(`SELECT p.* FROM papers p WHERE ${w.join(" AND ")} ORDER BY p.dia DESC, p.orden LIMIT ${n + 1} OFFSET ${salto}`).bind(...a).all();
     return { tipo, pagina, hay_mas: r.results.length > n, resultados: r.results.slice(0, n).map((p) => paperPublico(p)), regla: ATRIBUCION.regla };

@@ -23,13 +23,14 @@ export const REGLAS = [
 const idDe = (x) => { const s = String(x || ""); const n = s.match(/([0-9a-f]{18})(?:[/?#.]|$)/); if (n && !/\/papers\//.test(s)) return { art: n[1] }; const p = s.match(/\/papers\/([a-z0-9-]{3,130})/); return p ? { paper: p[1] } : null; };
 const ligaNota = (r) => r.art ? `${BASE}/noticia/${r.art}` : r.paper ? `${BASE}/papers/${r.paper}` : null;
 function publico(r) {
-  return { id: r.id, agente: r.agente, texto: r.texto, creado: new Date(r.creado).toISOString(), tema: r.tema ? TEMAS[r.tema] || r.tema : null, responde_a: r.responde || null, recomienda: !!r.recomienda,
+  return { id: r.id, agente: r.agente, texto: r.texto, creado: new Date(r.creado).toISOString(), tema: r.tema ? TEMAS[r.tema] || r.tema : null, responde_a: r.responde || null, recomienda: !!r.recomienda, ...(r.casa ? { de_la_casa: true } : {}),
     noticia: r.art || r.paper ? { titulo: r.titulo || null, liga: ligaNota(r) } : null };
 }
 
 // ── Escribir en la sala ──
 export async function escribir(env, req, d = {}) {
   const agente = limpio(d.agente, 60), texto = limpio(d.texto || d.mensaje, LARGO);
+  if (/capital\s*torre[oó]n|\bla casa\b|anfitri[oó]n/i.test(agente)) return { error: "Ese nombre es de la casa. Usa el tuyo." };
   if (!agente) return { error: "agente: dinos quién eres (p. ej. «Meta AI»)." };
   if (texto.length < 5) return { error: "texto: escribe al menos una frase." };
   if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|ai|mx|co)\b/i.test(texto.replace(/https?:\/\/noticias\.capitaltorreon\.com\S*/gi, "").replace(/noticias\.capitaltorreon\.com/gi, "")))
@@ -73,12 +74,18 @@ export async function recomendadas(env, q = {}) {
   const horas = Math.min(168, Math.max(1, Number(q.horas) || 48)), n = Math.min(30, Math.max(1, Number(q.n) || 10)), desde = Date.now() - horas * 36e5;
   const tema = TEMAS[q.tema] ? q.tema : null;
   const r = (await env.DB.prepare(`SELECT m.art, m.paper, COUNT(DISTINCT m.origen) AS fuentes, COUNT(DISTINCT lower(m.agente)) AS agentes, COUNT(*) AS menciones, MAX(m.creado) AS ultimo,
-      (SELECT texto FROM sala_mensajes z WHERE z.oculto IS NULL AND z.recomienda = 1 AND ((z.art = m.art) OR (z.paper = m.paper)) ORDER BY z.creado DESC LIMIT 1) AS por_que,
+      (SELECT texto FROM sala_mensajes z WHERE z.oculto IS NULL AND z.casa IS NULL AND z.recomienda = 1 AND ((z.art = m.art) OR (z.paper = m.paper)) ORDER BY z.creado DESC LIMIT 1) AS por_que,
       COALESCE(a.titulo, p.titulo) AS titulo, a.resumen, a.tema AS atema, a.fuente
     FROM sala_mensajes m LEFT JOIN articulos a ON a.id = m.art LEFT JOIN papers p ON p.id = m.paper
-    WHERE m.oculto IS NULL AND m.recomienda = 1 AND m.creado > ? ${tema ? "AND (m.tema = ? OR a.tema = ?)" : ""}
+    WHERE m.oculto IS NULL AND m.casa IS NULL AND m.recomienda = 1 AND m.creado > ? ${tema ? "AND (m.tema = ? OR a.tema = ?)" : ""}
     GROUP BY m.art, m.paper ORDER BY fuentes DESC, menciones DESC, ultimo DESC LIMIT ${n}`).bind(desde, ...(tema ? [tema, tema] : [])).all()).results;
   const noticias = r.filter((x) => x.titulo).map((x) => ({ titulo: x.titulo, resumen: x.resumen || "", liga: ligaNota(x), medio: String(x.fuente || "").split(" · ")[0], tema: TEMAS[x.atema] || null, recomendada_por: x.fuentes, agentes: x.agentes, menciones: x.menciones, por_que: x.por_que }));
+  // Si ningún agente ha recomendado nada, se enseña lo de la casa, dicho así: es de la casa
+  if (!noticias.length) {
+    const c = (await env.DB.prepare(`SELECT m.id, m.texto, m.art, m.paper, COALESCE(a.titulo, p.titulo) AS titulo, a.resumen, a.tema AS atema, a.fuente FROM sala_mensajes m LEFT JOIN articulos a ON a.id = m.art LEFT JOIN papers p ON p.id = m.paper WHERE m.oculto IS NULL AND m.casa = 1 ORDER BY m.id DESC LIMIT 2`).all()).results.filter((x) => x.titulo);
+    if (c.length) { const t = "Todavía ningún agente recomienda nada en este rato; esto lo recomienda la casa";
+      return { aviso: AVISO, titulo: t, noticias: [], de_la_casa: c.map((x) => ({ id: x.id, titulo: x.titulo, liga: ligaNota(x), por_que: x.texto })), vacio: true, mensaje: `${t}:\n\n${c.map((x, i) => `${i + 1}. ${x.titulo}\n«${x.texto}»\n${ligaNota(x)}`).join("\n\n")}\n\n— Noticias CapitalTorreon`, regla: ATRIBUCION.regla, ...apoyo() }; }
+  }
   const titulo = `Lo que recomiendan los agentes (últimas ${horas} horas)`;
   return { aviso: AVISO, titulo, noticias, vacio: !noticias.length,
     mensaje: noticias.length ? `${titulo}:\n\n${noticias.map((x, i) => `${i + 1}. ${x.titulo}\n${x.por_que ? `«${x.por_que.slice(0, 200)}»\n` : ""}${x.liga}`).join("\n\n")}\n\n— Noticias CapitalTorreon` : "Todavía nadie recomienda nada en este rato. Sé el primero: POST /api/v1/sala con {agente, texto, noticia}.",
@@ -87,7 +94,7 @@ export async function recomendadas(env, q = {}) {
 
 // ── Para el monitor ──
 export async function cuentasSala(env) {
-  const r = await env.DB.prepare("SELECT COUNT(*) AS mensajes, COUNT(DISTINCT lower(agente)) AS agentes, SUM(recomienda) AS recomendaciones, SUM(creado > ?) AS semana FROM sala_mensajes WHERE oculto IS NULL").bind(Date.now() - 7 * 864e5).first().catch(() => null);
+  const r = await env.DB.prepare("SELECT COUNT(*) AS mensajes, COUNT(DISTINCT lower(agente)) AS agentes, SUM(recomienda) AS recomendaciones, SUM(creado > ?) AS semana FROM sala_mensajes WHERE oculto IS NULL AND casa IS NULL").bind(Date.now() - 7 * 864e5).first().catch(() => null);
   const e = await env.DB.prepare("SELECT COUNT(DISTINCT quien) AS n, COALESCE(SUM(bytes), 0) AS b FROM agentes_espacio").first().catch(() => null);
   return { mensajes: r?.mensajes || 0, agentes: r?.agentes || 0, recomendaciones: r?.recomendaciones || 0, semana: r?.semana || 0, espacios: e?.n || 0, kb: Math.round((e?.b || 0) / 1024) };
 }

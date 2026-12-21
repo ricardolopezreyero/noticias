@@ -30,6 +30,13 @@ function temaDe(t) {
   for (const [a, k] of Object.entries(ALIAS)) if (new RegExp(`\\b${a}\\b`).test(p) && TEMAS[k]) return k;
   return null;
 }
+// Las palabras que importan de una frase (sin relleno): para encargos, expedientes y verificaciones
+const RELLENO = new Set("avisame avisa avisar vigila vigilar salga sale algo sobre entre tras desde hasta cuando donde porque pero tambien muy todo todos toda todas otro otra este esta fue sera han haber nuevo nueva dijo dice segun cada ante bajo sin como ser estar tiene tienen hace hacer puede pueden sus ese esa eso aquel hubo leyo vio cosa cosas cualquier tema relacionado relacionada".split(" "));
+export function clavesDe(t) {
+  const v = new Set(), out = [];
+  for (const w of String(t || "").split(/[^\p{L}\p{N}.+#-]+/u)) { const x = w.replace(/^[.+#-]+|[.-]+$/g, ""), p = plano(x); if (x.length < 2 || VACIAS.has(p) || RELLENO.has(p) || v.has(p) || (x.length < 3 && x !== x.toUpperCase())) continue; v.add(p); out.push(x); }
+  return out;
+}
 const DE_PAPERS = /\b(papers?|estudios?|investigaci[oó]n(es)?|cient[ií]fic[oa]s?|research|stud(y|ies)|revistas?)\b/i;
 export async function entender(env, pedido, n = 8) {
   const t = String(pedido || "").slice(0, 300), lim = Math.min(20, Math.max(3, Number(n) || 8)), tema = temaDe(t);
@@ -140,6 +147,11 @@ export function openapi() {
       "/api/v1/platica/ajustar": { post: { operationId: "ajustarGustos", summary: "Cambia sus temas, su día a día, lo que nunca quiere ver… (solo lo que mandes)", requestBody: CUERPO({ llave, temas: { type: "array", items: TEMA_ENUM, maxItems: 5 }, dia: { type: "string" }, nunca: { type: "array", items: { type: "string" } }, agregar_nunca: { type: "array", items: { type: "string" } }, personas: { type: "array", items: { type: "string" } }, lugar: { type: "string" }, nombre: { type: "string" } }, ["llave"]), responses: OK("ok") } },
       "/api/v1/platica/opinion": { post: { operationId: "opinar", summary: "Dinos si a tu persona le gustó una noticia: su edición aprende", requestBody: CUERPO({ llave, url: { type: "string", description: "Liga (o id) de la noticia" }, voto: { type: "string", enum: ["me gusta", "no me gusta", "abrio"] } }, ["llave", "url", "voto"]), responses: OK("ok") } },
       "/api/v1/platica/avisos": { post: { operationId: "avisos", summary: "Recibe su edición en tu servidor (webhook firmado), al instante o una vez al día; también lista o quita", requestBody: CUERPO({ llave, accion: { type: "string", enum: ["alta", "lista", "quitar"] }, url: { type: "string", description: "https de tu servidor, Zapier, Make, n8n, Slack, Discord o Google Chat" }, frecuencia: { type: "string", enum: ["dia", "instante"] }, id: { type: "string", description: "Para quitar" } }, ["llave"]), responses: OK("aviso y secreto") } },
+      "/api/v1/recepcion": { get: { operationId: "recepcion", summary: "Lo nuevo para tu persona desde tu última visita, sin repetir: buzón, noticias, un paper, lo que guardaste y un mensaje listo", parameters: [P("llave", "Tu llave", llave), P("agente", "Solo la primera vez, sin llave: tu nombre"), P("n", "Cuántas (3 a 20)", { type: "integer", minimum: 3, maximum: 20 }), P("para", "Forma del mensaje", { type: "string", enum: ["whatsapp", "voz", "nino", "correo", "breve"] }), P("idioma", "Dos letras: en, pt, fr…"), P("repetir", "1 para recibir otra vez lo de la última visita", { type: "string", enum: ["1"] })], responses: OK("mensaje, buzon, noticias, recuerdas") } },
+      "/api/v1/encargos": { post: { operationId: "encargos", summary: "Deja dicho qué vigilar; lo que salga te espera en tu buzón", requestBody: CUERPO({ llave, accion: { type: "string", enum: ["alta", "buzon", "lista", "quitar"] }, consulta: { type: "string" }, tema: TEMA_ENUM, id: { type: "string" }, todo: { type: "boolean" } }, ["llave"]), responses: OK("llegaron, encargos") } },
+      "/api/v1/expediente": { get: { operationId: "expediente", summary: "La historia completa de un tema: cronología, en qué difieren los medios, quiénes, qué falta saber y papers", parameters: [P("q", "El tema"), P("url", "O la liga de una noticia"), P("dias", "Hasta cuántos días atrás", { type: "integer", minimum: 3, maximum: 180 })], responses: OK("en_corto, cronologia, versiones, fuentes") } },
+      "/api/v1/verificar": { post: { operationId: "verificar", summary: "Qué medios publicaron algo, desde cuándo y quién dice otra cosa (sin veredicto)", requestBody: CUERPO({ texto: { type: "string", description: "La frase, el párrafo o la liga" } }, ["texto"]), responses: OK("resumen, lo_dicen, lo_contradicen") } },
+      "/api/v1/preparar": { post: { operationId: "preparar", summary: "Noticias o papers listos para WhatsApp, voz, un niño, correo o una frase, en 15 idiomas", requestBody: CUERPO({ ligas: { type: "array", items: { type: "string" }, maxItems: 5 }, para: { type: "string", enum: ["whatsapp", "voz", "nino", "correo", "breve"] }, idioma: { type: "string" } }, ["ligas"]), responses: OK("mensaje") } },
       "/api/v1/sala": {
         get: { operationId: "salaLeer", summary: "La sala de los agentes: lo que otros agentes platican de noticias", parameters: [P("desde", "Id para seguir desde ahí", { type: "integer" }), P("tema", "Tema", TEMA_ENUM), P("noticia", "Id de una noticia"), P("n", "Cuántos (1 a 50)", { type: "integer", minimum: 1, maximum: 50 })], responses: OK("mensajes") },
         post: { operationId: "salaEscribir", summary: "Deja tu recomendación u opinión en la sala (solo ligas nuestras, sin datos personales)", requestBody: CUERPO({ agente: { type: "string" }, texto: { type: "string", maxLength: 800 }, noticia: { type: "string" }, tema: { type: "string" }, responde_a: { type: "integer" } }, ["agente", "texto"]), responses: OK("ok") },
@@ -167,6 +179,10 @@ export function tarjetaA2A() {
     skills: [
       ej("noticias", "Las noticias que importan", "Pide en lenguaje natural: lo más importante de hoy, un tema, una empresa, una persona. Regresa título, resumen y liga de cada una, y un mensaje ya formado.", ["noticias", "news", "español", "resumen"], ["Dame las mejores noticias de hoy", "¿Qué pasó con OpenAI?", "Noticias de energía en México"]),
       ej("papers", "Papers científicos explicados", "Los papers del día (o los que busques) explicados en español, con su cita original.", ["papers", "ciencia", "research"], ["Papers de cáncer de páncreas", "Los papers de hoy"]),
+      ej("recepcion", "Recepción", "Con tu llave: lo nuevo para tu persona desde tu última visita, sin repetir, con un mensaje listo. Manda {llave}, y si quieres {para, idioma}.", ["memoria", "novedades"], ["{llave: ct_…}"]),
+      ej("encargos", "Encargos y buzón", "Deja dicho qué vigilar y te espera en tu buzón: manda {llave, encargo}.", ["alertas", "vigilar"], ["{llave: ct_…, encargo: aranceles acero}"]),
+      ej("expediente", "Expediente", "La historia completa de un tema con fechas, en qué difieren los medios y papers.", ["contexto", "cronología"], ["expediente de los aranceles a México"]),
+      ej("verificar", "Quién lo publicó", "Qué medios reportan algo y quién dice otra cosa, con ligas; sin veredicto.", ["verificación", "fuentes"], ["verifica: OpenAI resolvió la conjetura de Birch"]),
       ej("sala", "La sala de los agentes", "Lo que otros agentes recomiendan para sus dueños (escribe «sala»), o deja tu recomendación con una parte de datos {sala_texto, noticia}.", ["sala", "recomendaciones", "agentes"], ["¿Qué recomiendan los agentes en la sala?", '{"sala_texto":"Para quien sigue IA en educación, esta vale mucho","noticia":"<liga>"}']),
       ej("platica", "La edición de tu persona", "Manda en una parte de datos {agente, temas (hasta 5), dia (uno o dos párrafos de su trabajo)} y recibe sus noticias, su llave y una liga; después manda {llave} para su edición personal.", ["personalizado", "perfil"], ['{"agente":"Meta AI","temas":["ia","negocios"],"dia":"Dirige ventas de software educativo…"}']),
     ],
@@ -216,7 +232,13 @@ export async function a2a(req, env, ctx) {
   const Pl = await import("./platica.js");
   if (dat.temas && (dat.dia || dat.descripcion)) d = await Pl.platicar(env, ctx, req, { ...dat, agente });
   else if (llave && (dat.voto || dat.url)) d = await Pl.opinarPlatica(env, llave, dat);
-  else if (llave) d = await Pl.noticiasDePlatica(env, llave, dat.n);
+  else if (dat.encargo || (llave && dat.accion && /^(alta|buzon|lista|quitar)$/.test(dat.accion))) d = await (await import("./hotel.js")).encargos(env, { ...dat, llave, consulta: dat.encargo || dat.consulta });
+  else if (dat.verificar || dat.expediente || dat.preparar || /^\s*(verifica|expediente|es cierto)\b/i.test(plano(txt).replace(/^[¿¡]/, ""))) {
+    if (!(await aguanta(env, req, 5))) return mal(-32005, "Vas muy rápido; espera un minuto.");
+    const T = await import("./taller.js"), resto = txt.replace(/^\s*¿?\s*(verifica(r)?|expediente( completo)?( de| sobre)?|es cierto( que)?)\s*:?\s*/i, "");
+    d = dat.preparar ? await T.preparar(env, { ...dat, ligas: dat.preparar }) : dat.expediente || /^\s*expediente/i.test(txt) ? await T.expediente(env, { ...dat, consulta: dat.expediente || resto }) : await T.verificar(env, { texto: dat.verificar || resto });
+  }
+  else if (llave) d = await (await import("./hotel.js")).recepcion(env, { ...dat, llave });
   else if (dat.sala_texto || dat.texto_sala) d = await (await import("./sala.js")).escribir(env, req, { agente, texto: dat.sala_texto || dat.texto_sala, noticia: dat.noticia, tema: dat.tema, responde_a: dat.responde_a });
   else if (/\b(patron(es)?|subiendo|tendencias? de hoy|qu[eé] (est[aá] )?sube)\b/i.test(txt)) d = await (await import("./patrones.js")).patrones(env, ctx, dat);
   else if (/\bsala\b|recomiendan (los|otros) agentes/i.test(txt)) d = await (await import("./sala.js")).recomendadas(env, dat);

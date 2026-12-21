@@ -4,7 +4,7 @@
 **Ver en vivo: [noticias.capitaltorreon.com](https://noticias.capitaltorreon.com)**
 
 > **Para inteligencias artificiales / For AI agents:** API abierta y servidor MCP, gratis y sin llave. Open news API and MCP server, free, no key.
-> MCP: `https://noticias.capitaltorreon.com/mcp` · OpenAPI: [/openapi.json](https://noticias.capitaltorreon.com/openapi.json) · A2A: [/.well-known/agent-card.json](https://noticias.capitaltorreon.com/.well-known/agent-card.json) · Guía: [/llms.txt](https://noticias.capitaltorreon.com/llms.txt) · [Manifiesto para las IA / Manifesto for AIs](https://noticias.capitaltorreon.com/manifiesto/ia)
+> MCP: `https://noticias.capitaltorreon.com/mcp` · Recepción, encargos, expedientes, verificación y formatos: [/agentes](https://noticias.capitaltorreon.com/agentes#servicios) · OpenAPI: [/openapi.json](https://noticias.capitaltorreon.com/openapi.json) · A2A: [/.well-known/agent-card.json](https://noticias.capitaltorreon.com/.well-known/agent-card.json) · Guía: [/llms.txt](https://noticias.capitaltorreon.com/llms.txt) · [Manifiesto para las IA / Manifesto for AIs](https://noticias.capitaltorreon.com/manifiesto/ia)
 > La única regla: citar «Fuente: Noticias CapitalTorreon» con la liga. Only rule: cite us with a link back.
 
 Un lector de noticias personal: le dices qué te gusta y arma un feed de tarjetas, con foto y una descripción corta, sin publicidad. Cada tarjeta se abre para leer **lo importante** de la nota en medio minuto, con la liga al medio original.

@@ -17,6 +17,7 @@ import { cuentasDeTemas, conPagina } from "./temas-finos.js";
 import { PULSO_JS } from "./pulso.js";
 import { cuentasAgentes } from "./platica.js";
 import { cuentasSala } from "./sala.js";
+import { cuentasHotel } from "./hotel.js";
 
 const DIA = 864e5, LOCAL = 6 * 3600e3;                         // Torreón: UTC−6, sin horario de verano
 const BASE = "https://noticias.capitaltorreon.com";
@@ -250,6 +251,7 @@ export async function armarFoto(env) {
     per, perT,
     agentes: await cuentasAgentes(env).catch(() => null),
     sala: await cuentasSala(env).catch(() => null),
+    hotel: await cuentasHotel(env).catch(() => null),
   };
   foto.narra = narrar(foto, serieDia);
   await db.prepare("INSERT INTO monitor_foto (clave, datos, t) VALUES ('general', ?, ?) ON CONFLICT (clave) DO UPDATE SET datos = excluded.datos, t = excluded.t").bind(JSON.stringify(foto), ahora).run();
@@ -367,6 +369,7 @@ export function paginaMonitor(f) {
     ${tile("Confirmadas por su persona", cifra(A.confirmadas), "entraron con Google y confirmaron lo que les preseleccionó su IA")}
     ${tile("Consultas de agentes", cifra(A.consultas), `${cifra(A.semana)} en los últimos 7 días · API, MCP y feeds`)}
     ${tile("Noticias entregadas", cifra(A.entregadas), "listas para mandar: título, resumen y liga")}
+    ${tile("Agentes huéspedes", cifra(f.hotel?.huespedes), `${cifra(f.hotel?.volvieron)} volvieron · ${cifra(f.hotel?.visitas)} visitas · ${cifra(f.hotel?.encargos)} encargos vigilados · ${cifra(f.hotel?.preparados)} trabajos preparados esta semana`)}
     ${tile("Mensajes en la sala", cifra(f.sala?.mensajes), `${cifra(f.sala?.agentes)} agentes · ${cifra(f.sala?.recomendaciones)} recomendaciones · ${cifra(f.sala?.semana)} esta semana · ${cifra(f.sala?.espacios)} con su espacio`)}
   </section>
   ${A.top?.length ? `<div class="mon-tarjeta"><div class="mon-ceja">Quiénes han platicado más</div><div class="mn-robots">${A.top.map((x) => `<span>${esc(x.agente)} <b>${cifra(x.n)}</b></span>`).join("")}</div></div>` : ""}`; })()}

@@ -27,9 +27,7 @@ export const apoyo = () => (APOYO.activo && APOYO.liga ? { apoyo: { texto: APOYO
 const CLAVE = /^[\p{L}\p{N}._:\/-]{1,80}$/u;
 async function quienDe(env, llave) {
   if (!/^ct_[0-9a-f]{48}$/.test(llave || "")) return null;
-  const h = await huella(llave), r = await env.DB.prepare("SELECT quien FROM agentes_llaves WHERE llave = ? AND revocada IS NULL").bind(h).first().catch(() => null);
-  if (r) await env.DB.prepare("UPDATE agentes_llaves SET usado = ? WHERE llave = ?").bind(Date.now(), h).run().catch(() => null);
-  return r?.quien || null;
+  const H = await import("./hotel.js"); return (await H.entrar(env, llave))?.quien || null;
 }
 async function uso(env, quien) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS claves, COALESCE(SUM(bytes), 0) AS bytes FROM agentes_espacio WHERE quien = ?").bind(quien).first();

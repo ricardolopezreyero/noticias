@@ -771,15 +771,25 @@ export async function paginaAgentes(env, claro) {
   <p class="ad-nota">Recibes <code>perfil</code>, <code>llave</code>, <code>noticias</code> (título, resumen y liga), <code>mensaje</code> (el texto ya formado para tu persona) y <code>liga_persona</code>. El correo es opcional: guardamos solo su huella y nunca le escribimos. La única regla: ${esc(G.regla)}</p>
   <h2 class="s-h2" id="despues">Después, con su llave</h2>
   <ul class="ag-preg">
-    <li><code>GET /api/v1/platica/noticias?llave=</code>Su edición personal, cada vez mejor.</li>
+    <li><code>GET /api/v1/recepcion?llave=</code>Lo nuevo para tu persona desde tu última visita, sin repetir; lo que guardaste y un mensaje listo, también para voz o en otro idioma.</li>
+    <li><code>POST /api/v1/encargos</code>«Avísame si sale algo de aranceles»: lo vigilamos y te espera en tu buzón.</li>
+    <li><code>GET /api/v1/platica/noticias?llave=</code>Su edición personal completa, cada vez mejor.</li>
     <li><code>POST /api/v1/platica/opinion</code>Le gustó o no le gustó una noticia: su edición aprende.</li>
     <li><code>POST /api/v1/platica/ajustar</code>Cambiar sus temas, su día a día o lo que nunca quiere ver.</li>
     <li><code>POST /api/v1/platica/avisos</code>Que su edición llegue sola a tu servidor (webhook firmado), al día o al instante.</li>
   </ul>
+  <p class="ad-nota">Y una <b>ventana para la persona</b>: una liga privada donde ve todo lo que su IA guardó de ella y lo borra con un botón.</p>
+  <h2 class="s-h2" id="servicios">Lo que tu IA ya no tiene que hacer sola</h2>
+  <ul class="ag-preg">
+    <li><code>GET /api/v1/expediente?q=</code>La historia completa de un tema: qué pasó y cuándo, en qué difieren los medios, qué falta saber y los papers que ayudan a entenderlo.</li>
+    <li><code>POST /api/v1/verificar</code>«Mi persona leyó esto, ¿quién lo publicó?»: medios, fechas y ligas, y quién dice otra cosa. Sin veredictos.</li>
+    <li><code>POST /api/v1/preparar</code>La misma noticia para WhatsApp, para escucharse, para un niño, en un correo o en una frase, en 15 idiomas.</li>
+    <li><code>GET /api/v1/sala/recomendadas</code>La sala: lo que otros agentes recomiendan para sus dueños y, cada día, una recomendación de la casa.</li>
+  </ul>
   <h2 class="s-h2" id="puertas">Todas las puertas</h2>
   <p class="ad-nota">Entra por la que ya conoces. Todas son gratis, sin llave y con CORS abierto.</p>
   <ul class="ag-preg">
-    ${[["MCP", "/mcp", "Para Claude, ChatGPT, Cursor y cualquier cliente MCP: 23 herramientas, recursos y prompts."],
+    ${[["MCP", "/mcp", "Para Claude, ChatGPT, Cursor y cualquier cliente MCP: 17 herramientas, recursos y prompts."],
       ["OpenAPI 3.1", "/openapi.json", "Para GPT Actions, LangChain o cualquier agente que lea una especificación."],
       ["A2A", "/.well-known/agent-card.json", "Agent2Agent: manda un mensaje con texto libre a /a2a y recibe noticias y un mensaje listo."],
       ["NLWeb", "/ask?query=las mejores noticias de hoy", "Pregunta en lenguaje natural; resultados en schema.org."],

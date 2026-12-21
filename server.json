@@ -3,8 +3,16 @@
   "name": "io.github.ricardolopezreyero/noticias",
   "title": "Noticias CapitalTorreon",
   "description": "World news from 3,000+ outlets and daily science papers, explained in Spanish. Free, no key.",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "websiteUrl": "https://noticias.capitaltorreon.com/agentes",
-  "repository": { "url": "https://github.com/ricardolopezreyero/noticias", "source": "github" },
-  "remotes": [{ "type": "streamable-http", "url": "https://noticias.capitaltorreon.com/mcp" }]
+  "repository": {
+    "url": "https://github.com/ricardolopezreyero/noticias",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://noticias.capitaltorreon.com/mcp"
+    }
+  ]
 }

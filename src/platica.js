@@ -11,6 +11,7 @@ import { perfilDe, PERFIL_DE_CASA } from "./ia.js";
 import { PORTADA, CORTE } from "./puntaje.js";
 import { senal, TIPOS as SENAL } from "./aprendizaje.js";
 import { ganchoDeAgente } from "./ganchos.js";
+import { entrar, apuntar, mudar } from "./hotel.js";
 
 const NOMBRE = "Noticias CapitalTorreon";
 const ELEGIBLES = Object.entries(TEMAS).filter(([k]) => k !== "otros");
@@ -34,7 +35,7 @@ export function guion() {
     ejemplo: { agente: "Meta AI", temas: ["ia", "negocios", "tecnologia", "mexico", "energia"], dia: "Dirige el área comercial de una empresa de software educativo en el norte de México. Todos los días habla con directores de colegios y universidades, revisa métricas de ventas y sigue de cerca lo que pasa con la inteligencia artificial y la economía del país.", nunca: ["fútbol"], lugar: "Torreón, México", correo: "persona@ejemplo.com" },
     recibes: {
       perfil: "El id de su perfil.",
-      llave: "Su llave (guárdala): con ella «mis_noticias» o GET /api/v1/platica/noticias te trae su edición personal cuando quieras.",
+      llave: "Su llave (guárdala): con ella «recepcion» (GET /api/v1/recepcion) te dice cada vez solo lo nuevo para tu persona, sin repetir.",
       noticias: "Desde el primer momento: título, resumen y liga de cada noticia.",
       mensaje: "Un texto ya formado para que se lo mandes tal cual a tu persona.",
       liga_persona: "Una liga para tu persona: si entra con Google, confirma sus gustos (ya preseleccionados por ti) y queda guardado.",
@@ -62,7 +63,7 @@ function gustosDe(p) {
 }
 
 // Las de ahorita: lo mejor de cada uno de sus temas (calificado por la portada), repartido en el orden que dio, sin lo que nunca quiere ver
-async function deUnaVez(env, temas, nunca, n = 8) {
+export async function deUnaVez(env, temas, nunca, n = 8) {
   const fuera = nunca.map(plano).filter(Boolean), desde = Date.now() - 36 * 3600e3;
   const por = await Promise.all(temas.map((t) => env.DB.prepare(`SELECT ${COLS}, ${FIRMA}, COALESCE(u.puntaje, 0) AS pt FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.tema = ? AND a.importante IS NOT NULL AND a.titulo IS NOT NULL AND COALESCE(a.escrito, a.publicado) > ? ORDER BY pt DESC, a.calidad DESC, a.publicado DESC LIMIT 8`)
     .bind(PORTADA, t, desde).all().then((x) => x.results.filter((a) => !fuera.some((f) => plano(a.titulo + " " + a.resumen).includes(f)))).catch(() => [])));
@@ -78,7 +79,7 @@ async function deSuEdicion(env, quien, n) {
 }
 
 // Cada noticia como la quiere el dueño del agente: título, resumen y liga
-const corta = (x) => ({ titulo: x.titulo, resumen: x.resumen, liga: x.url, medio: x.fuente?.medio || "", tema: x.tema_nombre || "" });
+const corta = (x) => ({ id: x.id, titulo: x.titulo, resumen: x.resumen, liga: x.url, medio: x.fuente?.medio || "", tema: x.tema_nombre || "" });
 function mensajeDe(nombre, notas, liga) {
   const hola = nombre ? `${nombre}, estas` : "Estas";
   return `${hola} son las noticias más relevantes para ti hoy:\n\n${notas.map((x, i) => `${i + 1}. ${x.titulo}\n${x.resumen}\n${x.liga}`).join("\n\n")}\n\nSi quieres saber más, aquí está tu edición: ${liga}\n— ${NOMBRE}`;
@@ -109,13 +110,14 @@ export async function platicar(env, ctx, req, d = {}) {
   // El motor arma su edición personal (~5 min), el mismo que usa cada persona; corre aparte para que la plática no espere
   ctx.waitUntil(armarPerfil(env, quien, gustos, p.nunca).catch((e) => console.warn("platica", id, e?.message || e)));
   const notas = (await deUnaVez(env, p.temas, p.nunca)).map(corta);
+  await apuntar(env, quien, notas);
   await env.DB.prepare("UPDATE agentes_platicas SET entregas = entregas + ?, ultimo = ? WHERE id = ?").bind(notas.length, ahora, id).run().catch(() => null);
   return {
     ok: true, perfil: id, llave, estado: "armando", listo_en_minutos: MINUTOS,
     entendi: { temas: p.temas.map((k) => TEMAS[k]), dia: p.dia.slice(0, 200) + (p.dia.length > 200 ? "…" : ""), nunca: p.nunca, personas: p.personas, lugar: p.lugar || null, correo: correo ? "guardado cifrado" : "no" },
     noticias: notas, mensaje: mensajeDe(p.nombre, notas, liga),
     liga_persona: liga, para_tu_persona: "Si entra con esta liga (o con Google usando el correo que me diste), encuentra sus gustos ya preseleccionados por ti; solo los confirma.",
-    siguiente: { en_minutos: MINUTOS, rest: `GET ${BASE}/api/v1/platica/noticias?llave=<llave>`, mcp: "mis_noticias { llave }", nota: "Las de ahorita salen de sus temas; las de la edición personal salen de su día a día y mejoran con cada consulta." },
+    siguiente: { en_minutos: MINUTOS, rest: `GET ${BASE}/api/v1/platica/noticias?llave=<llave>`, mcp: "recepcion { llave }", cada_visita: `GET ${BASE}/api/v1/recepcion?llave=<llave>: solo lo nuevo, sin repetir`, nota: "Las de ahorita salen de sus temas; las de la edición personal salen de su día a día y mejoran con cada consulta." },
     regla: ATRIBUCION.regla, sala: SALA,
   };
 }
@@ -131,7 +133,7 @@ async function armarPerfil(env, quien, gustos, nunca) {
 // ── GET /api/v1/platica/noticias?llave=: su edición (si ya está) o las de sus temas mientras ──
 export async function noticiasDePlatica(env, llave, n = 10) {
   if (!/^ct_[0-9a-f]{48}$/.test(llave || "")) return { error: "Llave inválida. Platica primero: POST /api/v1/platica" };
-  const k = await env.DB.prepare("SELECT quien FROM agentes_llaves WHERE llave = ? AND revocada IS NULL").bind(await huella(llave)).first();
+  const k = await entrar(env, llave);
   if (!k) return { error: "Esa llave no existe." };
   const pl = await env.DB.prepare("SELECT * FROM agentes_platicas WHERE quien = ? OR confirmo = ? ORDER BY creado DESC LIMIT 1").bind(k.quien, k.quien).first().catch(() => null);
   const quien = k.quien, lim = Math.min(20, Math.max(3, Number(n) || 10));
@@ -139,6 +141,7 @@ export async function noticiasDePlatica(env, llave, n = 10) {
   const suyas = await deSuEdicion(env, quien, lim), lista_ = suyas.length >= Math.min(8, lim);
   const relleno = !lista_ && pl ? await deUnaVez(env, JSON.parse(pl.temas || "[]"), JSON.parse(pl.nunca || "[]"), lim) : !lista_ ? await misNoticias(env, quien, lim) : [];
   const vistas = new Set(suyas.map((x) => x.id)), notas = [...suyas, ...relleno.filter((x) => !vistas.has(x.id))].slice(0, lim).map(corta);
+  await apuntar(env, quien, notas);
   if (pl) await env.DB.prepare("UPDATE agentes_platicas SET entregas = entregas + ?, ultimo = ?, listo = COALESCE(listo, ?) WHERE id = ?").bind(notas.length, Date.now(), lista_ ? Date.now() : null, pl.id).run().catch(() => null);
   return { estado: lista_ ? "lista" : "armando", de_su_edicion: suyas.length, noticias: notas, mensaje: mensajeDe(pl?.nombre || "", notas, pl?.codigo ? `${BASE}/conectar/${pl.codigo}` : BASE), regla: ATRIBUCION.regla, sala: SALA };
 }
@@ -146,8 +149,7 @@ export async function noticiasDePlatica(env, llave, n = 10) {
 // ── Lo que el agente puede hacer después, con la llave de su persona ──
 async function deLlave(env, llave) {
   if (!/^ct_[0-9a-f]{48}$/.test(llave || "")) return null;
-  const k = await env.DB.prepare("SELECT quien FROM agentes_llaves WHERE llave = ? AND revocada IS NULL").bind(await huella(llave)).first().catch(() => null);
-  return k?.quien || null;
+  return (await entrar(env, llave))?.quien || null;
 }
 const SIN_LLAVE = { error: "Llave inválida o que no existe. Platica primero: POST /api/v1/platica", guion: `${BASE}/api/v1/platica` };
 
@@ -210,6 +212,7 @@ export async function confirmarPlatica(env, quien, id, porLiga = false) {
     env.DB.prepare("UPDATE agentes_platicas SET confirmado = ?, confirmo = ? WHERE id = ?").bind(Date.now(), quien.id, id),
     env.DB.prepare("UPDATE agentes_llaves SET quien = ? WHERE quien = ?").bind(quien.id, pl.quien),
     env.DB.prepare("UPDATE ganchos SET quien = ?, clave = ? WHERE quien = ? AND tipo = 'edicion'").bind(quien.id, quien.id, pl.quien),   // sus avisos siguen llegando, ya con su edición
+    ...mudar(env, pl.quien, quien.id),   // y su espacio, encargos y memoria se van con ella
   ]);
   return { gustos: gustosDe(p), personas: p.personas, nunca: p.nunca, agente: pl.agente };
 }
