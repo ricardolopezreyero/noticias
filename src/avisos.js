@@ -1,12 +1,12 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
-// El resumen: dos avisos al día (10:00 y 13:00 si no eligió otras horas), UNO por vuelta: la noticia que más le importa
+// El resumen: hasta dos avisos al día (10:00 y 20:00 si no eligió otras horas; cada uno se apaga por separado), UNO por vuelta: la noticia que más le importa
 // según sus corazones y su feed. Nada más llega fuera de esas dos horas (ni personas al instante, ni rachas, ni invitaciones).
 import { avisarA } from "./empuje.js";
 import { avisoDeNoticia, cuerpoDe } from "./redaccion.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
 const HORA = 36e5;
-export const DE_CASA = { resumen: 1, personas: 1, hora1: 600, hora2: 780, zona: "America/Monterrey" };
+export const DE_CASA = { resumen: 1, personas: 1, hora1: 600, hora2: 1200, on1: 1, on2: 1, zona: "America/Monterrey" };
 const VENTANA = 120;   // minutos después de la hora en que todavía se manda (por si el reloj se saltó una vuelta)
 
 export const zonaValida = (z) => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return typeof z === "string" && z.length < 64; } catch { return false; } };
@@ -20,7 +20,7 @@ export function relojDe(zona, t) {
 }
 
 export async function avisosDe(env, quien) {
-  const a = quien ? await env.DB.prepare("SELECT resumen, personas, hora1, hora2, zona FROM avisos WHERE quien = ?").bind(quien).first() : null;
+  const a = quien ? await env.DB.prepare("SELECT resumen, personas, hora1, hora2, on1, on2, zona FROM avisos WHERE quien = ?").bind(quien).first() : null;
   const n = quien ? await env.DB.prepare("SELECT COUNT(*) AS n FROM dispositivos WHERE quien = ?").bind(quien).first() : null;
   return { ...(a || DE_CASA), equipos: n?.n || 0 };
 }
@@ -29,14 +29,17 @@ export async function avisosDe(env, quien) {
 export async function guardarAvisos(env, quien, c) {
   const db = env.DB, ahora = Date.now();
   const antes = await db.prepare("SELECT * FROM avisos WHERE quien = ?").bind(quien).first();
+  // RLR · cada aviso se prende y se apaga por separado; «resumen» queda en 0 solo si los dos están apagados
+  const prende = (n) => (c["on" + n] != null ? (c["on" + n] ? 1 : 0) : c.resumen === 0 ? 0 : antes && antes.resumen ? antes["on" + n] ?? 1 : c.resumen || !antes ? 1 : 0);
+  const on1 = prende(1), on2 = prende(2);
   const v = {
-    resumen: c.resumen == null ? (antes?.resumen ?? 1) : c.resumen ? 1 : 0, personas: c.personas == null ? (antes?.personas ?? 1) : c.personas ? 1 : 0,
+    on1, on2, resumen: on1 || on2 ? 1 : 0, personas: c.personas == null ? (antes?.personas ?? 1) : c.personas ? 1 : 0,
     hora1: minutos(c.hora1, antes?.hora1 ?? DE_CASA.hora1), hora2: minutos(c.hora2, antes?.hora2 ?? DE_CASA.hora2), zona: zonaValida(c.zona) ? c.zona : antes?.zona || DE_CASA.zona,
   };
   const r = relojDe(v.zona, ahora);
-  const dia = (n) => (antes && antes["hora" + n] === v["hora" + n] && antes.zona === v.zona ? antes["dia" + n] : r.min >= v["hora" + n] ? r.dia : null);
-  await db.prepare("INSERT INTO avisos (quien, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (quien) DO UPDATE SET resumen = excluded.resumen, personas = excluded.personas, hora1 = excluded.hora1, hora2 = excluded.hora2, zona = excluded.zona, dia1 = excluded.dia1, dia2 = excluded.dia2, cambiado = excluded.cambiado")
-    .bind(quien, v.resumen, v.personas, v.hora1, v.hora2, v.zona, dia(1), dia(2), ahora).run();
+  const dia = (n) => (antes && antes["hora" + n] === v["hora" + n] && antes.zona === v.zona && (!v["on" + n] || (antes.resumen && (antes["on" + n] ?? 1))) ? antes["dia" + n] : r.min >= v["hora" + n] ? r.dia : null);
+  await db.prepare("INSERT INTO avisos (quien, resumen, personas, hora1, hora2, zona, dia1, dia2, on1, on2, cambiado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (quien) DO UPDATE SET resumen = excluded.resumen, personas = excluded.personas, hora1 = excluded.hora1, hora2 = excluded.hora2, zona = excluded.zona, dia1 = excluded.dia1, dia2 = excluded.dia2, on1 = excluded.on1, on2 = excluded.on2, cambiado = excluded.cambiado")
+    .bind(quien, v.resumen, v.personas, v.hora1, v.hora2, v.zona, dia(1), dia(2), on1, on2, ahora).run();
   return v;
 }
 
@@ -103,11 +106,12 @@ export async function mandarResumen(env, llaves, fila, armarFeed, ahora, min, ma
 // RLR · la vuelta del reloj: a quién le toca su resumen ahora, y a quién hay que salir a buscarle noticias media hora antes
 export async function resumenes(env, llaves, armarFeed, prepararA, ahora = Date.now()) {
   const db = env.DB;
-  const filas = (await db.prepare("SELECT a.quien, a.hora1, a.hora2, a.zona, a.dia1, a.dia2, p.gustos, p.perfil FROM avisos a LEFT JOIN personas p ON p.quien = a.quien WHERE a.resumen = 1 AND EXISTS (SELECT 1 FROM dispositivos d WHERE d.quien = a.quien) LIMIT 400").all()).results;
+  const filas = (await db.prepare("SELECT a.quien, a.hora1, a.hora2, a.zona, a.dia1, a.dia2, a.on1, a.on2, p.gustos, p.perfil FROM avisos a LEFT JOIN personas p ON p.quien = a.quien WHERE a.resumen = 1 AND EXISTS (SELECT 1 FROM dispositivos d WHERE d.quien = a.quien) LIMIT 400").all()).results;
   const hechos = [];
   for (const f of filas) {
     let r; try { r = relojDe(f.zona, ahora); } catch { continue; }
     for (const n of [1, 2]) {
+      if (f["on" + n] === 0) continue;                       // este lo apagó
       const hora = f["hora" + n], paso = (r.min - hora + 1440) % 1440, falta = (hora - r.min + 1440) % 1440;
       if (falta > 25 && falta <= 30 && f.gustos) { await prepararA(f).catch(() => {}); continue; }
       if (paso >= VENTANA) continue;

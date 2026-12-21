@@ -14,7 +14,10 @@
     listo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg>',
   };
   const TINTES = { tecnologia: "#27406b", ia: "#4a2f73", ciencia: "#1f5a52", espacio: "#2b2f6e", negocios: "#5a4a1f", bitcoin: "#6b4413", mexico: "#1f5a35", mundo: "#234a63", salud: "#5a2440", energia: "#3d5a1f", educacion: "#23506b", deportes: "#6b2a22", cultura: "#5a2a5f", autos: "#3a4150", juegos: "#3a2a6b", otros: "#2f3440" };
-  const IDEAS = ["Inteligencia artificial", "Robots", "Espacio", "Bitcoin", "Energía limpia", "Autos eléctricos", "Salud y longevidad", "Startups", "Educación", "Ping pong", "Torreón y La Laguna", "Videojuegos", "Cine y series", "Solo buenas noticias", "Nada de política"];
+  const IDEAS = ["Inteligencia artificial", "Negocios", "Tecnología", "Bitcoin", "Torreón y La Laguna", "México", "El mundo", "Economía", "Finanzas personales", "Startups", "Emprendimiento", "Marketing",
+    "Salud y longevidad", "Nutrición", "Ejercicio", "Psicología", "Ciencia", "Espacio", "Robots", "Ciberseguridad", "Celulares y gadgets", "Energía limpia", "Autos eléctricos", "Medio ambiente", "Campo y agricultura",
+    "Educación", "Familia y crianza", "Bienes raíces", "Arquitectura", "Diseño y arte", "Moda", "Belleza", "Cocina y restaurantes", "Viajes", "Mascotas", "Cine y series", "Música", "Libros", "Historia", "Videojuegos",
+    "Futbol", "Fórmula 1", "Béisbol", "Tenis", "Ping pong", "Política", "Solo buenas noticias", "Nada de política"];
 
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
   const EQUIPO = (() => { let e = guarda.lee("noticias_equipo", ""); if (!/^[a-z0-9-]{16,40}$/i.test(e)) { e = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 36); guarda.pon("noticias_equipo", e); } return e; })();
@@ -42,7 +45,7 @@
   const ANDROID = /Android/i.test(navigator.userAgent);
   const IOS = !ANDROID && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
-  const E = { fichas: [], porId: new Map(), desde: 0, sigue: true, cargando: false, serie: 0, t0: 0, yo: null, vistos: new Set(), cola: [], paraTiVisto: 0, buscando: false, finLocal: 0, total: 300, abierta: null, autoBusca: false, hoy: HOY, lotes: [], lote: null };
+  const E = { fichas: [], porId: new Map(), desde: 0, sigue: true, cargando: false, serie: 0, t0: 0, yo: null, vistos: new Set(), cola: [], paraTiVisto: 0, buscando: false, finLocal: 0, total: 300, tope: 30, abierta: null, autoBusca: false, hoy: HOY, lotes: [], lote: null };
   const feed = $("#feed"), fin = $("#fin");
 
   // RLR · hablar con la casa
@@ -375,23 +378,49 @@
     if (ajustes.ver === "guardadas") q.set("guardadas", "1");
     else if (ajustes.ver === "personas") q.set("personas", "1");
     else { if (ajustes.tono) q.set("tono", ajustes.tono); if (ajustes.temas.length) q.set("temas", ajustes.temas.join(",")); if (!desde && E.hoy.length) q.set("hoy", E.hoy.join(".")); if (E.lote) q.set("lote", E.lote); }
+    if (cuantasPedir(desde) !== 12) q.set("cuantas", cuantasPedir(desde));
     return "feed?" + q;
+  }
+
+  // RLR · la portada de quien apenas llega: 30 noticias para que vea lo bonito antes de preguntarle nada. Cada 10, una llamada
+  // para personalizar; al llegar a las 30 decide: personaliza o carga más. Se acaba cuando dice qué le gusta (o ya tiene su edición)
+  const PRIMERAS = 30, CADA = 10;
+  const enVitrina = () => !ajustes.ver && !!E.yo && !E.yo.propio && !(E.lotes || []).length;
+  function ponerLlamadas() {
+    feed.querySelectorAll(".llama").forEach((x) => x.remove());
+    if (!enVitrina() || !E.fichas.length) return;
+    const fichas = feed.querySelectorAll(".ficha"), n = fichas.length;
+    const llama = (titulo, texto, botones, clase) => {
+      const el = crea("section", "llama" + (clase ? " " + clase : ""));
+      el.append(crea("b", "", titulo), crea("p", "", texto));
+      const pie = crea("div", "llama-pie");
+      for (const [rotulo, principal, fn] of botones) { const b = crea("button", "boton" + (principal ? " principal" : ""), rotulo); b.type = "button"; b.onclick = fn; pie.append(b); }
+      el.append(pie); return el;
+    };
+    const personaliza = (donde) => () => { USO.ev("vitrina", "personalizar", null, donde); abrirBienvenida(1); };
+    const TEXTOS = [["Estas son las de todos", "Dime qué te gusta y en un minuto armo las tuyas."], ["¿Las quieres a tu medida?", "Elige tus temas y tus medios. Es un minuto y no hay que registrarse."], ["Hazla tuya", "Tus temas, tu ciudad y tus medios, en orden de lo que más te importa."]];
+    for (let k = CADA; k < n; k += CADA) { const t = TEXTOS[(k / CADA - 1) % TEXTOS.length]; fichas[k - 1].after(llama(t[0], t[1], [["Personalizar", true, personaliza(k)]])); }
+    if (!E.sigue) feed.append(llama("Eso es todo por ahora", "Personalízala para que salga a buscar lo tuyo, o genero más de portada.", [["Personalizar", true, personaliza(n)], ["Generar más", false, () => { USO.ev("vitrina", "generar más", null, n); recargar(); }]], "llama-fin"));
+    else if (n >= E.tope) feed.append(llama("Ya viste " + n + " noticias", "Las que siguen pueden ser las tuyas.", [[n > PRIMERAS ? "Personalizar y cargar" : "Personalizar", true, personaliza(n)], ["Cargar más", false, () => { USO.ev("vitrina", "cargar más", null, n); E.tope = n + CADA; feed.querySelector(".llama-fin")?.remove(); cargar(false); }]], "llama-fin"));
   }
 
   // RLR · traer el feed: desde arriba o la página que sigue
   async function cargar(deNuevo) {
     if (!deNuevo && (E.cargando || !E.sigue || feed.classList.contains("cerrado"))) return;
+    if (!deNuevo && enVitrina() && E.fichas.length >= E.tope) return;       // aquí decide la persona: personaliza o carga más
+    if (!deNuevo && E.deMuestra) return;                                    // mientras se arma la suya, la portada solo hace compañía
+    if (deNuevo) { E.tope = PRIMERAS; E.deMuestra = false; }
     const serie = deNuevo ? ++E.serie : E.serie;
     if (deNuevo) { E.desde = 0; E.t0 = Date.now(); E.sigue = true; E.fichas = []; E.porId.clear(); fin.hidden = true; feed.replaceChildren(esqueletos(6)); }
     E.cargando = true;
     try {
-      const r = await api(consulta(E.desde, E.t0));
+      const son = cuantasPedir(E.desde), r = await api(consulta(E.desde, E.t0));
       if (serie !== E.serie) return;
       if (deNuevo) { feed.replaceChildren(); E.t0 = r.t0 || E.t0; }
       const nuevas = r.fichas.filter((f) => !E.porId.has(f.id));
       const base = E.fichas.length;
       nuevas.forEach((f, i) => { E.porId.set(f.id, f); E.fichas.push(f); feed.append(tarjeta(f, base + i, true)); });
-      E.desde += 12; E.sigue = r.sigue;
+      E.desde += son; E.sigue = r.sigue;
       if (ajustes.ver === "guardadas") guarda.pon(FAVORITAS, E.fichas.slice(0, 200));
       if (!E.fichas.length) vacio();
       ponerAlDia(); pintarFin();
@@ -410,8 +439,10 @@
     }
     finally { if (serie === E.serie) E.cargando = false; }
   }
+  const cuantasPedir = (desde) => (!enVitrina() ? 12 : desde ? CADA : PRIMERAS);
   function pintarFin() {
-    fin.hidden = E.sigue || !E.fichas.length || feed.classList.contains("cerrado");
+    ponerLlamadas();
+    fin.hidden = E.sigue || enVitrina() || !E.fichas.length || feed.classList.contains("cerrado");
     if (!fin.hidden) fin.textContent = ajustes.ver === "guardadas" ? "Eso es todo lo de tus favoritas." : ajustes.ver === "personas" ? "Eso es todo lo que ha salido de ellas." : "Llegaste al final. Toca Recargar y salgo a buscar más.";
   }
 
@@ -427,7 +458,7 @@
   // RLR · una memoria por recarga (y por filtro): al volver a una, salen las mismas noticias y a la misma altura
   const claveMemoria = () => MEMORIA + ":" + [(E.yo && E.yo.yo) || "", E.lote || 0, claveFiltro()].join("|");
   function guardarMemoria() {
-    if (ajustes.ver || !E.fichas.length || !E.yo) return;
+    if (ajustes.ver || !E.fichas.length || !E.yo || E.deMuestra) return;
     const k = claveMemoria();
     guarda.pon(k, { t0: E.t0, desde: E.desde, sigue: E.sigue, fichas: E.fichas.slice(0, 220), y: Math.round(scrollY), cuando: Date.now() });
     // Se quedan las 8 más recientes: las tres recargas a la vista (con sus filtros) y la que va corriendo
@@ -438,7 +469,9 @@
   function restaurar() {
     const m = E.yo ? guarda.lee(claveMemoria(), null) : null;
     if (!m || !Array.isArray(m.fichas) || !m.fichas.length) return false;
-    E.serie++; E.cargando = false;
+    if (enVitrina() && Date.now() - (m.cuando || 0) > 3 * 3600_000 && navigator.onLine) return false;   // sin edición propia, la portada se trae fresca
+    E.tope = Math.max(PRIMERAS, m.fichas.length);
+    E.serie++; E.cargando = false; E.deMuestra = false;
     E.fichas = m.fichas; E.porId = new Map(m.fichas.map((f) => [f.id, f])); E.desde = m.desde; E.sigue = m.sigue; E.t0 = m.t0;
     const fr = document.createDocumentFragment();
     E.fichas.forEach((f, i) => fr.append(tarjeta(f, i, false)));
@@ -471,7 +504,7 @@
     try {
       const r = await api(consulta(0, Date.now()));
       // Lo que sigue al bajar sale ya de la lista recién armada (lo que ya está en pantalla no se repite)
-      E.t0 = r.t0 || E.t0; E.desde = 12; E.sigue = r.sigue || E.sigue;
+      E.t0 = r.t0 || E.t0; E.desde = cuantasPedir(0); E.sigue = r.sigue || E.sigue;
       const nuevas = r.fichas.filter((f) => !E.porId.has(f.id));
       if (!nuevas.length) { guardarMemoria(); return; }
       feed.querySelector(".vacio")?.remove();
@@ -1001,7 +1034,7 @@
     clearTimeout(rcCierre); caja.classList.remove("sale");
     const lista = $("#rc-pasos");
     if (lista.children.length !== PASOS.length) lista.replaceChildren(...PASOS.map(() => { const li = crea("li"), ic = crea("span", "ic"); ic.innerHTML = PALOMA; li.append(ic, crea("span", "t"), crea("span", "d")); return li; }));
-    const total = E.total || 300, falta = Math.max(0, (E.finLocal - Date.now()) / 1000), x = listo ? 1 : 1 - falta / total;
+    const total = E.total || 120, falta = Math.max(0, (E.finLocal - Date.now()) / 1000), x = listo ? 1 : 1 - falta / total;
     const k = listo ? PASOS.length : Math.max(0, PASOS.findIndex((p) => x < p[1]));
     [...lista.children].forEach((li, i) => {
       li.className = i < k ? "ok" : i === k ? "va" : "";
@@ -1022,25 +1055,28 @@
     const antes = E.buscando; E.buscando = !!e.activa;
     busca.hidden = !e.activa; $("#carga").hidden = !e.activa; btnRecargar.classList.toggle("gira", !!e.activa);
     if (e.activa) {
-      E.finLocal = Date.now() + e.restante * 1000; E.total = e.total || 300; E.rc = e;
+      E.finLocal = Date.now() + e.restante * 1000; E.total = e.total || 120; E.rc = e;
       const k = Math.max(0, PASOS.findIndex((p) => 1 - e.restante / E.total < p[1]));
       $("#busca-fase").textContent = nombrePaso(k, e);
       pintarRecarga(e);
       $("#busca-cifras").textContent = e.revisadas ? e.revisadas.toLocaleString("es-MX") + " revisadas · " + e.paraTi.toLocaleString("es-MX") + " para ti" : "";
-      if (e.paraTi > E.paraTiVisto) { E.paraTiVisto = e.paraTi; if (viendoVivo()) { if (arriba()) traerNuevas(); else pildora.hidden = false; } }
+      if (E.deMuestra) { if (e.paraTi >= 8 && viendoVivo()) { if (arriba()) cargar(true); else pildora.hidden = false; } }
+      else if (e.paraTi > E.paraTiVisto) { E.paraTiVisto = e.paraTi; if (viendoVivo()) { if (arriba()) traerNuevas(); else pildora.hidden = false; } }
     } else if (antes) {
       const n = Math.max(0, e.paraTi || 0), v = vivoDe(), enVivo = viendoVivo();
       if (E.rc) pintarRecarga(Object.assign({}, E.rc, e, { donde: e.donde || E.rc.donde }), true);
       setTimeout(() => precargar(), 4000);
       if (enVivo) {
         aviso(n ? "Lista tu edición de hoy." : "Lista tu edición. Hoy casi no hubo nada nuevo para ti.");
-        if (arriba()) traerNuevas(); else if (n) pildora.hidden = false;
+        if (E.deMuestra) cargar(true); else if (!arriba() && n) pildora.hidden = false;
       }
       // El lote se congela al terminar: si estaba leyendo otra recarga, la nueva queda arriba con su puntito
       const listo = async (intento) => {
         await refrescarLotes();
         const l = v && E.lotes.find((x) => x.n === v.n);
         if (l && l.vivo && intento < 4) { setTimeout(() => listo(intento + 1), 2500); return; }
+        // Ya está escogida y en su orden: si sigue arriba, se le pone así (si va leyendo abajo, no se le mueve)
+        if (l && enVivo && E.lote === l.n && arriba() && !ajustes.ver && !lector.open) { pildora.hidden = true; cargar(true); }
         if (l && !enVivo && E.lote !== l.n) aviso("Tu edición de hoy está lista: " + cifra(l.total) + (l.total === 1 ? " noticia." : " noticias."), "Verla", () => verLote(l.n), 10000);
       };
       listo(0);
@@ -1084,7 +1120,7 @@
       // Si estás leyendo una noticia, la lista no se rehace debajo de ti: espera a que la cierres
       if (E.lote !== antes) { const pon = () => { pintarFiltros(); scrollTo({ top: 0 }); cargar(true); }; if (lector.open) lector.addEventListener("close", pon, { once: true }); else pon(); }
       const avisa = PUEDE_AVISAR && Notification.permission === "granted" && !!(await suscripcion().catch(() => null));
-      aviso((solo ? "Buenos días: estamos armando tu edición de hoy." : "Estamos armando tu edición de hoy.") + " Son unos minutos y va saliendo aquí." + (avisa ? " Si te sales, te aviso al terminar." : ""), null, null, 7000);
+      aviso((solo ? "Buenos días: estamos armando tu edición de hoy." : "Estamos armando tu edición de hoy.") + (e.total && e.total <= 75 ? " Queda en un minuto y va saliendo aquí." : " Son " + Math.max(1, Math.round((e.restante || 120) / 60)) + " minutos y va saliendo aquí.") + (avisa ? " Si te sales, te aviso al terminar." : ""), null, null, 7000);
     } catch { if (!solo) aviso("No pude armar tu edición. Intenta otra vez en un momento."); }
   }
   btnRecargar.onclick = () => recargar();
@@ -1092,7 +1128,7 @@
   const SOLA = "noticias_recarga_sola";
   function recargaSola() {
     if (E.buscando || ajustes.ver || !navigator.onLine || document.hidden || hoja.open || lector.open) return;
-    if ((ajustes.bienvenida || 0) < VERSION_B) return;
+    if ((ajustes.bienvenida || 0) < VERSION_B || enVitrina()) return;
     if (edicionHoy() || (E.lotes || []).some((x) => x.vivo)) return;
     if (Date.now() - guarda.lee(SOLA, 0) < 3600_000) return;
     guarda.pon(SOLA, Date.now()); recargar(true);
@@ -1309,7 +1345,7 @@
   let corteDia = null;
   function proximoResumen() {
     const a = E.yo && E.yo.avisos; if (!a || !a.resumen) return "";
-    const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), hs = [a.hora1, a.hora2].filter((x) => x != null).sort((x, y) => x - y);
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), hs = [1, 2].filter((n) => a["on" + n] !== 0).map((n) => a["hora" + n]).filter((x) => x != null).sort((x, y) => x - y);
     const sig = hs.find((x) => x > m); return sig != null ? aHora(sig) : hs.length ? "mañana a las " + aHora(hs[0]) : "";
   }
   function ponerAlDia(intento) {
@@ -1346,7 +1382,7 @@
   }
 
   // RLR · dónde vive: país y ciudad (lo que trae la conexión solo se propone)
-  const lugarActual = () => (E.yo && (E.yo.lugar || E.yo.sugerido)) || { pais: "MX", ciudad: "" };
+  const lugarActual = () => (E.yo && (E.yo.lugar || E.yo.sugerido)) || { pais: "MX", ciudad: "Torreón" };
   const lugarEn = (c) => ({ pais: c.querySelector("[data-pais]").value, ciudad: c.querySelector("[data-ciudad]").value.replace(/\s+/g, " ").trim() });
   const mismoLugar = (a, b) => !!a && !!b && a.pais === b.pais && (a.ciudad || "").toLowerCase() === (b.ciudad || "").toLowerCase();
   function pintarLugar() {
@@ -1357,9 +1393,6 @@
       sel.value = paises[l.pais] ? l.pais : "MX";
       c.querySelector("[data-ciudad]").value = l.ciudad || "";
     });
-    const nota = $("#b-lugar-nota");
-    nota.hidden = !(E.yo && !E.yo.lugar && E.yo.sugerido);
-    nota.textContent = "Lo tomé de tu conexión. Si no es así, cámbialo.";
   }
   async function guardarLugar(l, buscar) {
     USO.ev("lugar", [l.ciudad, l.pais].filter(Boolean).join(", "));
@@ -1402,7 +1435,7 @@
   }
   function abrirAjustes(p) {
     const gi = $("#g-ia"); if (gi) { gi.hidden = !(E.yo && E.yo.deIa); gi.textContent = "✦ Preseleccionado por tu IA · " + ((E.yo && E.yo.deIa) || ""); }
-    texto.value = (E.yo && E.yo.gustos) || ""; $("#g-casa").hidden = !(E.yo && E.yo.propio); pintarLugar(); pintarPaises();
+    texto.value = (E.yo && E.yo.gustos) || ""; $("#g-ideas")._pinta(); $("#g-casa").hidden = !(E.yo && E.yo.propio); pintarLugar(); pintarPaises();
     panel(p || ajustes.panel || "gustos");
     if (!hoja.open) hoja.showModal();
     if (matchMedia("(min-width:700px)").matches) { if ((p || ajustes.panel) === "personas") $("#p-nombre").focus(); else if (!p || p === "gustos") texto.focus(); }
@@ -1416,7 +1449,23 @@
     if (!capaCambio) return; capaCambio = false;
     setTimeout(() => { if (ajustes.ver) return; scrollTo({ top: 0 }); cargar(true); aviso("Listo: tu feed ya va a tu ritmo."); }, relojCapa ? 600 : 0);
   });
-  function ideasEn(caja, campo) { caja.replaceChildren(...IDEAS.map((t) => { const b = crea("button", "", t); b.type = "button"; b.onclick = () => { const v = campo.value.trim(); campo.value = v ? v.replace(/[.,;\s]+$/, "") + ", " + t.toLowerCase() : t; b.remove(); }; return b; })); }
+  // RLR · los temas se tocan y se marcan; tocarlos otra vez los quita. Lo que vale es el texto: ahí se ve todo lo elegido
+  const partesDe = (v) => v.split(/[,;\n]+|\.\s+|\.$/).map((x) => x.trim()).filter(Boolean);
+  const CONTRARIOS = { "política": "nada de política", "nada de política": "política" };
+  function ideasEn(caja, campo) {
+    const pinta = () => { const hay = new Set(partesDe(campo.value).map((x) => x.toLowerCase())); for (const b of caja.children) { const on = hay.has(b.dataset.t); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); } };
+    caja.replaceChildren(...IDEAS.map((t) => {
+      const b = crea("button", "", t); b.type = "button"; b.dataset.t = t.toLowerCase();
+      b.onclick = () => {
+        const mio = b.dataset.t, partes = partesDe(campo.value), quita = partes.some((x) => x.toLowerCase() === mio);
+        const l = partes.filter((x) => x.toLowerCase() !== mio && (quita || x.toLowerCase() !== CONTRARIOS[mio])); if (!quita) l.push(t);
+        const junto = l.join(", "); if (junto.length > 900) { aviso("Ya son muchos. Quita alguno para agregar otro."); return; }
+        campo.value = junto; pinta();
+      };
+      return b;
+    }));
+    campo.addEventListener("input", pinta); caja._pinta = pinta; pinta();
+  }
   ideasEn($("#g-ideas"), texto);
   // RLR · países de su feed: cada uno con su bandera y cuántas noticias trae; tocarlo lo quita (o lo vuelve a poner)
   let paisesFuera = null;
@@ -1675,22 +1724,29 @@
     return registro;
   }
   async function suscripcion() { if (!PUEDE_AVISAR) return null; const r = registro || (await navigator.serviceWorker.ready); return r.pushManager.getSubscription().catch(() => null); }
-  function horasTexto(a) { return aHora(a.hora1) + " y a las " + aHora(a.hora2); }
+  const CASA_AVISOS = { resumen: 1, personas: 1, hora1: 600, hora2: 1200, on1: 1, on2: 1 };
+  const prendido = (a, n) => !!a.resumen && a["on" + n] !== 0;
+  // «a las 10:00 y a las 20:00», o solo la que dejó prendida
+  function horasTexto(a) { return [1, 2].filter((n) => prendido(a, n)).map((n) => aHora(a["hora" + n])).join(" y a las "); }
+  const momento = (m) => (m == null ? "" : m >= 300 && m < 720 ? "En la mañana" : m >= 720 && m < 1140 ? "En la tarde" : "En la noche");
+  // RLR · los dos avisos del día, cada uno con su palomita y su hora (en la bienvenida y en Ajustes)
+  function pintarCiclos(caja) { caja.querySelectorAll("[data-ciclo]").forEach((c) => { c.classList.toggle("apagado", !c.querySelector("[type=checkbox]").checked); c.querySelector("b").textContent = momento(aMin(c.querySelector("[type=time]").value)) || "Aviso"; }); }
+  function ponerCiclos(pre, a) { for (const n of [1, 2]) { $("#" + pre + "-on" + n).checked = prendido(a, n); $("#" + pre + "-h" + n).value = aHora(a["hora" + n] ?? CASA_AVISOS["hora" + n]); } document.querySelectorAll("[data-ciclos]").forEach(pintarCiclos); }
+  function leerCiclos(pre) { const c = {}; for (const n of [1, 2]) { c["on" + n] = $("#" + pre + "-on" + n).checked ? 1 : 0; const h = aMin($("#" + pre + "-h" + n).value); if (h != null) c["hora" + n] = h; } c.resumen = c.on1 || c.on2; return c; }
+  document.querySelectorAll("[data-ciclos]").forEach((c) => { c.addEventListener("change", () => pintarCiclos(c)); c.addEventListener("input", () => pintarCiclos(c)); });
 
   async function pintarAvisos() {
-    const a = (E.yo && E.yo.avisos) || { resumen: 1, personas: 1, hora1: 600, hora2: 780 };
+    const a = (E.yo && E.yo.avisos) || CASA_AVISOS;
     const hero = $("#av-hero"), filas = $("#av-filas"), nota = $("#av-nota"), btn = $("#av-activar");
     const sub = await suscripcion();
     btn.hidden = false; btn.disabled = false;
     if (sub && Notification.permission === "granted") {
       hero.hidden = true; filas.hidden = false;
-      $("#av-resumen").checked = !!a.resumen; $("#av-personas").checked = !!a.personas;
-      $("#av-h1").value = aHora(a.hora1); $("#av-h2").value = aHora(a.hora2);
-      $("#av-horas").classList.toggle("apagado", !a.resumen);
+      $("#av-personas").checked = !!a.personas; ponerCiclos("av", a);
       return;
     }
     hero.hidden = false; filas.hidden = true;
-    nota.textContent = "A las " + horasTexto(a) + ": la noticia que más te importa, con lo esencial. Si sale algo de las personas que sigues, va primero.";
+    nota.textContent = "A las " + horasTexto(a.resumen ? a : CASA_AVISOS) + ": la noticia que más te importa, con lo esencial. Si sale algo de las personas que sigues, va primero.";
     btn.textContent = "Activar avisos"; btn.onclick = activarAvisos;
     if (IOS && !COMO_APP) { nota.textContent = "En iPhone los avisos llegan a la app. Instálala primero en tu pantalla de inicio; toma diez segundos."; btn.textContent = "Ver cómo instalarla"; btn.onclick = () => panel("app"); }
     else if (!PUEDE_AVISAR) { nota.textContent = "Este navegador no recibe avisos. Ábrela en Chrome, Edge o Safari."; btn.hidden = true; }
@@ -1708,9 +1764,9 @@
       let sub = await r.pushManager.getSubscription();
       if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llaveDe(E.yo.llave) });
       const a = Object.assign({}, E.yo.avisos || {}, horas || {});
-      const res = await api("avisos", { sub: sub.toJSON(), zona: zona(), hora1: a.hora1 ?? 600, hora2: a.hora2 ?? 780, resumen: 1, personas: a.personas ?? 1 });
+      const res = await api("avisos", { sub: sub.toJSON(), zona: zona(), hora1: a.hora1 ?? 600, hora2: a.hora2 ?? 1200, ...(a.resumen === 0 ? { on1: 1, on2: 1 } : { on1: a.on1 ?? 1, on2: a.on2 ?? 1 }), personas: a.personas ?? 1 });
       E.yo.avisos = res.avisos; ajustes.avisos = res.avisos; ponAjustes(); guarda.pon("noticias_avisos_aqui", true);
-      aviso("Listo. Tus ciclos llegan a las " + horasTexto(res.avisos) + ".");
+      aviso("Listo. Te aviso a las " + horasTexto(res.avisos) + ".");
       return true;
     } catch { aviso("No pude activar los avisos en este equipo. Intenta otra vez."); return false; }
     finally { btn.disabled = false; }
@@ -1719,15 +1775,12 @@
 
   let relojAvisos = 0;
   function guardarAvisos() {
-    const h1 = aMin($("#av-h1").value), h2 = aMin($("#av-h2").value);
-    const c = { resumen: $("#av-resumen").checked ? 1 : 0, personas: $("#av-personas").checked ? 1 : 0, zona: zona() };
-    if (h1 != null) c.hora1 = h1; if (h2 != null) c.hora2 = h2;
-    $("#av-horas").classList.toggle("apagado", !c.resumen);
+    const c = Object.assign(leerCiclos("av"), { personas: $("#av-personas").checked ? 1 : 0, zona: zona() });
     E.yo.avisos = Object.assign(E.yo.avisos || {}, c);
     clearTimeout(relojAvisos);
-    relojAvisos = setTimeout(async () => { try { const r = await api("avisos", c); E.yo.avisos = r.avisos; ajustes.avisos = r.avisos; ponAjustes(); aviso(c.resumen ? "Guardado. Tus ciclos llegan a las " + horasTexto(r.avisos) + "." : "Guardado."); } catch { aviso("No se pudo guardar. Intenta otra vez."); } }, 700);
+    relojAvisos = setTimeout(async () => { try { const r = await api("avisos", c); E.yo.avisos = r.avisos; ajustes.avisos = r.avisos; ponAjustes(); aviso(c.resumen ? "Guardado. Te aviso a las " + horasTexto(r.avisos) + "." : "Guardado. No te llega ningún aviso."); } catch { aviso("No se pudo guardar. Intenta otra vez."); } }, 700);
   }
-  ["#av-resumen", "#av-personas", "#av-h1", "#av-h2"].forEach((s) => $(s).addEventListener("change", guardarAvisos));
+  ["#av-on1", "#av-on2", "#av-personas", "#av-h1", "#av-h2"].forEach((s) => $(s).addEventListener("change", guardarAvisos));
   $("#av-apagar").onclick = async () => {
     const sub = await suscripcion();
     guarda.pon("noticias_avisos_aqui", false);
@@ -1835,66 +1888,126 @@
   if (COMO_APP && !ajustes.temaInstalada) ajustes.temaInstalada = ajustes.tema === "claro" ? "claro" : "oscuro";
   ponerTema(ajustes.tema); ponAjustes();
 
-  // RLR · la bienvenida: cinco pantallas la primera vez (o al entrar por primera vez con la cuenta)
-  const bien = $("#bienvenida"), TOTAL_B = 6, PASO_LUGAR = 3, VERSION_B = 2;
-  let pasoB = 1, horasB = null, vioLugar = false;
+  // RLR · la bienvenida: cinco pantallas (qué es, temas, ciudad, medios y avisos). Quien llega por primera vez ve antes la portada:
+  // esto sale cuando toca «Personalizar», a los 30 segundos o cuando va de salida
+  const bien = $("#bienvenida"), TOTAL_B = 5, PASO_TEMAS = 2, PASO_LUGAR = 3, PASO_MEDIOS = 4, VERSION_B = 2;
+  let pasoB = 1, ciclosB = "", vioLugar = false, mediosB = null, mediosAntes = "", gustosB = null;
   ideasEn($("#b-ideas"), $("#b-texto"));
+  const gustosDeB = () => $("#b-texto").value.replace(/\s+/g, " ").trim();
   function pasoBienvenida(n) {
+    // Al pasar de los temas se guardan de una vez: mientras contesta lo demás, la casa ya prepara su búsqueda
+    if (pasoB === PASO_TEMAS && n > PASO_TEMAS) adelantarGustos();
     pasoB = Math.max(1, Math.min(TOTAL_B, n));
     bien.querySelectorAll(".b-paso").forEach((x) => { x.hidden = Number(x.dataset.b) !== pasoB; });
     bien.querySelectorAll(".b-puntos i").forEach((x, k) => x.classList.toggle("on", k < pasoB));
+    bien.querySelector(".b-pie").hidden = pasoB === 1;                    // en la primera, el botón va arriba de los textos, grande y al centro
     $("#b-atras").hidden = pasoB === 1;
-    $("#b-sigue").textContent = pasoB === 1 ? "Empezar" : pasoB === TOTAL_B ? "Ver mis noticias" : "Siguiente";
+    $("#b-sigue").textContent = pasoB === TOTAL_B ? "Ver mis noticias" : "Siguiente";
     bien.querySelector("[data-b-saltar]").hidden = pasoB === TOTAL_B;
     if (pasoB === PASO_LUGAR) vioLugar = true;
+    if (pasoB === PASO_MEDIOS) pintarMediosB();
     USO.ev("bienvenida", "paso " + pasoB, null, pasoB);
     if (pasoB === TOTAL_B) pintarAvisosB();
     bien.querySelector(".b-caja").scrollTop = 0;
-    if (matchMedia("(min-width:700px)").matches) { const f = bien.querySelector('.b-paso[data-b="' + pasoB + '"] textarea, .b-paso[data-b="' + pasoB + '"] input[type=text]'); if (f) f.focus(); }
+  }
+  function adelantarGustos() {
+    const t = gustosDeB();
+    if (!t || t === ((E.yo && E.yo.gustos) || "") || (gustosB && gustosB.t === t)) return;
+    gustosB = { t, listo: api("gustos", { gustos: t, buscar: false }).then((r) => r, () => null) };
+  }
+  // RLR · los 30 medios, con su logotipo: se tocan y se les pone palomita
+  let top30 = [];
+  function pintarMediosB() {
+    const caja = $("#b-medios");
+    if (!top30.length) { api("medios/top").then((r) => { top30 = r.medios || []; pintarMediosB(); }).catch(() => {}); return; }
+    if (!mediosB) { const ya = new Set(((E.yo && E.yo.medios) || []).map((m) => m.dominio)); mediosB = new Set(top30.map((m) => m.dominio).filter((d) => ya.has(d))); mediosAntes = [...mediosB].sort().join(); }
+    caja.replaceChildren(...top30.map((m) => {
+      const b = crea("button", "b-medio" + (mediosB.has(m.dominio) ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", mediosB.has(m.dominio) ? "true" : "false");
+      const l = crea("span", "b-medio-l", m.nombre.replace(/^(El|La|Le|The)\s+/, "").charAt(0)), img = new Image(); img.alt = ""; img.decoding = "async"; img.width = img.height = 56; img.onload = () => l.classList.add("ya"); img.onerror = () => img.remove(); img.src = "/medio/" + m.dominio; l.append(img);
+      const p = crea("i", "b-palomita"); p.innerHTML = PALOMA;
+      b.append(l, crea("span", "b-medio-n", m.nombre), p);
+      b.onclick = () => { const on = !mediosB.has(m.dominio); on ? mediosB.add(m.dominio) : mediosB.delete(m.dominio); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); };
+      return b;
+    }));
   }
   // Al volver a abrirla, todo lo que ya contestó está puesto: solo cambia lo que quiera, y cerrar no toca nada
   function abrirBienvenida(paso) {
     if (bien.open) return;
-    const a = (E.yo && E.yo.avisos) || { hora1: 600, hora2: 780 };
-    $("#b-texto").value = (E.yo && E.yo.gustos) || ""; $("#b-h1").value = aHora(a.hora1); $("#b-h2").value = aHora(a.hora2);
-    horasB = { hora1: a.hora1, hora2: a.hora2 }; vioLugar = false;
-    const yaContesto = !!(E.yo && (E.yo.propio || E.yo.lugar || (E.yo.medios || []).length || (E.yo.seguidas || []).length));
+    $("#b-texto").value = (E.yo && E.yo.gustos) || ""; $("#b-ideas")._pinta();
+    ponerCiclos("b", (E.yo && E.yo.avisos) || CASA_AVISOS); ciclosB = JSON.stringify(leerCiclos("b")); vioLugar = false; mediosB = null; gustosB = null;
+    const yaContesto = !!(E.yo && (E.yo.propio || E.yo.lugar || (E.yo.medios || []).length));
     $("#b-ya").hidden = !yaContesto;
     $("#b-ya").textContent = paso === PASO_LUGAR ? "Agregamos una pregunta: dónde vives. Todo lo que ya contestaste sigue igual y puedes revisarlo con «Atrás». Cerrar no borra nada." : "Lo que ya contestaste sigue aquí. Cambia solo lo que quieras: cerrar no borra ni cambia nada.";
     bien.querySelector("[data-b-saltar]").textContent = yaContesto ? "Cerrar" : "Saltar";
-    pintarPersonas(); pintarMedios(); pintarLugar(); pasoBienvenida(paso || 1);
+    pintarLugar(); pasoB = 1; pasoBienvenida(paso || 1);
     if (!bien.open) bien.showModal();
     bien.querySelector(".b-caja").focus({ preventScroll: true });
   }
   async function pintarAvisosB() {
-    const b = $("#b-avisos"), nota = $("#b-nota");
+    const b = $("#b-avisos"), nota = $("#b-nota"), c = leerCiclos("b");
     b.hidden = false; nota.hidden = true; b.disabled = false; b.textContent = "Activar avisos en este equipo"; b.classList.remove("hecho");
+    if (!c.resumen) { b.hidden = true; nota.hidden = false; nota.textContent = "Sin avisos. Cuando quieras, los prendes en Ajustes."; return; }
     const sub = await suscripcion().catch(() => null);
     if (sub && Notification.permission === "granted") { b.textContent = "Avisos activados en este equipo"; b.classList.add("hecho"); b.disabled = true; return; }
     if (IOS && !COMO_APP) { b.hidden = true; nota.hidden = false; nota.innerHTML = "En iPhone los avisos llegan a la app: toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>. Ábrela desde su ícono y actívalos en Ajustes."; return; }
     if (!PUEDE_AVISAR) { b.hidden = true; nota.hidden = false; nota.textContent = "Este navegador no recibe avisos; tus noticias te esperan aquí."; return; }
     if (Notification.permission === "denied") { b.hidden = true; nota.hidden = false; nota.textContent = "Los avisos están bloqueados para esta página. Se pueden permitir en los ajustes del navegador."; }
   }
-  const horasDeB = () => { const h1 = aMin($("#b-h1").value), h2 = aMin($("#b-h2").value); return { hora1: h1 ?? 600, hora2: h2 ?? 780 }; };
-  $("#b-avisos").onclick = async () => { if (await suscribir($("#b-avisos"), horasDeB())) horasB = horasDeB(); pintarAvisosB(); };
-  async function terminarBienvenida() {
-    USO.ev("bienvenida", "terminó", null, pasoB);
+  bien.querySelector("[data-ciclos]").addEventListener("change", () => pintarAvisosB());
+  $("#b-avisos").onclick = async () => { const c = leerCiclos("b"); if (await suscribir($("#b-avisos"), c)) ciclosB = JSON.stringify(c); pintarAvisosB(); };
+  async function terminarBienvenida(salta) {
+    salta = salta === true;
+    USO.ev("bienvenida", salta ? "saltó" : "terminó", null, pasoB);
     ajustes.bienvenida = VERSION_B; ajustes.saludo = true; ponAjustes();
     if (bien.open) bien.close();
-    const h = horasDeB();
-    if (horasB && (h.hora1 !== horasB.hora1 || h.hora2 !== horasB.hora2)) api("avisos", Object.assign({ zona: zona() }, h)).then((r) => { E.yo.avisos = r.avisos; }).catch(() => {});
-    const t = $("#b-texto").value.trim(), cambianGustos = !!t && t !== ((E.yo && E.yo.gustos) || "");
-    // Su lugar se guarda solo si llegó a verlo (y si cambió): lo que trae la conexión nunca se guarda sin que lo vea
-    const l = lugarEn(bien.querySelector("[data-lugar]"));
-    let nuevoLugar = false;
-    if (vioLugar && !mismoLugar(l, E.yo && E.yo.lugar)) { try { await guardarLugar(l, !cambianGustos); nuevoLugar = true; } catch {} }
-    if (cambianGustos) guardarGustos(t);
-    else aviso(nuevoLugar ? "Listo. Ya salí a buscar lo de " + (l.ciudad || "tu país") + "." : "Listo. Aquí están tus noticias.");
+    const c = leerCiclos("b"), t = gustosDeB(), l = lugarEn(bien.querySelector("[data-lugar]"));
+    if (JSON.stringify(c) !== ciclosB) api("avisos", Object.assign({ zona: zona() }, c)).then((r) => { E.yo.avisos = r.avisos; }).catch(() => aviso("No se guardaron tus avisos. Cámbialos en Ajustes."));
+    adelantarGustos();
+    const cambiaMedios = !!mediosB && [...mediosB].sort().join() !== mediosAntes;
+    // Su ciudad se guarda si llegó a verla; si solo saltó sin elegir nada, no se guarda nada
+    const cambiaLugar = vioLugar && !mismoLugar(l, E.yo && E.yo.lugar) && (!salta || !!gustosB || cambiaMedios);
+    if (!gustosB && !cambiaLugar && !cambiaMedios) { if (!salta) aviso("Listo. Aquí están tus noticias."); pintarFin(); return; }
+    aviso("Listo. Estoy armando tu edición.", null, null, 6000);
+    try {
+      const [g, , m] = await Promise.all([gustosB ? gustosB.listo : null, cambiaLugar ? guardarLugar(l, false).catch(() => null) : null, cambiaMedios ? api("medios", { elegidos: [...mediosB] }).catch(() => null) : null]);
+      if (gustosB && !g) throw new Error("gustos");
+      if (g) E.yo = Object.assign(E.yo || {}, { propio: g.propio, gustos: g.gustos, resumen: g.resumen });
+      if (m) E.yo.medios = m.medios;
+      guarda.pon(PERFIL, E.yo);
+      const r = await api("recargar", { forzar: true });
+      ajustes.ver = ""; ponAjustes(); pintarFiltros(); E.paraTiVisto = 0; $("#busca-avance").style.width = "0%";
+      tomarLotes(r.lotes, true);
+      // Las que estaba viendo se quedan ahí, sin llamadas, hasta que haya de las suyas
+      E.deMuestra = E.fichas.length > 0; E.paraTiVisto = 0; pintarFin(); pintarBusca(r); sondear(); scrollTo({ top: 0 }); if (!E.deMuestra) cargar(true);
+    } catch { aviso("No se pudo guardar. Intenta otra vez.", "Reintentar", () => { ajustes.bienvenida = 0; abrirBienvenida(TOTAL_B); }); }
   }
+  bien.querySelectorAll("[data-b-empezar]").forEach((x) => { x.onclick = () => pasoBienvenida(2); });
   $("#b-sigue").onclick = () => (pasoB < TOTAL_B ? pasoBienvenida(pasoB + 1) : terminarBienvenida());
   $("#b-atras").onclick = () => pasoBienvenida(pasoB - 1);
-  bien.querySelector("[data-b-saltar]").onclick = terminarBienvenida;
-  bien.addEventListener("cancel", (ev) => { ev.preventDefault(); terminarBienvenida(); });
+  bien.querySelector("[data-b-saltar]").onclick = () => terminarBienvenida(true);
+  bien.addEventListener("cancel", (ev) => { ev.preventDefault(); terminarBienvenida(true); });
+
+  // RLR · cuándo sale sola: a los 30 segundos de estar viendo, o si va de salida (el cursor se va arriba, cambia de app o toca «atrás»).
+  // Una sola vez, y nunca encima de una noticia abierta ni mientras escribe
+  let vigilando = false;
+  function esperarBienvenida() {
+    if (vigilando) return; vigilando = true;
+    let seg = 0, seFue = false, cuando = 0, marcado = false;
+    const pendiente = () => (ajustes.bienvenida || 0) < VERSION_B;
+    const abre = (por) => {
+      if (!pendiente() || seg < 2 || document.querySelector("dialog[open]") || /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || "")) return false;
+      USO.ev("bienvenida", "salió: " + por, null, seg); abrirBienvenida(1); return true;
+    };
+    const reloj = setInterval(() => {
+      if (!pendiente()) { clearInterval(reloj); return; }
+      if (!document.hidden) seg++;
+      if (seFue && !document.hidden) { if (abre("regresó")) seFue = false; } else if (seg >= 30 && !document.hidden) abre("30 segundos");
+    }, 1000);
+    document.addEventListener("mouseout", (ev) => { if (!ev.relatedTarget && ev.clientY <= 0) abre("salida"); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) cuando = Date.now(); else if (cuando && Date.now() - cuando > 1500 && pendiente()) seFue = true; });
+    addEventListener("pointerdown", () => { if (!marcado && pendiente() && !lector.open) { marcado = true; history.pushState({ salida: 1 }, ""); } }, { once: true, capture: true });
+    addEventListener("popstate", (ev) => { if (marcado && !(ev.state && ev.state.salida)) abre("atrás"); });
+  }
 
   // Atajos y cabecera que se recoge al bajar
   addEventListener("keydown", (ev) => {
@@ -2044,11 +2157,13 @@
     if (DE_RECARGA && !alEntrar) scrollTo(0, 0);
     sondear(); cuidarAvisos(); pintarRed(); setTimeout(() => precargar(), 2500); setTimeout(recargaSola, 3500);
     if (hoja.open) panel(ajustes.panel);
-    // La bienvenida nueva (con dónde vive): quien ya la había hecho entra directo a la pregunta nueva, con todo lo demás puesto
+    // Quien llega por primera vez ve la portada; la bienvenida espera su momento. Quien ya la había hecho entra directo a la pregunta nueva
     if (E.yo && E.yo.iaPendiente && !lector.open && !ajustes['iaNo_' + E.yo.iaPendiente.id]) { setTimeout(() => confirmarIa(E.yo.iaPendiente), 700); return; }
-    if ((ajustes.bienvenida || 0) < VERSION_B && !lector.open && navigator.onLine) {
-      if (ajustes.bienvenida && E.yo.lugar) { ajustes.bienvenida = VERSION_B; ponAjustes(); }
-      else { if (hoja.open) hoja.close(); abrirBienvenida(ajustes.bienvenida ? PASO_LUGAR : 1); return; }
+    if (PIDE.get("bienvenida") && !alEntrar && !lector.open) { abrirBienvenida(1); return; }
+    if ((ajustes.bienvenida || 0) < VERSION_B && navigator.onLine) {
+      if (E.yo.propio || (ajustes.bienvenida && E.yo.lugar)) { ajustes.bienvenida = VERSION_B; ponAjustes(); if (bien.open) bien.close(); }
+      else if (ajustes.bienvenida && !lector.open) { if (hoja.open) hoja.close(); abrirBienvenida(PASO_LUGAR); return; }
+      else { esperarBienvenida(); if (!ajustes._abrir) return; }
     }
     if (ajustes._abrir) { const p = ajustes._abrir; delete ajustes._abrir; ponAjustes(); abrirAjustes(p); return; }
     if (alEntrar || hoja.open || lector.open) return;
@@ -2056,10 +2171,10 @@
     const suave = (fn) => setTimeout(() => { if (!hoja.open && !lector.open) fn(); }, 2600);
     const inv = E.yo.invitacion;
     if (inv && inv.nuevos > 0) { const n = inv.nuevos; suave(() => aviso((n === 1 ? "Entró 1 persona con tu liga." : "Entraron " + n + " personas con tu liga.") + (inv.extra && inv.extra.medios ? " Ya puedes agregar " + inv.extra.medios + " medios y seguir a " + inv.extra.seguidas + " personas más." : ""), "Ver", () => abrirAjustes("invitar"))); }
-    else if (!ajustes.saludo && !E.yo.propio) { ajustes.saludo = true; ponAjustes(); suave(() => aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", () => abrirAjustes("gustos"))); }
+    else if (!ajustes.saludo && !E.yo.propio && !enVitrina()) { ajustes.saludo = true; ponAjustes(); suave(() => aviso("Dime qué te gusta y armo tu feed.", "Elegir mis gustos", () => abrirAjustes("gustos"))); }
     else if (!COMO_APP && (IOS || ANDROID) && !ajustes.invitoApp && ajustes.visitas >= 3) { ajustes.invitoApp = true; ponAjustes(); suave(() => aviso("Ten Noticias en tu pantalla de inicio.", "Cómo", () => abrirAjustes("app"))); }
     else if (E.yo.invitacion && E.yo.invitacion.codigo && !ajustes.invitoAmigos && ajustes.visitas >= 4) { ajustes.invitoAmigos = true; ponAjustes(); suave(() => aviso("¿Alguien más debería leer esto? Ya tienes tu liga para invitar.", "Ver mi liga", () => abrirAjustes("invitar"))); }
-    else if (COMO_APP && PUEDE_AVISAR && !ajustes.invitoAvisos && Notification.permission === "default") { ajustes.invitoAvisos = true; ponAjustes(); suave(() => aviso("¿Te llega la noticia que más te importa, dos veces al día?", "Activar", () => abrirAjustes("avisos"))); }
+    else if (COMO_APP && PUEDE_AVISAR && !ajustes.invitoAvisos && Notification.permission === "default") { ajustes.invitoAvisos = true; ponAjustes(); suave(() => aviso("¿Te aviso de la noticia que más te importa, en la mañana y en la noche?", "Activar", () => abrirAjustes("avisos"))); }
   }
   registrar();
   let sesion = !!(window.LoginCT && LoginCT.pase && LoginCT.pase());

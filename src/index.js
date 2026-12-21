@@ -6,15 +6,15 @@ import { paginaAgentes, paginaCodigo, paginaManifiesto, manifiestoMd } from "./s
 import { pendienteDe, confirmarPlatica, descartarPlatica } from "./platica.js";
 import { conMarca, MARCA } from "./marca.js";
 import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
-import { Buscador, importanteDe, SEGUNDOS_EDICION } from "./buscador.js";
+import { Buscador, importanteDe, SEGUNDOS_EDICION, SEGUNDOS_PRIMERA, SEGUNDOS_SIGUIENTE } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
 import { TEMAS } from "./fuentes.js";
-import { PAISES, lugarDe, ponerLugar, sugeridoDe, conLugar, esDeSuCiudad } from "./lugar.js";
+import { PAISES, lugarDe, ponerLugar, DE_ENTRADA, conLugar, esDeSuCiudad } from "./lugar.js";
 import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA, horaCara } from "./ia.js";
 import { llavesDe, subValida, avisarA } from "./empuje.js";
 import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe, DE_CASA } from "./avisos.js";
-import { mediosDe, agregarMedio, quitarMedio, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
+import { mediosDe, agregarMedio, quitarMedio, elegirMedios, TOP30, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
 import { bienvenida, correosPendientes } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { dineroAlDia } from "./dinero.js";
@@ -298,7 +298,7 @@ async function diaDe(env, quien) {
 }
 
 // RLR · la edición del día (antes, la recarga): una al día por persona. Si ya la tiene, armada o armándose, no se vuelve a salir;
-// si no, se sale a buscar diez minutos, se escogen unas 1,000 candidatas y al terminar se congelan las 100 mejores, en orden.
+// si no, se sale a buscar (un minuto la primera vez, dos las siguientes) y al terminar se congelan las 100 mejores, en orden.
 async function lanzar(env, ctx, quien, forzar = false) {
   if (!quien.id) return { activa: false };
   const dia = await diaDe(env, quien.id), ya = await edicionDe(env, quien.id, dia);
@@ -310,7 +310,8 @@ async function lanzar(env, ctx, quien, forzar = false) {
   const { persona, lugar, suyo, stub, apr: aprendido } = await planDe(env, quien, apr);
   const e = await stub.estado(true);
   // Si ya va una edición (la suya, o la de la casa para quien no tiene buscador propio), esa es la de hoy
-  if (e.activa && (suyo ? e.edicion : e.restante > 150)) { await abrirLote(env, quien.id, e.inicio, e.total, dia); return { ...e, dia, lotes: await lotesVista(env, quien) }; }
+  if (e.activa && (suyo ? e.edicion && !forzar : e.restante > 20)) { await abrirLote(env, quien.id, e.inicio, e.total, dia); return { ...e, dia, lotes: await lotesVista(env, quien) }; }
+  if (forzar && ya?.vivo) await env.DB.prepare("DELETE FROM lotes WHERE quien = ? AND dia = ? AND ids IS NULL").bind(quien.id, dia).run();   // la que iba a medias se vuelve a armar con lo nuevo
   const r = await iniciarRecarga(env, quien, suyo, stub, persona, lugar, true, aprendido, true);
   // Antes de abrir la edición nueva se congela lo anterior (si terminó y nadie lo pidió todavía)
   await lotesDe(env, quien.id, (previos, d) => miembrosDe(env, quien, previos, d)).catch(() => {});
@@ -340,7 +341,9 @@ async function edicionesDelDia(env, ctx) {
 }
 
 async function iniciarRecarga(env, quien, suyo, stub, persona, lugar, forzar, aprendido, edicion = false) {
-  const segundos = edicion ? SEGUNDOS_EDICION : 300;
+  // RLR · la que alguien está esperando sale pronto: la primera de su vida en un minuto, las demás en dos; la del reloj se toma su tiempo
+  const primera = edicion && suyo && !quien.reloj && !(await env.DB.prepare("SELECT 1 AS x FROM recargas WHERE quien = ? LIMIT 1").bind(quien.id).first().catch(() => ({ x: 1 })));
+  const segundos = !edicion ? 300 : quien.reloj ? SEGUNDOS_EDICION : primera ? SEGUNDOS_PRIMERA : SEGUNDOS_SIGUIENTE;
   if (!suyo) return stub.iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos, alargar: true });
   return stub.iniciar({ quien: quien.id, gustos: conCapa(conLugar(persona?.gustos || GUSTOS_DE_CASA, lugar), await capaDe(env, quien.id)), perfil: perfilGuardado(persona) || PERFIL_DE_CASA, segundos, forzar, medios: await mediosDe(env, quien.id), aprendido, avisar: !quien.reloj, lugar, seguidas: (await seguidasDe(env, quien.id).catch(() => [])).map((x) => x.nombre), edicion });
 }
@@ -455,15 +458,17 @@ async function fotoReportero(req, env, ctx, url) {
 }
 
 // RLR · el ícono de cada medio, servido desde aquí y guardado un mes: su marca se ve en cada tarjeta
+// Estos solo dan uno muy chico por el camino de siempre: se toma el grande que publican en su propio sitio
+const ICONO_PROPIO = { "wired.com": "https://www.wired.com/apple-touch-icon.png", "aljazeera.com": "https://www.aljazeera.com/apple-touch-icon.png", "abcnews.com": "https://abcnews.com/apple-touch-icon.png" };
 async function iconoMedio(req, env, ctx, url) {
   const dominio = decodeURIComponent(url.pathname.slice(7)).toLowerCase();
   const nada = () => new Response(null, { status: 404, headers: { "cache-control": "public, max-age=86400" } });
   if (!/^[a-z0-9.-]{3,80}$/.test(dominio) || !dominio.includes(".")) return nada();
-  const llave = new Request(url.origin + "/medio/" + dominio), cache = caches.default;
+  const llave = new Request(url.origin + "/medio/128/" + dominio), cache = caches.default;
   const guardada = await cache.match(llave);
   if (guardada) return guardada;
   let r;
-  try { r = await fetch(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(dominio)}&sz=64`, { cf: { cacheTtl: 2592000, cacheEverything: true } }); } catch { return nada(); }
+  try { r = await fetch(ICONO_PROPIO[dominio] || `https://www.google.com/s2/favicons?domain=${encodeURIComponent(dominio)}&sz=128`, { cf: { cacheTtl: 2592000, cacheEverything: true } }); } catch { return nada(); }
   const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!r.ok || !/^image\/(png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon)$/.test(tipo)) return nada();
   const salida = new Response(r.body, { headers: { "content-type": tipo, "cache-control": "public, max-age=2592000", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
@@ -500,7 +505,7 @@ async function api(req, env, ctx, url) {
       avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: (quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo) + extra.seguidas,
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS + extra.medios, racha,
       recargas, invitacion, lotes: await lotesVista(env, quien).catch(() => []), capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
-      lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : sugeridoDe(req), paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
+      lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : { pais: DE_ENTRADA.pais, ciudad: DE_ENTRADA.ciudad }, paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
       aprendido: { ...cuentas, resumen: apr?.resumen || "", mas: apr?.mas || [], menos: apr?.menos || [] }, iaPendiente, deIa });
   }
 
@@ -508,6 +513,7 @@ async function api(req, env, ctx, url) {
     const q = url.searchParams;
     const tono = ["buena", "mala"].includes(q.get("tono")) ? q.get("tono") : "";
     const temas = (q.get("temas") || "").split(",").filter((t) => TEMAS[t]).slice(0, 16);
+    const cuantas = Math.min(30, Math.max(6, Math.floor(Number(q.get("cuantas"))) || 12));   // quien llega por primera vez ve 30 de entrada
     const t0 = Math.min(Date.now(), Number(q.get("t0")) || Date.now());
     const desde = Math.max(0, Math.min(600, Number(q.get("desde")) || 0));
     // RLR · toda noticia que se enseña queda completa (lo importante, negritas, foto, galería y firma) y guardada para siempre
@@ -517,7 +523,7 @@ async function api(req, env, ctx, url) {
     // RLR · el feed de una recarga en particular (sus noticias congeladas, o la que va corriendo)
     const n = Number(q.get("lote")) || 0;
     const lote = n && !guardadas && quien.id ? filtroDeLote(await lotesDe(env, quien.id, (previos, dia) => miembrosDe(env, quien, previos, dia)), n) : null;
-    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: 12, guardadas, corte: true, ...(lote ? { en: lote.en, fuera: lote.fuera, lote: lote.clave, fijo: lote.fijo } : {}) });
+    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: cuantas, guardadas, corte: true, ...(lote ? { en: lote.en, fuera: lote.fuera, lote: lote.clave, fijo: lote.fijo } : {}) });
     // Si viene de su resumen, esas tres van hasta arriba
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
@@ -558,6 +564,7 @@ async function api(req, env, ctx, url) {
     const [lista, fuera] = await Promise.all([paisesConNoticias(env), paisesFuera(env, quien.id)]);
     return json({ paises: lista, fuera });
   }
+  if (ruta === "medios/top" && metodo === "GET") return json({ medios: TOP30.map((m) => ({ dominio: m.dominio, nombre: m.nombre })) });
   if (ruta === "lotes" && metodo === "GET") return json({ lotes: quien.id ? await lotesVista(env, quien) : [] });
 
   if (ruta === "busqueda" && metodo === "GET") {
@@ -681,7 +688,7 @@ async function api(req, env, ctx, url) {
     if (!(await gastar(env, quien.id + "#p", 10))) return json({ ok: false, tope: true });
     const llaves = await llavesDe(env), persona = await personaDe(env, quien.id), a = await avisosDe(env, quien.id), ahora = Date.now();
     let r = await mandarResumen(env, llaves, { quien: quien.id, gustos: persona?.gustos, perfil: persona?.perfil }, armarFeed, ahora, relojDe(a.zona, ahora).min, false);
-    if (!r.noticias) r = await avisarA(env, llaves, quien.id, { t: "Así te van a llegar", b: "La que más te importa, dos veces al día.", u: "/", e: "resumen" });
+    if (!r.noticias) r = await avisarA(env, llaves, quien.id, { t: "Así te van a llegar", b: "La que más te importa, a la hora que elegiste.", u: "/", e: "resumen" });
     return json({ ok: r.enviados > 0, equipos: r.equipos || 0, ...(env.LOCAL === "1" ? { estados: r.estados, error: r.error } : {}) });
   }
 
@@ -722,7 +729,8 @@ async function api(req, env, ctx, url) {
   // RLR · medios favoritos: se revisan primero y lo que traen sube en su feed
   if (ruta === "medios") {
     let error = "", medio = null;
-    if (cuerpo.quitar) await quitarMedio(env, quien.id, cuerpo.quitar);
+    if (Array.isArray(cuerpo.elegidos)) await elegirMedios(env, quien.id, cuerpo.elegidos);   // las palomitas de la bienvenida: todas de una vez
+    else if (cuerpo.quitar) await quitarMedio(env, quien.id, cuerpo.quitar);
     else if (!(await gastar(env, quien.id + "#m", quien.cuenta ? 40 : 12))) error = "tope-dia";
     else { const r = await agregarMedio(env, quien.id, cuerpo.agregar, TOPE_MEDIOS + (await extrasDe(env, quien.id)).medios).catch(() => ({ error: "no-encontrado" })); error = r.error || ""; medio = r.medio || null; }
     return json({ error, medio, medios: (await mediosDe(env, quien.id)).map((m) => ({ dominio: m.dominio, nombre: m.nombre })) });
@@ -755,7 +763,8 @@ async function api(req, env, ctx, url) {
   // RLR · cómo se usa: llega de un jalón cada ~20 s o al salir
   if (ruta === "uso") return json(await anotar(env, req, quien, cuerpo));
 
-  if (ruta === "recargar") return json(await lanzar(env, ctx, quien));
+  // forzar: acaba de cambiar sus gustos, su ciudad o sus medios y quiere su edición con eso (con tope por día)
+  if (ruta === "recargar") return json(await lanzar(env, ctx, quien, cuerpo.forzar === true && (await gastar(env, quien.id + "#fz", 12))));
 
   // RLR · comprar recargas: juegos de 33 por $99 MXN; el pago va por Cobro SuperLeads y regresa aquí
   if (ruta === "comprar" && metodo === "POST") return json(await comprar(env, quien, cuerpo.juegos));
@@ -788,7 +797,7 @@ async function api(req, env, ctx, url) {
   // RLR · su país y su ciudad: se guardan y se sale a buscar lo de cerca
   if (ruta === "lugar" && metodo === "POST") {
     if (!quien.id) return json({ error: "no" }, 400);
-    const l = await ponerLugar(env, quien.id, cuerpo, sugeridoDe(req));
+    const l = await ponerLugar(env, quien.id, cuerpo, DE_ENTRADA);
     if (!l) return json({ error: "pais" }, 400);
     const busqueda = cuerpo.buscar === false ? null : await lanzar(env, ctx, quien, true);
     return json({ lugar: { pais: l.pais, ciudad: l.ciudad }, busqueda });
@@ -817,7 +826,7 @@ async function api(req, env, ctx, url) {
   if (ruta === "gustos") {
     const texto = String(cuerpo.gustos || "").replace(/\s+/g, " ").trim().slice(0, 900);
     await ponerGustos(env, quien, texto);
-    const busqueda = await lanzar(env, ctx, quien, true);
+    const busqueda = cuerpo.buscar === false ? null : await lanzar(env, ctx, quien, true);
     const persona = await personaDe(env, quien.id);
     return json({ propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfilGuardado(persona)?.resumen || PERFIL_DE_CASA.resumen, busqueda });
   }
@@ -858,7 +867,7 @@ async function api(req, env, ctx, url) {
       db.prepare("INSERT OR IGNORE INTO suscripciones (quien, tipo, clave, nombre, frecuencia, activa, creado, cambiado, visto, enviado) SELECT ?, tipo, clave, nombre, frecuencia, activa, creado, cambiado, visto, enviado FROM suscripciones WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM suscripciones WHERE quien = ?").bind(de),
       db.prepare("DELETE FROM seguidas WHERE quien = ?").bind(de),
-      db.prepare("INSERT OR IGNORE INTO avisos (quien, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado) SELECT ?, resumen, personas, hora1, hora2, zona, dia1, dia2, cambiado FROM avisos WHERE quien = ?").bind(quien.id, de),
+      db.prepare("INSERT OR IGNORE INTO avisos (quien, resumen, personas, hora1, hora2, zona, dia1, dia2, on1, on2, cambiado) SELECT ?, resumen, personas, hora1, hora2, zona, dia1, dia2, on1, on2, cambiado FROM avisos WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM avisos WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO medios_propios (quien, dominio, nombre, feed, creado) SELECT ?, dominio, nombre, feed, creado FROM medios_propios WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM medios_propios WHERE quien = ?").bind(de),

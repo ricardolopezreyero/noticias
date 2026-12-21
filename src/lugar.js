@@ -37,11 +37,9 @@ const limpio = (t, n) => String(t || "").replace(/[<>"]/g, "").replace(/\s+/g, "
 
 export const nombrePais = (c) => (PAISES[c] ? PAISES[c][0] : "");
 
-// Lo que dice el navegador por la red de dónde viene (solo para proponerlo; la persona lo confirma o lo cambia)
-export function sugeridoDe(req) {
-  const cf = req.cf || {}, pais = String(cf.country || "").toUpperCase();
-  return PAISES[pais] ? { pais, ciudad: limpio(cf.city, 60), region: limpio(cf.region, 60) } : null;
-}
+// RLR · lo que se propone de entrada es Torreón, para todos: la red suele decir otra ciudad (la de la compañía de internet).
+// La persona lo confirma o lo cambia
+export const DE_ENTRADA = { pais: "MX", ciudad: "Torreón", region: "Coahuila" };
 
 export async function lugarDe(env, quien) {
   if (!quien) return null;

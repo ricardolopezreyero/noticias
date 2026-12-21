@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=30">
+<link rel="stylesheet" href="/app.css?v=32">
 <link rel="stylesheet" href="/buscar.css?v=3">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
@@ -95,7 +95,7 @@
 
 <p class="saludo" id="saludo" hidden></p>
 <section class="recarga" id="recarga" hidden aria-label="Tu edición de hoy">
-  <div class="rc-cabeza"><b id="rc-titulo">Armando tu edición de hoy</b><time id="rc-reloj">10:00</time></div>
+  <div class="rc-cabeza"><b id="rc-titulo">Armando tu edición de hoy</b><time id="rc-reloj">1:00</time></div>
   <div class="rc-barra" aria-hidden="true"><i id="rc-avance"></i></div>
   <ol class="rc-pasos" id="rc-pasos"></ol>
   <p class="rc-pie" id="rc-pie"></p>
@@ -241,18 +241,17 @@
     <div class="a-panel" data-panel="avisos" hidden>
       <div class="a-hero" id="av-hero">
         <span class="a-icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span>
-        <b>Tus noticias, dos veces al día</b>
-        <p id="av-nota">A las 10:00 y a las 13:00: la noticia que más te importa, con lo esencial. Si sale algo de las personas que sigues, va primero.</p>
+        <b>Tus noticias, en la mañana y en la noche</b>
+        <p id="av-nota">A las 10:00 y a las 20:00: la noticia que más te importa, con lo esencial. Si sale algo de las personas que sigues, va primero.</p>
         <button class="boton principal" type="button" id="av-activar">Activar avisos</button>
       </div>
       <div class="a-filas" id="av-filas" hidden>
         <div class="a-fila">
-          <div class="a-texto"><b>Tus ciclos</b><span>Las 3 más importantes, cada una en su aviso</span></div>
-          <label class="palanca"><input type="checkbox" id="av-resumen"><i></i><span class="oculto">Recibir el resumen</span></label>
+          <div class="a-texto"><b>Tus avisos del día</b><span>La noticia que más te importa. Quita la palomita del que no quieras</span></div>
         </div>
-        <div class="a-horas" id="av-horas">
-          <label>Ciclo de la mañana<input type="time" id="av-h1" step="300" value="10:00"></label>
-          <label>Ciclo de la tarde<input type="time" id="av-h2" step="300" value="13:00"></label>
+        <div class="a-ciclos" data-ciclos>
+          <div class="a-ciclo" data-ciclo="1"><label class="a-marca"><input type="checkbox" id="av-on1"><i></i><b>En la mañana</b></label><input type="time" id="av-h1" step="300" value="10:00" aria-label="Hora del primer aviso"></div>
+          <div class="a-ciclo" data-ciclo="2"><label class="a-marca"><input type="checkbox" id="av-on2"><i></i><b>En la noche</b></label><input type="time" id="av-h2" step="300" value="20:00" aria-label="Hora del segundo aviso"></div>
         </div>
         <div class="a-fila" hidden>
           <div class="a-texto"><b>Personas que sigo, al momento</b><span id="av-personas-nota">En cuanto sale algo. Apagado, llegan en tus ciclos</span></div>
@@ -334,14 +333,15 @@
 
 <dialog class="bienvenida" id="bienvenida" aria-labelledby="b-titulo-1">
   <div class="b-caja" tabindex="-1">
-    <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
+    <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
     <p class="b-ya" id="b-ya" hidden>Lo que ya contestaste sigue aquí. Cambia solo lo que quieras: cerrar no borra ni cambia nada.</p>
 
     <section class="b-paso" data-b="1">
       <img class="b-logo" data-icono src="/icono-192.png?v=3" alt="" width="72" height="72">
       <h2 id="b-titulo-1">Tus noticias, sin ruido</h2>
       <p class="b-sub">Un lugar limpio, hecho a tu medida, que te informa en minutos.</p>
-      <ul class="b-lista">
+      <button class="boton principal b-grande" type="button" data-b-empezar>Siguiente</button>
+      <ul class="b-lista" data-b-empezar>
         <li><b>Sin anuncios ni relleno.</b> Solo lo que te importa.</li>
         <li><b>Lo esencial en medio minuto.</b> Cada noticia, resumida.</li>
         <li><b>Mejora contigo.</b> Mientras más la usas, más te conoce.</li>
@@ -350,9 +350,11 @@
 
     <section class="b-paso" data-b="2" hidden>
       <h2>¿Qué te gusta leer?</h2>
-      <p class="b-sub">Escríbelo o díctalo, con tus palabras. También puedes subir un archivo de tu trabajo.</p>
+      <p class="b-sub">Toca todos los que quieras. Entre más elijas, más rico sale.</p>
+      <div class="g-ideas b-temas" id="b-ideas" aria-label="Temas para elegir"></div>
+      <h3 class="b-h3">¿Algo más?</h3>
       <div class="g-caja" data-gustos>
-        <textarea id="b-texto" rows="5" maxlength="900" placeholder="«Inteligencia artificial, negocios en México, Bitcoin y ping pong. Nada de política.»"></textarea>
+        <textarea id="b-texto" rows="3" maxlength="900" placeholder="Aquí se va armando tu lista. También puedes escribir o dictar lo que quieras."></textarea>
         <div class="g-voz" hidden><canvas width="600" height="72" aria-hidden="true"></canvas><p class="g-vivo" aria-live="polite"></p></div>
         <div class="g-herr">
           <button type="button" class="g-mic" data-mic><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg><span>Dictar</span></button>
@@ -360,12 +362,11 @@
           <span class="g-estado" data-estado></span>
         </div>
       </div>
-      <div class="g-ideas" id="b-ideas" aria-label="Ideas para agregar"></div>
     </section>
 
     <section class="b-paso" data-b="3" hidden>
       <h2>¿Dónde vives?</h2>
-      <p class="b-sub">Así te busco lo importante de tu país y de tu ciudad en lo que te gusta, y lo de cerca te sale más arriba.</p>
+      <p class="b-sub">Para que lo importante de tu ciudad te salga más arriba. Si no es Torreón, cámbialo.</p>
       <div class="l-lugar" data-lugar>
         <label>País<select data-pais aria-label="País donde vives"></select></label>
         <label>Ciudad<input type="text" data-ciudad maxlength="60" autocomplete="address-level2" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Torreón"></label>
@@ -375,31 +376,16 @@
 
     <section class="b-paso" data-b="4" hidden>
       <h2>Tus medios favoritos</h2>
-      <p class="b-sub">Los reviso primero y cruzo lo que publican con lo que te gusta. Opcional.</p>
-      <form class="p-forma" data-forma-medios>
-        <input type="text" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" placeholder="Nombre o sitio: Reforma, expansion.mx" aria-label="Medio favorito">
-        <button class="boton principal" type="submit">Agregar</button>
-      </form>
-      <div class="g-ideas m-sugeridos" data-sugeridos hidden></div>
-      <ul class="p-lista m-lista" data-lista-medios></ul>
+      <p class="b-sub">Toca los que te gustan y los reviso primero. Si no eliges ninguno, reviso todos.</p>
+      <div class="b-medios" id="b-medios" aria-label="Medios para elegir"></div>
     </section>
 
     <section class="b-paso" data-b="5" hidden>
-      <h2>Personas que quieres seguir</h2>
-      <p class="b-sub">Cuando salgan en una noticia, te enteras. Opcional.</p>
-      <form class="p-forma" data-forma-personas>
-        <input type="text" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Nombre y apellidos" aria-label="Nombre y apellidos">
-        <button class="boton principal" type="submit">Seguir</button>
-      </form>
-      <ul class="p-lista" data-lista-personas></ul>
-    </section>
-
-    <section class="b-paso" data-b="6" hidden>
-      <h2>Tus dos ciclos</h2>
-      <p class="b-sub">Tus noticias más importantes llegan en orden, dos veces al día, cada una con lo esencial.</p>
-      <div class="a-horas">
-        <label>Ciclo de la mañana<input type="time" id="b-h1" step="300" value="10:00"></label>
-        <label>Ciclo de la tarde<input type="time" id="b-h2" step="300" value="13:00"></label>
+      <h2>¿Cuándo te aviso?</h2>
+      <p class="b-sub">Lo más importante para ti, en la mañana y en la noche. Quita la palomita del que no quieras.</p>
+      <div class="a-ciclos" data-ciclos>
+        <div class="a-ciclo" data-ciclo="1"><label class="a-marca"><input type="checkbox" id="b-on1" checked><i></i><b>En la mañana</b></label><input type="time" id="b-h1" step="300" value="10:00" aria-label="Hora del primer aviso"></div>
+        <div class="a-ciclo" data-ciclo="2"><label class="a-marca"><input type="checkbox" id="b-on2" checked><i></i><b>En la noche</b></label><input type="time" id="b-h2" step="300" value="20:00" aria-label="Hora del segundo aviso"></div>
       </div>
       <button class="boton b-activar" type="button" id="b-avisos">Activar avisos en este equipo</button>
       <p class="b-nota" id="b-nota" hidden></p>
@@ -461,7 +447,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=34" defer></script>
+<script src="/app.js?v=35" defer></script>
 <script src="/buscar.js?v=1" defer></script>
 <script src="/avisame.js?v=1" defer></script>
 <!-- RLR · Ricardo López Reyero -->

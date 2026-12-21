@@ -54,11 +54,11 @@ export function correoDe(n, nombre = "") {
       cuerpo: `<p style="margin:0 0 18px">Tres minutos y queda a tu medida:</p>`
         + tabla(paso(1, "Desliza.", "Arriba va lo que más te importa. Toca una noticia para leerla completa, o «Lo importante» para el resumen.")
           + paso(2, "Dile qué te gusta.", "En Ajustes, escríbelo o díctalo con el micrófono; agrega tus medios favoritos o sube un archivo. Con «Guardar» y «Menos así» afinas el resto.")
-          + paso(3, "Sigue a personas.", "Agrega nombres y elige: aviso en el momento en que salen en una noticia, o juntas en tus ciclos.")
-          + paso(4, "Tus dos ciclos.", "Uno en la mañana y otro en la tarde, a la hora que elijas: tus noticias más importantes, en orden y cada una con lo esencial."))
+          + paso(3, "Sigue a personas.", "Agrega nombres y elige: aviso en el momento en que salen en una noticia, o juntas en tus avisos del día.")
+          + paso(4, "Tus dos avisos.", "Uno en la mañana y otro en la noche, a la hora que elijas: la noticia que más te importa, con lo esencial. Puedes dejar solo uno."))
         + `<p style="margin:4px 0 0">Un tema puede volver cuando hay algo nuevo, contado desde otro ángulo. Lo repetido se queda fuera.</p>`,
     }),
-    texto: `${saludo}\n\nTres minutos y queda a tu medida:\n\n1. Desliza: arriba va lo que más te importa.\n2. Dile qué te gusta: escríbelo o díctalo, agrega tus medios favoritos o sube un archivo.\n3. Sigue a personas: aviso en el momento o en tus ciclos.\n4. Tus dos ciclos: mañana y tarde, a la hora que elijas.\n\nAcomodar mis noticias: ${SITIO}/?ajustes=gustos\n`,
+    texto: `${saludo}\n\nTres minutos y queda a tu medida:\n\n1. Desliza: arriba va lo que más te importa.\n2. Dile qué te gusta: escríbelo o díctalo, agrega tus medios favoritos o sube un archivo.\n3. Sigue a personas: aviso en el momento o en tus avisos del día.\n4. Tus dos avisos: mañana y noche, a la hora que elijas, o solo uno.\n\nAcomodar mis noticias: ${SITIO}/?ajustes=gustos\n`,
   };
 }
 

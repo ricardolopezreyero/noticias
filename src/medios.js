@@ -61,7 +61,7 @@ export async function agregarMedio(env, quien, texto, tope = TOPE_MEDIOS) {
   const t = String(texto || "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (t.length < 2) return { error: "nombre" };
   const db = env.DB, ya = await mediosDe(env, quien);
-  if (ya.length >= tope) return { error: "tope" };
+  if (ya.filter((x) => !DE_TOP.has(x.dominio)).length >= tope) return { error: "tope" };
 
   const pareceSitio = /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(t);
   const p = plano(t);
@@ -81,6 +81,50 @@ export async function agregarMedio(env, quien, texto, tope = TOPE_MEDIOS) {
 }
 
 export const quitarMedio = (env, quien, dominio) => env.DB.prepare("DELETE FROM medios_propios WHERE quien = ? AND dominio = ?").bind(quien, String(dominio || "").slice(0, 120)).run();
+
+// RLR · los 30 de la bienvenida: con su logotipo, para ponerles palomita. Todos son medios que la casa ya revisa;
+// el dominio es el que firma sus noticias. (sin feed, se busca dentro de su sitio)
+export const TOP30 = [
+  ["eluniversal.com.mx", "El Universal", "https://www.eluniversal.com.mx/arc/outboundfeeds/rss/?outputType=xml"],
+  ["elsiglodetorreon.com.mx", "El Siglo de Torreón", "https://www.elsiglodetorreon.com.mx/index.xml"],
+  ["elpais.com", "El País", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/mexico/portada"],
+  ["elfinanciero.com.mx", "El Financiero", "https://www.elfinanciero.com.mx/arc/outboundfeeds/rss/?outputType=xml"],
+  ["eleconomista.com.mx", "El Economista", "https://www.eleconomista.com.mx/rss/ultimas-noticias"],
+  ["bbc.com", "BBC Mundo", "https://feeds.bbci.co.uk/mundo/rss.xml"],
+  ["nytimes.com", "The New York Times", "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"],
+  ["expansion.mx", "Expansión", "https://expansion.mx/rss"],
+  ["infobae.com", "Infobae", "https://www.infobae.com/arc/outboundfeeds/rss/category/mexico/?outputType=xml"],
+  ["jornada.com.mx", "La Jornada", "https://www.jornada.com.mx/rss/edicion.xml"],
+  ["xataka.com", "Xataka", "https://www.xataka.com/feedburner.xml"],
+  ["nationalgeographic.com.es", "National Geographic", "https://www.nationalgeographic.com.es/feeds/rss.xml"],
+  ["heraldodemexico.com.mx", "El Heraldo de México", "https://heraldodemexico.com.mx/rss/feed.html?r=4"],
+  ["vanguardia.com.mx", "Vanguardia", ""],
+  ["informador.mx", "El Informador", "https://www.informador.mx/rss/ultimas-noticias.xml"],
+  ["razon.com.mx", "La Razón", "https://www.razon.com.mx/arc/outboundfeeds/rss/?outputType=xml"],
+  ["dw.com", "DW Español", "https://rss.dw.com/rdf/rss-sp-all"],
+  ["france24.com", "France 24", "https://www.france24.com/es/rss"],
+  ["wired.com", "WIRED", "https://es.wired.com/feed/rss"],
+  ["criptonoticias.com", "CriptoNoticias", "https://www.criptonoticias.com/feed/"],
+  ["techcrunch.com", "TechCrunch", "https://techcrunch.com/feed/"],
+  ["theverge.com", "The Verge", "https://www.theverge.com/rss/index.xml"],
+  ["nature.com", "Nature", "https://www.nature.com/nature.rss"],
+  ["espinof.com", "Espinof", "https://www.espinof.com/feedburner.xml"],
+  ["motorpasion.com", "Motorpasión", "https://www.motorpasion.com/feedburner.xml"],
+  ["aljazeera.com", "Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"],
+  ["cbsnews.com", "CBS News", "https://www.cbsnews.com/latest/rss/world"],
+  ["abcnews.com", "ABC News", "https://abcnews.go.com/abcnews/internationalheadlines"],
+  ["npr.org", "NPR", "https://feeds.npr.org/1001/rss.xml"],
+  ["lemonde.fr", "Le Monde", "https://www.lemonde.fr/en/international/rss_full.xml"],
+].map(([dominio, nombre, feed]) => ({ dominio, nombre, feed }));
+const DE_TOP = new Set(TOP30.map((m) => m.dominio));
+
+// Las palomitas, todas de una vez: se ponen las marcadas y se quitan las desmarcadas. Lo que agregó a mano no se toca
+export async function elegirMedios(env, quien, dominios) {
+  const van = new Set((Array.isArray(dominios) ? dominios : []).map(String).filter((d) => DE_TOP.has(d))), db = env.DB, ahora = Date.now();
+  await db.batch(TOP30.map((m, i) => (van.has(m.dominio)
+    ? db.prepare("INSERT OR IGNORE INTO medios_propios (quien, dominio, nombre, feed, creado) VALUES (?, ?, ?, ?, ?)").bind(quien, m.dominio, m.nombre, m.feed, ahora + i)
+    : db.prepare("DELETE FROM medios_propios WHERE quien = ? AND dominio = ?").bind(quien, m.dominio))));
+}
 
 // ¿Esta noticia viene de uno de sus medios?
 export const esDeSusMedios = (dominios, d) => !!d && dominios.some((x) => d === x || d.endsWith("." + x));

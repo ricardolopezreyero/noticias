@@ -76,7 +76,7 @@ export async function nuevasDeEquipo(env, equipo) {
 export async function recordarRachas(env, t = Date.now()) {
   if (!RECORDAR) return 0;   // los únicos avisos son los dos del resumen
   const db = env.DB, ayer = new Date(t - DIA).toISOString().slice(0, 10), haceDos = new Date(t - 2 * DIA).toISOString().slice(0, 10);
-  const r = await db.prepare(`SELECT r.quien, r.dias, r.dia, r.aviso, v.zona, v.hora1, v.hora2, v.resumen
+  const r = await db.prepare(`SELECT r.quien, r.dias, r.dia, r.aviso, v.zona, v.hora1, v.hora2, v.on1, v.on2, v.resumen
       FROM rachas r JOIN avisos v ON v.quien = r.quien
       WHERE r.dias >= 2 AND r.dia >= ? AND EXISTS (SELECT 1 FROM dispositivos d WHERE d.quien = r.quien) LIMIT 400`).bind(haceDos).all().catch(() => ({ results: [] }));
   if (!r.results.length) return 0;
@@ -87,7 +87,7 @@ export async function recordarRachas(env, t = Date.now()) {
     if (x.dia === hoy || x.aviso === hoy) continue;                    // ya leyó hoy o ya se le recordó
     if (x.dia < sumaDias(hoy, -1)) continue;                            // la racha ya se rompió: no se persigue a nadie
     if (min < 8 * 60 || min >= 21 * 60 + 30) continue;                  // de noche, nunca
-    if (x.resumen && [x.hora1, x.hora2].some((h) => h != null && Math.abs(h - min) < 90)) continue;
+    if (x.resumen && [x.on1 === 0 ? null : x.hora1, x.on2 === 0 ? null : x.hora2].some((h) => h != null && Math.abs(h - min) < 90)) continue;
     // Su hora: la que más se repite en sus visitas de las últimas tres semanas (en UTC); si aún no hay, las 7 de la tarde de su zona
     const h = await db.prepare("SELECT CAST(strftime('%H', inicio / 1000, 'unixepoch') AS INTEGER) AS h, COUNT(*) AS n FROM uso_visitas WHERE quien = ? AND inicio > ? GROUP BY 1 ORDER BY 2 DESC LIMIT 1").bind(x.quien, t - 21 * DIA).first().catch(() => null);
     const suHora = h && h.n >= 3 ? h.h === horaUtc : Math.floor(min / 60) === 19;
