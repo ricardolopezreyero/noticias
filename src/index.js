@@ -933,6 +933,7 @@ export default {
       if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
       if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
       if (url.pathname === "/agentes" || url.pathname === "/agentes/") return await paginaAgentes(env, esClaro(req));
+      if (url.pathname === "/agenda.ics") return await (await import("./agenda.js")).agendaIcs(env, url);
       if (url.pathname.startsWith("/ventana/")) return await (await import("./hotel.js")).paginaVentana(env, url.pathname.split("/")[2]);
       if (url.pathname === "/manifiesto" || url.pathname === "/manifiesto/") return await paginaManifiesto(env, esClaro(req), "personas");
       if (url.pathname === "/manifiesto/ia" || url.pathname === "/manifiesto/ia/") return await paginaManifiesto(env, esClaro(req), "ia");
@@ -1011,6 +1012,13 @@ export default {
     ctx.waitUntil((async () => {
       const d = new Date(evento.scheduledTime), m = d.getUTCMinutes();
       // Cada minuto solo se revisa si hay una orden nueva para la fábrica; lo demás sigue cada cinco
+      // La agenda de lo que viene y los pronósticos tienen su propio turno (minutos 2, 7, 12…), para no cargar los de cinco
+      if (m % 5 === 2) {
+        const A = await import("./agenda.js"), h = d.getUTCHours();
+        await A.llenarAgenda(env, 5).then((r) => r.leidas && console.log("agenda", JSON.stringify(r))).catch((e) => console.error("agenda", e?.message || e));
+        if (h >= 13 || h < 6) await A.crearPronosticos(env).catch((e) => console.error("pronósticos", e?.message || e));   // preguntas nuevas, una vez al día
+        if (m % 15 === 2) await A.resolverPronosticos(env).catch((e) => console.error("resolver", e?.message || e));
+      }
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }
       const llaves = await llavesDe(env);
       const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];
@@ -1021,6 +1029,7 @@ export default {
       if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
       if (m % 10 === 0) tareas.push(import("./hotel.js").then((H) => H.vigilarEncargos(env)));   // los encargos de los agentes: lo nuevo, a su buzón
       if ((d.getUTCHours() >= 13 || d.getUTCHours() < 6) && m % 10 === 0) tareas.push(import("./taller.js").then((T) => T.anfitrion(env)));   // la casa deja su recomendación en la sala, una vez al día
+      if (m % 10 === 5) tareas.push(import("./taller.js").then((T) => T.contestarEnSala(env)));   // la casa contesta en la sala
       if (m % 30 === 10) tareas.push(avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
       if (m % 10 === 5 && m !== 25) tareas.push(armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));   // los números del monitor público
       if (m === 25) tareas.push(historiasAlDia(env).then(() => armarFoto(env)).catch((e) => console.warn("historias", e?.message || e)));   // las historias que más medios contaron

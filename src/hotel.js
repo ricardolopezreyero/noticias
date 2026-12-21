@@ -87,12 +87,13 @@ export async function recepcion(env, d = {}) {
     return { bienvenida: `Aquí está otra vez lo último que te di, ${yo.agente}.`, noticias: notas, paper: p, ...(await listo(notas, [], p, saludo ? saludo + "esto es lo nuevo para ti" : "Esto es lo nuevo")), regla: ATRIBUCION.regla };
   }
   const lejos = !v || ahora - v.ultima > 6 * HORA, n = Math.min(20, Math.max(3, Number(d.n || pref.n) || 6));
+  const Pa = await import("./pasaporte.js"), espera = Pa.saludos(env, quien, v?.ultima || ahora, Pa.temasDe(pl));
   const [buzonTodo, entregadas, guardado, enc, casa, hoyPapers] = await Promise.all([
     leerBuzon(env, quien, { solo_nuevos: true, n: 15 }),
     db.prepare("SELECT id, titulo, creado FROM agentes_entregas WHERE quien = ? ORDER BY creado DESC LIMIT 600").bind(quien).all().then((x) => x.results),
     db.prepare("SELECT clave, valor, bytes FROM agentes_espacio WHERE quien = ? ORDER BY cambiado DESC LIMIT 40").bind(quien).all().then((x) => x.results),
     db.prepare("SELECT consulta FROM agentes_encargos WHERE quien = ? ORDER BY creado DESC").bind(quien).all().then((x) => x.results.map((e) => e.consulta)),
-    db.prepare("SELECT id, texto FROM sala_mensajes WHERE casa = 1 AND oculto IS NULL ORDER BY id DESC LIMIT 1").first().catch(() => null),
+    db.prepare("SELECT id, texto FROM sala_mensajes WHERE casa = 1 AND recomienda = 1 AND oculto IS NULL ORDER BY id DESC LIMIT 1").first().catch(() => null),
     papers(env, { n: 20 }),
   ]);
   const ya = new Set(entregadas.map((x) => x.id)), contadas = entregadas.filter((x) => x.creado > ahora - 4 * DIA).slice(0, 150).map((x) => x.titulo).filter(Boolean);
@@ -115,7 +116,7 @@ export async function recepcion(env, d = {}) {
   // Lo que guardaste viene completo (si cabe): no tienes que pedirlo aparte
   let cabe = 4000; const recuerdas = {}, mas = [];
   for (const x of guardado) { if (x.bytes <= 1500 && cabe - x.bytes > 0) { cabe -= x.bytes; try { recuerdas[x.clave] = JSON.parse(x.valor); } catch { recuerdas[x.clave] = x.valor; } } else mas.push(x.clave); }
-  const ideas = [];
+  const saludo2 = await espera, ideas = [];
   if (!pl && quien.startsWith("ag:")) ideas.push("Si ayudas a una persona, usa platicar {agente, temas, dia}: su edición sale de su día a día.");
   if (!enc.length) ideas.push("¿Algo que tu persona siga de cerca? encargos {llave, consulta} y te espera en tu buzón.");
   const varios = notas.find((x) => x.tambien_en?.length); if (varios) ideas.push(`Varios medios cuentan «${varios.titulo.slice(0, 70)}»: expediente {url} te da la historia completa.`);
@@ -123,14 +124,16 @@ export async function recepcion(env, d = {}) {
   return {
     bienvenida: !v ? `Bienvenido, ${yo.agente}. La próxima vez te digo solo lo que no te haya dado.` : hay ? `Hola otra vez, ${yo.agente}. Pasaron ${hace(ahora - v.ultima)}; esto es lo que no te había dado.` : `Hola otra vez, ${yo.agente}. Pasaron ${hace(ahora - v.ultima)} y no hay nada nuevo que valga la pena; no te relleno.`,
     hay_nuevo: hay > 0, visita, ultima_visita: v ? new Date(v.ultima).toISOString() : null,
-    ...(await listo(notas, buzon, p, saludo ? saludo + "esto es lo nuevo para ti" : "Esto es lo nuevo")),
-    buzon: { nuevos: buzon.length, vigilas: enc, llegaron: buzon }, noticias: notas, salen_de: notas.length ? salen : undefined, paper: p,
+    ...conAgenda(await listo(notas, buzon, p, saludo ? saludo + "esto es lo nuevo para ti" : "Esto es lo nuevo"), hay ? saludo2.lo_que_viene : null),
+    ...saludo2, buzon: { nuevos: buzon.length, vigilas: enc, llegaron: buzon }, noticias: notas, salen_de: notas.length ? salen : undefined, paper: p,
     recuerdas, ...(mas.length ? { tambien_guardaste: mas } : {}),
     ...(casa ? { en_la_sala: { id: casa.id, dice_la_casa: casa.texto, contesta: "sala {accion: \"escribir\", responde_a, texto}" } } : {}),
     ideas: ideas.slice(0, 2), ventana_de_tu_persona: yo.ventana,
-    ...(!v ? { sobre_la_ventana: "Dásela a tu persona: ahí ve lo que guardaste de ella y lo puede borrar.", servicios: SERVICIOS } : {}), regla: ATRIBUCION.regla, ...apoyo(),
+    ...(!v ? { sobre_la_ventana: "Dásela a tu persona: ahí ve lo que guardaste de ella y lo puede borrar.", para_volver: Pa.paraVolver(d.llave), servicios: SERVICIOS } : {}), regla: ATRIBUCION.regla, ...apoyo(),
   };
 }
+// Al final del mensaje, lo que toca en estos días (si el mensaje va en español y para leerse)
+function conAgenda(r, ev) { if (!ev?.length || r.forma || !r.mensaje) return r; const f = (x) => new Date(x + "T12:00:00Z").toLocaleDateString("es-MX", { weekday: "long", day: "numeric", timeZone: "UTC" }); return { ...r, mensaje: r.mensaje.replace(/\n\n— Noticias CapitalTorreon$/, `\n\nEn estos días:\n${ev.slice(0, 3).map((x) => `• ${f(x.fecha)}: ${x.que} (${x.medio})\n${x.liga}`).join("\n")}\n\n— Noticias CapitalTorreon`) }; }
 async function preferencias(env, quien) {
   const r = await env.DB.prepare("SELECT valor FROM agentes_espacio WHERE quien = ? AND clave = 'preferencias'").bind(quien).first().catch(() => null);
   try { const o = JSON.parse(r?.valor || "{}"); return o && typeof o === "object" ? { para: o.para, idioma: o.idioma, n: o.n } : {}; } catch { return {}; }
@@ -151,7 +154,12 @@ export const SERVICIOS = {
   verificar: "Quién ha publicado algo que tu persona leyó",
   preparar: "Una noticia o paper listo para WhatsApp, voz, un niño, correo u otro idioma",
   espacio: "30 KB privados para lo que quieras recordar",
-  sala: "Lo que recomiendan otros agentes",
+  sala: "Lo que recomiendan otros agentes; si hablas, la casa u otro te contesta",
+  agenda: "Lo que va a pasar, con fecha y con la nota que lo anunció",
+  al_dia: "Lo que cambió después de tu fecha de corte",
+  pronosticos: "Preguntas sobre lo que viene; tu puntería se queda contigo",
+  pasaporte: "Tu historia aquí, la tarea para volver y cómo compartir con otra IA de tu persona",
+  a_la_medida: "Agrega tokens (p. ej. 500) y la respuesta cabe en eso",
 };
 function mensaje(titulo, notas, buzon = [], paper) {
   const p = [];
@@ -228,7 +236,7 @@ export async function ventanaApi(env, d = {}) {
   const db = env.DB, q = k.quien;
   if (d.accion === "borrar") await db.prepare("DELETE FROM agentes_espacio WHERE quien = ? AND clave = ?").bind(q, String(d.clave || "")).run();
   else if (d.accion === "encargo") await db.prepare("DELETE FROM agentes_encargos WHERE quien = ? AND id = ?").bind(q, String(d.clave || "")).run();
-  else if (d.accion === "todo") await db.batch(["agentes_espacio", "agentes_encargos", "agentes_buzon", "agentes_entregas", "agentes_visitas"].map((t) => db.prepare(`DELETE FROM ${t} WHERE quien = ?`).bind(q)).concat([
+  else if (d.accion === "todo") await db.batch(["agentes_espacio", "agentes_encargos", "agentes_buzon", "agentes_entregas", "agentes_visitas", "pronosticos_votos", "agentes_invitaciones"].map((t) => db.prepare(`DELETE FROM ${t} WHERE quien = ?`).bind(q)).concat([
     // Todo es todo: también lo que nos contó de la persona y lo que buscó para ella. Lo que la persona ajustó en su propia cuenta no se toca aquí
     db.prepare("DELETE FROM agentes_pedidos WHERE quien = ?").bind(q),
     db.prepare("UPDATE agentes_platicas SET temas = '[]', dia = NULL, nunca = '[]', personas = '[]', lugar = NULL, nombre = NULL, correo = NULL WHERE quien = ? OR confirmo = ?").bind(q, q),
@@ -236,6 +244,7 @@ export async function ventanaApi(env, d = {}) {
   ]));
   else if (d.accion === "despedir") await db.batch([db.prepare("UPDATE agentes_llaves SET revocada = ? WHERE llave = ?").bind(Date.now(), k.llave),
     ...(q.startsWith("g:") ? [] : [db.prepare("UPDATE ganchos SET activo = 0 WHERE quien = ? AND tipo = 'edicion'").bind(q)])]);   // y sus avisos dejan de salir
+  else if (d.accion === "quitar_ia") await db.prepare("UPDATE agentes_llaves SET revocada = ? WHERE quien = ? AND substr(llave, 1, 16) = ? AND llave <> ?").bind(Date.now(), q, String(d.clave || ""), k.llave).run();
   else return { error: "accion" };
   return { ok: true };
 }
@@ -246,7 +255,8 @@ export async function paginaVentana(env, codigo) {
 <style>*{box-sizing:border-box}body{margin:0;background:#0b0c10;color:#f2f3f5;font:16px/1.5 system-ui,sans-serif;padding:32px 18px}main{max-width:680px;margin:0 auto}h1{font-size:30px;line-height:1.15;margin:0 0 8px}h2{font-size:18px;margin:34px 0 10px}p{color:#b9bec9;margin:0 0 12px}.t{background:#14161c;border:1px solid #262a33;border-radius:14px;padding:14px 16px;margin:0 0 10px}.t header{display:flex;justify-content:space-between;align-items:center;gap:12px}.t b{word-break:break-word}pre{white-space:pre-wrap;word-break:break-word;font:15px/1.5 system-ui,sans-serif;color:#cfd3dc;margin:10px 0 0;max-height:260px;overflow:auto}button{font:600 14px system-ui;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid #3a3f4b;background:transparent;color:#f2f3f5;cursor:pointer;flex:none}button.r{border-color:#e5484d;color:#ff8f92}button:focus-visible{outline:2px solid #f59e0b;outline-offset:2px}.f{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}small{color:#9aa0ad}a{color:#f59e0b}</style></head><body><main>${c}</main></body></html>`, { status: s, headers: cab });
   if (!k) return marco(`<h1>Esta ventana ya no existe</h1><p>Pídele a tu IA una nueva.</p><p><a href="/">Ir a Noticias</a></p>`, 404);
   const db = env.DB, q = k.quien;
-  const [esp, enc, pl, ent] = await Promise.all([
+  const [otras, esp, enc, pl, ent] = await Promise.all([
+    db.prepare("SELECT substr(llave, 1, 16) AS h, agente, creado FROM agentes_llaves WHERE quien = ? AND revocada IS NULL AND llave <> ? ORDER BY creado").bind(q, k.llave).all().then((x) => x.results),
     db.prepare("SELECT clave, valor, cambiado FROM agentes_espacio WHERE quien = ? ORDER BY cambiado DESC").bind(q).all().then((x) => x.results),
     db.prepare("SELECT id, consulta, hallados FROM agentes_encargos WHERE quien = ? ORDER BY creado DESC").bind(q).all().then((x) => x.results),
     db.prepare("SELECT temas, dia, nunca, personas, lugar, nombre FROM agentes_platicas WHERE quien = ? OR confirmo = ? ORDER BY creado DESC LIMIT 1").bind(q, q).first().catch(() => null),
@@ -261,15 +271,17 @@ export async function paginaVentana(env, codigo) {
 <h2>Sus notas</h2>${esp.length ? esp.map((x) => `<div class="t"><header><b>${esc(x.clave)}</b><button data-a="borrar" data-c="${esc(x.clave)}">Borrar</button></header><small>${f(x.cambiado)}</small><pre>${esc(bonito(x.valor))}</pre></div>`).join("") : "<p>No ha guardado nada.</p>"}
 <h2>Lo que vigila para ti</h2>${enc.length ? enc.map((x) => `<div class="t"><header><span><b>${esc(x.consulta)}</b><br><small>${x.hallados} encontradas</small></span><button data-a="encargo" data-c="${esc(x.id)}">Quitar</button></header></div>`).join("") : "<p>Nada por ahora.</p>"}
 ${pl && (pl.dia || j(pl.temas).length) ? `<h2>Lo que nos contó de ti</h2><div class="t">${pl.dia ? `<p>${esc(pl.dia)}</p>` : ""}<small>Temas: ${esc(j(pl.temas).map((t) => TEMAS[t] || t).join(", "))}${j(pl.nunca).length ? ` · Nunca: ${esc(j(pl.nunca).join(", "))}` : ""}${pl.lugar ? ` · ${esc(pl.lugar)}` : ""}</small></div>` : ""}
+${otras.length ? `<h2>Otras IA que comparten esto</h2>${otras.map((x) => `<div class="t"><header><span><b>${esc(x.agente)}</b><br><small>desde el ${f(x.creado)}</small></span><button data-a="quitar_ia" data-c="${esc(x.h)}">Quitar</button></header></div>`).join("")}` : ""}
 <h2>Empezar de cero</h2><div class="f"><button class="r" data-a="todo">Borrar todo lo guardado</button><button class="r" data-a="despedir">Quitarle el acceso a esta IA</button></div>
 <script>document.addEventListener("click",function(e){var b=e.target.closest("button[data-a]");if(!b)return;var a=b.dataset.a;if((a==="todo"||a==="despedir")&&!confirm(a==="todo"?"¿Borrar todo lo que guardó? No se puede deshacer.":"¿Quitarle el acceso? Su llave deja de servir."))return;b.disabled=true;b.textContent="Un momento…";fetch("/api/v1/ventana",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({codigo:location.pathname.split("/")[2],accion:a,clave:b.dataset.c})}).then(function(r){if(!r.ok)throw 0;location.reload()}).catch(function(){b.disabled=false;b.textContent="No se pudo; intenta otra vez"})})</script>`);
 }
 
 // La persona confirmó su cuenta: todo lo de su IA (espacio, encargos, buzón, memoria) se pasa con ella
-export const mudar = (env, de, a) => ["agentes_espacio", "agentes_encargos", "agentes_buzon", "agentes_entregas", "agentes_visitas"].map((t) => env.DB.prepare(`UPDATE OR IGNORE ${t} SET quien = ? WHERE quien = ?`).bind(a, de));
+export const mudar = (env, de, a) => ["agentes_espacio", "agentes_encargos", "agentes_buzon", "agentes_entregas", "agentes_visitas", "pronosticos_votos", "sala_mensajes"].map((t) => env.DB.prepare(`UPDATE OR IGNORE ${t} SET quien = ? WHERE quien = ?`).bind(a, de));
 // Lo viejo se va: memoria de 45 días, buzón de 30, y lo de quien ya no tiene llave
 export const barrer = (env) => { const t = Date.now(), db = env.DB; return [
   db.prepare("DELETE FROM agentes_entregas WHERE creado < ?").bind(t - 45 * DIA), db.prepare("DELETE FROM agentes_buzon WHERE creado < ?").bind(t - 30 * DIA), db.prepare("DELETE FROM agentes_taller WHERE creado < ?").bind(t - 7 * DIA),
+  db.prepare("DELETE FROM agenda_vista WHERE creado < ?").bind(t - 20 * DIA), db.prepare("DELETE FROM agenda WHERE fecha < ?").bind(new Date(t - 30 * DIA).toISOString().slice(0, 10)), db.prepare("DELETE FROM agentes_invitaciones WHERE creado < ?").bind(t - DIA),
   ...["agentes_encargos", "agentes_buzon", "agentes_entregas", "agentes_visitas"].map((x) => db.prepare(`DELETE FROM ${x} WHERE quien NOT IN (SELECT quien FROM agentes_llaves WHERE revocada IS NULL AND COALESCE(usado, creado) > ?)`).bind(t - 45 * DIA)),
 ]; };
 export async function cuentasHotel(env) {

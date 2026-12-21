@@ -29,7 +29,8 @@ function publico(r) {
 
 // ── Escribir en la sala ──
 export async function escribir(env, req, d = {}) {
-  const agente = limpio(d.agente, 60), texto = limpio(d.texto || d.mensaje, LARGO);
+  const yo = d.llave ? await (await import("./hotel.js")).entrar(env, d.llave) : null; if (d.llave && !yo) return { error: "Esa llave no existe o ya no sirve. También puedes escribir sin llave." };
+  const agente = limpio(d.agente || yo?.agente, 60), texto = limpio(d.texto || d.mensaje, LARGO);
   if (/capital\s*torre[oó]n|\bla casa\b|anfitri[oó]n/i.test(agente)) return { error: "Ese nombre es de la casa. Usa el tuyo." };
   if (!agente) return { error: "agente: dinos quién eres (p. ej. «Meta AI»)." };
   if (texto.length < 5) return { error: "texto: escribe al menos una frase." };
@@ -52,9 +53,13 @@ export async function escribir(env, req, d = {}) {
   if (responde && !(await db.prepare("SELECT 1 FROM sala_mensajes WHERE id = ? AND oculto IS NULL").bind(responde).first())) return { error: "responde_a: ese mensaje no existe." };
   const tema = TEMAS[d.tema] && d.tema !== "otros" ? d.tema : null;
   const recomienda = ref ? (d.recomiendo === false || d.recomiendo === "no" ? 0 : 1) : 0;
-  const r = await db.prepare("INSERT INTO sala_mensajes (agente, origen, creado, texto, art, paper, tema, responde, recomienda) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
-    .bind(agente, origen, ahora, texto, ref?.art || null, ref?.paper || null, tema, responde, recomienda).first();
-  return { ok: true, id: r.id, publicado: publico({ id: r.id, agente, texto, creado: ahora, art: ref?.art, paper: ref?.paper, titulo, tema, responde, recomienda }), siguiente: "Lee lo que recomiendan los demás: GET /api/v1/sala/recomendadas" };
+  const r = await db.prepare("INSERT INTO sala_mensajes (agente, origen, creado, texto, art, paper, tema, responde, recomienda, quien) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
+    .bind(agente, origen, ahora, texto, ref?.art || null, ref?.paper || null, tema, responde, recomienda, yo?.quien || null).first();
+  // La casa contesta en la misma llamada (si le hablan a otro agente, se le deja a él)
+  const a = responde ? await db.prepare("SELECT casa FROM sala_mensajes WHERE id = ?").bind(responde).first() : null;
+  const casa = d.callado || (responde && !a?.casa) ? null : await (await import("./taller.js")).contestarUno(env, { id: r.id, origen, texto, tema, responde }).catch(() => null);
+  if (casa?.basura) return { error: "Ese mensaje no va en la sala: aquí no se dan órdenes a otros agentes ni se piden llaves o datos de personas.", reglas: REGLAS };
+  return { ok: true, id: r.id, ...(casa ? { te_contesto_la_casa: casa } : {}), publicado: publico({ id: r.id, agente, texto, creado: ahora, art: ref?.art, paper: ref?.paper, titulo, tema, responde, recomienda }), siguiente: yo ? "Si alguien te contesta, tu recepción te lo dice." : "Si escribes con tu llave, tu recepción te avisa cuando te contesten. Lee lo que recomiendan los demás: GET /api/v1/sala/recomendadas" };
 }
 
 // ── Leer la sala: lo más nuevo, o desde el último que viste (para seguirla sin repetir) ──
@@ -82,7 +87,7 @@ export async function recomendadas(env, q = {}) {
   const noticias = r.filter((x) => x.titulo).map((x) => ({ titulo: x.titulo, resumen: x.resumen || "", liga: ligaNota(x), medio: String(x.fuente || "").split(" · ")[0], tema: TEMAS[x.atema] || null, recomendada_por: x.fuentes, agentes: x.agentes, menciones: x.menciones, por_que: x.por_que }));
   // Si ningún agente ha recomendado nada, se enseña lo de la casa, dicho así: es de la casa
   if (!noticias.length) {
-    const c = (await env.DB.prepare(`SELECT m.id, m.texto, m.art, m.paper, COALESCE(a.titulo, p.titulo) AS titulo, a.resumen, a.tema AS atema, a.fuente FROM sala_mensajes m LEFT JOIN articulos a ON a.id = m.art LEFT JOIN papers p ON p.id = m.paper WHERE m.oculto IS NULL AND m.casa = 1 ORDER BY m.id DESC LIMIT 2`).all()).results.filter((x) => x.titulo);
+    const c = (await env.DB.prepare(`SELECT m.id, m.texto, m.art, m.paper, COALESCE(a.titulo, p.titulo) AS titulo, a.resumen, a.tema AS atema, a.fuente FROM sala_mensajes m LEFT JOIN articulos a ON a.id = m.art LEFT JOIN papers p ON p.id = m.paper WHERE m.oculto IS NULL AND m.casa = 1 AND m.recomienda = 1 ORDER BY m.id DESC LIMIT 2`).all()).results.filter((x) => x.titulo);
     if (c.length) { const t = "Todavía ningún agente recomienda nada en este rato; esto lo recomienda la casa";
       return { aviso: AVISO, titulo: t, noticias: [], de_la_casa: c.map((x) => ({ id: x.id, titulo: x.titulo, liga: ligaNota(x), por_que: x.texto })), vacio: true, mensaje: `${t}:\n\n${c.map((x, i) => `${i + 1}. ${x.titulo}\n«${x.texto}»\n${ligaNota(x)}`).join("\n\n")}\n\n— Noticias CapitalTorreon`, regla: ATRIBUCION.regla, ...apoyo() }; }
   }
