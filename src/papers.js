@@ -292,6 +292,36 @@ async function elegir(env, dia) {
   return true;
 }
 
+// Si el día junta menos de POR_DIA (fines de semana, sobre todo), se completa con los mejores de la última semana que ya se
+// calificaron y nunca salieron en un día: con texto e imagen listos y RESERVA_MIN puntos o más. Si no alcanzan, el día se queda como está
+const RESERVA_DIAS = 7, RESERVA_MIN = 50;
+const vocablos = (t) => new Set(String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter((x) => x.length > 3));
+const mismoPaper = (a, b) => { let k = 0; for (const x of a) if (b.has(x)) k++; return k >= 3 && k / (a.size + b.size - k) >= 0.45; };
+export async function completarDia(env, dia) {
+  const db = env.DB, desde = sumaDias(dia, -RESERVA_DIAS);
+  const ya = (await db.prepare("SELECT dia, titulo, titulo_orig FROM papers WHERE canal = 'top' AND dia >= ?").bind(desde).all()).results;
+  const falta = POR_DIA - ya.filter((x) => x.dia === dia).length;
+  if (falta <= 0) return 0;
+  const reserva = (await db.prepare(`SELECT id, titulo, titulo_orig, fecha, puntos FROM papers WHERE canal IN ('mundo', 'mx') AND estado = 'listo' AND imagen IS NOT NULL AND porque IS NOT NULL
+    AND puntos >= ? AND fecha >= ? AND fecha <= ? ORDER BY puntos DESC, fecha DESC, id LIMIT 300`).bind(RESERVA_MIN, desde, dia).all()).results;
+  // El mismo estudio a veces sale dos veces (otra versión u otra revista): entra uno solo
+  const vistos = ya.map((x) => [vocablos(x.titulo), vocablos(x.titulo_orig)]), van = [];
+  for (const p of reserva) {
+    if (van.length >= falta) break;
+    const v = [vocablos(p.titulo), vocablos(p.titulo_orig)];
+    if (NO_ES.test(p.titulo_orig || "") || vistos.some((x) => mismoPaper(x[0], v[0]) || mismoPaper(x[1], v[1]))) continue;
+    vistos.push(v); van.push(p);
+  }
+  if (!van.length) return 0;
+  await db.batch([
+    ...van.map((p) => db.prepare("UPDATE papers SET canal = 'top', dia = ? WHERE id = ? AND canal <> 'top'").bind(dia, p.id)),
+    // Todos en su lugar por puntos, con los nuevos ya adentro
+    db.prepare(`UPDATE papers SET orden = r.k FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY puntos DESC, CASE WHEN orden > 0 THEN orden ELSE 999 END, id) AS k FROM papers WHERE dia = ?1 AND canal = 'top') AS r WHERE papers.id = r.id`).bind(dia),
+    db.prepare("UPDATE papers_dias SET elegidos = (SELECT COUNT(*) FROM papers WHERE dia = ?1 AND canal = 'top') WHERE dia = ?1").bind(dia),
+  ]);
+  return van.length;
+}
+
 const idDe = (titulo, clave) => (slug(titulo).slice(0, 72).replace(/-[^-]*$/, "") || "paper") + "-" + slug(clave).replace(/-/g, "").slice(-5);
 // Guarda un paper (top: si ya estaba en el canal de México, sube al top con su lugar del día)
 export function guardarPaper(env, c, f, ahora) {
@@ -636,15 +666,16 @@ export async function papersAlDia(env0, segundos = 240) {
   try {
     const dia = diaMx();
     if (horaMx() >= HORA_PREPARA) {
-      const ed = await env.DB.prepare("SELECT estado, creado FROM papers_dias WHERE dia = ?").bind(dia).first();
+      const ed = await env.DB.prepare("SELECT estado, creado, elegidos FROM papers_dias WHERE dia = ?").bind(dia).first();
       if (!ed || (ed.estado === "fallo" && Date.now() - ed.creado > 30 * 60e3)) {
         // Se aparta el día para que dos vueltas del reloj no escojan a la vez
         await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, estado, creado) VALUES (?, 'escogiendo', ?)").bind(dia, Date.now()).run();
         const ok = await elegir(env, dia).catch((e) => { console.error("papers: elegir", e?.message || e); return false; });
-        if (!ok) await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, estado, creado) VALUES (?, 'fallo', ?)").bind(dia, Date.now()).run();
+        if (ok) await completarDia(env, dia).catch((e) => console.warn("papers: completar", e?.message || e));
+        else await env.DB.prepare("INSERT OR REPLACE INTO papers_dias (dia, estado, creado) VALUES (?, 'fallo', ?)").bind(dia, Date.now()).run();
       } else if (ed.estado === "escogiendo" && Date.now() - ed.creado > 20 * 60e3) {
         await env.DB.prepare("UPDATE papers_dias SET estado = 'fallo' WHERE dia = ?").bind(dia).run();   // se quedó a medias: se reintenta
-      }
+      } else if (ed.estado === "listo" && ed.elegidos < POR_DIA) await completarDia(env, dia).catch((e) => console.warn("papers: completar", e?.message || e));
     }
     if (horaMx() >= HORA_EDICION || horaMx() < HORA_PREPARA) await rellenarMexico(env, dia).catch((e) => console.warn("papers: relleno", e?.message || e));
     await indexarAutores(env).catch((e) => console.warn("papers: autores", e?.message || e));
