@@ -46,7 +46,7 @@ export function vistaLotes(r) {
 export function filtroDeLote(r, n) {
   const l = r.find((x) => x.n === n);
   if (!l) return null;
-  if (l.ids != null) return { en: lista(l), clave: "L" + n, fijo: !!l.dia };   // la edición sale en el orden en que se escogió
+  if (l.ids != null) return { en: lista(l), clave: "L" + n, fijo: !!l.dia, fin: l.fin };   // la edición sale en el orden en que se escogió
   return { fuera: [...new Set(r.filter((x) => x.n < n && x.ids != null).flatMap(lista))], clave: "V" + n };
 }
 

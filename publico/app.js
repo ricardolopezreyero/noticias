@@ -366,6 +366,9 @@
       boton(hay ? "Seguir a alguien más" : "Seguir a alguien", () => abrirAjustes("personas"));
     } else if (ajustes.ver === "guardadas") {
       v.append(crea("h2", "", "Aún no tienes favoritas"), crea("p", "", "Toca el corazón de una noticia: aquí se queda, y te busco más como esa."));
+    } else if (!E.buscando && edicionHoy() && (ajustes.tono || ajustes.temas.length)) {
+      v.append(crea("h2", "", "Con este filtro no queda ninguna"), crea("p", "", "Prende otro botón o quita las categorías."));
+      boton("Ver todas", () => { ajustes.tono = ""; ajustes.temas = []; aplicar(); });
     } else {
       v.append(crea("h2", "", E.buscando ? "Estamos armando tu edición de hoy" : "Nada por aquí todavía"), crea("p", "", E.buscando ? "Revisamos unas 1,000 noticias y te dejamos las mejores. Van saliendo aquí." : "Cada mañana te dejamos hasta 100 buenas noticias, escogidas para ti."));
       if (!E.buscando && !edicionHoy()) boton("Armar mi edición de hoy", recargar);
@@ -1206,11 +1209,14 @@
   }
   async function refrescarLotes() { try { const r = await api("lotes"); tomarLotes(r.lotes); } catch {} }
 
-  // RLR · filtros: buenas, todas, malas y temas; se quedan como la persona los dejó
+  // RLR · filtros: buenas, neutrales y malas (cada una se prende y se apaga) y temas; se quedan como la persona los dejó.
+  // ajustes.tono guarda las prendidas ("buena,neutra"); vacío son las tres
+  const TONOS = ["buena", "neutra", "mala"], NOMBRE_TONO = { buena: "buenas", neutra: "neutrales", mala: "malas" };
+  const tonosDe = () => (ajustes.tono ? ajustes.tono.split(",") : TONOS);
   function pintarFiltros() {
     document.querySelectorAll("#secciones [data-ver]").forEach((b) => { const on = b.dataset.ver === ajustes.ver; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
     $("#filtros").hidden = !!ajustes.ver;
-    document.querySelectorAll(".tonos button").forEach((b) => b.classList.toggle("on", b.dataset.tono === ajustes.tono));
+    document.querySelectorAll(".tonos button").forEach((b) => { const on = tonosDe().includes(b.dataset.tono); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
     const nav = $("#temas"); nav.replaceChildren();
     const chip = (texto, activo, fn) => { const b = crea("button", activo ? "on" : "", texto); b.type = "button"; b.setAttribute("aria-pressed", activo ? "true" : "false"); b.onclick = fn; nav.append(b); };
     chip("Todo", !ajustes.temas.length, () => { ajustes.temas = []; aplicar(); });
@@ -1220,7 +1226,13 @@
   }
   // Al volver a «Para ti» (o a un filtro que ya tenía), la lista regresa tal como estaba
   function aplicar() { setTimeout(pintarSaludo, 0); USO.ev("filtro", [ajustes.ver || "para-ti", ajustes.tono || "todas", ajustes.temas.join("+") || "todo"].join(" · ")); E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
-  document.querySelectorAll(".tonos button").forEach((b) => { b.onclick = () => { if (ajustes.tono === b.dataset.tono) return; ajustes.tono = b.dataset.tono; aplicar(); }; });
+  document.querySelectorAll(".tonos button").forEach((b) => { b.onclick = () => {
+    const antes = tonosDe(), k = b.dataset.tono, van = TONOS.filter((t) => (t === k ? !antes.includes(t) : antes.includes(t)));
+    if (!van.length) { aviso("Deja prendida al menos una."); return; }
+    if (!ajustes.ver) guardarMemoria();
+    ajustes.tono = van.length === TONOS.length ? "" : van.join(","); aplicar();
+    aviso(van.length === TONOS.length ? "Ves todas: buenas, neutrales y malas." : "Ves " + (van.length === 1 ? "solo " : "") + van.map((t) => NOMBRE_TONO[t]).join(" y ") + ".");
+  }; });
   document.querySelectorAll("#secciones [data-ver]").forEach((b) => { b.onclick = () => { if (ajustes.ver === b.dataset.ver) { scrollTo({ top: 0, behavior: "smooth" }); return; } if (!ajustes.ver) guardarMemoria(); ajustes.ver = b.dataset.ver; aplicar(); }; });
 
   // RLR · ajustes: Gustos · Personas · Avisos · App, en una sola hoja que recuerda dónde se quedó

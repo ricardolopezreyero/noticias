@@ -42,15 +42,16 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .barra{display:flex;align-items:center;gap:10px;max-width:1320px;margin:0 auto;padding:10px 18px;padding-top:max(10px,env(safe-area-inset-top))}
 .marca{display:flex;align-items:center;gap:10px;color:var(--tx);text-decoration:none;font:700 21px/1 var(--titulos);letter-spacing:-.02em}
 .marca img{border-radius:8px;display:block}
-.cuenta{display:flex;align-items:center;min-width:36px;min-height:36px}
+.cuenta{display:flex;flex:none;align-items:center;min-width:36px;min-height:36px}
 .oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .solo-movil{display:none!important}
 
 /* RLR · secciones: Para ti, Personas, Guardadas */
 .secciones{display:flex;gap:2px;margin-left:14px;background:var(--carta);border:1px solid var(--borde);border-radius:999px;padding:3px}
-.secciones button{position:relative;display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--su);font-weight:600;font-size:14px;transition:background .15s,color .15s}
-.secciones button:hover{color:var(--tx)}
-.secciones button.on{background:var(--tx);color:var(--bg)}
+.secciones :is(button,a){position:relative;display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--su);font-weight:600;font-size:14px;transition:background .15s,color .15s}
+.secciones :is(button,a):hover{color:var(--tx)}
+.secciones :is(button,a).on{background:var(--tx);color:var(--bg)}
+.secciones a,.lotes a{text-decoration:none}
 .secciones svg{width:17px;height:17px}
 .cuenta-n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--ac);color:var(--ac-tx);font:700 11.5px/1 var(--cuerpo);font-style:normal}
 
@@ -66,9 +67,14 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 
 .filtros{display:flex;align-items:center;gap:12px;max-width:1320px;margin:0 auto;padding:0 18px 10px;transition:opacity .3s ease .06s,visibility 0s}
 .baja .filtros{opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s .36s}
-.tonos{display:flex;flex:none;background:var(--carta);border:1px solid var(--borde);border-radius:999px;padding:3px}
-.tonos button{display:flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:0;border-radius:999px;background:none;color:var(--su);font-weight:600;font-size:14px}
-.tonos button.on{background:var(--tx);color:var(--bg)}
+.tonos{display:flex;flex:none;gap:6px}
+.tonos button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--borde);border-radius:50%;background:none;color:var(--te);transition:background .15s,color .15s,border-color .15s,transform .1s}
+.tonos button svg{width:22px;height:22px}
+.tonos button:active{transform:scale(.92)}
+.tonos button:not(.on){opacity:.62}
+.tonos button:not(.on):hover{opacity:1;border-color:var(--borde2)}
+.tonos [data-tono=buena]{--c:var(--buena)}.tonos [data-tono=neutra]{--c:var(--ac)}.tonos [data-tono=mala]{--c:var(--mala)}
+.tonos button.on{color:var(--c);border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
 .punto{width:8px;height:8px;border-radius:50%;background:var(--neutra);flex:none}
 .punto.buena{background:var(--buena)}.punto.mala{background:var(--mala)}
 .temas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
@@ -412,7 +418,8 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
   .a-ciclo input[type=time]{font-size:19px}
   /* RLR · cuidado fino en teléfono: el botón de seguir siempre a la vista, y todo lo que se toca de 40 px o más */
   .b-pie{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));z-index:2;margin:auto -18px calc(-16px - env(safe-area-inset-bottom));padding:12px 18px calc(16px + env(safe-area-inset-bottom));background:var(--carta);border-top:1px solid var(--borde)}
-  .tonos button{height:36px}
+  .tonos{gap:5px}
+  .tonos button{width:38px;height:38px}
   .temas button,.g-ideas button{height:38px}
   .cerrar{width:42px;height:42px}
   .cerrar::after{content:"";position:absolute;inset:-4px}
@@ -433,8 +440,8 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
      encerraría a la barra de abajo dentro de ella) */
   .barra,.sub{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
   .secciones{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0;border-radius:0;border-width:1px 0 0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4)}
-  .secciones button{flex-direction:column;gap:3px;height:52px;padding:0;border-radius:14px;font-size:11.5px;font-weight:600}
-  .secciones button.on{background:none;color:var(--ac)}
+  .secciones :is(button,a){flex-direction:column;gap:3px;height:52px;padding:0;border-radius:14px;font-size:11.5px;font-weight:600}
+  .secciones :is(button,a).on{background:none;color:var(--ac)}
   .secciones svg{width:23px;height:23px}
   .secciones .cuenta-n{position:absolute;top:2px;left:calc(50% + 6px);min-width:17px;height:17px;font-size:10.5px}
   body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
@@ -456,7 +463,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 @media (display-mode:standalone){
   html,body{overscroll-behavior-y:none}
   .barra{padding-top:max(10px,env(safe-area-inset-top))}
-  .ficha,.secciones button,.tonos button,.temas button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .ficha,.secciones :is(button,a),.tonos button,.temas button,.lotes a{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .ct-quieto *{animation-duration:.01ms!important;transition-duration:.01ms!important}
@@ -611,15 +618,18 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 /* RLR · las recargas: cada una es su propio lote, a la derecha de los filtros (en el celular, su propia fila arriba) */
 .lotes{display:flex;flex:none;gap:6px;margin-left:auto;padding:2px 0}
 .lotes[hidden]{display:none}
-.lotes button{position:relative;display:grid;align-content:center;justify-items:start;gap:2px;min-width:100px;height:44px;padding:0 14px 0 12px;border-radius:12px;border:1px solid var(--borde);background:none;color:var(--su);text-align:left;transition:border-color .15s,background .15s}
-.lotes button:hover{border-color:var(--borde2)}
+.lotes.muchos{max-width:424px;overflow-x:auto;scrollbar-width:none;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.lotes.muchos::-webkit-scrollbar{display:none}
+.lotes.muchos a{flex:none}
+.lotes :is(button,a){position:relative;display:grid;align-content:center;justify-items:start;gap:2px;min-width:100px;height:44px;padding:0 14px 0 12px;border-radius:12px;border:1px solid var(--borde);background:none;color:var(--su);text-align:left;transition:border-color .15s,background .15s}
+.lotes :is(button,a):hover{border-color:var(--borde2)}
 .lotes b{font:600 13.5px/1.1 var(--titulos);color:var(--tx);white-space:nowrap}
 .lotes small{font-size:11.5px;line-height:1.1;color:var(--te);white-space:nowrap;font-variant-numeric:tabular-nums}
-.lotes button.on{background:var(--tx);border-color:var(--tx)}
-.lotes button.on b{color:var(--bg)}
-.lotes button.on small{color:color-mix(in srgb,var(--bg) 72%,transparent)}
-.lotes button.vivo:not(.on) small{color:var(--ac-suave)}
-.lotes button.nuevo{border-color:color-mix(in srgb,var(--ac) 60%,var(--borde))}
+.lotes :is(button,a).on{background:var(--tx);border-color:var(--tx)}
+.lotes :is(button,a).on b{color:var(--bg)}
+.lotes :is(button,a).on small{color:color-mix(in srgb,var(--bg) 72%,transparent)}
+.lotes :is(button,a).vivo:not(.on) small{color:var(--ac-suave)}
+.lotes :is(button,a).nuevo{border-color:color-mix(in srgb,var(--ac) 60%,var(--borde))}
 .lote-punto{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 2px var(--bg);animation:lotePunto 1.8s ease-in-out 3}
 @keyframes lotePunto{50%{transform:scale(1.35)}}
 @media (max-width:699px){
@@ -627,7 +637,9 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
   .temas{flex:1 1 0;min-width:0}
   .lotes{order:-1;width:100%;margin:0;padding:2px 14px 0 0;overflow-x:auto;scrollbar-width:none}
   .lotes::-webkit-scrollbar{display:none}
-  .lotes button{flex:1 1 0;min-width:0;height:46px;padding:0 10px}
+  .lotes :is(button,a){flex:1 1 0;min-width:0;height:46px;padding:0 10px}
+  .lotes.muchos{max-width:none}
+  .lotes.muchos a{flex:1 0 88px}
   .lotes b,.lotes small{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 }
 

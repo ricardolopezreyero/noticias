@@ -320,10 +320,6 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:6px 0 16px}
 .p-cabeza h1{margin:0;font:700 26px/1.18 var(--titulos);letter-spacing:-.02em}
 .p-cabeza .p-fecha{margin:5px 0 0}
-.p-filtro{flex:none;position:relative}
-.p-filtro svg{width:17px;height:17px}
-.p-filtro b{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--ac);color:var(--ac-tx);font-size:11.5px}
-.p-filtro.on{border-color:var(--ac)}
 .p-carta{position:relative}
 .p-carta[hidden]{display:none}
 .p-carta .p-liga{padding:14px 14px 4px}
@@ -333,25 +329,10 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-carta.sale{animation:sale .26s ease both}
 .icono.gusta.on{color:#e0245e}
 .icono.gusta.on svg{fill:currentColor}
-.p-hoja{border:1px solid var(--borde);border-radius:18px;background:var(--bg);color:var(--tx);padding:0;width:min(520px,calc(100vw - 24px));max-height:min(80vh,680px)}
-.p-hoja::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
-.p-hoja-in{display:flex;flex-direction:column;gap:12px;padding:18px}
-.p-hoja h2{margin:0;font:700 20px/1.2 var(--titulos)}
-.p-hoja-sub{margin:-6px 0 0;color:var(--te);font-size:13.5px}
-.p-opciones{display:flex;flex-direction:column;gap:2px;overflow:auto}
-.p-op{display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:10px;cursor:pointer;font-size:15.5px}
-.p-op:hover{background:var(--carta)}
-.p-op input{width:20px;height:20px;accent-color:var(--ac);flex:none}
-.p-op span{flex:1}
-.p-op small{color:var(--te);font-size:12.5px}
-.p-op-mx{border-top:1px solid var(--borde);border-radius:0;padding-top:14px}
-.p-hoja-pie{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding-top:6px;border-top:1px solid var(--borde)}
-.p-hoja-pie .principal{min-width:96px}
 .p-nada{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .p-mas{margin-top:12px}
 .p-dias{margin:6px 0 18px}
 @media (max-width:620px){.p-cabeza h1{font-size:22px}.p-carta .p-liga{padding:0 0 4px}.p-pie{padding:0 6px 8px 14px}.p-carta .quitar{top:10px;right:10px}}
-.p-filtro span{display:inline!important}
 @media (max-width:620px){.p-cabeza .p-fecha{font-size:13px;white-space:nowrap}}
 /* RLR · Micrositio de cada institución: su logotipo centrado en una tarjeta blanca (así se ve bien cualquier color de logo), «Papers de …», cifras y acciones */
 .p-inst{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;margin:8px 0 18px}

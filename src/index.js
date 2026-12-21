@@ -115,11 +115,14 @@ async function armarFeed(env, quien, propio, perfil, o) {
   else if (o.en) cond.push("a.calidad >= 3", propio ? "u.puntaje IS NOT NULL" : "(p.puntaje IS NOT NULL OR u.puntaje IS NOT NULL)");   // un lote congelado no caduca
   else { cond.push("a.calidad >= 3", "a.publicado > ?", propio ? "u.puntaje IS NOT NULL" : "(p.puntaje IS NOT NULL OR u.puntaje IS NOT NULL)"); args.push(o.t0 - 4 * DIA); }
   // RLR · el lote: solo sus noticias (congelado) o todo lo que no salió en las dos recargas anteriores (en curso)
-  if (o.en) { cond.push("a.id IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(o.en)); }
+  // La edición se arma sin malas; si las tiene prendidas, se le suman las importantes de ese mismo día
+  const conMalas = !!(o.fijo && o.fin && (!o.tono || o.tono.includes("mala")));
+  if (o.en && conMalas) { cond.push("(a.id IN (SELECT value FROM json_each(?)) OR (a.tono = 'mala' AND a.calidad >= 5 AND a.publicado > ? AND a.publicado <= ?))"); args.push(JSON.stringify(o.en), o.fin - 30 * HORA, o.fin); }
+  else if (o.en) { cond.push("a.id IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(o.en)); }
   if (o.fuera?.length) { cond.push("a.id NOT IN (SELECT value FROM json_each(?))"); args.push(JSON.stringify(o.fuera)); }
   if (o.edicion) cond.push("COALESCE(a.tono, '') <> 'mala'");                // la edición del día: puras buenas (y neutras)
   if (mez) cond.push("a.tono IN ('buena', 'mala')");
-  else if (o.tono) { cond.push("a.tono = ?"); args.push(o.tono); }
+  else if (o.tono) { const ts = o.tono.split(","); cond.push(`COALESCE(NULLIF(a.tono, ''), 'neutra') IN (${marcas(ts.length)})`); args.push(...ts); }
   if (o.temas.length) { cond.push(`a.tema IN (${marcas(o.temas.length)})`); args.push(...o.temas); }
   const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.fuente, a.pais, a.tema, a.publicado, a.dominio, a.calidad, a.tono, ${FOTO_SQL},
       u.puntaje AS pu, u.fino AS fu, u.interes AS iu, p.puntaje AS pp, p.fino AS fp, p.interes AS ip,
@@ -158,7 +161,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
       if (esDeSusMedios(suyos, x.d)) pts += 8;                                                  // de sus medios favoritos
       if (x.cerca) pts += x.cerca === 2 ? 8 : 4;                                                // de su ciudad (o de su país): le toca de cerca
       pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
-      if (!o.tono && x.tono === "mala") pts -= 6;                                              // en «Todas», lo malo necesita más mérito
+      if (!mez && o.tono !== "mala" && x.tono === "mala") pts -= 6;                             // junto a las demás, lo malo necesita más mérito
       if (o.edicion && x.tono === "buena") pts += 4;                                            // en la edición, lo bueno va primero
       // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: la cuentan muchos medios a la vez, o varios y es de portada
       const cobertura = x.grupo.medios.size, cmax = x.grupo.cmax, quitoParecida = aprendido(modelo, x) < -10;
@@ -179,7 +182,14 @@ async function armarFeed(env, quien, propio, perfil, o) {
       x.s = x.pts * (0.5 + 0.5 * Math.exp(-horas / 26)) * (x.yaVista ? 0.3 : 1);
     }
     // RLR · la edición sale en el orden en que se escogió en la mañana, todo el día
-    if (o.fijo) { const pos = new Map(o.en.map((id, i) => [id, i])); for (const x of lista) x.s = -(pos.get(x.id) ?? 1e6); }
+    if (o.fijo) {
+      const pos = new Map(o.en.map((id, i) => [id, i]));
+      // Las malas de ese día: solo las que pasan el corte, cada historia una vez, y repartidas (una por cada tres de las otras)
+      const suyas = conMalas ? lista.filter((x) => !pos.has(x.id) && x.pts >= corte && x.lugar === 0).sort((a, b) => b.pts - a.pts).slice(0, o.tono === "mala" ? 40 : Math.ceil(lista.filter((x) => pos.has(x.id)).length / 3)) : [];
+      const donde = new Map(suyas.map((x, k) => [x.id, 3 * k + 2.5]));
+      lista = lista.filter((x) => pos.has(x.id) || donde.has(x.id));
+      for (const x of lista) x.s = -(pos.get(x.id) ?? donde.get(x.id));
+    }
   }
   lista.sort((a, b) => b.s - a.s);
 
@@ -511,7 +521,8 @@ async function api(req, env, ctx, url) {
 
   if (ruta === "feed" && metodo === "GET") {
     const q = url.searchParams;
-    const tono = ["buena", "mala"].includes(q.get("tono")) ? q.get("tono") : "";
+    // Buenas, neutrales y malas: las que tenga prendidas ("buena,neutra"); las tres (o nada) es todo
+    const pedidos = (q.get("tono") || "").split(","), tonos = ["buena", "neutra", "mala"].filter((t) => pedidos.includes(t)), tono = tonos.length === 3 ? "" : tonos.join(",");
     const temas = (q.get("temas") || "").split(",").filter((t) => TEMAS[t]).slice(0, 16);
     const cuantas = Math.min(30, Math.max(6, Math.floor(Number(q.get("cuantas"))) || 12));   // quien llega por primera vez ve 30 de entrada
     const t0 = Math.min(Date.now(), Number(q.get("t0")) || Date.now());
@@ -523,7 +534,7 @@ async function api(req, env, ctx, url) {
     // RLR · el feed de una recarga en particular (sus noticias congeladas, o la que va corriendo)
     const n = Number(q.get("lote")) || 0;
     const lote = n && !guardadas && quien.id ? filtroDeLote(await lotesDe(env, quien.id, (previos, dia) => miembrosDe(env, quien, previos, dia)), n) : null;
-    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: cuantas, guardadas, corte: true, ...(lote ? { en: lote.en, fuera: lote.fuera, lote: lote.clave, fijo: lote.fijo } : {}) });
+    const r = await armarFeed(env, quien, !!persona?.gustos, perfilGuardado(persona), { tono, temas, t0, desde, n: cuantas, guardadas, corte: true, ...(lote ? { en: lote.en, fuera: lote.fuera, lote: lote.clave, fijo: lote.fijo, fin: lote.fin } : {}) });
     // Si viene de su resumen, esas tres van hasta arriba
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }

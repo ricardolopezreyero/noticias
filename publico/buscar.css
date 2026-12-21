@@ -46,4 +46,4 @@ html.lupa-abierta{overflow:hidden}
 }
 @media (max-width:560px){.s-cabeza:has(.modo) .boton.principal{display:none}}
 @media (max-width:359px){.s-cabeza .boton.principal{display:none}}
-@media (max-width:359px){.modo{margin-left:2px}.modo a{padding:0 9px;font-size:12.5px}.barra,.s-cabeza{gap:6px}}
+@media (max-width:400px){.modo{margin-left:0}.modo a{padding:0 9px;font-size:12.5px}.barra,.s-cabeza{gap:5px}}

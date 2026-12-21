@@ -42,8 +42,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=32">
-<link rel="stylesheet" href="/buscar.css?v=3">
+<link rel="stylesheet" href="/app.css?v=34">
+<link rel="stylesheet" href="/buscar.css?v=4">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
@@ -70,10 +70,10 @@
   <!-- Lo que se recoge al bajar: se desliza por debajo de la barra, sin cambiar el alto de la cabecera -->
   <div class="sub" id="sub">
   <div class="filtros" id="filtros">
-    <div class="tonos" role="group" aria-label="Buenas o malas noticias">
-      <button type="button" data-tono="buena"><i class="punto buena"></i>Buenas</button>
-      <button type="button" data-tono="">Todas</button>
-      <button type="button" data-tono="mala"><i class="punto mala"></i>Malas</button>
+    <div class="tonos" role="group" aria-label="Qué noticias quieres ver">
+      <button type="button" data-tono="buena" aria-pressed="false" aria-label="Buenas" title="Buenas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9.8v.4M15 9.8v.4"/><path d="M8 14.2c1 1.500 2.400 2.200 4 2.200s3-.7 4-2.200"/></svg></button>
+      <button type="button" data-tono="neutra" aria-pressed="false" aria-label="Neutrales" title="Neutrales"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9.8v.4M15 9.8v.4"/><path d="M8.500 15.200h7"/></svg></button>
+      <button type="button" data-tono="mala" aria-pressed="false" aria-label="Malas" title="Malas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9.8v.4M15 9.8v.4"/><path d="M8 16.400c1-1.500 2.400-2.200 4-2.200s3 .7 4 2.200"/></svg></button>
     </div>
     <nav class="temas" id="temas" aria-label="Temas"></nav>
     <nav class="lotes" id="lotes" aria-label="Tus ediciones del día" hidden></nav>
@@ -447,7 +447,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=35" defer></script>
+<script src="/app.js?v=36" defer></script>
 <script src="/buscar.js?v=1" defer></script>
 <script src="/avisame.js?v=1" defer></script>
 <!-- RLR · Ricardo López Reyero -->
