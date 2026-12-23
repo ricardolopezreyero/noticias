@@ -51,6 +51,8 @@ function cartaUni(u, sinQuitar, k = 9) {
 // ── La lista: se pide por partes, con lo que la persona busca. 24 fichas por vuelta ──
 const CADA = 24, COLS = "id, empresa, fecha, usd, mas, etapa, pais, sector, frase, sitio, fotos, destino, precision";
 const FUE = { privada: "Siguen privadas", bolsa: "Salieron a bolsa", adquirida: "Adquiridas", cerro: "Cerraron" };
+// Los títulos que llegaron con sus signos en clave (&#8211;, &amp;)
+const legible = (t) => String(t || "").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&(amp|quot|apos|nbsp|lt|gt|rsquo|lsquo|ndash|mdash);/g, (_, n) => ({ amp: "&", quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">", rsquo: "’", lsquo: "‘", ndash: "–", mdash: "—" })[n]);
 const llano = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 async function resumenUni(env) {
   const [a, p] = await env.DB.batch([env.DB.prepare(`SELECT substr(fecha, 1, 4) AS x, COUNT(*) AS n FROM unicornios WHERE ${VISIBLES} GROUP BY 1 ORDER BY 1 DESC`), env.DB.prepare(`SELECT pais AS x, COUNT(*) AS n FROM unicornios WHERE ${VISIBLES} AND pais <> '' GROUP BY 1 ORDER BY 2 DESC, 1`)]);
@@ -130,7 +132,8 @@ export async function imagenUni(env, url) {
 
 export async function sitioUnicornio(env, ctx, url, claro) {
   const id = decodeURIComponent(url.pathname.slice(12)).toLowerCase().replace(/\/+$/, ""); if (!/^[a-z0-9-]{1,80}$/.test(id)) return null;
-  const u = await env.DB.prepare("SELECT * FROM unicornios WHERE id = ? AND estado = 'listo'").bind(id).first().catch(() => null); if (!u) return null;
+  const u = await env.DB.prepare("SELECT * FROM unicornios WHERE id = ? AND estado IN ('listo', 'repetida')").bind(id).first().catch(() => null); if (!u) return null;
+  if (u.estado === "repetida") { const a = String(u.motivo || "").match(/^es la misma que ([a-z0-9-]+)$/)?.[1]; return a && a !== id ? Response.redirect(BASE + "/unicornios/" + a, 301) : null; }   // la misma empresa con otro nombre
   ctx.waitUntil(env.DB.prepare("UPDATE unicornios SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
   const mas = await env.DB.prepare(`SELECT * FROM unicornios WHERE ${VISIBLES} AND id <> ? ORDER BY sector = ? DESC, ABS(julianday(fecha) - julianday(?)) LIMIT 6`).bind(id, u.sector, u.fecha).all().then((x) => x.results).catch(() => []);
   const nueva = Date.now() - Date.parse(u.fecha) < 150 * 864e5;
@@ -155,8 +158,8 @@ export async function sitioUnicornio(env, ctx, url, claro) {
     ${SELLO[u.destino] ? `<section class="p-sec u-despues"><h2>Qué fue de ella</h2><p><strong>${u.destino === "bolsa" ? "Salió a bolsa" : u.destino === "adquirida" ? "La compraron" : "Cerró"}${u.destino_fecha ? ` en ${esc(cuando(u.destino_fecha))}` : ""}.</strong> ${esc(d.despues || (u.destino_nota ? u.destino_nota + "." : ""))}</p></section>` : d.despues ? `<section class="p-sec"><h2>Qué siguió</h2><p>${esc(d.despues)}</p></section>` : ""}
     <div class="u-acciones">${accionesPagina(canonica, u.empresa + ": " + u.frase, u.sitio)}</div>
     <section class="p-cita" aria-labelledby="u-fuentes"><h2 id="u-fuentes">De dónde sale</h2>
-      <p class="p-nota">Ficha escrita en español con IA a partir del sitio de la empresa y de estas noticias. Esta ficha se queda como registro del momento en que llegó a unicornio: las fotos y los datos son los que había entonces, y la valuación es la de ${esc(cuando(u.fecha, u.precision))}. Hoy puede ser distinta.${u.respaldo !== "cita" ? " La fecha y la valuación salen de listas públicas de unicornios, no de una nota de prensa." : ""} No es una recomendación para invertir.</p>
-      <ul class="u-fuentes">${fuentes.map((f) => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.t)}</a> <small>${esc(f.f)}</small></li>`).join("")}</ul></section>
+      <p class="p-nota">Ficha escrita en español con IA a partir del sitio de la empresa y de estas fuentes. Esta ficha se queda como registro del momento en que llegó a unicornio${d.archivo ? "; se armó en diciembre de 2026, así que algunas fotos y datos pueden ser más recientes" : ": las fotos y los datos son los que había entonces"}. La valuación es la de ${esc(cuando(u.fecha, u.precision))}. Hoy puede ser distinta.${u.respaldo !== "cita" ? " La fecha y la valuación salen de listas públicas de unicornios, no de una nota de prensa." : ""} No es una recomendación para invertir.</p>
+      <ul class="u-fuentes">${fuentes.map((f) => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(legible(f.t))}</a> <small>${esc(f.f)}</small></li>`).join("")}</ul></section>
   </article>
   ${mas.length ? `<section class="s-bloque"><h2 class="s-h2">Otros unicornios de esos años</h2><div class="p-lista u-rejilla" data-base="unicornios">${mas.map((x) => cartaUni(x, true)).join("")}</div></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>

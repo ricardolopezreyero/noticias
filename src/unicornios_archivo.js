@@ -11,7 +11,7 @@ import { textoDe } from "./articulo.js";
 import { alrededor, cifraJunta, enDolares, noticias, sitioDe, textoSitio, escogerFotos, plano, host, corta, hoyMx, NO_LEER, SECTORES_UNI } from "./unicornios.js";
 
 const _RLR = "Ricardo López Reyero";
-const POR_MINUTO = { texto: 260, ficha: 350, sitio: 200, fotos: 120 }, ATORADA = 15 * 60_000;
+const POR_MINUTO = { texto: 260, ficha: 350, sitio: 200, destino: 300, fotos: 170 }, ATORADA = 15 * 60_000;
 const LEER_NO = /(^|\.)(techcrunch\.com|wsj\.com|bloomberg\.com|ft\.com|cbinsights\.com|crunchbase\.com|web\.archive\.org|archive\.(is|ph|today)|wikipedia\.org)$/;   // no permiten lectores automáticos o son de paga: solo se ligan
 const lista = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 const esDia = (x) => /^(19|20)\d{2}(-\d{2}){0,2}$/.test(x || "");
@@ -29,7 +29,7 @@ export async function soltarArchivo(env) {
 export async function trabajoUni(env, id) {
   const db = env.DB, f = await db.prepare("SELECT * FROM unicornios_fila WHERE id = ?").bind(id).first(); if (!f || f.estado === 2) return true;
   let salida, estado = 2;
-  try { salida = await ({ texto: deTexto, ficha: fichaArchivo, sitio: sitioArchivo, fotos: fotosArchivo })[f.k](env, JSON.parse(f.datos)); }
+  try { salida = await ({ texto: deTexto, ficha: fichaArchivo, sitio: sitioArchivo, destino: destinoArchivo, fotos: fotosArchivo })[f.k](env, JSON.parse(f.datos)); }
   catch (e) { salida = "error: " + String(e?.message || e).slice(0, 300); estado = f.vueltas >= 3 ? 3 : 0; console.warn("archivo:", id, salida); }
   await db.prepare("UPDATE unicornios_fila SET estado = ?, salida = ?, t = ? WHERE id = ?").bind(estado, typeof salida === "string" ? salida : JSON.stringify(salida), Date.now(), id).run();
   return true;
@@ -75,6 +75,7 @@ const REDACTOR = `Eres redactor de una revista de negocios en español de Méxic
 - sector: uno de: ${SECTORES_UNI.join(", ")}.
 - pais y ciudad de su sede, en español. fundada: año o 0. fundadores: nombres completos. inversionistas: máximo 6.
 - camino: una o dos oraciones con lo que le pasó después de volverse unicornio, si se dice (salió a bolsa, la compraron, cerró); si no, "".
+- Escribe para el lector: nunca menciones «los textos», «las listas», «no se detalla» ni «ronda sin nombre»; si algo no se sabe, simplemente no lo digas.
 - Cifras: «mil millones de dólares», nunca «billones» para 1,000 millones. En español no se dice «escuelas»: di colegios o universidades.`;
 
 // De un artículo largo, la entrada y los pedazos que hablan de dinero, de su salida o de su cierre
@@ -88,7 +89,7 @@ function loQueImporta(t, tope = 9000) {
 async function fichaArchivo(env, d) {
   const db = env.DB, nombre = d.empresa;
   const en = d.enc ? { titulo: d.enc.t, url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(d.enc.t.replace(/ /g, "_")), texto: d.enc.x, ligas: d.enc.l || [] } : null;   // su artículo de la enciclopedia viene ya bajado
-  const [a, b] = await Promise.all([noticias(`"${nombre}" valuation billion`), noticias(`"${nombre}" unicorn acquired OR IPO OR shuts`)]);
+  const [a, b] = await Promise.all([noticias(`"${nombre}" valuation billion`), noticias(`"${nombre}" acquired`)]);
   const suya = (x) => plano(x.titulo + " " + x.desc).includes(plano(nombre)), notas = [...a, ...b].filter(suya).filter((x, i, l) => l.findIndex((y) => plano(y.titulo).slice(0, 50) === plano(x.titulo).slice(0, 50)) === i).slice(0, 10);
   const ligas = [...new Set([...(d.refs || []), ...(d.menciones || []).map((x) => x.u)])].filter((u) => /^https?:/.test(u));
   const paraLeer = [...(d.refs || []).filter((u) => !LEER_NO.test(host(u)) && !NO_LEER.test(host(u))).slice(0, 4), ...notas.map((x) => x.url).filter((u) => !LEER_NO.test(host(u)) && !NO_LEER.test(host(u))).slice(0, 3)];
@@ -110,6 +111,8 @@ async function fichaArchivo(env, d) {
   const cj = cifraJunta(v.cita), pal = plano(v.cita).split(" "), ter = pal.slice(2).map((_, i) => pal.slice(i, i + 3).join(" "));
   let donde = cj.length > 10 ? frag.findIndex((x) => cifraJunta(x.x).includes(cj)) : -1;
   if (donde < 0 && ter.length >= 3) donde = frag.findIndex((x) => { const p = plano(x.x); return ter.filter((y) => p.includes(y)).length >= ter.length * 0.7; });
+  // Si no copió la frase tal cual pero señaló un reporte del que ya se había sacado esa valuación, ese reporte la respalda
+  if (donde < 0) { const u0 = frag[Number(v.fuente) - 1]?.u, m = (d.menciones || []).filter((x) => x.v >= 990), x = m.find((y) => y.u === u0) || m.find((y) => y.nueva) || m[0]; if (x) { donde = frag.findIndex((y) => y.u === x.u && /\[valuación/.test(y.x)); v.cita = ""; } }
   const nl = Number(d.nlistas) || 0, respaldo = donde >= 0 ? "cita" : nl >= 2 ? "listas" : nl === 1 ? "lista" : ""; if (!respaldo) return { no: "nada que lo respalde" };
   let { sitio, web } = await sitioDe(env, nombre, { dado: v.sitio || d.sitio, pag: en ? [...pag, { url: en.url, html: en.ligas.map((u) => `href="${u}"`).join(" ") }] : pag, frag: frag.length ? frag : [{ t: nombre, x: d.que || nombre }] });
   if (!sitio && /^https?:\/\//.test(v.sitio || "")) { const h = host(v.sitio), n = plano(nombre).replace(/ /g, ""), b0 = h.split(".")[0].replace(/[^a-z0-9]/g, ""); if (b0.length > 2 && (b0 === n || (n.length > 4 && b0.includes(n)))) sitio = "https://" + new URL(v.sitio).hostname; }
@@ -123,7 +126,7 @@ async function fichaArchivo(env, d) {
   // Si ya hay otra con el mismo sitio, es la misma empresa con otro nombre
   const h = host(sitio), otra = h ? await db.prepare("SELECT id, empresa FROM unicornios WHERE estado IN ('listo','sinfotos') AND id <> ? AND (sitio LIKE ? OR sitio LIKE ?)").bind(d.id, `%//${h}%`, `%//www.${h}%`).first() : null;
   if (otra && !d.distinta) return { repetida: otra.id, de: otra.empresa };
-  const datos = { que_hace: textos(r.que_hace, 900, 2), vende: textos(r.vende, 200, 4), clientes: corta(r.clientes, 300), fundadores: textos(r.fundadores, 80, 6), inversionistas: textos(r.inversionistas, 80, 6), camino: "", despues: corta(r.camino, 400), cita: donde >= 0 ? corta(v.cita, 300) : "", cita_u: nota?.u || "", archivo: 1, listas: nl };
+  const datos = { que_hace: textos(r.que_hace, 900, 2), vende: textos(r.vende, 200, 4), clientes: corta(r.clientes, 300), fundadores: textos(r.fundadores, 80, 6), inversionistas: textos(r.inversionistas, 80, 6), camino: "", despues: corta(r.camino, 400), cita: donde >= 0 && !/Investigación propia/.test(nota?.x || "") ? corta(v.cita, 300) : "", cita_u: nota?.u || "", archivo: 1, listas: nl };
   if (d.corrige) {
     // Segunda revisión: apareció una ronda anterior. Se reescribe la ficha y se quedan sus fotos
     const n = await db.prepare(`UPDATE unicornios SET empresa = ?2, fecha = ?3, usd = ?4, mas = ?5, monto = ?6, etapa = ?7, resumen = ?8, datos = ?9, fuentes = ?10, destino = ?11, destino_fecha = ?12, destino_nota = ?13, precision = ?14, respaldo = ?15 WHERE id = ?1`)
@@ -152,6 +155,20 @@ async function sitioArchivo(env, d) {
   await db.prepare("UPDATE unicornios SET sitio = ? WHERE id = ?").bind(s.c, u.id).run(); return { sitio: s.c };
 }
 
+// ── destino ──────────────────────────────────────────────────────────────────
+// Las que figuran como privadas: ¿ya salió a bolsa, la compraron o cerró? Aquí solo se propone y se dice en qué se apoya;
+// el cambio se hace después de revisarlo
+async function destinoArchivo(env, d) {
+  const u = await env.DB.prepare("SELECT id, empresa, frase, pais, ciudad, fecha, datos FROM unicornios WHERE id = ?").bind(d.id).first(); if (!u) return "no está";
+  const n = (await Promise.all(["acquired", "IPO", "shuts down", "bankruptcy"].map((x) => noticias(`"${u.empresa}" ${x}`)))).flatMap((l) => l.slice(0, 6)).filter((x) => plano(x.titulo + " " + x.desc).includes(plano(u.empresa))).filter((x, i, l) => l.findIndex((y) => y.titulo === x.titulo) === i).slice(0, 18);
+  const e = await pedirJSON(env, `HOY ES ${hoyMx()}. Te doy una empresa que fue unicornio y titulares recientes. Di qué fue de ella hasta hoy. Contesta solo JSON: {"destino":"privada|bolsa|adquirida|cerro","fecha":"AAAA-MM o AAAA","nota":"","titular":0,"seguro":false}
+- bolsa: ya cotiza o cotizó. adquirida: otra empresa la compró entera (o compró la mayoría) y ya se cerró o se anunció en firme. cerro: quebró, cerró o la liquidaron. privada: ninguna de esas, o solo son planes y rumores.
+- nota: quién la compró, o en qué bolsa y con qué clave, en máximo 12 palabras en español.
+- titular: el número del titular que lo dice; 0 si lo sabes por otra parte. seguro: true solo si estás completamente seguro de que pasó y de que es ESTA empresa, no otra con el mismo nombre.`, `EMPRESA: ${u.empresa} (${u.pais}${u.ciudad ? ", " + u.ciudad : ""}), unicornio desde ${u.fecha.slice(0, 4)}. ${u.frase}. ${(JSON.parse(u.datos || "{}").que_hace || [])[0] || ""}\n\nTITULARES:\n${n.map((x, i) => `${i + 1}. ${x.publicado ? new Date(x.publicado).toISOString().slice(0, 10) : ""} ${x.titulo}. ${corta(x.desc, 200)}`).join("\n") || "ninguno"}`, { tokens: 400, ms: 60000, temp: 0 });
+  if (!e?.destino) throw new Error("no contestó"); const t = n[Number(e.titular) - 1];
+  return { destino: e.destino, fecha: corta(e.fecha, 10), nota: corta(e.nota, 120), seguro: !!e.seguro, t: t ? corta(t.titulo, 160) : "", u: t?.url || "" };
+}
+
 // ── fotos ────────────────────────────────────────────────────────────────────
 async function fotosArchivo(env, d) {
   const db = env.DB, u = await db.prepare("SELECT * FROM unicornios WHERE id = ?").bind(d.id).first(); if (!u || u.estado === "listo") return "ya estaba";
@@ -162,6 +179,7 @@ async function fotosArchivo(env, d) {
   const sitio = u.sitio, w = web;
   // Las fotos libres de su artículo, con su crédito
   const libres = (d.libres || []).map(([n]) => ({ u: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(n.replace(/ /g, "_"))}?width=1280`, de: "Wikimedia Commons", l: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(n.replace(/ /g, "_"))}` }));
+  for (const x of d.vistas || []) libres.push({ u: x, de: u.empresa, l: sitio });   // las que su página arma ya abierta en un navegador
   let fotos = await escogerFotos(env, u.id, u.empresa, { sitio, web: w, libres, pag: [...pag, ...otras].filter((p) => p.html && plano(p.titulo).includes(plano(u.empresa))) }, ficha, !d.casa);
   if (!fotos.length) return "sin fotos";
   await db.prepare("UPDATE unicornios SET fotos = ?, estado = 'listo', listo = ? WHERE id = ? AND estado = 'sinfotos'").bind(JSON.stringify(fotos), Date.now(), u.id).run();
