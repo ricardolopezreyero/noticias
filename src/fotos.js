@@ -3,7 +3,7 @@
 // 1) Se busca la foto del medio en su mejor tamaño: la del feed, sus versiones grandes y, si no trae, la de su página.
 // 2) Una revisión con visión mira la foto: qué tan nítida está y dónde está lo importante (para centrarla).
 // 3) Si la del medio ya se ve bien, se respeta tal cual. Si es chica o borrosa, se amplía la misma foto (sin inventar nada).
-//    Solo cuando la nota de verdad no trae ninguna, y es de ciencia o tecnología, se hace una ilustración.
+//    Cuando la nota de verdad no trae ninguna, la casa le hace una (garantia.js): ninguna de las 100 del día sale sin foto.
 // 4) Las demás fotos que el medio puso dentro de la nota se guardan como galería (hasta cuatro más).
 // Siempre se puede volver a la original con un botón en la tarjeta.
 import { CORTE } from "./puntaje.js";
@@ -54,7 +54,7 @@ export async function traer(u, ms = 7000, tope = 9_000_000) {
 const flujo = (b) => new Response(b).body;
 async function medidas(env, b) { try { const i = await env.IMAGES.info(flujo(b)); return i?.width ? { w: i.width, h: i.height } : null; } catch { return null; } }
 
-async function aJpeg(env, b, transformar, calidad = 84) {
+export async function aJpeg(env, b, transformar, calidad = 84) {
   const r = await (await env.IMAGES.input(flujo(b)).transform(transformar).output({ format: "image/jpeg", quality: calidad })).response();
   return r.arrayBuffer();
 }
@@ -82,6 +82,20 @@ async function mejorFuente(env, art, html) {
   }
   if (!vistas.length) return null;
   return vistas.sort((a, b) => Math.min(b.w, b.h * 1.6) - Math.min(a.w, a.h * 1.6))[0];
+}
+
+// Otra foto de la misma nota, sin contar la que ya no llega
+export const otraFuente = (env, art, html) => mejorFuente(env, { ...art, imagen: null }, html).then((f) => (f && f.w >= 300 ? f : null));
+
+// La foto del medio, pedida como se le entrega a quien lee. Si no llega o no es una imagen, null
+export async function pedirFoto(liga, signal) {
+  let u; try { u = new URL(liga); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  u.protocol = "https:";
+  if (/(^|\.)bing\.(com|net)$/i.test(u.hostname) && u.pathname === "/th") { u.searchParams.set("w", "800"); u.searchParams.set("h", "500"); u.searchParams.set("c", "14"); u.searchParams.set("rs", "2"); }
+  const r = await fetch(u.toString(), { headers: { "user-agent": NAVEGADOR, accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8" }, signal, cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
+  const tipo = (r?.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  return r?.ok && /^image\/(jpeg|png|webp|avif|gif)$/.test(tipo) && Number(r.headers.get("content-length") || 0) <= 8_000_000 ? r : null;
 }
 
 // RLR · la galería: las demás fotos que el medio puso dentro de la nota, medidas una por una.

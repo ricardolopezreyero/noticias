@@ -5,6 +5,7 @@ import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, 
 import { paginaAgentes, paginaCodigo, paginaManifiesto, manifiestoMd } from "./sitios.js";
 import { pendienteDe, confirmarPlatica, descartarPlatica } from "./platica.js";
 import { conMarca, MARCA } from "./marca.js";
+import { asegurarFotos, fotoCaida } from "./garantia.js";
 import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
 import { Buscador, importanteDe, SEGUNDOS_EDICION, SEGUNDOS_PRIMERA, SEGUNDOS_SIGUIENTE } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
@@ -37,7 +38,7 @@ import { evaluarCandidatos, leerIndependientes, retraducir } from "./independien
 import { apiPapers } from "./papers_yo.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
-import { mejorarFotos, llaveMejorada, FOTO_SQL } from "./fotos.js";
+import { mejorarFotos, llaveMejorada, pedirFoto, FOTO_SQL } from "./fotos.js";
 import { marcarClaves, CLAVES_SQL, clavesEn } from "./claves.js";
 import qrcode from "qrcode-generator";
 import { exponer, despertarAlmacen, estadoAlmacen, alimentarTanda } from "./completa.js";
@@ -409,15 +410,10 @@ async function foto(req, env, ctx, url) {
   let liga = a?.imagen || "";
   if (n) { try { liga = JSON.parse(a?.fotos || "[]")[n - 1]?.u || ""; } catch { liga = ""; } }
   if (!liga) return nada();
-  let u;
-  try { u = new URL(liga); } catch { return nada(); }
-  if (!/^https?:$/.test(u.protocol)) return nada();
-  u.protocol = "https:";
-  if (/(^|\.)bing\.(com|net)$/i.test(u.hostname) && u.pathname === "/th") { u.searchParams.set("w", "800"); u.searchParams.set("h", "500"); u.searchParams.set("c", "14"); u.searchParams.set("rs", "2"); }
-  let r;
-  try { r = await fetch(u.toString(), { headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8" }, cf: { cacheTtl: 86400, cacheEverything: true } }); } catch { return nada(); }
-  const tipo = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!r.ok || !/^image\/(jpeg|png|webp|avif|gif)$/.test(tipo) || Number(r.headers.get("content-length") || 0) > 8_000_000) return nada();
+  const r = await pedirFoto(liga);
+  // El medio ya no la entrega: la garantía de foto le busca otra (o se la hace) en la siguiente vuelta del reloj
+  if (!r) { if (!n) ctx.waitUntil(fotoCaida(env, id)); return nada(); }
+  const tipo = r.headers.get("content-type").split(";")[0].trim().toLowerCase();
   const salida = new Response(r.body, { headers: { "content-type": tipo, "cache-control": "public, max-age=604800, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
   ctx.waitUntil(cache.put(llave, salida.clone()));
   return salida;
@@ -1040,6 +1036,8 @@ export default {
         if (h >= 13 || h < 6) await A.crearPronosticos(env).catch((e) => console.error("pronósticos", e?.message || e));   // preguntas nuevas, una vez al día
         if (m % 15 === 2) await A.resolverPronosticos(env).catch((e) => console.error("resolver", e?.message || e));
       }
+      // RLR · la garantía de foto: ninguna de las 100 del día sale sin foto (aparte, sin frenar lo demás)
+      ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }
       const llaves = await llavesDe(env);
       const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];

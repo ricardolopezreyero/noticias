@@ -47,12 +47,12 @@ async function conNanoBanana(env, prompt) {
   if (!p) throw new Error("nano banana " + r.status + " " + JSON.stringify(j).slice(0, 200));
   return { b: deBase64(p.inlineData.data).buffer, modelo };
 }
-async function conOpenAI(env, prompt, size = "1536x1024") {
+async function conOpenAI(env, prompt, size = "1536x1024", calidad = "high") {
   const llave = await secreto(env.OPENAI_API_KEY); if (!llave) throw new Error("sin OPENAI_API_KEY");
   const modelo = await elegirOa(llave);
   const r = await fetch("https://api.openai.com/v1/images/generations", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + llave }, signal: AbortSignal.timeout(170000),
-    body: JSON.stringify({ model: modelo, prompt, size, quality: "high", output_format: "jpeg", output_compression: 88, n: 1 }),
+    body: JSON.stringify({ model: modelo, prompt, size, quality: calidad, output_format: "jpeg", output_compression: 88, n: 1 }),
   });
   const j = await r.json().catch(() => ({}));
   const b64 = j.data?.[0]?.b64_json;
@@ -62,6 +62,13 @@ async function conOpenAI(env, prompt, size = "1536x1024") {
 
 // RLR · fondos de los anuncios (/ads): una imagen vertical con GPT Image
 export const fondoAnuncio = (env, prompt) => conOpenAI(env, prompt, "1024x1536");
+
+// RLR · la foto de una noticia del día que no trae: GPT Image y, si no contesta, Nano Banana
+export async function fotoEditorial(env, prompt) {
+  const fallas = [];
+  for (const fn of [() => conOpenAI(env, prompt, "1536x1024", "high"), () => conNanoBanana(env, prompt)]) { try { return await fn(); } catch (e) { fallas.push(String(e?.message || e).slice(0, 180)); } }
+  throw new Error(fallas.join(" | "));
+}
 
 // Las interpretaciones de un paper: las que falten, todas a la vez
 export async function interpretar(env, id) {

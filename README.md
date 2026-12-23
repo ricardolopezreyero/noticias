@@ -222,6 +222,7 @@ Cada noticia que va a salir en el feed pasa por aquí (cron, 3 por vuelta, tope 
    - Chica o borrosa: **mejorada** (la misma imagen, más grande y nítida; nunca se inventa nada).
    - Ya **no se recrean** fotos ni se cambian por una ilustración cuando el medio sí trae la suya.
    - Solo cuando la nota de verdad no trae ninguna (o el medio no deja bajarla) y es de ciencia o tecnología: **ilustración**.
+   - **La garantía de foto** (`src/garantia.js`, cada minuto): ninguna de las 100 del día sale sin foto. Comprueba que la del medio se pueda ver; si ya no llega, busca otra en la nota y, si no hay, la casa hace una (escena escrita desde la nota → GPT Image, tope de 40 al día → Nano Banana → FLUX). Llevan el letrero «Ilustración», sin personas reales ni recreaciones del hecho. Luego sigue con el resto del almacén (solo FLUX). Lo revisado queda en `fotos_ok`; si una foto deja de llegar, se vuelve a revisar sola.
 4. **La galería.** Las demás fotos que el medio puso dentro de la nota (hasta cuatro más) se guardan en `articulos.fotos`, medidas una por una (600 px de ancho o más). Con cuidado: solo las que están dentro del texto de la nota; fuera quedan logos, caras de autores, anuncios y miniaturas de otras notas. Las notas que ya tenían su foto reciben su galería aparte (6 por vuelta, sin gastar revisión).
 
 En la tarjeta y en el lector, una nota con más fotos se vuelve un **carrusel con puntitos**: se desliza con el dedo y en computadora salen flechas al pasar el cursor. Las demás fotos se piden hasta que hacen falta (`/foto/<id>?n=1…4`).
