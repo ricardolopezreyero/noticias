@@ -10,7 +10,7 @@
 import { pedirJSON } from "./ia.js";
 import { bajar } from "./fuentes.js";
 import { leerFeed } from "./rss.js";
-import { textoDe, fotoDe, fotosDe, descripcionDe } from "./articulo.js";
+import { textoDe, fotoDe, fotosDe, imagenesDe, descripcionDe } from "./articulo.js";
 import { traer, medidas, revisar, aJpeg, variantes, llaveFoto, pintar } from "./fotos.js";
 import { fotoEditorial } from "./interpretaciones.js";
 import { escenaDe, CAMARA } from "./garantia.js";
@@ -18,7 +18,7 @@ import { llaveEmpresa, TC } from "./capital.js";
 import { SECTORES } from "./rondas.js";
 
 const _RLR = "Ricardo López Reyero";
-const DIA = 864e5, A_LA_VEZ = 6, INTENTOS = 3, ATORADA = 6 * 60_000, FOTOS = 4;
+const DIA = 864e5, A_LA_VEZ = 6, INTENTOS = 3, ATORADA = 6 * 60_000, FOTOS = 5;
 const HORA = 6 * 60 + 30;                                   // 6:30 de la mañana, hora de México
 export const SECTORES_UNI = SECTORES.filter((s) => s !== "Otro").concat("Otro");
 const lista = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -190,35 +190,43 @@ Ordénalas: primero su producto o tecnología, luego sus instalaciones, al final
 async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuyas = false) {
   const cand = [], vistas = new Set();
   const pon = (u, de, l) => { if (!u || !/^https?:/.test(u) || /logo|icon|sprite|favicon|avatar|badge/i.test(u)) return; const k = llaveFoto(u); if (vistas.has(k)) return; vistas.add(k); cand.push({ u, de, l }); };
-  if (web) { pon(fotoDe(web, sitio), nombre, sitio); for (const f of fotosDe(web, sitio).slice(0, 8)) pon(f.u, nombre, sitio); }
+  if (web) pon(fotoDe(web, sitio), nombre, sitio);
   for (const x of pag.slice(0, 9)) pon(fotoDe(x.html, x.url), x.fuente || host(x.url), x.url);
+  if (web) for (const f of imagenesDe(web, sitio).slice(0, 14)) pon(f, nombre, sitio);
+  // De cada nota, también las fotos de adentro que nombran a la empresa en su archivo o su descripción
+  const n1 = " " + plano(nombre) + " ", n2 = n1.replace(/ /g, ""), nombra = (f) => { const t = " " + plano(f.u + " " + (f.alt || "")) + " "; return t.includes(n1) || t.includes(" " + n2 + " "); };
+  for (const x of pag.slice(0, 9)) for (const f of fotosDe(x.html, x.url).filter(nombra).slice(0, 3)) pon(f.u, x.fuente || host(x.url), x.url);
   if (web) {
     // Sus páginas de adentro: producto, tecnología, quiénes son y sala de prensa
     const dentro = [...web.matchAll(/href=["']([^"'#\s>]+)["']/gi)].map((m) => { try { return new URL(m[1], sitio); } catch { return null; } })
       .filter((x) => x && host(x.href) === host(sitio) && /product|platform|technolog|solution|about|company|team|press|news|media|career|vehicle|robot|hardware|science|mission/i.test(x.pathname) && !/\.(pdf|jpg|png|svg|css|js|xml)$/i.test(x.pathname)).map((x) => x.origin + x.pathname);
-    const pags = await Promise.all([...new Set(dentro)].sort((a, b) => a.length - b.length).slice(0, 6).map(async (l) => ({ l, h: await bajar(l, 7000, 1_200_000).catch(() => "") })));
-    for (const p of pags) if (p.h) { pon(fotoDe(p.h, p.l), nombre, sitio); for (const f of fotosDe(p.h, p.l).slice(0, 5)) pon(f.u, nombre, sitio); }
+    const pags = await Promise.all([...new Set(dentro)].sort((a, b) => a.length - b.length).slice(0, 8).map(async (l) => ({ l, h: await bajar(l, 7000, 1_200_000).catch(() => "") })));
+    for (const p of pags) if (p.h) { pon(fotoDe(p.h, p.l), nombre, sitio); for (const f of imagenesDe(p.h, p.l).slice(0, 7)) pon(f, nombre, sitio); }
   }
-  const vista = await Promise.all(cand.slice(0, 26).map(async (c) => {
+  // De diez en diez: así nunca hay demasiadas imágenes grandes en memoria, y se detiene cuando ya hay de dónde escoger
+  const ver = async (c) => {
     try {
       let b = await traer(c.u, 7000), m = b && await medidas(env, b);
       if (!m || m.w < 900) for (const v of variantes(c.u)) { const b2 = await traer(v, 6000), m2 = b2 && await medidas(env, b2); if (m2 && (!m || m2.w > m.w)) { b = b2; m = m2; break; } }
       if (!m || m.w < 640 || m.h < 360 || m.w / m.h > 2.4 || m.w / m.h < 0.75) return null;
       const rev = await revisar(env, await aJpeg(env, b, { width: 511, height: 511, fit: "scale-down", background: "#ffffff" }, 82));
       if (!rev || !["foto", "ilustracion"].includes(rev.tipo) || rev.nitidez < 5) return null;
-      return { ...c, b, rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) - (/thenextweb|ijr\.com|kucoin/.test(c.l) ? 4 : 0) };   // las que traen la franja o el letrero de otro medio, al final
+      const jpg = await aJpeg(env, b, { width: 1280, fit: "scale-down", background: "#ffffff" }, 86);
+      return { ...c, jpg, rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) - (/thenextweb|ijr\.com|kucoin/.test(c.l) ? 4 : 0) };   // las que traen la franja o el letrero de otro medio, al final
     } catch { return null; }
-  }));
+  };
+  const vista = [];
+  for (let i = 0; i < Math.min(cand.length, 50) && vista.length < 16; i += 10) vista.push(...(await Promise.all(cand.slice(i, i + 10).map(ver))).filter(Boolean));
   // El editor de fotos: fuera las de archivo (manos de robot, billetes, circuitos genéricos), las ajenas y las repetidas
-  let pasan = vista.filter(Boolean).sort((x, y) => y.valor - x.valor);
+  let pasan = vista.sort((x, y) => y.valor - x.valor);
   if (pasan.length) {
     const e = await pedirJSON(env, EDITOR_FOTOS, `EMPRESA: ${nombre}. ${ficha.frase}.\n${ficha.datos.vende.join("\n")}\n\n${pasan.map((x, i) => `${i + 1}. [de ${x.l === sitio ? "su propio sitio" : x.de}] ${x.rev.escena}`).join("\n")}`, { tokens: 1200, ms: 40000, temp: 0 }).catch(() => null);
     if (Array.isArray(e?.orden)) pasan = [...new Set(e.orden.map(Number))].map((n) => pasan[n - 1]).filter(Boolean);
   }
   const buenas = pasan.slice(0, FOTOS), fotos = [];
   for (const f of buenas) {
-    const k = fotos.length, jpg = await aJpeg(env, f.b, { width: 1280, fit: "scale-down", background: "#ffffff" }, 86).catch(() => null); if (!jpg) continue;
-    await env.FOTOS.put(llaveUni(id, k), jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "medio" } });
+    const k = fotos.length;
+    await env.FOTOS.put(llaveUni(id, k), f.jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "medio" } });
     fotos.push({ k, v: Date.now().toString(36), de: corta(f.de, 60), l: f.l, c: f.rev.cx + "," + f.rev.cy, tipo: f.rev.tipo, ...(f.rev.personas ? { gente: 1 } : {}) });
   }
   if (!fotos.length && !soloSuyas) {

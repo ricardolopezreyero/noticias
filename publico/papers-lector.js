@@ -88,12 +88,31 @@
     else if (acc === "quitar") quitar(c);
   });
 
+  // ── RLR · las fotos de cada empresa: se deslizan en la ficha, sin entrar. La siguiente se pide un poco antes de verla
+  const cerca = "IntersectionObserver" in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { cerca.unobserve(e.target); trae(e.target, 1); } }, { rootMargin: "300px" }) : null;
+  function trae(tira, k) { const im = tira.children[k]; if (!im || !im.dataset.src) return; im.onload = () => im.classList.add("ya"); im.src = im.dataset.src; delete im.dataset.src; }
+  const cual = (tira) => Math.max(0, Math.min(tira.children.length - 1, Math.round(tira.scrollLeft / (tira.clientWidth || 1))));
+  function galerias(raiz) {
+    for (const caja of $$(".u-fotos.con-mas:not([data-lista])", raiz)) {
+      caja.dataset.lista = "1"; const tira = $(".u-tira", caja), puntos = $$(".puntos i", caja);
+      tira.addEventListener("scroll", () => {
+        const k = cual(tira); puntos.forEach((p, i) => p.classList.toggle("on", i === k));
+        caja.classList.toggle("al-inicio", k === 0); caja.classList.toggle("al-final", k === puntos.length - 1); trae(tira, k); trae(tira, k + 1);
+      }, { passive: true });
+      $$(".g-fl", caja).forEach((b) => { b.onclick = () => { const k = cual(tira) + (b.classList.contains("g-ant") ? -1 : 1); trae(tira, k); trae(tira, k + 1); tira.scrollTo({ left: k * tira.clientWidth, behavior: "smooth" }); }; });
+      caja.addEventListener("pointerenter", () => trae(tira, 1), { once: true });
+      if (cerca) cerca.observe(tira); else trae(tira, 1);
+    }
+  }
+  galerias(document);
+
   // ── Sus favoritos (de todos los días)
   async function verFavoritos() {
     const r = await api(BASE + "/favoritas"); const ids = (r && r.ids && r.ids.length ? r.ids : yo.favoritas).slice(0, 200);
     const html = ids.length ? await fetch("/" + BASE + "/fichas?ids=" + ids.join(",")).then((x) => x.text()).catch(() => "") : "";
     feed.innerHTML = html || '<p class="s-cuenta">Aún no tienes favoritos. Toca el corazón de ' + (UNI ? "una empresa" : "un paper") + ' y aquí se queda.</p>';
     if (ids.length) { yo.favoritas = ids; ponYo(); }
+    galerias(feed);
     $$(".p-carta", feed).forEach((c) => { pintarFav(c); c.querySelector('[data-acc="quitar"]')?.remove(); });
     aplicar();
   }

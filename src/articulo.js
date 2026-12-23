@@ -41,6 +41,19 @@ function deSrcset(v) {
   const bien = c.filter((x) => x.w >= 1200).sort((a, b) => a.w - b.w)[0];
   return bien || c.sort((a, b) => b.w - a.w)[0];
 }
+// Todas las imágenes de una página que es de la propia empresa (portada de sus videos y fondos incluidos). Quien llama revisa cuáles valen la pena
+export function imagenesDe(html, base) {
+  const h = String(html || "").replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " "), out = new Set();
+  const pon = (x) => { const u = x && !/^data:/i.test(x) && absoluta(x, base), a = u && (u.split("?")[0].split("/").pop() || ""); if (u && !/\.(svg|gif|ico|mp4|webm|css|js)$/i.test(a) && !NO_ARCHIVO.test(a)) out.add(u); };
+  for (const m of h.matchAll(/<(?:img|source|video)\b[^>]*>|url\((?:&quot;|["'])?(https?:[^"')&]+|\/[^"')&]+)/gi)) {
+    if (m[1]) { if (/\.(jpe?g|png|webp|avif)/i.test(m[1])) pon(m[1]); continue; }
+    const t = m[0], w = parseInt(attr(t, "width"), 10) || 0, al = parseInt(attr(t, "height"), 10) || 0; if ((w && w < 400) || (al && al < 220)) continue;
+    const set = deSrcset(attr(t, "data-srcset") || attr(t, "srcset") || "");
+    pon(attr(t, "poster") || (set && set.u) || attr(t, "data-src") || (/^<img/i.test(t) ? attr(t, "src") : ""));
+  }
+  return [...out];
+}
+
 export function fotosDe(html, base) {
   let h = html.replace(/<(script|style|svg|nav|header|footer|aside|form|iframe|button|template)\b[\s\S]*?<\/\1>/gi, " ");
   // Dónde está la nota: su <article> (el más largo, con párrafos), luego <main>, luego lo que sigue al titular
@@ -74,7 +87,7 @@ export function fotosDe(html, base) {
     const dentro = (e) => ultima(new RegExp("<" + e + "[\\s>]", "gi")) > corte.lastIndexOf("</" + e + ">");
     // Fuera de un <article> claro solo se aceptan las que el medio marcó como foto de la nota
     if (!firme && !dentro("figure") && !dentro("picture") && !dentro("p") && !/\bwp-image-\d+\b/.test(clase)) continue;
-    out.push({ u, w: (set && set.w) || w });
+    out.push({ u, w: (set && set.w) || w, alt: attr(t, "alt") || "" });
   }
   return out;
 }
