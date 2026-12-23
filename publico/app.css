@@ -3,7 +3,7 @@
   --bg:#0b0c10;--carta:#111318;--carta2:#171a21;--borde:#23262e;--borde2:#343945;
   --tx:#f2f3f5;--su:#b3b8c4;--te:#858b98;--ac:#f7931a;--ac-tx:#1a1203;
   --buena:#3fb27f;--mala:#ef5a5f;--neutra:#8b93a3;--r:18px;
-  --titulos:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ancho:1320px;--titulos:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
   --cuerpo:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --ac-suave:#ffc37a;--vista:#c5c9d2;--hueso1:#171a21;--hueso2:#20242e;--sombra:rgba(0,0,0,.4);--foto-bg:linear-gradient(135deg,#1b1f29,#12141a);
   --aviso-bg:#f2f3f5;--aviso-tx:#0b0c10;--aviso-ac:#b35f00;--velo:rgba(5,6,9,.72);
@@ -39,7 +39,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .barra{position:relative;z-index:2}
 .sub{position:relative;z-index:1;border-bottom:1px solid var(--borde);transition:transform .42s cubic-bezier(.22,.8,.24,1);will-change:transform}
 .baja .sub{transform:translate3d(0,calc(-1 * var(--alto-filtros,0px)),0);transition-duration:.36s;transition-timing-function:cubic-bezier(.4,0,.2,1)}
-.barra{display:flex;align-items:center;gap:10px;max-width:1320px;margin:0 auto;padding:10px 18px;padding-top:max(10px,env(safe-area-inset-top))}
+.barra{display:flex;align-items:center;gap:10px;max-width:var(--ancho);margin:0 auto;padding:10px 18px;padding-top:max(10px,env(safe-area-inset-top))}
 .marca{display:flex;align-items:center;gap:10px;color:var(--tx);text-decoration:none;font:700 21px/1 var(--titulos);letter-spacing:-.02em}
 .marca img{border-radius:8px;display:block}
 .cuenta{display:flex;flex:none;align-items:center;min-width:36px;min-height:36px}
@@ -65,7 +65,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .boton.apagado{opacity:.55}
 @keyframes gira{to{transform:rotate(360deg)}}
 
-.filtros{display:flex;align-items:center;gap:12px;max-width:1320px;margin:0 auto;padding:0 18px 10px;transition:opacity .3s ease .06s,visibility 0s}
+.filtros{display:flex;align-items:center;gap:12px;max-width:var(--ancho);margin:0 auto;padding:0 18px 10px;transition:opacity .3s ease .06s,visibility 0s}
 .baja .filtros{opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s .36s}
 .tonos{display:flex;flex:none;gap:6px}
 .tonos button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--borde);border-radius:50%;background:none;color:var(--te);transition:background .15s,color .15s,border-color .15s,transform .1s}
@@ -77,7 +77,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .tonos button.on{color:var(--c);border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
 .punto{width:8px;height:8px;border-radius:50%;background:var(--neutra);flex:none}
 .punto.buena{background:var(--buena)}.punto.mala{background:var(--mala)}
-.temas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.temas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .temas::-webkit-scrollbar{display:none}
 .temas button{flex:none;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--borde);background:none;color:var(--su);font-weight:500;font-size:14px;display:flex;align-items:center;gap:6px}
 .temas button:hover{border-color:var(--borde2);color:var(--tx)}
@@ -85,7 +85,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .temas button svg{width:15px;height:15px}
 
 /* RLR · la búsqueda en marcha */
-.busca{max-width:1320px;margin:0 auto;padding:0 18px 10px}
+.busca{max-width:var(--ancho);margin:0 auto;padding:0 18px 10px}
 .busca-linea{display:flex;align-items:center;gap:10px;font-size:14px;min-height:30px}
 .busca-linea b{font-weight:600}
 .busca-cifras{color:var(--su);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -98,7 +98,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .carga i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),#ffd08a);box-shadow:0 0 10px color-mix(in srgb,var(--ac) 70%,transparent);transition:width .6s linear}
 
 /* RLR · el feed */
-.feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));grid-auto-flow:dense;gap:22px;max-width:1320px;margin:0 auto;padding:22px 18px 30px}
+.feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ficha,310px),1fr));grid-auto-flow:dense;gap:22px;max-width:var(--ancho);margin:0 auto;padding:22px 18px 30px}
 .ficha{position:relative;display:flex;flex-direction:column;background:var(--carta);border:1px solid var(--borde);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:transform .2s,border-color .2s,box-shadow .2s}
 .ficha:hover{transform:translateY(-3px);border-color:var(--borde2);box-shadow:0 14px 34px var(--sombra)}
 .ficha.entra{animation:entra .5s cubic-bezier(.2,.8,.2,1) both}
@@ -623,7 +623,7 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 /* RLR · las recargas: cada una es su propio lote, a la derecha de los filtros (en el celular, su propia fila arriba) */
 .lotes{display:flex;flex:none;gap:6px;margin-left:auto;padding:2px 0}
 .lotes[hidden],.tonos[hidden],.temas[hidden]{display:none}
-.lotes.muchos{max-width:424px;overflow-x:auto;scrollbar-width:none;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.lotes.muchos{max-width:424px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .lotes.muchos::-webkit-scrollbar{display:none}
 .lotes.muchos a{flex:none}
 .lotes :is(button,a){position:relative;display:grid;align-content:center;justify-items:start;gap:2px;min-width:100px;height:44px;padding:0 14px 0 12px;border-radius:12px;border:1px solid var(--borde);background:none;color:var(--su);text-align:left;transition:border-color .15s,background .15s}
@@ -866,7 +866,36 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 .modo a.on{background:var(--tx);color:var(--bg)}
 .modo a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 /* Tres secciones en el teléfono: se ajustan al ancho; sin cuenta no hay avisos que ver y su lugar es para Login */
-@media (max-width:699px){.modo{margin-left:0;gap:0}.modo a{height:32px;padding:0 clamp(4px,calc((100vw - 345px)/6),12px);font-size:clamp(11.5px,3.2vw,13px)}.barra:has(.login-ct .lg) .s-campana{display:none}.cuenta.login-ct .lg{padding:0 11px 0 9px;gap:5px;font-size:13px}.barra .marca b,.s-cabeza .s-marca b{display:none}}
+@media (max-width:699px){.modo{margin-left:0;gap:0}.barra .esp{display:none}.barra .modo{margin-right:auto}.modo{padding:2px}.modo a{height:36px;padding:0 clamp(3.5px,calc((100vw - 357px)/6),12px);font-size:clamp(11.5px,3.2vw,13px)}.barra:has(.login-ct .lg) .s-campana{display:none}.cuenta.login-ct .lg{padding:0 11px 0 9px;gap:5px;font-size:13px}.barra .marca b,.s-cabeza .s-marca b{display:none}}
+@media (max-width:379px){.cuenta.login-ct .lg{padding:0 9px 0 7px}}
+@media (max-width:339px){.barra .marca{display:none}}   /* pantalla mínima: el logo cede su lugar, «Noticias» lleva a lo mismo */
+/* RLR · iPad y ventana angosta: la barra lleva las mismas piezas sin salirse. Primero se va el nombre (el logo y «Noticias» del
+   switch ya lo dicen) y «Ajustes» queda en ícono; más angosta, de las secciones solo dice su nombre la que está abierta */
+.secciones :is(button,a){white-space:nowrap}
+@media (min-width:700px) and (max-width:1139px){
+  .barra{gap:8px}
+  .barra .marca b{display:none}
+  .modo,.secciones{margin-left:4px}
+  .barra .lupa-boton{margin-right:0}
+  .barra .solo-escritorio{flex:none;width:40px;padding:0}
+  .barra .solo-escritorio span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media (min-width:700px) and (max-width:979px){
+  .secciones :is(button,a):not(.on) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .barra:has(.login-ct .lg) .s-campana{display:none}
+}
+@media (min-width:700px) and (max-width:767px){.secciones :is(button,a) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* RLR · en tableta se toca con el dedo: lo mismo que en el teléfono, nada de menos de 36 px */
+@media (min-width:700px) and (pointer:coarse){
+  .modo{padding:2px}.modo a{height:36px}
+  .secciones{padding:2px}.secciones :is(button,a){height:36px}
+  .temas button,.tonos button,.pie .leer,.pie .oir{height:38px}.tonos button{width:38px}
+  .quitar{width:38px;height:38px}
+}
+@media (max-width:699px),(pointer:coarse){.v-foto::after{content:"";position:absolute;inset:-7px -4px}}
+/* RLR · monitor grande (27 y 32 pulgadas): más columnas y fichas un poco más anchas, para que no quede vacío a los lados */
+@media (min-width:1800px){:root{--ancho:1720px;--ficha:380px}}
+@media (min-width:2400px){:root{--ancho:2240px}}
 /* RLR · banderas y países */
 .band{margin-right:5px;font-size:13px;line-height:1;vertical-align:-1px}
 .pa-lista{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 18px}
