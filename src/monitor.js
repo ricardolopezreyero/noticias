@@ -242,7 +242,7 @@ async function unicorniosDe(env, hoy) {
   return {
     n: us.length, desde: us[us.length - 1].fecha, usd: us.reduce((s, u) => s + (u.usd || 0), 0), mas: us.some((u) => u.mas) ? 1 : 0,
     sem: cuantos((u) => u.fecha >= sem), semA: cuantos((u) => u.fecha >= semA && u.fecha < sem), mes: cuantos((u) => u.fecha.startsWith(mes)), mesA: mesA >= UNI_DESDE.slice(0, 7) ? cuantos((u) => u.fecha.startsWith(mesA)) : null, elMesA: mesA,
-    nuevos: us.slice(0, 4).map((u, i) => ({ id: u.id, empresa: u.empresa, fecha: u.fecha, pais: u.pais || "", b: flag(u.pais), vale: vale(u), ...(i ? {} : { frase: n1.frase || "", foto: ft ? { k: Number(ft.k) || 0, c: String(ft.c || "50,50") } : null }) })),
+    nuevos: us.slice(0, 4).map((u, i) => ({ id: u.id, empresa: u.empresa, fecha: u.fecha, pais: u.pais || "", b: flag(u.pais), vale: vale(u), ...(i ? {} : { frase: n1.frase || "", foto: ft ? { k: Number(ft.k) || 0, v: String(ft.v || 2), c: String(ft.c || "50,50") } : null }) })),
     temas: masDe("sector", 3), paises: masDe("pais", 5),
     semana: porCada(lunes, (d) => diaDe(inicioDe(d) + 7 * DIA)), mesS: porCada((d) => d.slice(0, 7) + "-01", (d) => diaDe(inicioDe(d) + 32 * DIA).slice(0, 7) + "-01"),
   };
@@ -527,7 +527,7 @@ function seccionUnicornios(U, titulo, tile, t) {
   </section>
   <section class="mn-dos mn-unis2">
     <div class="mon-tarjeta"><div class="mon-titulo"><h2>El más nuevo</h2></div>
-      <a class="mn-uni1" href="/unicornios/${esc(nv.id)}">${nv.foto ? `<img src="/unicornios/img/${esc(nv.id)}-${nv.foto.k}.jpg?v=1" alt="" loading="lazy" style="object-position:${esc(nv.foto.c.split(",").map((x) => (Number(x) || 0) + "%").join(" "))}" onerror="this.remove()">` : ""}<span><small>${nv.b} ${esc(nv.pais)} · ${dia(nv.fecha, { day: "numeric", month: "long" })}</small><b>${esc(nv.empresa)}</b><i>${esc(nv.frase)}</i><em>Vale ${esc(nv.vale)}</em></span></a>
+      <a class="mn-uni1" href="/unicornios/${esc(nv.id)}">${nv.foto ? `<img src="/unicornios/img/${esc(nv.id)}-${nv.foto.k}.jpg?v=${esc(nv.foto.v || 2)}" alt="" loading="lazy" style="object-position:${esc(nv.foto.c.split(",").map((x) => (Number(x) || 0) + "%").join(" "))}" onerror="this.remove()">` : ""}<span><small>${nv.b} ${esc(nv.pais)} · ${dia(nv.fecha, { day: "numeric", month: "long" })}</small><b>${esc(nv.empresa)}</b><i>${esc(nv.frase)}</i><em>Vale ${esc(nv.vale)}</em></span></a>
       ${U.nuevos.length > 1 ? `<ol class="mn-hist-mas mn-uni-mas">${U.nuevos.slice(1).map((u) => `<li><a href="/unicornios/${esc(u.id)}"><b>${esc(u.empresa)}</b><span>${u.b} ${esc(u.vale)}</span><small>${dia(u.fecha, { day: "numeric", month: "short" })}</small></a></li>`).join("")}</ol>` : ""}</div>
     <div class="mn-col">
       <div class="mon-tarjeta"><div class="mon-titulo"><h2>Los tres temas con más</h2></div>${barras(U.temas.top, U.n)}</div>

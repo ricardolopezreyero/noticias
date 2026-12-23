@@ -56,22 +56,24 @@ export class Asuntos extends DurableObject {
   async alarm() {
     const fin = Date.now() + 4 * 60_000; let n = 0, hechas = 0;
     try {
-      do { n = await this.tanda(); hechas += n; } while (n && Date.now() < fin);
-      if (!n) { await this.unir(); await this.nombrar(); }
+      // Cada minuto se leen solo las del último día y medio; una vez por hora, los diez días (por si alguna vieja entró tarde)
+      const todo = Date.now() - (this.repaso || 0) > 36e5; if (todo) this.repaso = Date.now();
+      do { n = await this.tanda(todo ? DIAS : 1.5); hechas += n; if (n < POR_TANDA) n = 0; } while (n && Date.now() < fin);
+      if (!n && (hechas || todo)) { await this.unir(); await this.nombrar(); }
     }
-    catch (e) { console.error("asuntos:", String(e?.message || e).slice(0, 300)); n = 0; this.mem = null; }
+    catch (e) { console.error("asuntos:", String(e?.message || e).slice(0, 300)); n = 0; this.mem = null; if (this.repaso > Date.now() - 6e4) this.repaso -= 30 * 6e4; }
     if (hechas) console.log("asuntos: etiquetadas", hechas);
     if (n) await this.ctx.storage.setAlarm(Date.now() + 200);
   }
 
-  async tanda() {
+  async tanda(dias) {
     const db = this.env.DB, mem = this.memoria();
     // Las que alguien puede ver (pasaron el primer corte de alguna persona) y las buenas del día
     const notas = (await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.dominio, a.publicado FROM articulos a
       WHERE a.publicado > ? AND a.titulo IS NOT NULL AND a.calidad >= 4
         AND (a.calidad >= 6 OR EXISTS (SELECT 1 FROM afinidad s WHERE s.art = a.id AND COALESCE(s.fino, s.puntaje) >= 55))
         AND NOT EXISTS (SELECT 1 FROM asunto_notas n WHERE n.art = a.id)
-      ORDER BY a.publicado LIMIT ?`).bind(Date.now() - DIAS * DIA, POR_TANDA).all()).results;
+      ORDER BY a.publicado LIMIT ?`).bind(Date.now() - dias * DIA, POR_TANDA).all()).results;
     if (!notas.length) return 0;
     const r = await this.env.AI.run(SIGNIFICADO, { text: notas.map((x) => (x.titulo + ". " + (x.resumen || "")).slice(0, 700)) });
     notas.forEach((x, i) => {

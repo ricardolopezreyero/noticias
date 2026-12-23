@@ -8,12 +8,12 @@ import { NOMBRE_PAIS, bandera } from "./paises.js";
 // Por ahora se enseñan los que llegaron desde octubre de 2026 (los 50 más recientes); al completar el resto se quita este corte
 export const DESDE = "2026-10-01";
 const VISIBLES = `estado = 'listo' AND fecha >= '${DESDE}'`;
-const LIBRO = "?v=1";
+const LIBRO = "2";   // cada foto nueva trae su propia versión, para que nadie vea la anterior guardada
 const PAIS_CC = Object.fromEntries(Object.entries(NOMBRE_PAIS).map(([cc, n]) => [n, cc]));
 const OTROS_NOMBRES = { "Emiratos Árabes Unidos": "AE", "EE. UU.": "US", "Estados Unidos de América": "US", "República Checa": "CZ", "Inglaterra": "GB", "Arabia Saudí": "SA", "Taiwan": "TW", "Holanda": "NL" };
 export const flag = (p) => bandera(PAIS_CC[p] || OTROS_NOMBRES[p] || "");
 const casa = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const img = (u, k = 0) => `/unicornios/img/${esc(u.id)}-${k}.jpg${LIBRO}`;
+const img = (u, f = {}) => `/unicornios/img/${esc(u.id)}-${f.k || 0}.jpg?v=${f.v || LIBRO}`;
 
 // «1,200 millones de dólares», «más de 1,000 millones de dólares»
 const dinero = (n) => cifra(Math.round(n / 1e6));
@@ -23,7 +23,7 @@ function cartaUni(u, sinQuitar, k = 9) {
   const f = jsonDe(u.fotos, [])[0] || {}, dom = casa(u.sitio), liga = "/unicornios/" + esc(u.id);
   return `<article class="s-nota p-carta" data-id="${esc(u.id)}" data-area="${esc(u.sector || "Otro")}">
   <a class="p-liga" href="${liga}">
-  <div class="p-foto"><img src="${img(u, f.k || 0)}" alt="" ${k < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="object-position:${esc(String(f.c || "50,50").split(",").map((x) => Number(x) + "%").join(" "))}"></div>
+  <div class="p-foto"><img src="${img(u, f)}" alt="" ${k < 6 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="object-position:${esc(String(f.c || "50,50").split(",").map((x) => Number(x) + "%").join(" "))}"></div>
   <div class="p-tx">
     <p class="s-meta">${dom ? `<img class="u-logo" src="/medio/${esc(dom)}" alt="" width="18" height="18" loading="lazy" onerror="this.remove()">` : ""}<span>${esc(u.sector || "")}</span>${u.pais ? `<i>·</i><span>${flag(u.pais)} ${esc(u.pais)}</span>` : ""}<i>·</i><time datetime="${esc(u.fecha)}">${esc(fechaDia(u.fecha))}</time></p>
     <h2>${esc(u.empresa)}</h2>
@@ -76,7 +76,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
   const mas = await env.DB.prepare(`SELECT * FROM unicornios WHERE ${VISIBLES} AND id <> ? ORDER BY sector = ? DESC, fecha DESC LIMIT 6`).bind(id, u.sector).all().then((x) => x.results).catch(() => []);
   const d = jsonDe(u.datos, {}), fotos = jsonDe(u.fotos, []), fuentes = jsonDe(u.fuentes, []), canonica = BASE + "/unicornios/" + u.id, dom = casa(u.sitio);
   const credito = (f) => f.casa ? "Ilustración hecha con IA; no es una foto de la empresa" : `Foto: <a href="${esc(f.l)}" target="_blank" rel="noopener">${esc(f.de)}</a>`;
-  const lam = fotos.map((f, i) => `<div class="p-lam"><img src="${img(u, f.k)}" alt="${esc(u.empresa)}: ${esc(u.frase)}" ${i ? 'loading="lazy" ' : ""}decoding="async" style="object-position:${esc(String(f.c || "50,50").split(",").map((x) => Number(x) + "%").join(" "))}"><span class="u-credito">${credito(f)}</span></div>`).join("");
+  const lam = fotos.map((f, i) => `<div class="p-lam"><img src="${img(u, f)}" alt="${esc(u.empresa)}: ${esc(u.frase)}" ${i ? 'loading="lazy" ' : ""}decoding="async" style="object-position:${esc(String(f.c || "50,50").split(",").map((x) => Number(x) + "%").join(" "))}"><span class="u-credito">${credito(f)}</span></div>`).join("");
   const figura = !fotos.length ? "" : `<figure class="p-figura p-carrusel"><div class="p-car" tabindex="0" aria-label="${fotos.length} ${fotos.length === 1 ? "foto" : "fotos; desliza a la derecha"}">${lam}</div>${fotos.length > 1 ? `<div class="p-car-pie"><span>${fotos.length} fotos · desliza →</span><span class="p-car-pts">${fotos.map((_, i) => `<i${i ? "" : ' class="si"'}></i>`).join("")}</span></div><script>(()=>{const c=document.currentScript.parentNode,r=c.querySelector('.p-car'),ps=c.querySelectorAll('.p-car-pts i');r.addEventListener('scroll',()=>{const k=Math.round(r.scrollLeft/r.clientWidth);ps.forEach((x,j)=>x.classList.toggle('si',j===k))},{passive:true})})()</script>` : ""}</figure>`;
   const lugar = [u.ciudad, u.pais].filter(Boolean).join(", "), dato = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : "";
   const cuerpo = `<article class="p-lectura" data-id="${esc(u.id)}">
@@ -101,14 +101,14 @@ export async function sitioUnicornio(env, ctx, url, claro) {
   <script>${ACCIONES_JS}</script>
   <script src="/papers-lector.js?v=5" defer></script>`;
   const org = { "@type": "Organization", name: u.empresa, description: u.frase, ...(u.sitio ? { url: u.sitio } : {}), ...(u.fundada ? { foundingDate: String(u.fundada) } : {}), ...((d.fundadores || []).length ? { founder: d.fundadores.map((n) => ({ "@type": "Person", name: n })) } : {}), ...(u.pais ? { address: { "@type": "PostalAddress", ...(u.ciudad ? { addressLocality: u.ciudad } : {}), addressCountry: PAIS_CC[u.pais] || OTROS_NOMBRES[u.pais] || u.pais } } : {}) };
-  const ld = { "@context": "https://schema.org", "@type": "Article", "@id": canonica, url: canonica, headline: corto(`${u.empresa}, nuevo unicornio: ${u.frase}`, 110), description: u.resumen, inLanguage: "es-MX", datePublished: new Date(u.listo || u.creado).toISOString(), dateModified: new Date(u.listo || u.creado).toISOString(), image: fotos.map((f) => BASE + img(u, f.k)), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" }, isPartOf: { "@id": BASE + "/#sitio" }, about: org, citation: fuentes.map((f) => ({ "@type": "NewsArticle", name: f.t, url: f.u })) };
-  return new Response(pagina({ titulo: `${u.empresa}: qué hace y cuánto vale el nuevo unicornio${u.pais ? " de " + u.pais : ""} · Unicornios`, descripcion: u.resumen, canonica, robots: INDEXAR, tipo: "article", migas: [["Unicornios", BASE + "/unicornios"], [u.empresa, canonica]], claro, cuerpo, ld, modo: "unicornios", imagen: fotos.length ? BASE + img(u, fotos[0].k) : undefined, imagenAlt: `${u.empresa}: ${u.frase}` }), { headers: cabeceras() });
+  const ld = { "@context": "https://schema.org", "@type": "Article", "@id": canonica, url: canonica, headline: corto(`${u.empresa}, nuevo unicornio: ${u.frase}`, 110), description: u.resumen, inLanguage: "es-MX", datePublished: new Date(u.listo || u.creado).toISOString(), dateModified: new Date(u.listo || u.creado).toISOString(), image: fotos.map((f) => BASE + img(u, f)), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" }, isPartOf: { "@id": BASE + "/#sitio" }, about: org, citation: fuentes.map((f) => ({ "@type": "NewsArticle", name: f.t, url: f.u })) };
+  return new Response(pagina({ titulo: `${u.empresa}: qué hace y cuánto vale el nuevo unicornio${u.pais ? " de " + u.pais : ""} · Unicornios`, descripcion: u.resumen, canonica, robots: INDEXAR, tipo: "article", migas: [["Unicornios", BASE + "/unicornios"], [u.empresa, canonica]], claro, cuerpo, ld, modo: "unicornios", imagen: fotos.length ? BASE + img(u, fotos[0]) : undefined, imagenAlt: `${u.empresa}: ${u.frase}` }), { headers: cabeceras() });
 }
 const corto = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s);
 
 export async function mapaUnicornios(env) {
-  const r = await env.DB.prepare(`SELECT id, listo FROM unicornios WHERE ${VISIBLES} ORDER BY fecha DESC LIMIT 20000`).all().then((x) => x.results).catch(() => []);
-  return new Response(conjunto([urlXml(BASE + "/unicornios", Date.now()), ...r.map((u) => urlXml(BASE + "/unicornios/" + u.id, u.listo, `<image:image><image:loc>${BASE}/unicornios/img/${u.id}-0.jpg${LIBRO}</image:loc></image:image>`))].join("\n")), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=600" } });
+  const r = await env.DB.prepare(`SELECT id, listo, fotos FROM unicornios WHERE ${VISIBLES} ORDER BY fecha DESC LIMIT 20000`).all().then((x) => x.results).catch(() => []);
+  return new Response(conjunto([urlXml(BASE + "/unicornios", Date.now()), ...r.map((u) => urlXml(BASE + "/unicornios/" + u.id, u.listo, `<image:image><image:loc>${BASE}${img(u, JSON.parse(u.fotos)[0])}</image:loc></image:image>`))].join("\n")), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 
 export async function rutaUnicornios(req, env, ctx, url, claro) {

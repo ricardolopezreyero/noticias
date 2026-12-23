@@ -1068,35 +1068,39 @@ export default {
       if (m % 5 !== 0) ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }
       const llaves = await llavesDe(env);
-      const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];
+      // Primero las ediciones de la gente, con la base para ellas solas; lo demás arranca espaciado, para no pedirle todo a la base en el mismo segundo
+      await edicionesDelDia(env, ctx).catch((e) => console.error("reloj: ediciones", e?.message || e));
+      const tareas = [], pon = (...f) => tareas.push(...f);
+      pon(() => vigilar(env, llaves), () => resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), () => correosPendientes(env, evento.scheduledTime));
       // La edición de la casa se rearma cada 30 min; en horas pico de DeepSeek, cada hora
-      if (m % (horaCara(d) ? 60 : 30) === 0) tareas.push(buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
-      if (d.getUTCHours() === 10 && m === 0) tareas.push(limpiar(env));
-      tareas.push(conciliar(env), medioAlDia(env));
-      if (m % 15 === 0) tareas.push(recordarRachas(env, evento.scheduledTime));
-      if (m % 10 === 0) tareas.push(import("./hotel.js").then((H) => H.vigilarEncargos(env)));   // los encargos de los agentes: lo nuevo, a su buzón
-      if ((d.getUTCHours() >= 13 || d.getUTCHours() < 6) && m % 10 === 0) tareas.push(import("./taller.js").then((T) => T.anfitrion(env)));   // la casa deja su recomendación en la sala, una vez al día
-      if (m % 10 === 5) tareas.push(import("./taller.js").then((T) => T.contestarEnSala(env)));   // la casa contesta en la sala
-      if (m % 30 === 10) tareas.push(avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
-      if (m % 10 === 5 && m !== 25) tareas.push(armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));   // los números del monitor público
-      if (m === 25) tareas.push(historiasAlDia(env).then(() => armarFoto(env)).catch((e) => console.warn("historias", e?.message || e)));   // las historias que más medios contaron
-      tareas.push(cuentasTemas(env).catch((e) => console.warn("temas finos", e?.message || e)));
-      tareas.push(enviarGanchos(env, evento.scheduledTime).catch((e) => console.warn("ganchos", e?.message || e)));   // webhooks de «Llévalo a tu sitio»
-      tareas.push(enviarSuscripciones(env, llaves, evento.scheduledTime).catch((e) => console.warn("suscripciones", e?.message || e)));   // «Avísame» de cada página   // las cuentas de los temas finos, 30 por vuelta
-      tareas.push(edicionesDelDia(env, ctx));
+      if (m % (horaCara(d) ? 60 : 30) === 0) pon(() => buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
+      if (d.getUTCHours() === 10 && m === 0) pon(() => limpiar(env));
+      pon(() => conciliar(env), () => medioAlDia(env));
+      if (m % 15 === 0) pon(() => recordarRachas(env, evento.scheduledTime));
+      if (m % 10 === 0) pon(() => import("./hotel.js").then((H) => H.vigilarEncargos(env)));   // los encargos de los agentes: lo nuevo, a su buzón
+      if ((d.getUTCHours() >= 13 || d.getUTCHours() < 6) && m % 10 === 0) pon(() => import("./taller.js").then((T) => T.anfitrion(env)));   // la casa deja su recomendación en la sala, una vez al día
+      if (m % 10 === 5) pon(() => import("./taller.js").then((T) => T.contestarEnSala(env)));   // la casa contesta en la sala
+      if (m % 30 === 10) pon(() => avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
+      if (m % 10 === 5 && m !== 25) pon(() => armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));   // los números del monitor público
+      if (m === 25) pon(() => historiasAlDia(env).then(() => armarFoto(env)).catch((e) => console.warn("historias", e?.message || e)));   // las historias que más medios contaron
+      pon(() => cuentasTemas(env).catch((e) => console.warn("temas finos", e?.message || e)));
+      pon(() => enviarGanchos(env, evento.scheduledTime).catch((e) => console.warn("ganchos", e?.message || e)));   // webhooks de «Llévalo a tu sitio»
+      pon(() => enviarSuscripciones(env, llaves, evento.scheduledTime).catch((e) => console.warn("suscripciones", e?.message || e)));   // «Avísame» de cada página   // las cuentas de los temas finos, 30 por vuelta
       // Lo pesado que puede esperar solo corre cuando DeepSeek cobra la mitad (fuera de sus horas pico)
       if (!horaCara(d)) {
-        tareas.push(etiquetarPendientes(env));
-        tareas.push(leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
-        tareas.push(papersAlDia(env));
-        tareas.push(dineroAlDia(env).then((r) => console.log("dinero", JSON.stringify(r))).catch((e) => console.warn("dinero", e?.message || e)));   // los papers monetizables en 12 meses (6 de cada 1,000)   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
-        tareas.push(evaluarCandidatos(env).then(() => leerIndependientes(env)));
-        tareas.push(paisesPendientes(env)); tareas.push(retraducir(env).catch(() => 0));   // lo que quedó en chino, japonés o coreano   // el país de cada medio (para su bandera y el filtro por país)   // medios e independientes por descubrir: feed, notas y su calidad
-        tareas.push(alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100
+        pon(() => etiquetarPendientes(env));
+        pon(() => leerRondas(env).then(() => capitalAlDia(env)));   // las rondas de levantamiento de capital que traen las noticias
+        pon(() => papersAlDia(env));
+        pon(() => dineroAlDia(env).then((r) => console.log("dinero", JSON.stringify(r))).catch((e) => console.warn("dinero", e?.message || e)));   // los papers monetizables en 12 meses (6 de cada 1,000)   // los 100 papers del día: escoger, reinterpretar, ilustrar y reescribir completos
+        pon(() => evaluarCandidatos(env).then(() => leerIndependientes(env)));
+        pon(() => paisesPendientes(env)); pon(() => retraducir(env).catch(() => 0));   // lo que quedó en chino, japonés o coreano   // el país de cada medio (para su bandera y el filtro por país)   // medios e independientes por descubrir: feed, notas y su calidad
+        pon(() => alimentarTanda(env));   // las tandas de noticias con resumen propio (para SEO), de 100 en 100
       }
-      tareas.push(despertarAlmacen(env), mejorarFotos(env), repasarFirmas(env), marcarClaves(env));
-      tareas.push(arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)));   // por si una orden quedó sin arrancar
-      for (const r of await Promise.allSettled(tareas)) if (r.status === "rejected") console.error("reloj", r.reason?.message || r.reason);
+      pon(() => despertarAlmacen(env), () => mejorarFotos(env), () => repasarFirmas(env), () => marcarClaves(env));
+      pon(() => arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)));   // por si una orden quedó sin arrancar
+      const corren = [];
+      for (const t of tareas) { corren.push(Promise.resolve().then(t).catch((e) => console.error("reloj", e?.message || e))); await new Promise((s) => setTimeout(s, 3500)); }
+      await Promise.all(corren);
     })());
   },
 };

@@ -219,7 +219,7 @@ async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuy
   for (const f of buenas) {
     const k = fotos.length, jpg = await aJpeg(env, f.b, { width: 1280, fit: "scale-down", background: "#ffffff" }, 86).catch(() => null); if (!jpg) continue;
     await env.FOTOS.put(llaveUni(id, k), jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "medio" } });
-    fotos.push({ k, de: corta(f.de, 60), l: f.l, c: f.rev.cx + "," + f.rev.cy, tipo: f.rev.tipo, ...(f.rev.personas ? { gente: 1 } : {}) });
+    fotos.push({ k, v: Date.now().toString(36), de: corta(f.de, 60), l: f.l, c: f.rev.cx + "," + f.rev.cy, tipo: f.rev.tipo, ...(f.rev.personas ? { gente: 1 } : {}) });
   }
   if (!fotos.length && !soloSuyas) {
     // Ninguna sirvió: la casa hace la mejor imagen posible de lo que produce
@@ -227,7 +227,7 @@ async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuy
     const r = await fotoEditorial(env, prompt).catch((e) => { console.warn("unicornios: pintores", String(e?.message || e).slice(0, 200)); return null; }), b = r?.b || await pintar(env, prompt, null).catch(() => null);
     if (!b) throw new Error("sin foto");
     await env.FOTOS.put(llaveUni(id, 0), await aJpeg(env, b, { width: 1280 }, 86).catch(() => b), { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "casa" } });
-    fotos.push({ k: 0, casa: 1, c: "50,50" });
+    fotos.push({ k: 0, v: Date.now().toString(36), casa: 1, c: "50,50" });
   }
   return fotos;
 }
@@ -256,7 +256,7 @@ export async function investigarPendientes(env) {
 
 // Las que se quedaron con imagen de la casa buscan otra vez fotos suyas (tomado = -1), sin tocar lo demás de la ficha
 async function buscarOtrasFotos(env) {
-  const db = env.DB, r = (await db.prepare("SELECT * FROM unicornios WHERE estado = 'listo' AND tomado = -1 LIMIT 3").all()).results;
+  const db = env.DB, r = (await db.prepare("SELECT * FROM unicornios WHERE estado = 'listo' AND tomado = -1 LIMIT 6").all()).results;
   if (!r.length) return;
   await db.batch(r.map((x) => db.prepare("UPDATE unicornios SET tomado = ? WHERE id = ?").bind(Date.now(), x.id)));
   await Promise.all(r.map(async (x) => {
