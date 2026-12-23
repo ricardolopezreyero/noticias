@@ -123,15 +123,19 @@ async function loDeHoy(env, quien, n, armarFeed, ahora) {
   const db = env.DB, per = await db.prepare("SELECT gustos, perfil FROM personas WHERE quien = ?").bind(quien).first().catch(() => null), propio = !!per?.gustos;
   if (n === 2 && armarFeed) {
     let perfil = null; try { perfil = JSON.parse(per?.perfil || "null"); } catch {}
-    const r = await armarFeed(env, { id: quien, cuenta: true }, propio, perfil, { tono: "buena,neutra", temas: [], t0: ahora, desde: 0, n: 30, guardadas: false, porDia: true }).catch((e) => { console.warn("correo: feed", e?.message || e); return null; });
+    const r = await armarFeed(env, { id: quien, cuenta: true }, propio, perfil, { tono: "buena,neutra", temas: [], t0: ahora, desde: 0, n: 60, guardadas: false, porDia: true }).catch((e) => { console.warn("correo: feed", e?.message || e); return null; });
     // «Hoy» es hoy: de las últimas 30 horas, y que el titular no hable de un mes que ya pasó
     const [anio, mes] = relojDe(ZONA, ahora).dia.split("-").map(Number), MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     const vieja = (s) => { const m = String(s).toLowerCase().match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(?:de\s+|del\s+)?(20\d\d)\b/); return !!m && Number(m[2]) * 12 + MESES.indexOf(m[1]) < anio * 12 + mes - 2; };
     const todas = (r?.fichas || []).filter((x) => x.t && !x.visto && x.p > ahora - 30 * 36e5 && !vieja(x.t));
     // «Para ti»: primero lo que toca uno de sus intereses; lo grande del mundo se queda para el feed
-    const suyas = propio ? todas.filter((x) => x.por && !x.mundo) : [], buenas = suyas.length >= 3 ? suyas : todas, con = buenas.filter((x) => x.foto);
-    const tres = (con.length >= 3 ? con : buenas).slice(0, 3), porques = new Map();
-    if (tres.length) for (const x of (await db.prepare(`SELECT id, importante FROM articulos WHERE id IN (${tres.map(() => "?").join(",")})`).bind(...tres.map((x) => x.id)).all().catch(() => ({ results: [] }))).results) { try { let q = String(JSON.parse(x.importante || "{}").porque || "").trim(); if (/(…|\.\.\.)$/.test(q)) q = q.includes(",") ? q.slice(0, q.lastIndexOf(",")) + "." : ""; if (q.length >= 30 && q.length <= 240) porques.set(x.id, q); } catch {} }
+    const suyas = propio ? todas.filter((x) => x.por && !x.mundo) : [], buenas = suyas.length >= 3 ? suyas : todas, porques = new Map();
+    if (buenas.length) for (const x of (await db.prepare(`SELECT id, importante FROM articulos WHERE id IN (${buenas.map(() => "?").join(",")})`).bind(...buenas.map((x) => x.id)).all().catch(() => ({ results: [] }))).results) {
+      try { let q = String(JSON.parse(x.importante || "{}").porque || "").trim(); if (/(…|\.\.\.)$/.test(q)) q = q.includes(",") ? q.slice(0, q.lastIndexOf(",")) + "." : ""; if (q.length >= 30 && q.length <= 240) porques.set(x.id, q); } catch {}   // si venía cortado, hasta donde se entiende
+    }
+    // Primero las que explican por qué importan y traen foto, en el orden de su feed; y abre la que toca su bolsillo, si hay
+    const NEGOCIO = ["negocios", "ia", "tecnologia", "energia", "bitcoin"], vale = (x) => (porques.has(x.id) ? 2 : 0) + (x.foto ? 1 : 0);
+    const orden = [...buenas].sort((a, b) => vale(b) - vale(a)), abre = orden.find((x) => NEGOCIO.includes(x.tema) && vale(x) === 3), tres = (abre ? [abre, ...orden.filter((x) => x !== abre)] : orden).slice(0, 3);
     return { propio, notas: tres.map((x) => ({ id: x.id, porque: porques.get(x.id) || "", t: x.t, f: x.f, foto: !!x.foto, por: propio && x.por && x.por.length <= 42 ? x.por : "", u: ligaNoticia({ id: x.id, titulo: x.t }) })) };
   }
   if (n === 3) {
