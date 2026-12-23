@@ -59,6 +59,17 @@ export async function aJpeg(env, b, transformar, calidad = 84) {
   return r.arrayBuffer();
 }
 
+// Huella visual de 64 puntos: dos copias de la misma foto (otro tamaño, otra liga) dan casi la misma
+export async function huellaFoto(env, b) {
+  try {
+    const u = new Uint8Array(await (await env.IMAGES.input(flujo(b)).transform({ width: 9, height: 8, fit: "squeeze" }).output({ format: "rgb" })).response().arrayBuffer()), n = u.length / 72; if (n !== 3 && n !== 4) return null;
+    const g = (x, y) => { const i = (y * 9 + x) * n; return u[i] * 0.3 + u[i + 1] * 0.6 + u[i + 2] * 0.1; }, h = [];
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) h.push(g(x, y) > g(x + 1, y) + 1 ? 1 : 0);
+    return h;
+  } catch { return null; }
+}
+export const mismaFoto = (a, b) => !!a && !!b && a.reduce((n, x, i) => n + (x !== b[i]), 0) <= 7;
+
 function base64(b) {
   const u = new Uint8Array(b); let s = "";
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));

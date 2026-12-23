@@ -11,7 +11,7 @@ import { pedirJSON } from "./ia.js";
 import { bajar } from "./fuentes.js";
 import { leerFeed } from "./rss.js";
 import { textoDe, fotoDe, fotosDe, imagenesDe, descripcionDe } from "./articulo.js";
-import { traer, medidas, revisar, aJpeg, variantes, llaveFoto, pintar } from "./fotos.js";
+import { traer, medidas, revisar, aJpeg, variantes, llaveFoto, pintar, huellaFoto, mismaFoto } from "./fotos.js";
 import { fotoEditorial } from "./interpretaciones.js";
 import { escenaDe, CAMARA } from "./garantia.js";
 import { llaveEmpresa, TC } from "./capital.js";
@@ -212,13 +212,13 @@ async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuy
       const rev = await revisar(env, await aJpeg(env, b, { width: 511, height: 511, fit: "scale-down", background: "#ffffff" }, 82));
       if (!rev || !["foto", "ilustracion"].includes(rev.tipo) || rev.nitidez < 5) return null;
       const jpg = await aJpeg(env, b, { width: 1280, fit: "scale-down", background: "#ffffff" }, 86);
-      return { ...c, jpg, rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) - (/thenextweb|ijr\.com|kucoin/.test(c.l) ? 4 : 0) };   // las que traen la franja o el letrero de otro medio, al final
+      return { ...c, jpg, huella: await huellaFoto(env, jpg), rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) - (/thenextweb|ijr\.com|kucoin/.test(c.l) ? 4 : 0) };   // las que traen la franja o el letrero de otro medio, al final
     } catch { return null; }
   };
   const vista = [];
   for (let i = 0; i < Math.min(cand.length, 50) && vista.length < 16; i += 10) vista.push(...(await Promise.all(cand.slice(i, i + 10).map(ver))).filter(Boolean));
   // El editor de fotos: fuera las de archivo (manos de robot, billetes, circuitos genéricos), las ajenas y las repetidas
-  let pasan = vista.sort((x, y) => y.valor - x.valor);
+  let pasan = vista.sort((x, y) => y.valor - x.valor).filter((x, i, l) => !l.slice(0, i).some((y) => mismaFoto(x.huella, y.huella)));
   if (pasan.length) {
     const e = await pedirJSON(env, EDITOR_FOTOS, `EMPRESA: ${nombre}. ${ficha.frase}.\n${ficha.datos.vende.join("\n")}\n\n${pasan.map((x, i) => `${i + 1}. [de ${x.l === sitio ? "su propio sitio" : x.de}] ${x.rev.escena}`).join("\n")}`, { tokens: 1200, ms: 40000, temp: 0 }).catch(() => null);
     if (Array.isArray(e?.orden)) pasan = [...new Set(e.orden.map(Number))].map((n) => pasan[n - 1]).filter(Boolean);
