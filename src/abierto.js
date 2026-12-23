@@ -205,10 +205,11 @@ export async function portada(env, n = 20) {
     .bind(PORTADA, CORTE, Date.now() - 2 * 864e5, Math.min(50, Number(n) || 20)).all().catch(() => ({ results: [] }));
   return r.results.length ? r.results.map((a) => notaPublica(a)) : noticias(env, { n });
 }
-export async function papers(env, { q, n = 20, completo } = {}) {
+export async function papers(env, { q, n = 20, completo, mexico } = {}) {
   const lim = Math.min(50, Math.max(1, Number(n) || 20)), c = fts(q);
   const r = c
     ? await env.DB.prepare(`SELECT p.* FROM papers_fts f JOIN papers p ON p.rowid = f.rowid WHERE papers_fts MATCH ? AND ${VIS()} ORDER BY f.rank LIMIT ${lim}`).bind(c).all().catch(() => ({ results: [] }))
+    : mexico ? await env.DB.prepare(`SELECT p.* FROM papers p WHERE ${VIS()} AND p.mexico = 1 ORDER BY p.dia DESC, p.orden LIMIT ${lim}`).all().catch(() => ({ results: [] }))   // los de universidades y centros de México, del más nuevo al más viejo
     : await env.DB.prepare(`SELECT p.* FROM papers p WHERE ${VIS()} AND p.dia = (SELECT MAX(dia) FROM papers p WHERE ${VIS()}) ORDER BY (p.canal = 'top') DESC, p.orden LIMIT ${lim}`).all().catch(() => ({ results: [] }));
   return r.results.map((p) => paperPublico(p, completo));
 }
@@ -342,7 +343,7 @@ import { listaDe } from "./ganchos.js";
 export async function feed(req, env, ctx, url, formato) {
   const cache = caches.default, llave = new Request(url.toString());
   const guardada = await cache.match(llave); if (guardada) return guardada;
-  const q = url.searchParams, sec = url.pathname.match(/^\/(papers|unicornios)\//)?.[1] || q.get("seccion"), dePapers = sec === "papers";
+  const q = url.searchParams, sec = url.pathname.match(/^\/(papers|unicornios)\//)?.[1] || q.get("seccion"), dePapers = sec === "papers", deMexico = url.pathname.startsWith("/papers/mexico/");
   if (sec === "unicornios") {
     const us = (await env.DB.prepare("SELECT id, empresa, frase, fecha, usd, mas, pais, sector, listo FROM unicornios WHERE estado = 'listo' AND fecha >= ? ORDER BY fecha DESC, usd DESC LIMIT 60").bind(UNI_DESDE).all()).results;
     return guardarFeed(ctx, llave, armarFeed(url, "Unicornios · " + NOMBRE, us.map((u) => ({ id: `${BASE}/unicornios/${u.id}`, url: `${BASE}/unicornios/${u.id}`, title: `${u.empresa} ya vale ${vale(u)}`, summary: [u.frase, [u.sector, u.pais].filter(Boolean).join(", ")].filter(Boolean).join(" · "), image: `${BASE}/unicornios/img/${u.id}-0.jpg`, date: u.fecha + "T12:00:00Z", author: NOMBRE })), formato, "/unicornios"));
@@ -353,11 +354,11 @@ export async function feed(req, env, ctx, url, formato) {
     return guardarFeed(ctx, llave, armarFeed(url, l.nombre + " · " + NOMBRE, l.items.map((a) => ({ id: a.url, url: a.url, title: a.titulo, summary: a.resumen || "", image: a.imagen, date: a.publicado, author: a.reportero?.nombre || a.fuente?.medio || NOMBRE })), formato));
   }
   const filtro = ["tema", "medio", "reportero", "q"].map((k) => q.get(k) && `${k}: ${q.get(k)}`).filter(Boolean).join(" · ");
-  const titulo = dePapers ? "Papers · " + NOMBRE : NOMBRE + (filtro ? " · " + filtro : "");
+  const titulo = deMexico ? "Ciencia de México · " + NOMBRE : dePapers ? "Papers · " + NOMBRE : NOMBRE + (filtro ? " · " + filtro : "");
   const items = dePapers
-    ? (await papers(env, { q: q.get("q"), n: 40 })).map((p) => ({ id: p.url, url: p.url, title: p.titulo, summary: p.en_una_frase || "", image: p.imagen, date: p.dia + "T12:00:00Z", author: p.revista || "Paper" }))
+    ? (await papers(env, { q: q.get("q"), n: deMexico ? 50 : 40, mexico: deMexico })).map((p) => ({ id: p.url, url: p.url, title: p.titulo, summary: p.en_una_frase || "", image: p.imagen, date: p.dia + "T12:00:00Z", author: p.revista || "Paper" }))
     : (await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: 40 })).map((a) => ({ id: a.url, url: a.url, title: a.titulo, summary: a.resumen, image: a.imagen, date: a.publicado, author: a.reportero?.nombre || a.fuente.medio }));
-  return guardarFeed(ctx, llave, armarFeed(url, titulo, items, formato, dePapers ? "/papers" : ""));
+  return guardarFeed(ctx, llave, armarFeed(url, titulo, items, formato, deMexico ? "/papers/mexico" : dePapers ? "/papers" : ""));
 }
 const guardarFeed = (ctx, llave, r) => { ctx.waitUntil(caches.default.put(llave, r.clone())); return r; };
 // Los repartidores de WebSub: se les avisa de lo nuevo y ellos lo pasan al momento a los lectores que nos siguen (src/buscadores.js)

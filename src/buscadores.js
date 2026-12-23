@@ -27,7 +27,7 @@ export async function avisarBuscadores(env) {
   const urls = [...fijas, ...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id), ...(us.length ? [BASE + "/unicornios"] : []), ...us.map((u) => BASE + "/unicornios/" + u.id)];
   if (!urls.length) return 0;
   // A los lectores de feeds (Feedly, Inoreader, Flipboard…): un aviso y ellos vienen por lo nuevo
-  const feeds = [ns.length && "/rss.xml", ps.length && "/papers/rss.xml", us.length && "/unicornios/rss.xml"].filter(Boolean);
+  const feeds = [ns.length && "/rss.xml", ps.length && "/papers/rss.xml", ps.length && "/papers/mexico/rss.xml", us.length && "/unicornios/rss.xml"].filter(Boolean);
   await Promise.all(REPARTIDORES.map(async (h) => {
     const f = new URLSearchParams({ "hub.mode": "publish" }); for (const u of feeds) f.append("hub.url", BASE + u);
     const x = feeds.length ? await fetch(h, { method: "POST", body: f, signal: AbortSignal.timeout(8000) }).catch(() => null) : { ok: true };
