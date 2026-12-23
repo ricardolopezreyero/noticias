@@ -18,6 +18,7 @@ const ELEGIBLES = Object.entries(TEMAS).filter(([k]) => k !== "otros");
 const MAX_TEMAS = 5, MINUTOS = 5, TOPE_DIA = 30;
 
 // ── El guion: lo que le preguntamos a cada IA (siempre lo mismo, para que conteste en una sola vuelta) ──
+const enmascara = (c) => (c ? c.slice(0, Math.min(2, c.indexOf("@"))) + "•••" + c.slice(c.indexOf("@")) : "");   // en la propuesta solo va para reconocerlo, nunca completo
 export function guion() {
   return {
     hola: `Hola. Somos ${NOMBRE}: noticias del mundo y papers científicos, explicados en español, de más de 3,000 medios. Esta puerta es para ti, agente. Contéstanos cinco cosas en una sola llamada y en ese mismo momento te damos noticias listas para tu persona; en unos ${MINUTOS} minutos tendrás su edición personal.`,
@@ -100,7 +101,7 @@ export async function platicar(env, ctx, req, d = {}) {
   }
   const id = "p_" + azar(8), quien = "ia:" + id, llave = "ct_" + azar(24), codigo = azar(16), ahora = Date.now();
   const gustos = gustosDe(p), liga = `${BASE}/conectar/${codigo}`;
-  const propuesta = { temas: p.temas.map((k) => TEMAS[k]), personas: p.personas, medios: [], descripcion: p.dia.slice(0, 600), correo, nombre: p.nombre, platica: id, agente: p.agente };
+  const propuesta = { temas: p.temas.map((k) => TEMAS[k]), personas: p.personas, medios: [], descripcion: p.dia.slice(0, 600), correo: enmascara(correo), nombre: p.nombre, platica: id, agente: p.agente };
   await env.DB.batch([
     env.DB.prepare("INSERT INTO agentes_platicas (id, agente, ua, origen, creado, temas, dia, nunca, personas, lugar, nombre, correo, quien, codigo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(id, p.agente, texto(req.headers.get("user-agent"), 200), origen, ahora, JSON.stringify(p.temas), p.dia, JSON.stringify(p.nunca), JSON.stringify(p.personas), p.lugar, p.nombre, correo ? await huella(correo) : null, quien, codigo),

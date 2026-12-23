@@ -120,6 +120,7 @@ const DE_TOP = new Set(TOP30.map((m) => m.dominio));
 
 // Las palomitas, todas de una vez: se ponen las marcadas y se quitan las desmarcadas. Lo que agregó a mano no se toca
 export async function elegirMedios(env, quien, dominios) {
+  if (!Array.isArray(dominios)) return;   // sin lista no se toca nada (una lista vacía sí quita todas las palomitas)
   const van = new Set((Array.isArray(dominios) ? dominios : []).map(String).filter((d) => DE_TOP.has(d))), db = env.DB, ahora = Date.now();
   await db.batch(TOP30.map((m, i) => (van.has(m.dominio)
     ? db.prepare("INSERT OR IGNORE INTO medios_propios (quien, dominio, nombre, feed, creado) VALUES (?, ?, ?, ?, ?)").bind(quien, m.dominio, m.nombre, m.feed, ahora + i)

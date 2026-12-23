@@ -218,6 +218,12 @@ export async function armarFoto(env) {
     uno(db.prepare("SELECT datos, t FROM monitor_foto WHERE clave = 'general'").first()),
     cuentasDeTemas(env).catch(() => new Map()),
   ]);
+  // Si fallaron las cuentas de fondo, se queda la foto anterior: nunca se publican ceros como si fueran datos
+  if (!tot || !sis || (!guardados.length && previa)) {
+    console.warn("monitor: falló una consulta, se queda la foto anterior");
+    if (previa) return jsonDe(previa.datos);
+    throw new Error("monitor: sin datos");
+  }
   const personas = (await filas(db.prepare("SELECT nombre FROM reporteros WHERE total > 0").all())).filter((r) => esPersona(r.nombre)).length;   // solo personas (no «Redacción», no agencias)
   const dias = guardados.map((r) => ({ d: r.dia, ...jsonDe(r.datos) }));
   const primero = dias.findIndex((x) => x.ni || x.na || x.nr || x.p);

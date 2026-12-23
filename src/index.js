@@ -165,7 +165,8 @@ async function armarFeed(env, quien, propio, perfil, o) {
       if (o.edicion && x.tono === "buena") pts += 4;                                            // en la edición, lo bueno va primero
       // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: la cuentan muchos medios a la vez, o varios y es de portada
       const cobertura = x.grupo.medios.size, cmax = x.grupo.cmax, quitoParecida = aprendido(modelo, x) < -10;
-      x.mundo = !o.edicion && x.lugar === 0 && !quitoParecida && (o.tono !== "buena" || (mez && x.tono === "mala"))   // la edición es solo de lo suyo && ((cmax >= 6 && cobertura >= 5) || (cmax >= 7 && cobertura >= 3) || (cmax >= 9 && cobertura >= 2)) ? 1 : 0;
+      x.mundo = !o.edicion && x.lugar === 0 && !quitoParecida && (o.tono !== "buena" || (mez && x.tono === "mala"))   // la edición es solo de lo suyo
+      && ((cmax >= 6 && cobertura >= 5) || (cmax >= 7 && cobertura >= 3) || (cmax >= 9 && cobertura >= 2)) ? 1 : 0;
       if (x.mundo) pts = Math.max(pts, Math.min(x.gusto >= 45 ? 90 : 81, 70 + cmax + 2 * cobertura)); // si no es de sus temas, entra pero sin acaparar
       // RLR · las malas que aceptó para hoy se llenan con las más importantes (no con las que más le gustarían: casi nunca le gustan)
       if (mez && x.tono === "mala" && x.lugar === 0 && !quitoParecida && (cmax >= 6 || x.mundo)) pts = Math.max(pts, Math.min(84, 72 + cmax + 2 * cobertura));
@@ -673,6 +674,12 @@ async function api(req, env, ctx, url) {
   }
 
   if (metodo !== "POST") return json({ error: "no" }, 404);
+  // Cobro avisa que se pagó (sin secreto, a propósito): va antes de pedir equipo porque Cobro no trae uno; aquí no se le cree, se le vuelve a preguntar
+  if (ruta === "webhooks/cobro" && metodo === "POST") {
+    const ref = String(cuerpo.referencia || "");
+    if (/^noticias:[0-9a-f]{18}$/.test(ref)) ctx.waitUntil(confirmarCompra(env, ref.slice(9)).catch(() => {}));
+    return json({ ok: true });
+  }
   if (!quien.id) return json({ error: "sin-equipo" }, 400);
 
   // RLR · avisos: en qué equipos, a qué horas y de qué
@@ -779,12 +786,6 @@ async function api(req, env, ctx, url) {
 
   // RLR · comprar recargas: juegos de 33 por $99 MXN; el pago va por Cobro SuperLeads y regresa aquí
   if (ruta === "comprar" && metodo === "POST") return json(await comprar(env, quien, cuerpo.juegos));
-  // Cobro avisa que se pagó (sin secreto, a propósito): aquí no se le cree, se le vuelve a preguntar
-  if (ruta === "webhooks/cobro" && metodo === "POST") {
-    const ref = String(cuerpo.referencia || "");
-    if (/^noticias:[0-9a-f]{18}$/.test(ref)) ctx.waitUntil(confirmarCompra(env, ref.slice(9)).catch(() => {}));
-    return json({ ok: true });
-  }
   if (ruta === "detener") {
     const plan = await planDe(env, quien);
     if (!plan.suyo) return json({ activa: false, restante: 0 }); // la de la casa es de todos: sigue su curso

@@ -1535,14 +1535,20 @@
   function prepararCaja(caja) {
     const campo = caja.querySelector("textarea"), mic = caja.querySelector("[data-mic]"), voz = caja.querySelector(".g-voz");
     const lienzo = voz.querySelector("canvas"), vivo = voz.querySelector(".g-vivo"), estado = caja.querySelector("[data-estado]"), archivo = caja.querySelector("[data-archivo]");
-    let g = null;
+    let g = null, pidiendo = false;
+    const dlg = caja.closest("dialog");
     if (!PUEDE_DICTAR) mic.hidden = true;
-    mic.onclick = () => (g ? parar() : empezar());
+    mic.onclick = () => (g ? parar() : pidiendo ? null : empezar());
+    // Al cerrar la ventana, el micrófono se apaga y lo grabado se tira: no se manda nada
+    if (dlg) dlg.addEventListener("close", () => { if (g) { g.tirar = true; parar(); } });
 
     async function empezar() {
       let flujo;
+      pidiendo = true;
       try { flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
       catch (e) { aviso(e && e.name === "NotAllowedError" ? "Para dictar, permite el micrófono en tu navegador." : "No encontré un micrófono en este equipo."); return; }
+      finally { pidiendo = false; }
+      if (dlg && !dlg.open) { flujo.getTracks().forEach((t) => t.stop()); return; }   // cerró mientras daba el permiso
       const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
       let rec;
       try { rec = new MediaRecorder(flujo, tipo ? { mimeType: tipo, audioBitsPerSecond: 32000 } : undefined); } catch { rec = new MediaRecorder(flujo); }
@@ -1574,7 +1580,7 @@
       cancelAnimationFrame(yo.cuadro); yo.flujo.getTracks().forEach((t) => t.stop()); if (yo.ctx) yo.ctx.close().catch(() => {});
       mic.querySelector("span").textContent = "Dictar"; mic.removeAttribute("aria-pressed"); caja.classList.remove("graba");
       const audio = new Blob(yo.trozos, { type: yo.tipo });
-      if (audio.size < 1500 || Date.now() - yo.inicio < 1000) { voz.hidden = true; return; }
+      if (yo.tirar || audio.size < 1500 || Date.now() - yo.inicio < 1000) { voz.hidden = true; return; }
       caja.classList.add("piensa"); vivo.textContent = "Escribiendo lo que dijiste…"; vivo.classList.add("tenue");
       try {
         const r = await apiCrudo("dictado", audio, { "content-type": yo.tipo });

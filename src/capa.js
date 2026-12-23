@@ -35,7 +35,9 @@ export async function capaDe(env, quien) {
 
 // Lo que manda la página se acomoda a lo permitido: nada fuera de rango llega a la base
 export async function guardarCapa(env, quien, d) {
-  const c = await capaDe(env, quien);
+  // Se lee sin atrapar el error: si la lectura falla, no se guarda nada (antes, una falla dejaba en blanco «Nunca quiero ver»)
+  const r = await env.DB.prepare("SELECT datos FROM capas WHERE quien = ?").bind(quien).first();
+  let c = capaVacia(); if (r) { try { c = { ...c, ...JSON.parse(r.datos) }; } catch {} }
   if (Array.isArray(d.malas) && d.malas.length === 7) c.malas = d.malas.map((x) => (NIVELES.includes(Number(x)) ? Number(x) : 0));
   if (d.noche !== undefined) c.noche = [0, 20, 21, 22, 23].includes(Number(d.noche)) ? Number(d.noche) : 0;
   if (DOSIS.includes(Number(d.dosis))) c.dosis = Number(d.dosis);

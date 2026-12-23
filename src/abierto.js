@@ -30,6 +30,7 @@ export const ATRIBUCION = {
   fotos: "Las fotos de las noticias son de cada medio: dale crédito al medio que aparece en «fuente».",
 };
 export const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version", "access-control-expose-headers": "mcp-session-id" };
+const enmascara = (c) => (c ? c.slice(0, Math.min(2, c.indexOf("@"))) + "•••" + c.slice(c.indexOf("@")) : "");   // en la propuesta solo va para reconocerlo, nunca completo
 const json = (d, estado = 200, extra = {}) => new Response(JSON.stringify(d), { status: estado, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...CORS, ...extra } });
 const texto = (t, tipo, cache = 3600) => new Response(t, { headers: { "content-type": tipo + "; charset=utf-8", "cache-control": "public, max-age=" + cache, ...CORS } });
 
@@ -422,7 +423,7 @@ const VIGENCIA = 24 * 3600e3;
 
 export async function conectarPersona(env, d, agente) {
   const propuesta = { temas: lista(d.temas, 15), personas: lista(d.personas, 15), medios: lista(d.medios, 10).map((m) => m.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "")),
-    descripcion: String(d.descripcion || "").replace(/\s+/g, " ").trim().slice(0, 600), correo: /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(d.correo || "") ? String(d.correo).toLowerCase() : "", nombre: String(d.nombre || "").trim().slice(0, 60) };
+    descripcion: String(d.descripcion || "").replace(/\s+/g, " ").trim().slice(0, 600), correo: enmascara(/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(d.correo || "") ? String(d.correo).toLowerCase() : ""), nombre: String(d.nombre || "").trim().slice(0, 60) };
   if (!propuesta.temas.length && !propuesta.descripcion && !propuesta.personas.length) return { error: "Dame al menos temas o una descripción de tu persona." };
   const codigo = azar(16), secreto = azar(24);
   await env.DB.prepare("INSERT INTO agentes_conexiones (codigo, secreto, propuesta, agente, creado) VALUES (?, ?, ?, ?, ?)").bind(codigo, await huella(secreto), JSON.stringify(propuesta), String(agente || "").slice(0, 80), Date.now()).run();

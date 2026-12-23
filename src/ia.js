@@ -129,7 +129,10 @@ export async function calificar(env, gustos, votos, fichas, intereses) {
   const lista = fichas.map((f, i) => `${i}. [${recorta(f.fuente || f.dominio, 30)}] ${recorta(f.titulo_orig, 200)}${f.desc_orig ? " — " + recorta(f.desc_orig, 260) : ""}`).join("\n");
   const o = await pedirJSON(env, SISTEMA_COMPLETO, contexto(gustos, votos, intereses) + "\n\nNOTICIAS:\n" + lista, { tokens: 260 + fichas.length * 142 });
   const filas = Array.isArray(o?.n) ? o.n : null; if (!filas) return null;
-  const porI = new Map(filas.map((x, k) => [Number.isInteger(x?.i) ? x.i : k, x]));
+  // Por su número; solo si no trae ninguno y vienen todas, por posición (así una ficha nunca cae en otra noticia)
+  const conI = filas.some((x) => Number.isInteger(x?.i));
+  if (!conI && filas.length !== fichas.length) return null;
+  const porI = new Map(filas.map((x, k) => [conI ? x?.i : k, x]));
   return fichas.map((f, i) => {
     const x = porI.get(i); if (!x || !x.t) return null;
     const tema = TEMAS[x.tema] ? x.tema : f.tema_medio && TEMAS[f.tema_medio] ? f.tema_medio : "otros";
@@ -145,15 +148,15 @@ const interesDe = (g, intereses) => { const n = Number(g); return Number.isInteg
 export async function soloAfinidad(env, gustos, votos, fichas, intereses) {
   const lista = fichas.map((f, i) => `${i}. [${TEMAS[f.tema] || "Otros"}] ${recorta(f.titulo, 120)}${f.resumen ? " — " + recorta(f.resumen, 150) : ""}`).join("\n");
   const o = await pedirJSON(env, SISTEMA_AFINIDAD, contexto(gustos, votos, intereses) + "\n\nNOTICIAS:\n" + lista, { tokens: 200 + fichas.length * 14, ms: 40000 });
-  const porI = paresDe(o?.n);
+  const porI = paresDe(o?.n, fichas.length);
   if (porI.size < fichas.length * 0.8) { console.warn("afinidad: sin forma", fichas.length, JSON.stringify(o ?? null).slice(0, 300)); return null; }
   return fichas.map((_, i) => { const x = porI.get(i); return x ? { afinidad: entero(x[1], 0, 100, 40), interes: interesDe(x[2], intereses) } : null; });
 }
 
 // Lee respuestas del tipo [[i, valor, …], …] sin depender de que vengan completas ni en orden
-function paresDe(lista) {
+function paresDe(lista, n) {
   const m = new Map();
-  for (const x of Array.isArray(lista) ? lista : []) if (Array.isArray(x) && Number.isInteger(x[0]) && Number.isFinite(Number(x[1]))) m.set(x[0], x);
+  for (const x of Array.isArray(lista) ? lista : []) if (Array.isArray(x) && Number.isInteger(x[0]) && x[0] >= 0 && x[0] < n && x[1] !== null && Number.isFinite(Number(x[1]))) m.set(x[0], x);
   return m;
 }
 
@@ -162,7 +165,7 @@ export async function afinar(env, gustos, votos, fichas, ahora = Date.now()) {
   const hace = (t) => { const h = Math.max(0, Math.round((ahora - t) / 36e5)); return h < 24 ? "hace " + h + " h" : "hace " + Math.round(h / 24) + " d"; };
   const lista = fichas.map((f, i) => `${i}. [${recorta(f.fuente || f.dominio, 28)} · ${hace(f.publicado)}] ${recorta(f.titulo, 120)}${f.resumen ? " — " + recorta(f.resumen, 170) : ""}`).join("\n");
   const o = await pedirJSON(env, SISTEMA_FINO, contexto(gustos, votos) + "\n\nNOTICIAS:\n" + lista, { tokens: 200 + fichas.length * 10, ms: 40000, temp: 0.1 });
-  const porI = paresDe(o?.p);
+  const porI = paresDe(o?.p, fichas.length);
   if (porI.size < fichas.length * 0.8) { console.warn("fino: sin forma", fichas.length, JSON.stringify(o ?? null).slice(0, 300)); return null; }
   return fichas.map((_, i) => (porI.has(i) ? entero(porI.get(i)[1], 0, 100, 60) : null));
 }

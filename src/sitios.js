@@ -287,8 +287,8 @@ export async function sitioIndependientes(req, env, url, claro, grupo = "indepen
   const ms = (await db.prepare("SELECT dominio, nombre, home, pais, tipo, porque, prom, n6, n7 FROM medios_candidatos WHERE aceptado = 1 AND grupo = ? ORDER BY n7 DESC, prom DESC").bind(grupo).all().catch(() => ({ results: [] }))).results;
   const nombres = ms.map((m) => m.nombre);
   const [notas, suyos] = nombres.length ? await Promise.all([
-    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.fuente IN (${nombres.map(() => "?").join(",")}) AND a.titulo IS NOT NULL AND a.calidad >= 6 ORDER BY a.publicado DESC LIMIT ${asia ? 60 : 40}`).bind(...nombres).all().then((x) => x.results).catch(() => []),
-    db.prepare(`SELECT fuente, dominio, COUNT(*) AS n FROM articulos WHERE fuente IN (${nombres.map(() => "?").join(",")}) AND titulo IS NOT NULL GROUP BY fuente, dominio`).bind(...nombres).all().then((x) => x.results).catch(() => []),
+    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.fuente IN (SELECT value FROM json_each(?)) AND a.titulo IS NOT NULL AND a.calidad >= 6 ORDER BY a.publicado DESC LIMIT ${asia ? 60 : 40}`).bind(JSON.stringify(nombres)).all().then((x) => x.results).catch(() => []),
+    db.prepare(`SELECT fuente, dominio, COUNT(*) AS n FROM articulos WHERE fuente IN (SELECT value FROM json_each(?)) AND titulo IS NOT NULL GROUP BY fuente, dominio`).bind(JSON.stringify(nombres)).all().then((x) => x.results).catch(() => []),
   ]) : [[], []];
   const dom = new Map(suyos.sort((a, b) => a.n - b.n).map((x) => [x.fuente, x]));
   const ficha = (m) => {
@@ -972,12 +972,12 @@ const barrasH = (filas, max, liga) => `<div class="c-barras" role="list">${filas
 
 async function notasDeRondas(db, ids) {
   if (!ids.length) return new Map();
-  const r = await db.prepare(`SELECT DISTINCT rn.ronda, a.id, a.titulo, a.titulo_orig, a.url, a.fuente, a.dominio, a.importante IS NOT NULL AS imp, COALESCE(a.escrito, a.publicado) AS t FROM ronda_notas rn JOIN articulos a ON a.id = rn.art WHERE rn.ronda IN (${ids.map(() => "?").join(",")}) ORDER BY t DESC`).bind(...ids).all().then((x) => x.results).catch(() => []);
+  const r = await db.prepare(`SELECT DISTINCT rn.ronda, a.id, a.titulo, a.titulo_orig, a.url, a.fuente, a.dominio, a.importante IS NOT NULL AS imp, COALESCE(a.escrito, a.publicado) AS t FROM ronda_notas rn JOIN articulos a ON a.id = rn.art WHERE rn.ronda IN (SELECT value FROM json_each(?)) ORDER BY t DESC`).bind(JSON.stringify(ids)).all().then((x) => x.results).catch(() => []);
   const m = new Map(); for (const a of r) { if (!m.has(a.ronda)) m.set(a.ronda, []); m.get(a.ronda).push(a); } return m;
 }
 async function fondosDeRondas(db, ids) {
   if (!ids.length) return new Map();
-  const r = await db.prepare(`SELECT rf.ronda, rf.lidera, f.id, f.nombre FROM ronda_fondos rf JOIN fondos f ON f.id = rf.fondo WHERE rf.ronda IN (${ids.map(() => "?").join(",")}) ORDER BY rf.lidera DESC, f.rondas DESC`).bind(...ids).all().then((x) => x.results).catch(() => []);
+  const r = await db.prepare(`SELECT rf.ronda, rf.lidera, f.id, f.nombre FROM ronda_fondos rf JOIN fondos f ON f.id = rf.fondo WHERE rf.ronda IN (SELECT value FROM json_each(?)) ORDER BY rf.lidera DESC, f.rondas DESC`).bind(JSON.stringify(ids)).all().then((x) => x.results).catch(() => []);
   const m = new Map(); for (const x of r) { if (!m.has(x.ronda)) m.set(x.ronda, []); m.get(x.ronda).push(x); } return m;
 }
 // Una ronda: empresa, monto, etapa, tema, quién la puso y las notas que la publicaron
@@ -1191,7 +1191,7 @@ function cartaPaper(p, sinQuitar) {
 export async function fichasPapers(env, url) {
   const ids = String(url.searchParams.get("ids") || "").split(",").filter((x) => /^[a-z0-9-]{3,130}$/.test(x)).slice(0, 200);
   if (!ids.length) return new Response("", { headers: { "content-type": "text/html; charset=utf-8" } });
-  const r = await env.DB.prepare(`SELECT * FROM papers WHERE id IN (${ids.map(() => "?").join(",")}) AND ${LISTOS}`).bind(...ids).all().then((x) => x.results).catch(() => []);
+  const r = await env.DB.prepare(`SELECT * FROM papers WHERE id IN (SELECT value FROM json_each(?)) AND ${LISTOS}`).bind(JSON.stringify(ids)).all().then((x) => x.results).catch(() => []);
   const por = new Map(r.map((p) => [p.id, p]));
   return new Response(ids.map((id) => por.get(id)).filter(Boolean).map((p) => cartaPaper(p)).join(""), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
@@ -1489,12 +1489,12 @@ export async function autoresPapers(req, env, url, claro) {
   const suyos = await db.prepare(`SELECT p.*, a.nombre AS autor, a.orden AS lugar_firma FROM papers_autores a JOIN papers p ON p.id = a.paper WHERE a.slug = ? AND p.${LISTOS} AND p.dia <= ? ORDER BY p.canal = 'top' DESC, p.dia DESC, p.fecha DESC LIMIT 100`).bind(s, tope).all().then((x) => x.results).catch(() => []);
   if (!suyos.length) return null;
   const nombre = suyos.map((p) => p.autor).sort((a, b) => /[^\x00-\x7f]/.test(b) - /[^\x00-\x7f]/.test(a))[0];   // con acentos si alguna vez vino así
-  const ids = suyos.map((p) => p.id), marcas = ids.map(() => "?").join(",");
+  const ids = suyos.map((p) => p.id), marcas = "SELECT value FROM json_each(?)", idsJ = JSON.stringify(ids);   // json_each: un autor prolífico no topa con los 100 parámetros de D1
   const temasDe = {}; for (const p of suyos) for (const t of jsonDe(p.etiquetas, [])) if (TEMAS_PAPERS[t]) temasDe[t] = (temasDe[t] || 0) + 1;
   const temas = Object.entries(temasDe).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => t);
   const [coautores, relacionados] = await Promise.all([
-    db.prepare(`SELECT b.slug, MIN(b.nombre) AS nombre, COUNT(*) AS n FROM papers_autores b WHERE b.paper IN (${marcas}) AND b.slug <> ? GROUP BY b.slug ORDER BY n DESC, MIN(b.orden) LIMIT 24`).bind(...ids, s).all().then((x) => x.results).catch(() => []),
-    temas.length ? db.prepare(`SELECT p.* FROM papers_tema t JOIN papers p ON p.id = t.id WHERE t.tema IN (${temas.map(() => "?").join(",")}) AND p.id NOT IN (${marcas}) AND p.${LISTOS} AND p.dia <= ? GROUP BY p.id ORDER BY p.canal = 'top' DESC, p.dia DESC, p.puntos DESC LIMIT 6`).bind(...temas, ...ids, tope).all().then((x) => x.results).catch(() => []) : [],
+    db.prepare(`SELECT b.slug, MIN(b.nombre) AS nombre, COUNT(*) AS n FROM papers_autores b WHERE b.paper IN (${marcas}) AND b.slug <> ? GROUP BY b.slug ORDER BY n DESC, MIN(b.orden) LIMIT 24`).bind(idsJ, s).all().then((x) => x.results).catch(() => []),
+    temas.length ? db.prepare(`SELECT p.* FROM papers_tema t JOIN papers p ON p.id = t.id WHERE t.tema IN (${temas.map(() => "?").join(",")}) AND p.id NOT IN (${marcas}) AND p.${LISTOS} AND p.dia <= ? GROUP BY p.id ORDER BY p.canal = 'top' DESC, p.dia DESC, p.puntos DESC LIMIT 6`).bind(...temas, idsJ, tope).all().then((x) => x.results).catch(() => []) : [],
   ]);
   const nCo = await cuentaAutores(db, coautores.map((a) => a.slug));
   const lugares = {}; for (const p of suyos) for (const l of jsonDe(p.lugares, [])) lugares[l] = (lugares[l] || 0) + 1;
