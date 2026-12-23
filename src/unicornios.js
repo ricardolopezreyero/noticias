@@ -237,15 +237,22 @@ export async function escogerFotos(env, id, nombre, { sitio, web, pag, libres = 
     await env.FOTOS.put(llaveUni(id, k), jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "medio" } });
     fotos.push({ k, v: Date.now().toString(36), de: corta(f.de, 60), l: f.l, c: f.rev.cx + "," + f.rev.cy, tipo: f.rev.tipo, ...(f.rev.personas ? { gente: 1 } : {}) });
   }
-  if (!fotos.length && !soloSuyas) {
-    // Ninguna sirvió: la casa hace la mejor imagen posible de lo que produce
-    const escena = await escenaDe(env, { titulo: `${nombre}: ${ficha.frase}`, resumen: ficha.datos.que_hace[0], tema: ficha.sector, pais: ficha.pais }), prompt = escena + CAMARA;
-    const r = await fotoEditorial(env, prompt).catch((e) => { console.warn("unicornios: pintores", String(e?.message || e).slice(0, 200)); return null; }), b = r?.b || await pintar(env, prompt, null).catch(() => null);
-    if (!b) throw new Error("sin foto");
-    await env.FOTOS.put(llaveUni(id, 0), await aJpeg(env, b, { width: 1280 }, 86).catch(() => b), { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "casa" } });
-    fotos.push({ k: 0, v: Date.now().toString(36), casa: 1, c: "50,50" });
-  }
+  if (!fotos.length && !soloSuyas) fotos.push(await fotoDeLaCasa(env, id, nombre, ficha, true));
   return fotos;
+}
+// Ninguna sirvió: la casa hace la mejor imagen posible de lo que produce. Las del archivo van con el pintor de siempre, que casi no cuesta
+export async function fotoDeLaCasa(env, id, nombre, ficha, mejor) {
+  const escena = await escenaDe(env, { titulo: `${nombre}: ${ficha.frase}`, resumen: ficha.datos.que_hace[0], tema: ficha.sector, pais: ficha.pais }), prompt = escena + CAMARA;
+  const r = mejor ? await fotoEditorial(env, prompt).catch((e) => { console.warn("unicornios: pintores", String(e?.message || e).slice(0, 200)); return null; }) : null;
+  let b = r?.b, falla = "";
+  // Si el pintor está ocupado se espera su turno; si rechaza la escena, se pide una más tranquila
+  for (const p of [prompt, prompt, `A real working place of the ${ficha.sector} industry, wide shot, early morning light.` + CAMARA]) {
+    if (b) break; if (!mejor) await new Promise((x) => setTimeout(x, Math.random() * 22000));
+    b = await pintar(env, p, null).catch((e) => { falla = String(e?.message || e).slice(0, 160); return null; });
+  }
+  if (!b) throw new Error("sin foto: " + falla);
+  await env.FOTOS.put(llaveUni(id, 0), await aJpeg(env, b, { width: 1280 }, 86).catch(() => b), { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "casa" } });
+  return { k: 0, v: Date.now().toString(36), casa: 1, c: "50,50" };
 }
 export const llaveUni = (id, k) => `uni/${id}-${k}.jpg`;
 

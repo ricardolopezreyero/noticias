@@ -8,10 +8,10 @@
 import { pedirJSON } from "./ia.js";
 import { bajar } from "./fuentes.js";
 import { textoDe } from "./articulo.js";
-import { alrededor, cifraJunta, enDolares, noticias, sitioDe, textoSitio, escogerFotos, plano, host, corta, hoyMx, NO_LEER, SECTORES_UNI } from "./unicornios.js";
+import { alrededor, cifraJunta, enDolares, noticias, sitioDe, textoSitio, escogerFotos, fotoDeLaCasa, plano, host, corta, hoyMx, NO_LEER, SECTORES_UNI } from "./unicornios.js";
 
 const _RLR = "Ricardo López Reyero";
-const POR_MINUTO = { texto: 260, ficha: 350, sitio: 200, destino: 300, fotos: 170 }, ATORADA = 15 * 60_000;
+const POR_MINUTO = { texto: 260, ficha: 350, sitio: 200, destino: 300, coteja: 400, fotos: 90 }, ATORADA = 15 * 60_000;
 const LEER_NO = /(^|\.)(techcrunch\.com|wsj\.com|bloomberg\.com|ft\.com|cbinsights\.com|crunchbase\.com|web\.archive\.org|archive\.(is|ph|today)|wikipedia\.org)$/;   // no permiten lectores automáticos o son de paga: solo se ligan
 const lista = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 const esDia = (x) => /^(19|20)\d{2}(-\d{2}){0,2}$/.test(x || "");
@@ -29,7 +29,7 @@ export async function soltarArchivo(env) {
 export async function trabajoUni(env, id) {
   const db = env.DB, f = await db.prepare("SELECT * FROM unicornios_fila WHERE id = ?").bind(id).first(); if (!f || f.estado === 2) return true;
   let salida, estado = 2;
-  try { salida = await ({ texto: deTexto, ficha: fichaArchivo, sitio: sitioArchivo, destino: destinoArchivo, fotos: fotosArchivo })[f.k](env, JSON.parse(f.datos)); }
+  try { salida = await ({ texto: deTexto, ficha: fichaArchivo, sitio: sitioArchivo, destino: destinoArchivo, coteja: cotejaArchivo, fotos: fotosArchivo })[f.k](env, JSON.parse(f.datos)); }
   catch (e) { salida = "error: " + String(e?.message || e).slice(0, 300); estado = f.vueltas >= 3 ? 3 : 0; console.warn("archivo:", id, salida); }
   await db.prepare("UPDATE unicornios_fila SET estado = ?, salida = ?, t = ? WHERE id = ?").bind(estado, typeof salida === "string" ? salida : JSON.stringify(salida), Date.now(), id).run();
   return true;
@@ -100,7 +100,7 @@ async function fichaArchivo(env, d) {
   for (const x of pag) frag.push({ u: x.url, f: x.fuente, t: x.titulo, p: x.publicado ? new Date(x.publicado).toISOString().slice(0, 10) : "", x: x.texto });
   for (const x of notas.filter((n) => !pag.some((p) => p.url === n.url)).slice(0, 7)) frag.push({ u: x.url, f: x.fuente || host(x.url), t: x.titulo, p: x.publicado ? new Date(x.publicado).toISOString().slice(0, 10) : "", x: x.titulo + ". " + x.desc });
   const txt = frag.map((x, i) => `[${i + 1}] ${x.f}${x.p ? ", " + x.p : ""}: ${x.t || ""}\n${x.x}`).join("\n\n").slice(0, 30000);
-  const v = await pedirJSON(env, JUEZ, `HOY ES ${hoyMx()}. EMPRESA: ${nombre}${d.alias?.length ? ` (también: ${d.alias.join(", ")})` : ""}\n\nLISTAS:\n${(d.listas || []).join("\n") || "ninguna"}\n\nTEXTOS:\n${txt || "ninguno"}`, { tokens: 1500, ms: 90000, temp: 0 });
+  const v = await pedirJSON(env, JUEZ, `HOY ES ${hoyMx()}. EMPRESA: ${nombre}${d.alias?.length ? ` (también: ${d.alias.join(", ")})` : ""}${d.es ? `\nCUIDADO: hay otras que se llaman igual. La que buscamos es: ${d.es}. No uses nada de los textos que hablen de otra.` : ""}\n\nLISTAS:\n${(d.listas || []).join("\n") || "ninguna"}\n\nTEXTOS:\n${txt || "ninguno"}`, { tokens: 1500, ms: 90000, temp: 0 });
   if (!v || typeof v.es !== "boolean") throw new Error("el verificador no contestó");
   if (!v.es) return { no: corta(v.motivo, 300) };
   if (!esDia(v.fecha) || v.fecha.slice(0, 4) < "1998") return { no: "sin fecha: " + corta(v.fecha + " " + v.motivo, 200) };
@@ -114,9 +114,9 @@ async function fichaArchivo(env, d) {
   // Si no copió la frase tal cual pero señaló un reporte del que ya se había sacado esa valuación, ese reporte la respalda
   if (donde < 0) { const u0 = frag[Number(v.fuente) - 1]?.u, m = (d.menciones || []).filter((x) => x.v >= 990), x = m.find((y) => y.u === u0) || m.find((y) => y.nueva) || m[0]; if (x) { donde = frag.findIndex((y) => y.u === x.u && /\[valuación/.test(y.x)); v.cita = ""; } }
   const nl = Number(d.nlistas) || 0, respaldo = donde >= 0 ? "cita" : nl >= 2 ? "listas" : nl === 1 ? "lista" : ""; if (!respaldo) return { no: "nada que lo respalde" };
-  let { sitio, web } = await sitioDe(env, nombre, { dado: v.sitio || d.sitio, pag: en ? [...pag, { url: en.url, html: en.ligas.map((u) => `href="${u}"`).join(" ") }] : pag, frag: frag.length ? frag : [{ t: nombre, x: d.que || nombre }] });
+  let { sitio, web } = await sitioDe(env, nombre, { dado: d.es && d.sitio ? d.sitio : v.sitio || d.sitio, pag: en ? [...pag, { url: en.url, html: en.ligas.map((u) => `href="${u}"`).join(" ") }] : pag, frag: d.es ? [{ t: nombre, x: d.es }] : frag.length ? frag : [{ t: nombre, x: d.que || nombre }] });
   if (!sitio && /^https?:\/\//.test(v.sitio || "")) { const h = host(v.sitio), n = plano(nombre).replace(/ /g, ""), b0 = h.split(".")[0].replace(/[^a-z0-9]/g, ""); if (b0.length > 2 && (b0 === n || (n.length > 4 && b0.includes(n)))) sitio = "https://" + new URL(v.sitio).hostname; }
-  const r = await pedirJSON(env, REDACTOR, `EMPRESA: ${v.nombre || nombre}\nLLEGÓ A UNICORNIO: ${v.fecha}, ${v.etapa || "ronda sin nombre"}, ${v.monto_usd ? Math.round(v.monto_usd / 1e6) + " millones de USD levantados" : "monto no dicho"}, valuación ${mas ? "de más de " : "de "}${Math.round(usd / 1e6)} millones de USD\nDESPUÉS: ${v.destino} ${v.destino_fecha || ""} ${v.destino_nota || ""}\nLISTAS: ${(d.listas || []).join(" · ").slice(0, 700)}\n\nSU SITIO (${sitio || "no lo encontré"}):\n${textoSitio(web).slice(0, 6000)}\n\nTEXTOS:\n${txt.slice(0, 20000)}`, { tokens: 2500, ms: 90000, temp: 0.2 });
+  const r = await pedirJSON(env, REDACTOR, `EMPRESA: ${v.nombre || nombre}${d.es ? ` (es: ${d.es}; hay otras que se llaman igual, no uses nada de ellas)` : ""}\nLLEGÓ A UNICORNIO: ${v.fecha}, ${v.etapa || "ronda sin nombre"}, ${v.monto_usd ? Math.round(v.monto_usd / 1e6) + " millones de USD levantados" : "monto no dicho"}, valuación ${mas ? "de más de " : "de "}${Math.round(usd / 1e6)} millones de USD\nDESPUÉS: ${v.destino} ${v.destino_fecha || ""} ${v.destino_nota || ""}\nLISTAS: ${(d.listas || []).join(" · ").slice(0, 700)}\n\nSU SITIO (${sitio || "no lo encontré"}):\n${textoSitio(web).slice(0, 6000)}\n\nTEXTOS:\n${txt.slice(0, 20000)}`, { tokens: 2500, ms: 90000, temp: 0.2 });
   if (!r?.frase || !Array.isArray(r.que_hace) || String(r.que_hace[0] || "").length < 45) throw new Error("el redactor no contestó completo");
 
   const nota = frag[donde], menciona = (x) => plano((x.t || "") + " " + x.x.slice(0, 400)).includes(plano(nombre));
@@ -169,9 +169,25 @@ async function destinoArchivo(env, d) {
   return { destino: e.destino, fecha: corta(e.fecha, 10), nota: corta(e.nota, 120), seguro: !!e.seguro, t: t ? corta(t.titulo, 160) : "", u: t?.url || "" };
 }
 
+// ── coteja ───────────────────────────────────────────────────────────────────
+// ¿La ficha describe a la empresa que llegó a unicornio, o a otra que se llama igual?
+async function cotejaArchivo(env, d) {
+  const u = await env.DB.prepare("SELECT empresa, frase, resumen, pais, ciudad, fecha, usd, sitio, datos, fuentes FROM unicornios WHERE id = ?").bind(d.id).first(); if (!u) return "no está";
+  const x = JSON.parse(u.datos || "{}");
+  const e = await pedirJSON(env, `Revisas fichas de empresas que llegaron a valer mil millones de dólares siendo privadas. Hay muchas empresas que se llaman igual; tu trabajo es detectar fichas que describen a OTRA empresa. Contesta solo JSON: {"bien":true,"problema":"","que_es":"","sitio":""}
+- bien=false solo si estás seguro de que el giro, el país o el sitio son de otra empresa con el mismo nombre, o de que la ficha se contradice a sí misma.
+- Si no conoces la empresa y la ficha es coherente, bien=true. Diferencias de redacción, de cifra o de fecha no cuentan.
+- problema: qué está mal, en una frase. que_es: a qué se dedica la empresa que sí llegó a unicornio con esa valuación y en ese año. sitio: su dominio, si lo sabes.`, `EMPRESA: ${u.empresa}\nPAÍS: ${u.pais} ${u.ciudad || ""}\nLLEGÓ: ${u.fecha.slice(0, 7)}, ${Math.round(u.usd / 1e6)} millones de dólares\nSITIO: ${u.sitio}\nFRASE: ${u.frase}\nRESUMEN: ${u.resumen}\nQUÉ HACE: ${(x.que_hace || []).join(" ").slice(0, 700)}\nFUNDADORES: ${(x.fundadores || []).join(", ")}\nINVERSIONISTAS: ${(x.inversionistas || []).join(", ")}\nCITA: ${x.cita || ""}\nFUENTES: ${lista(u.fuentes).map((f) => f.t).join(" · ").slice(0, 500)}`, { tokens: 300, ms: 60000, temp: 0 });
+  if (typeof e?.bien !== "boolean") throw new Error("no contestó"); return { bien: e.bien, p: corta(e.problema, 220), q: corta(e.que_es, 200), s: corta(e.sitio, 80) };
+}
+
 // ── fotos ────────────────────────────────────────────────────────────────────
 async function fotosArchivo(env, d) {
   const db = env.DB, u = await db.prepare("SELECT * FROM unicornios WHERE id = ?").bind(d.id).first(); if (!u || u.estado === "listo") return "ya estaba";
+  if (d.casa) {
+    const f = [await fotoDeLaCasa(env, u.id, u.empresa, { frase: u.frase, datos: JSON.parse(u.datos), sector: u.sector, pais: u.pais }, false)];
+    await db.prepare("UPDATE unicornios SET fotos = ?, estado = 'listo', listo = ? WHERE id = ? AND estado = 'sinfotos'").bind(JSON.stringify(f), Date.now(), u.id).run(); return { fotos: 1, casa: 1 };
+  }
   const leer = async (l) => await bajar(l, 9000, 1_500_000).catch(() => ""), fs = lista(u.fuentes).filter((f) => !LEER_NO.test(host(f.u)) && !NO_LEER.test(host(f.u)));
   const [web, mas, ...pag] = await Promise.all([u.sitio ? leer(u.sitio) : "", noticias(`"${u.empresa}" ${u.sector === "IA" ? "AI" : ""} startup`), ...fs.map(async (f) => ({ url: f.u, fuente: f.f, titulo: f.t, html: await leer(f.u) }))]);
   const otras = await Promise.all(mas.filter((n) => plano(n.titulo).includes(plano(u.empresa)) && !NO_LEER.test(host(n.url)) && !LEER_NO.test(host(n.url))).slice(0, 5).map(async (n) => ({ url: n.url, fuente: n.fuente, titulo: n.titulo, html: await leer(n.url) })));
@@ -180,7 +196,7 @@ async function fotosArchivo(env, d) {
   // Las fotos libres de su artículo, con su crédito
   const libres = (d.libres || []).map(([n]) => ({ u: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(n.replace(/ /g, "_"))}?width=1280`, de: "Wikimedia Commons", l: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(n.replace(/ /g, "_"))}` }));
   for (const x of d.vistas || []) libres.push({ u: x, de: u.empresa, l: sitio });   // las que su página arma ya abierta en un navegador
-  let fotos = await escogerFotos(env, u.id, u.empresa, { sitio, web: w, libres, pag: [...pag, ...otras].filter((p) => p.html && plano(p.titulo).includes(plano(u.empresa))) }, ficha, !d.casa);
+  let fotos = await escogerFotos(env, u.id, u.empresa, { sitio, web: w, libres, pag: [...pag, ...otras].filter((p) => p.html && plano(p.titulo).includes(plano(u.empresa))) }, ficha, true);
   if (!fotos.length) return "sin fotos";
   await db.prepare("UPDATE unicornios SET fotos = ?, estado = 'listo', listo = ? WHERE id = ? AND estado = 'sinfotos'").bind(JSON.stringify(fotos), Date.now(), u.id).run();
   return { fotos: fotos.length, casa: fotos[0].casa ? 1 : 0 };

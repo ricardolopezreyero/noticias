@@ -146,7 +146,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
     <header class="p-cab">
       <p class="s-meta">${dom ? `<img class="u-logo-ch" src="/medio/${esc(dom)}" alt="" width="18" height="18" onerror="this.remove()">` : ""}<span>${esc(u.sector || "")}</span>${u.pais ? `<i>·</i><span>${banderas(u.pais)} ${esc(u.pais)}</span>` : ""}<i>·</i><time datetime="${esc(u.fecha)}">${esc(cuando(u.fecha, u.precision))}</time>${SELLO[u.destino] ? ` <span class="p-ins u-fue ${u.destino}">${SELLO[u.destino]}</span>` : ""}</p>
       <h1>${esc(u.empresa)}</h1>
-      <p class="u-dia">Así era cuando se volvió unicornio</p>
+      <p class="u-dia">${d.archivo ? "La empresa en fotos" : "Así era cuando se volvió unicornio"}</p>
     </header>
     ${figura}
     <p class="p-frase">${esc(u.frase)}.</p>
