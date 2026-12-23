@@ -70,23 +70,24 @@ async function hacerFoto(env, a, mejor) {
 
 const marca = (env, id, r, con = null) => env.DB.prepare("INSERT INTO fotos_ok (art, r, con, t) VALUES (?, ?, ?, ?) ON CONFLICT (art) DO UPDATE SET r = excluded.r, con = excluded.con, t = excluded.t").bind(id, r, con, Date.now()).run();
 
-// Si al pedirla la foto del medio ya no llega, se vuelve a revisar en la siguiente vuelta
-export const fotoCaida = (env, id) => env.DB.prepare("DELETE FROM fotos_ok WHERE art = ? AND r = 'medio'").bind(id).run().catch(() => null);
+// Si a quien lee no le llega la foto del medio, se vuelve a revisar en la siguiente vuelta. `con` cuenta sus caídas:
+// a la segunda ya no se le cree al medio (a veces le contesta a la revisión y no al lector) y se busca otra o se hace
+export const fotoCaida = (env, id) => env.DB.prepare("UPDATE fotos_ok SET r = 'caida', con = COALESCE(con, 0) + 1 WHERE art = ? AND r = 'medio'").bind(id).run().catch(() => null);
 
 export async function asegurarFotos(env) {
   const db = env.DB, ahora = Date.now();
   await db.prepare("DELETE FROM fotos_ok WHERE (r = 'revisando' AND t < ?) OR (r = 'no' AND t < ?)").bind(ahora - ATORADA, ahora - 6 * 36e5).run();
-  const COLS = "a.id, a.url, a.imagen, a.titulo, a.resumen, a.importante, a.tema, a.pais, a.dominio, a.foto_v";
+  const COLS = "a.id, a.url, a.imagen, a.titulo, a.resumen, a.importante, a.tema, a.pais, a.dominio, a.foto_v, k.con AS caidas";
   let ed = true, r = (await db.prepare(`SELECT ${COLS}, MAX(l.dia) AS dia, MIN(j.key) AS lugar FROM lotes l, json_each(l.ids) j JOIN articulos a ON a.id = j.value LEFT JOIN fotos_ok k ON k.art = a.id
-      WHERE l.ids IS NOT NULL AND k.art IS NULL GROUP BY a.id ORDER BY (COALESCE(a.imagen, '') = '' AND COALESCE(a.foto_v, 0) < 2) DESC, dia DESC, lugar LIMIT ?`).bind(REVISAR).all()).results;
-  if (!r.length) { ed = false; r = (await db.prepare(`SELECT ${COLS} FROM articulos a WHERE a.lista > 0 AND NOT EXISTS (SELECT 1 FROM fotos_ok k WHERE k.art = a.id) ORDER BY a.creado DESC LIMIT ?`).bind(REVISAR).all()).results; }
+      WHERE l.ids IS NOT NULL AND (k.art IS NULL OR k.r = 'caida') GROUP BY a.id ORDER BY (COALESCE(a.imagen, '') = '' AND COALESCE(a.foto_v, 0) < 2) DESC, dia DESC, lugar LIMIT ?`).bind(REVISAR).all()).results;
+  if (!r.length) { ed = false; r = (await db.prepare(`SELECT ${COLS} FROM articulos a LEFT JOIN fotos_ok k ON k.art = a.id WHERE a.lista > 0 AND (k.art IS NULL OR k.r = 'caida') ORDER BY a.creado DESC LIMIT ?`).bind(REVISAR).all()).results; }
   if (!r.length) return null;
   // Se apartan primero: dos vueltas no toman la misma
-  await db.batch(r.map((a) => db.prepare("INSERT OR IGNORE INTO fotos_ok (art, r, t) VALUES (?, 'revisando', ?)").bind(a.id, ahora)));
+  await db.batch(r.map((a) => db.prepare("INSERT INTO fotos_ok (art, r, t) VALUES (?, 'revisando', ?) ON CONFLICT (art) DO UPDATE SET r = 'revisando', t = excluded.t WHERE r = 'caida'").bind(a.id, ahora)));
   const faltan = []; let bien = 0;
   await aLaVez(r, A_LA_VEZ, async (a) => {
     if ((a.foto_v || 0) >= 2 && await env.FOTOS.head(llaveMejorada(a.id))) { bien++; return marca(env, a.id, "casa"); }
-    if (a.imagen && await seVe(a.imagen)) { bien++; return marca(env, a.id, "medio"); }
+    if (a.imagen && !(a.caidas >= 2) && await seVe(a.imagen)) { bien++; return marca(env, a.id, "medio", a.caidas); }
     faltan.push(a);
   });
   // Las que no caben en esta vuelta se sueltan para la siguiente
@@ -98,7 +99,7 @@ export async function asegurarFotos(env) {
     // Antes de hacer una, se busca otra vez en la página de la nota
     const html = /(^|\.)news\.google\.com$/i.test(a.dominio || "") ? "" : await bajar(a.url, 7000, 900_000).catch(() => "");
     const f = html ? await otraFuente(env, a, html).catch(() => null) : null;
-    if (f && await seVe(f.u)) {
+    if (f && f.u !== a.imagen && await seVe(f.u)) {
       await db.prepare("UPDATE articulos SET imagen = ?, foto_v = 1, foto_c = NULL WHERE id = ?").bind(f.u, a.id).run();
       halladas++; return marca(env, a.id, "medio");
     }
