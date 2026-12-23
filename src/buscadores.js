@@ -5,6 +5,7 @@
 // (lista negativa = quedó sin foto o sin firma, pero con lo importante: también cuenta)
 // La llave de IndexNow es pública por diseño: vive también en /<llave>.txt para que comprueben que el sitio es nuestro.
 import { ligaNoticia, visibleHasta } from "./sitios.js";
+import { DESDE } from "./unicornios_sitio.js";
 
 const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
 
@@ -13,14 +14,15 @@ async function ultimo(env, que) { return (await env.DB.prepare("SELECT t FROM av
 const guardar = (env, que, t) => env.DB.prepare("INSERT INTO avisos_buscadores (que, t) VALUES (?, ?) ON CONFLICT(que) DO UPDATE SET t = excluded.t").bind(que, t);
 
 export async function avisarBuscadores(env) {
-  const [tn, tp] = await Promise.all([ultimo(env, "noticias"), ultimo(env, "papers")]);
-  const [ns, ps] = await Promise.all([
+  const [tn, tp, tu] = await Promise.all([ultimo(env, "noticias"), ultimo(env, "papers"), ultimo(env, "unicornios")]);
+  const [ns, ps, us] = await Promise.all([
     env.DB.prepare("SELECT id, titulo, titulo_orig, ABS(lista) AS lista FROM articulos WHERE ABS(lista) > ? AND titulo IS NOT NULL AND importante IS NOT NULL ORDER BY ABS(lista) LIMIT ?").bind(tn, TOPE).all().then((x) => x.results),
     env.DB.prepare("SELECT id, listo FROM papers WHERE estado = 'listo' AND listo > ? AND dia <= ? ORDER BY listo LIMIT 200").bind(tp, visibleHasta()).all().then((x) => x.results),
+    env.DB.prepare("SELECT id, listo FROM unicornios WHERE estado = 'listo' AND fecha >= ? AND listo > ? ORDER BY listo LIMIT 200").bind(DESDE, tu).all().then((x) => x.results).catch(() => []),
   ]);
   // Las páginas fijas nuevas (manifiestos, agentes): una sola vez por versión
   const fijas = (await ultimo(env, "fijas")) < FIJAS_V ? FIJAS.map((u) => BASE + u) : [];
-  const urls = [...fijas, ...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id)];
+  const urls = [...fijas, ...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id), ...(us.length ? [BASE + "/unicornios"] : []), ...us.map((u) => BASE + "/unicornios/" + u.id)];
   if (!urls.length) return 0;
   // Cualquier buscador de IndexNow comparte el aviso con los demás: si uno contesta 429 (a la dirección compartida de Cloudflare), se prueba el siguiente
   const cuerpo = JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) });
@@ -34,6 +36,7 @@ export async function avisarBuscadores(env) {
   const sts = [];
   if (ns.length) sts.push(guardar(env, "noticias", ns[ns.length - 1].lista));
   if (ps.length) sts.push(guardar(env, "papers", ps[ps.length - 1].listo));
+  if (us.length) sts.push(guardar(env, "unicornios", us[us.length - 1].listo));
   if (fijas.length) sts.push(guardar(env, "fijas", FIJAS_V));
   await env.DB.batch(sts);
   return urls.length;

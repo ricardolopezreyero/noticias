@@ -10,7 +10,7 @@ import { bajar } from "./fuentes.js";
 
 const INICIO = "2026-11-01";   // antes de esto el almacén tiene notas sueltas y viejas: no se cuentan
 // Tipos de cambio a dólares de referencia (diciembre 2026)
-const TC = { USD: 1, MXN: 1 / 18.2, EUR: 1.08, GBP: 1.27, BRL: 0.18, INR: 0.0118, CNY: 0.138, JPY: 0.0067, CAD: 0.72, CHF: 1.13, COP: 0.00025, CLP: 0.00105, ARS: 0.001,
+export const TC = { USD: 1, MXN: 1 / 18.2, EUR: 1.08, GBP: 1.27, BRL: 0.18, INR: 0.0118, CNY: 0.138, JPY: 0.0067, CAD: 0.72, CHF: 1.13, COP: 0.00025, CLP: 0.00105, ARS: 0.001,
   AUD: 0.65, KRW: 0.00071, SGD: 0.75, ILS: 0.27, SEK: 0.095, HKD: 0.128, NOK: 0.092, DKK: 0.145, PLN: 0.25, AED: 0.272, SAR: 0.267, NGN: 0.00065, KES: 0.0077, ZAR: 0.055,
   PEN: 0.27, IDR: 0.000062, TWD: 0.031, NZD: 0.6, TRY: 0.029, EGP: 0.02, PHP: 0.017, VND: 0.00004, THB: 0.029, MYR: 0.22, CZK: 0.043, HUF: 0.0027, UYU: 0.025 };
 

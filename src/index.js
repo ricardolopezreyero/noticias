@@ -37,6 +37,8 @@ import { buscar, clicBuscar } from "./buscar.js";
 import { suscripcionesDe, estadoDe, cambiarSuscripcion, marcarVisto, todoVisto, enviarSuscripciones, FRECUENCIAS } from "./suscripciones.js";
 import { evaluarCandidatos, leerIndependientes, retraducir } from "./independientes.js";
 import { apiPapers } from "./papers_yo.js";
+import { rutaUnicornios, mapaUnicornios } from "./unicornios_sitio.js";
+import { unicorniosAlDia, apiUnicornios } from "./unicornios.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
 import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, pedirFoto, FOTO_SQL } from "./fotos.js";
@@ -510,6 +512,7 @@ async function api(req, env, ctx, url) {
   const cuerpo = metodo === "POST" && !crudo ? await req.json().catch(() => ({})) : {};
 
   // RLR · Papers para cada quien: su orden, su filtro, sus favoritos y lo que quita
+  if (ruta.startsWith("unicornios/")) { const r = await apiUnicornios(ruta, metodo, url, cuerpo, quien, env, json); if (r) return r; }
   if (ruta.startsWith("papers/")) { const r = await apiPapers(ruta, metodo, url, cuerpo, quien, env, json); if (r) return r; }
 
   if (ruta === "yo" && metodo === "GET") {
@@ -982,9 +985,9 @@ export default {
       if (url.pathname === "/sala" || url.pathname === "/sala/") return await (await import("./sala.js")).paginaSala(env);
       if (url.pathname.startsWith("/api/v1")) return await apiAbierta(req, env, ctx, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
-      if (/^\/(medios|noticia|temas|reporteros|capital|papers)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
+      if (/^\/(medios|noticia|temas|reporteros|capital|papers|unicornios)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
-      if (req.method === "GET" && (url.pathname === "/" || /^\/(medios|noticia|temas|reporteros|capital|papers|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/papers\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
+      if (req.method === "GET" && (url.pathname === "/" || /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
       if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
@@ -1003,6 +1006,7 @@ export default {
       if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));
       if (url.pathname === "/medios/asia") return await sitioIndependientes(req, env, url, esClaro(req), "asia");
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
+      if (url.pathname === "/sitemap-unicornios.xml") return await mapaUnicornios(env);
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       if (url.pathname === "/buscar") return await sitioBuscar(req, env, ctx, url, esClaro(req));
@@ -1012,6 +1016,7 @@ export default {
       if (url.pathname.startsWith("/temas/")) return (await sitioTema(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       // RLR · los reporteros: /reporteros (todos) y /reporteros/<nombre> (todo lo que ha escrito, en todos los medios)
       // RLR · Papers: /papers (los 100 del día), lugares, temas, archivo, imágenes y /papers/<id> (la reinterpretación)
+      if (/^\/unicornios(\/|$)/.test(url.pathname)) return await rutaUnicornios(req, env, ctx, url, esClaro(req));
       if (url.pathname === "/papers" || url.pathname === "/papers/") return await directorioPapers(req, env, url, esClaro(req));
       if (/^\/papers\/(img|fig|voz|logo)\//.test(url.pathname)) return await imagenPaper(env, url);
       if (/^\/papers\/lugares(\/|$)/.test(url.pathname)) return (await lugaresPapers(req, env, url, esClaro(req))) || Response.redirect(url.origin + "/papers/lugares", 302);
@@ -1058,6 +1063,7 @@ export default {
         if (m % 15 === 2) await A.resolverPronosticos(env).catch((e) => console.error("resolver", e?.message || e));
       }
       // RLR · la garantía de foto: ninguna de las 100 del día sale sin foto (aparte, sin frenar lo demás)
+      ctx.waitUntil(unicorniosAlDia(env).catch((e) => console.error("unicornios", e?.message || e)));   // a las 6:30, los unicornios nuevos
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       if (m % 5 !== 0) ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }

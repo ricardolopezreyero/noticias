@@ -865,7 +865,8 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 .modo a:hover{color:var(--tx)}
 .modo a.on{background:var(--tx);color:var(--bg)}
 .modo a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-@media (max-width:699px){.modo{margin-left:4px}.modo a{height:32px;padding:0 12px;font-size:13px}.barra .marca b,.s-cabeza .s-marca b{display:none}}
+/* Tres secciones en el teléfono: se ajustan al ancho; sin cuenta no hay avisos que ver y su lugar es para Login */
+@media (max-width:699px){.modo{margin-left:0;gap:0}.modo a{height:32px;padding:0 clamp(4px,calc((100vw - 345px)/6),12px);font-size:clamp(11.5px,3.2vw,13px)}.barra:has(.login-ct .lg) .s-campana{display:none}.cuenta.login-ct .lg{padding:0 11px 0 9px;gap:5px;font-size:13px}.barra .marca b,.s-cabeza .s-marca b{display:none}}
 /* RLR · banderas y países */
 .band{margin-right:5px;font-size:13px;line-height:1;vertical-align:-1px}
 .pa-lista{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 18px}

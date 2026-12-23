@@ -1,6 +1,6 @@
 /* RLR · Ricardo López Reyero · Noticias · CapitalTorreon — la app: abre al instante, sigue sin señal y recibe avisos */
-const VERSION = "noticias-46";
-const BASE = ["/", "/app.css?v=37", "/app.js?v=40", "/buscar.js?v=1", "/buscar.css?v=4", "/avisame.js?v=1", "/avisame.css?v=1", "/marca.svg", "/marca-claro.svg", "/capitaltorreon.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
+const VERSION = "noticias-49";
+const BASE = ["/", "/app.css?v=39", "/app.js?v=40", "/buscar.js?v=1", "/buscar.css?v=5", "/avisame.js?v=1", "/avisame.css?v=1", "/marca.svg", "/marca-claro.svg", "/capitaltorreon.svg", "/icono-192.png?v=3", "/icono-claro-192.png?v=1", "/manifest.webmanifest?v=3"];
 // Lo descargado para leer sin internet sobrevive a las versiones nuevas de la app
 const FOTOS = "noticias-fotos", NOTAS = "noticias-notas", FUERA = "noticias-fuera", QUEDAN = [VERSION, FOTOS, NOTAS, FUERA, "noticias-equipo"];
 const TOPE = { [FOTOS]: 420, [NOTAS]: 420 };
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (e) => {
   if (u.pathname.startsWith("/api/nota/")) { e.respondWith(redOGuardada(r, NOTAS, 6000, u.pathname)); return; }
   if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/tablero") || u.pathname.startsWith("/voz/")) return; // el tablero siempre va directo a la red
   // Los sitios de los medios van directo a la red (nunca se guardan como la página de la app); sin señal, sale la app
-  if (/^\/(medios|reporteros|temas|noticia|capital|papers)(\/|$)/.test(u.pathname) || u.pathname.startsWith("/sitemap") || u.pathname === "/robots.txt") { if (r.mode === "navigate") e.respondWith(fetch(r).catch(() => caches.match("/"))); return; }
+  if (/^\/(medios|reporteros|temas|noticia|capital|papers|unicornios)(\/|$)/.test(u.pathname) || u.pathname.startsWith("/sitemap") || u.pathname === "/robots.txt") { if (r.mode === "navigate") e.respondWith(fetch(r).catch(() => caches.match("/"))); return; }
   if (r.mode === "navigate") { e.respondWith(redOGuardada(r, VERSION, 3500, "/").then((res) => res || caches.match("/"))); return; }
   if (u.pathname.startsWith("/foto/") || u.pathname.startsWith("/medio/") || u.pathname.startsWith("/firma/")) {
     e.respondWith(caches.open(FOTOS).then(async (x) => {

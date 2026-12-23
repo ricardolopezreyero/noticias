@@ -467,3 +467,33 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .feed-sitio .foto.sin>span{font:700 22px/1.1 var(--titulos);color:rgba(255,255,255,.28)}
 @media (max-width:620px){.s-cifras.s-cifras-cajas{grid-template-columns:repeat(3,1fr);width:100%}.s-cifras-cajas dd{font-size:28px}.s-cifras-cajas div{padding:12px 10px;text-align:center}.s-orgullo{text-align:left}}
 .pie a.leer{text-decoration:none;display:inline-flex;align-items:center}
+
+/* RLR · Unicornios: las mismas fichas de Noticias (foto arriba, mismo tamaño y mismas columnas) */
+.s-main:has(#p-feed.u-rejilla){max-width:1320px;padding-left:18px;padding-right:18px}
+.u-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:22px}
+.u-rejilla .p-carta{display:flex;flex-direction:column}
+.u-rejilla .p-carta[hidden]{display:none}
+.u-rejilla .p-carta .p-liga{display:flex;flex-direction:column;gap:0;padding:0;flex:1}
+.u-rejilla .p-foto{border-radius:0;aspect-ratio:16/10}
+.u-rejilla .p-tx{padding:15px 17px 4px;gap:8px}
+.u-rejilla .p-tx h2{font-size:21px}
+.u-rejilla .p-insignias{margin-top:auto;padding-top:4px}
+.u-rejilla .p-pie{padding:4px 10px 8px 17px}
+.u-rejilla .p-carta .quitar{top:9px;right:10px}
+.u-rejilla>.s-cuenta{grid-column:1/-1}
+.u-rejilla .s-meta{display:flex;-webkit-line-clamp:none;gap:4px 6px;font-size:13px;color:var(--te)}
+.u-rejilla .p-insignias{display:flex}
+.sitio:has(.u-rejilla) .p-cabeza .p-fecha{white-space:normal}
+.sitio:has(#p-feed.u-rejilla) .filtros .temas{flex:1;min-width:0}
+.u-logo{width:18px;height:18px;border-radius:5px;background:#fff;object-fit:contain}
+.u-credito{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);padding:4px 10px;border-radius:999px;background:rgba(10,12,16,.66);color:#fff;font-size:12px;line-height:1.3}
+.u-credito a{color:#fff}
+.u-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:0 0 24px;border:1px solid var(--borde);border-radius:14px;overflow:hidden;background:var(--carta)}
+.u-datos>div{padding:12px 15px;box-shadow:0 0 0 .5px var(--borde)}
+.u-datos dt{color:var(--te);font-size:12.5px}
+.u-datos dd{margin:3px 0 0;font-size:15.5px;font-weight:600;line-height:1.4}
+.u-vende ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px;font-size:16px;line-height:1.55}
+.u-acciones{margin:4px 0 26px}
+.u-fuentes{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:14.5px;line-height:1.45}
+.u-fuentes small{color:var(--te)}
+@media (max-width:699px){.s-main:has(#p-feed.u-rejilla){padding-left:12px;padding-right:12px}.u-rejilla{grid-template-columns:1fr;gap:28px}.u-rejilla .p-foto{aspect-ratio:4/3}.u-datos{grid-template-columns:1fr 1fr}}

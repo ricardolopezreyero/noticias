@@ -52,7 +52,7 @@ export async function traer(u, ms = 7000, tope = 9_000_000) {
 }
 
 const flujo = (b) => new Response(b).body;
-async function medidas(env, b) { try { const i = await env.IMAGES.info(flujo(b)); return i?.width ? { w: i.width, h: i.height } : null; } catch { return null; } }
+export async function medidas(env, b) { try { const i = await env.IMAGES.info(flujo(b)); return i?.width ? { w: i.width, h: i.height } : null; } catch { return null; } }
 
 export async function aJpeg(env, b, transformar, calidad = 84) {
   const r = await (await env.IMAGES.input(flujo(b)).transform(transformar).output({ format: "image/jpeg", quality: calidad })).response();
@@ -144,7 +144,7 @@ const ESQUEMA = {
   required: ["personas", "nitidez", "tipo", "centro_x", "centro_y", "escena"],
 };
 
-async function revisar(env, chica) {
+export async function revisar(env, chica) {
   const r = await env.AI.run(VISION, {
     messages: [{ role: "user", content: [
       { type: "text", text: "You review the cover photo of a news story. Answer only with JSON: are real people visible, how sharp and high quality the photo looks (1-10, be strict: blur, noise, pixelation, compression artifacts and tiny thumbnails score low), what kind of image it is (foto, grafico for charts/maps, logo, texto for images that are mostly text, captura for screenshots, ilustracion), where the main subject is (0-100 on each axis; for people, the faces), and one sentence describing the scene." },

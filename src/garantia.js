@@ -43,12 +43,12 @@ Reglas:
 - Sin texto, letras, números, banderas inventadas, logotipos ni marcas.
 Contesta solo JSON: {"escena": "descripción en inglés de 40 a 80 palabras: sujeto, lugar, encuadre, luz y lente"}`;
 
-async function escenaDe(env, a) {
+export async function escenaDe(env, a) {
   let imp = ""; try { const o = JSON.parse(a.importante || "null"); imp = JSON.stringify(o?.puntos || o?.texto || o || "").slice(0, 1500); } catch {}
   const r = await pedirJSON(env, DIRECTOR, `TÍTULO: ${a.titulo}\nRESUMEN: ${a.resumen || ""}\nTEMA: ${a.tema || ""}\nPAÍS DEL MEDIO: ${a.pais || ""}\n${imp}`, { tokens: 2000, ms: 60000 }).catch(() => null);
   return String(r?.escena || "").slice(0, 900) || `The place or object at the heart of this news story, seen in real life: "${String(a.titulo).slice(0, 200)}"`;
 }
-const CAMARA = " Award-winning editorial photograph for a newspaper, photorealistic, natural light, rich real texture, clear focal point, horizontal framing with the subject near the center. Any people are anonymous and seen from behind or far away. Absolutely no text, letters, numbers, logos or watermarks.";
+export const CAMARA = " Award-winning editorial photograph for a newspaper, photorealistic, natural light, rich real texture, clear focal point, horizontal framing with the subject near the center. Any people are anonymous and seen from behind or far away. Absolutely no text, letters, numbers, logos or watermarks.";
 
 // La foto hecha por la casa. Para las ediciones, primero los mejores pintores (con tope diario); si no contestan, el de siempre.
 async function hacerFoto(env, a, mejor) {

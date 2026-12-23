@@ -8,13 +8,15 @@
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
   // El mismo equipo que usa Noticias: así lo que aprende allá sirve aquí
   const EQUIPO = (() => { let e = guarda.lee("noticias_equipo", ""); if (!/^[a-z0-9-]{16,40}$/i.test(e)) { e = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 36); guarda.pon("noticias_equipo", e); } return e; })();
-  const YO = "papers_yo";
+  // RLR · el mismo lector sirve a Papers y a Unicornios: la página dice cuál es
+  const BASE = feed.dataset.base || "papers", UNI = BASE === "unicornios";
+  const YO = BASE + "_yo";
   const yo = Object.assign({ filtro: null, cambiado: 0, favoritas: [], quitadas: [] }, guarda.lee(YO, {}));
   if (yo.filtro && !yo.filtro.fuera) yo.filtro = null;              // formato viejo
   const ponYo = () => guarda.pon(YO, yo);
   const cabeceras = (json) => { const h = { "x-equipo": EQUIPO }; const pase = window.LoginCT && LoginCT.pase && LoginCT.pase(); if (pase) h.authorization = "Bearer " + pase; if (json) h["content-type"] = "application/json"; return h; };
   const api = (ruta, datos) => fetch("/api/" + ruta, datos === undefined ? { headers: cabeceras() } : { method: "POST", headers: cabeceras(true), body: JSON.stringify(datos), keepalive: true }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const senal = (id, tipo, on) => api("papers/senal", { id, tipo, on });
+  const senal = (id, tipo, on) => api(BASE + "/senal", { id, tipo, on });
 
   const aviso = $("#p-aviso"); let tAviso = 0;
   function avisa(texto, accion, fn) {
@@ -39,7 +41,7 @@
       c.hidden = !ok; if (ok) visibles++;
     }
     const pinta = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); };
-    pinta($("[data-todo]", temas), !van.size && !mx); pinta($("[data-mx]", temas), mx);
+    pinta($("[data-todo]", temas), !van.size && !mx); if ($("[data-mx]", temas)) pinta($("[data-mx]", temas), mx);
     $$("[data-area]", temas).forEach((b) => pinta(b, van.has(b.dataset.area)));
     $("#p-nada").hidden = visibles > 0 || !feed.querySelector(".p-carta");
   }
@@ -49,7 +51,7 @@
     if (FAVORITAS) { deFavoritos = nuevo; aplicar(); scrollTo({ top: 0 }); return; }
     yo.filtro = nuevo;
     yo.cambiado = Date.now(); ponYo(); aplicar(); scrollTo({ top: 0 });
-    api("papers/filtro", yo.filtro || { fuera: [], mexico: false });
+    api(BASE + "/filtro", yo.filtro || { fuera: [], mexico: false });
   }
   if (temas) temas.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
@@ -62,14 +64,14 @@
 
   // ── Las fichas: favorito, copiar, compartir, la tachita y al abrirla se aprende
   const titulo = (c) => c.querySelector("h2")?.textContent || "Paper";
-  const liga = (c) => location.origin + "/papers/" + c.dataset.id;
+  const liga = (c) => location.origin + "/" + BASE + "/" + c.dataset.id;
   function pintarFav(c) { const b = c.querySelector('[data-acc="fav"]'); if (!b) return; const on = yo.favoritas.includes(c.dataset.id); b.classList.toggle("on", on); b.title = on ? "En favoritos" : "Favorito"; b.setAttribute("aria-label", on ? "Quitar de favoritos" : "Guardar en favoritos"); }
   function quitar(c) {
     const id = c.dataset.id, sig = c.nextElementSibling;
     yo.quitadas = [id, ...yo.quitadas.filter((x) => x !== id)].slice(0, 600); ponYo();
     c.classList.add("sale"); setTimeout(() => { c.hidden = true; c.classList.remove("sale"); aplicar(); }, 260);
     senal(id, "quitar", true);
-    avisa("Quitado. Aprendo de esto.", "Deshacer", () => { yo.quitadas = yo.quitadas.filter((x) => x !== id); ponYo(); senal(id, "quitar", false); aplicar(); if (sig && sig.parentNode === feed) feed.insertBefore(c, sig); });
+    avisa(UNI ? "Quitado." : "Quitado. Aprendo de esto.", "Deshacer", () => { yo.quitadas = yo.quitadas.filter((x) => x !== id); ponYo(); senal(id, "quitar", false); aplicar(); if (sig && sig.parentNode === feed) feed.insertBefore(c, sig); });
   }
   document.addEventListener("click", (ev) => {
     const c = ev.target.closest(".p-carta"); if (!c) return;
@@ -80,7 +82,7 @@
     if (acc === "fav") {
       const on = !yo.favoritas.includes(id);
       yo.favoritas = on ? [id, ...yo.favoritas] : yo.favoritas.filter((x) => x !== id); ponYo(); pintarFav(c);
-      senal(id, "favorita", on); avisa(on ? "En tus favoritos. Te acomodo más como este." : "Ya no está en tus favoritos.");
+      senal(id, "favorita", on); avisa(on ? UNI ? "En tus favoritos." : "En tus favoritos. Te acomodo más como este." : "Ya no está en tus favoritos.");
     } else if (acc === "copiar") navigator.clipboard.writeText(liga(c)).then(() => avisa("Liga copiada"), () => avisa("No se pudo copiar"));
     else if (acc === "compartir") { if (navigator.share) navigator.share({ title: titulo(c), url: liga(c) }).catch(() => {}); else navigator.clipboard.writeText(liga(c)).then(() => avisa("Liga copiada")); }
     else if (acc === "quitar") quitar(c);
@@ -88,9 +90,9 @@
 
   // ── Sus favoritos (de todos los días)
   async function verFavoritos() {
-    const r = await api("papers/favoritas"); const ids = (r && r.ids && r.ids.length ? r.ids : yo.favoritas).slice(0, 200);
-    const html = ids.length ? await fetch("/papers/fichas?ids=" + ids.join(",")).then((x) => x.text()).catch(() => "") : "";
-    feed.innerHTML = html || '<p class="s-cuenta">Aún no tienes favoritos. Toca el corazón de un paper y aquí se queda.</p>';
+    const r = await api(BASE + "/favoritas"); const ids = (r && r.ids && r.ids.length ? r.ids : yo.favoritas).slice(0, 200);
+    const html = ids.length ? await fetch("/" + BASE + "/fichas?ids=" + ids.join(",")).then((x) => x.text()).catch(() => "") : "";
+    feed.innerHTML = html || '<p class="s-cuenta">Aún no tienes favoritos. Toca el corazón de ' + (UNI ? "una empresa" : "un paper") + ' y aquí se queda.</p>';
     if (ids.length) { yo.favoritas = ids; ponYo(); }
     $$(".p-carta", feed).forEach((c) => { pintarFav(c); c.querySelector('[data-acc="quitar"]')?.remove(); });
     aplicar();
@@ -109,7 +111,7 @@
   const dia = feed.dataset.dia;
   // Espera a que cargue el login (si tiene cuenta) para que el orden sea el de su cuenta
   const pedir = async () => {
-    const r = await api("papers/yo?dia=" + encodeURIComponent(dia)); if (!r) return;
+    const r = await api(BASE + "/yo?dia=" + encodeURIComponent(dia)); if (!r) return;
     if (r.orden && r.orden.length) ordenar(r.orden);
     yo.favoritas = [...new Set([...(r.favoritas || []), ...yo.favoritas])].slice(0, 400);
     yo.quitadas = [...new Set([...(r.quitadas || []), ...yo.quitadas])].slice(0, 600);
@@ -118,6 +120,6 @@
   };
   // En las páginas de cada institución: solo pinta sus corazones
   if (FAVORITAS) { if (document.readyState === "complete") setTimeout(verFavoritos, 300); else addEventListener("load", () => setTimeout(verFavoritos, 300)); }
-  else if (!dia) addEventListener("load", () => setTimeout(async () => { const r = await api("papers/favoritas"); if (r && r.ids) { yo.favoritas = [...new Set([...r.ids, ...yo.favoritas])].slice(0, 400); ponYo(); $$(".p-carta").forEach(pintarFav); } }, 300));
+  else if (!dia) addEventListener("load", () => setTimeout(async () => { const r = await api(BASE + "/favoritas"); if (r && r.ids) { yo.favoritas = [...new Set([...r.ids, ...yo.favoritas])].slice(0, 400); ponYo(); $$(".p-carta").forEach(pintarFav); } }, 300));
   if (dia) { if (document.readyState === "complete") setTimeout(pedir, 300); else addEventListener("load", () => setTimeout(pedir, 300)); }
 })();
