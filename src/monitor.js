@@ -9,8 +9,6 @@
 
 import { clavesDe, agrupar } from "./puntaje.js";
 import { esPersona } from "./reporteros.js";
-import { bandera, NOMBRE_PAIS } from "./paises.js";
-import { PAISES } from "./lugar.js";
 import { TEMAS } from "./fuentes.js";
 import { visibleHasta } from "./sitios.js";
 import { cuentasDeTemas, conPagina } from "./temas-finos.js";
@@ -39,17 +37,33 @@ const ROBOTS = [
 ];
 export const robotDe = (ua) => { if (!ua) return "otros"; for (const [re, k] of ROBOTS) if (re.test(ua)) return k; return null; };
 
+// Buscador por buscador (pedido de Ricardo, 23-dic-2026): [clave, nombre, de dónde llegan las personas, cómo se llama su robot]
+export const LOS_BUSCADORES = [
+  ["google", "Google", null, null], ["bing", "Bing", null, null],
+  ["duckduckgo", "DuckDuckGo", /(^|\.)duckduckgo\./, /duckduckbot|duckduckgo-favicons/i], ["brave", "Brave", /(^|\.)search\.brave\./, /bravebot|brave-?search/i],
+  ["yahoo", "Yahoo", /(^|\.)yahoo\./, /slurp|yahoo/i], ["ecosia", "Ecosia", /(^|\.)ecosia\./, /ecosia/i], ["qwant", "Qwant", /(^|\.)qwant\./, /qwant/i],
+  ["yandex", "Yandex", /(^|\.)(yandex\.|ya\.ru)/, /yandex/i], ["apple", "Apple", null, /applebot/i], ["seznam", "Seznam", /(^|\.)seznam\./, /seznam/i],
+  ["naver", "Naver", /(^|\.)naver\./, /naver|yeti\//i], ["baidu", "Baidu", /(^|\.)baidu\./, /baiduspider/i], ["petal", "Petal", /(^|\.)petalsearch\./, /petalbot|aspiegel/i],
+  ["mojeek", "Mojeek", /(^|\.)mojeek\./, /mojeek/i], ["yep", "Yep", /(^|\.)yep\.com/, /yepbot|ahrefsbot/i], ["startpage", "Startpage", /(^|\.)startpage\./, /startpage/i],
+  ["kagi", "Kagi", /(^|\.)kagi\./, /kagibot/i], ["swisscows", "Swisscows", /(^|\.)swisscows\./, /swisscows/i], ["sogou", "Sogou", /(^|\.)sogou\./, /sogou/i],
+  ["coccoc", "Cốc Cốc", /(^|\.)coccoc\./, /coccoc/i], ["marginalia", "Marginalia", /(^|\.)marginalia/, /marginalia/i], ["wiby", "Wiby", /(^|\.)wiby\./, /wiby/i],
+  ["presearch", "Presearch", /(^|\.)presearch\./, /presearch/i], ["ask", "Ask", /(^|\.)ask\.com/, /ask jeeves|teoma/i], ["aol", "AOL", /search\.aol\./, null],
+];
+
 const sumar = (db, dia, pares) => db.batch(pares.filter(([, n]) => n > 0).map(([k, n]) => db.prepare("INSERT INTO trafico (dia, clave, n) VALUES (?, ?, ?) ON CONFLICT (dia, clave) DO UPDATE SET n = n + excluded.n").bind(dia, k, n)));
 
 // Un robot pidió una página: se cuenta por familia (Google, Bing, IA, vistas previas de ligas, otros)
 export function contarRobot(env, ctx, req) {
   const k = robotDe(req.headers.get("user-agent") || "");
-  if (k) ctx.waitUntil(sumar(env.DB, diaDe(Date.now()), [["r:" + k, 1]]).catch(() => {}));
+  if (k) {
+    const ua = req.headers.get("user-agent") || "", b = k === "otros" && LOS_BUSCADORES.find((x) => x[3]?.test(ua));
+    ctx.waitUntil(sumar(env.DB, diaDe(Date.now()), [["r:" + k, 1], ...(b ? [["rb:" + b[0], 1]] : [])]).catch(() => {}));
+  }
   return k;
 }
 
-const PAGINAS = new Set(["inicio", "app", "noticia", "tema", "temas", "medio", "medios", "reportero", "reporteros", "paper", "papers", "capital", "buscar", "monitor", "notificaciones", "otra"]);
-const BUSCADORES = /(^|\.)(duckduckgo|yahoo|ecosia|brave|yandex|baidu|qwant|startpage|naver|seznam|search\.aol|ask)\./;
+const PAGINAS = new Set(["inicio", "app", "noticia", "tema", "temas", "medio", "medios", "reportero", "reporteros", "paper", "papers", "capital", "unicornio", "unicornios", "buscar", "monitor", "notificaciones", "otra"]);
+const buscadorDeHost = (h) => LOS_BUSCADORES.find((x) => x[2]?.test(h));
 const IAS = /(^|\.)(chatgpt\.com|openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|meta\.ai|you\.com|phind\.com|deepseek\.com)$/;
 const REDES = /(^|\.)(facebook\.com|fb\.com|instagram\.com|t\.co|x\.com|twitter\.com|linkedin\.com|lnkd\.in|whatsapp\.com|wa\.me|telegram\.org|t\.me|reddit\.com|threads\.net|threads\.com|youtube\.com|tiktok\.com|pinterest\.com|bsky\.app|mastodon\.social)$/;
 export function origenDe(host, compartida) {
@@ -60,7 +74,7 @@ export function origenDe(host, compartida) {
   if (IAS.test(h)) return "ia";
   if (/(^|\.)google\.[a-z.]+$/.test(h) || h === "news.google.com" || h.endsWith("googlequicksearchbox")) return "google";
   if (/(^|\.)bing\.com$/.test(h) || /msn\.com$/.test(h)) return "bing";
-  if (BUSCADORES.test(h + ".")) return "buscadores";
+  if (buscadorDeHost(h)) return "buscadores";
   if (REDES.test(h)) return "redes";
   return "sitios";
 }
@@ -72,7 +86,7 @@ export async function contarPulso(env, req, c) {
   if (c.e === "v") {
     const p = PAGINAS.has(c.p) ? c.p : "otra";
     pares.push(["p:" + p, 1]);
-    if (c.s) { const o = origenDe(String(c.r || "").slice(0, 120), !!c.ref); if (o !== "interna") pares.push(["o:" + o, 1], ["ses:sitio", 1]); }
+    if (c.s) { const o = origenDe(String(c.r || "").slice(0, 120), !!c.ref); if (o !== "interna") pares.push(["o:" + o, 1], ["ses:sitio", 1]); if (o === "buscadores") pares.push(["b:" + buscadorDeHost(String(c.r).slice(0, 120).toLowerCase().replace(/^www\./, ""))[0], 1]); }
     if (c.u) pares.push(["u:personas", 1]);
   } else if (c.e === "t") {
     const ms = Math.round(Number(c.ms) || 0);
@@ -175,7 +189,7 @@ const sumaDe = (xs) => { const s = {}; for (const k of CLAVES) s[k] = 0; for (co
 const lunes = (d) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
 const agrupaPor = (dias, clave) => { const m = new Map(); for (const x of dias) { const k = clave(x.d); let y = m.get(k); if (!y) m.set(k, (y = { d: k })); for (const c of CLAVES) if (x[c]) y[c] = (y[c] || 0) + x[c]; } return [...m.values()]; };
 
-// Lo que cambia con el periodo y cuesta leerlo (los que más, los temas, los idiomas…): hoy y 7 días cada vuelta; lo largo, cada hora.
+// Lo que cambia con el periodo y cuesta leerlo (los temas, el tono, las áreas): hoy y 7 días cada vuelta; lo largo, cada hora.
 // Si una consulta falla, falla todo el periodo y se queda lo que ya había: nunca se guarda una lista vacía como si fuera el dato.
 // Lo largo recorre todas las notas: va de una en una, para no llenar la fila de la base.
 async function rangosDe(env, desde, antes, desdeDia, largo) {
@@ -183,28 +197,17 @@ async function rangosDe(env, desde, antes, desdeDia, largo) {
   const cond = desde ? "a.titulo IS NOT NULL AND a.creado >= ?1" : "a.titulo IS NOT NULL AND ?1 = ?1";
   const pide = (sql, ...v) => () => db.prepare(sql).bind(...v).all().then((r) => r.results || []);
   const pasos = [
-    pide(`SELECT a.dominio, COALESCE(m.nombre, MAX(a.fuente)) AS nombre, m.pais, COUNT(*) AS n FROM articulos a LEFT JOIN medios m ON m.dominio = a.dominio WHERE ${cond} GROUP BY a.dominio ORDER BY n DESC LIMIT 5`, desde || 0),
-    pide(`SELECT n.reportero AS id, COUNT(*) AS n, MAX(n.dominio) AS dominio FROM articulos a JOIN notas_reportero n ON n.art = a.id WHERE ${cond} GROUP BY n.reportero ORDER BY n DESC LIMIT 40`, desde || 0),
     pide(`SELECT a.tema AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.tema ORDER BY n DESC`, desde || 0),
     desde ? pide("SELECT tema AS k, COUNT(*) AS n FROM articulos WHERE titulo IS NOT NULL AND creado >= ? AND creado < ? GROUP BY tema", antes, desde) : async () => [],
     pide(`SELECT a.tono AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.tono`, desde || 0),
-    pide(`SELECT a.idioma AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.idioma ORDER BY n DESC LIMIT 6`, desde || 0),
-    pide(`SELECT m.pais AS k, COUNT(*) AS n FROM articulos a JOIN medios m ON m.dominio = a.dominio WHERE ${cond} AND m.pais IS NOT NULL GROUP BY m.pais ORDER BY n DESC LIMIT 10`, desde || 0),
     pide(`SELECT COALESCE(area, 'Otras') AS k, COUNT(*) AS n FROM papers WHERE ${VISIBLES} AND dia >= ? AND dia <= ? GROUP BY area ORDER BY n DESC LIMIT 8`, desdeDia || "0000", hasta),
   ];
   const salen = []; if (largo) for (const p of pasos) salen.push(await p()); else salen.push(...await Promise.all(pasos.map((p) => p())));
-  const [medios, reps, temas, temasA, tonos, idiomas, paises, areas] = salen;
-  const ids = reps.map((r) => r.id), nombres = ids.length ? await filas(db.prepare("SELECT id, nombre FROM reporteros WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()) : [];
-  const nom = new Map(nombres.map((r) => [r.id, r.nombre])), doms = [...new Set(reps.map((r) => r.dominio).filter(Boolean))];
-  const mn = doms.length ? new Map((await filas(db.prepare("SELECT dominio, nombre FROM medios WHERE dominio IN (SELECT value FROM json_each(?))").bind(JSON.stringify(doms)).all())).map((x) => [x.dominio, x.nombre])) : new Map();
-  const escritores = reps.filter((r) => nom.get(r.id) && esPersona(nom.get(r.id))).slice(0, 5).map((r) => ({ id: r.id, nombre: nom.get(r.id), n: r.n, medio: mn.get(r.dominio) || r.dominio || "" }));
+  const [temas, temasA, tonos, areas] = salen;
   const ta = new Map(temasA.map((x) => [x.k, x.n]));
   return {
-    medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre || m.dominio, n: m.n, b: m.pais ? bandera(m.pais) : "" })), escritores,
     temas: temas.filter((x) => x.k).map((x) => ({ k: x.k, nombre: TEMAS[x.k] || (x.k === "otros" ? "Otros" : x.k), n: x.n, antes: ta.get(x.k) || 0 })),
     tonos: Object.fromEntries(tonos.map((x) => [x.k || "neutra", x.n])),
-    idiomas: idiomas.map((x) => ({ k: x.k || "?", nombre: NOMBRE_IDIOMA[x.k] || x.k || "?", n: x.n })),
-    paises: paises.map((x) => ({ k: x.k, n: x.n, nombre: NOMBRE_PAIS[x.k] || PAISES[x.k]?.[0] || x.k, b: bandera(x.k) })),
     areas: areas.map((x) => ({ k: x.k, n: x.n })),
   };
 }
@@ -248,6 +251,13 @@ async function unicorniosDe(env, hoy) {
   };
 }
 
+// Google y Bing ya se contaban aparte; los demás, por nombre desde el 23-dic-2026
+function buscadoresDe(xs, k, s) {
+  const n = new Map(xs.map((x) => [x.clave, x[k] || 0]));
+  return LOS_BUSCADORES.map(([id, nombre]) => ({ id, nombre, v: id === "google" ? s.vg : id === "bing" ? s.vbi : n.get("b:" + id) || 0, r: id === "google" ? s.rg : id === "bing" ? s.rb : n.get("rb:" + id) || 0 }))
+    .filter((x) => x.v || x.r).sort((a, b) => b.v - a.v || b.r - a.r);
+}
+
 // ---------- La foto: todo lo que pinta el monitor ----------
 export async function armarFoto(env) {
   const db = env.DB, ahora = Date.now(), hoy = diaDe(ahora), G = await gruposMedios(db);
@@ -279,9 +289,12 @@ export async function armarFoto(env) {
   // Los periodos y sus sumas (el «antes» es el periodo anterior del mismo largo)
   const vieja = jsonDe(previa?.datos), viejo = vieja.per || {}, viejoT = vieja.perT || {};
   const per = {}, perT = {}; let entero = null;
-  const [hist, uni] = await Promise.all([
+  // Buscador por buscador: quién manda personas y quién viene a leer, sumado de una vez para los cinco periodos
+  const inis = PERIODOS.map(([, , n]) => (n ? diaDe(ahora - (n - 1) * DIA) : "0000"));
+  const [hist, uni, busc] = await Promise.all([
     historiasDe(env, ahora, vieja.hist).catch((e) => { console.warn("monitor historias", e?.message || e); return vieja.hist || null; }),
     unicorniosDe(env, hoy).catch((e) => { console.warn("monitor unicornios", e?.message || e); return vieja.uni || null; }),
+    db.prepare(`SELECT clave, ${PERIODOS.map(([k], i) => `SUM(CASE WHEN dia >= ?${i + 1} THEN n ELSE 0 END) AS ${k}`).join(", ")} FROM trafico WHERE clave LIKE 'b:%' OR clave LIKE 'rb:%' GROUP BY clave`).bind(...inis).all().then((x) => x.results).catch((e) => { console.warn("monitor buscadores", e?.message || e); return null; }),
   ]);
   for (const [k, , n] of PERIODOS) {
     const ini = n ? diaDe(ahora - (n - 1) * DIA) : "0000", iniA = n ? diaDe(ahora - (2 * n - 1) * DIA) : "";
@@ -292,7 +305,7 @@ export async function armarFoto(env) {
     // Un periodo que empieza antes que la base es la base completa: se lee una sola vez (30 días, 12 meses y Todo son lo mismo el primer mes)
     const completo = desde <= tot.desde, r = !fresco || (completo && entero === false) ? null : completo && entero ? entero : await rangosDe(env, desde, antes, n ? ini : "", k !== "hoy" && k !== "d7").catch((e) => { console.warn("monitor rangos", k, e?.message || e); return null; });
     if (completo && fresco) entero = r || false;   // si falló, no se insiste en esta vuelta
-    per[k] = { s, a, ...(r || { medios: viejo[k]?.medios || [], escritores: viejo[k]?.escritores || [], temas: viejo[k]?.temas || [], tonos: viejo[k]?.tonos || {}, idiomas: viejo[k]?.idiomas || [], paises: viejo[k]?.paises || [], areas: viejo[k]?.areas || [] }), historias: hist?.top?.[k] || [] };
+    per[k] = { s, a, ...(r || { temas: viejo[k]?.temas || [], tonos: viejo[k]?.tonos || {}, areas: viejo[k]?.areas || [] }), historias: hist?.top?.[k] || [], busc: busc ? buscadoresDe(busc, k, s) : viejo[k]?.busc || [] };
     perT[k] = r ? ahora : viejoT[k] || 0;
   }
   const hoyD = serieDia[serieDia.length - 1] || {};
@@ -336,8 +349,8 @@ function narrar(f, dias) {
   const tn = f.per.todo?.tonos || {}, totTono = (tn.buena || 0) + (tn.mala || 0) + (tn.neutra || 0);
   if (totTono) out.push(`De cada 10 noticias, <b>${Math.round((tn.buena || 0) / totTono * 10)}</b> son buenas noticias y <b>${Math.round((tn.mala || 0) / totTono * 10)}</b> son malas; el resto solo informa.`);
   const t = f.per.todo.s, busc = t.vg + t.vbi + t.vbo, robots = t.rg + t.rb;
-  if (robots > 0) out.push(busc ? `Google y Bing ya mandan lectores: <b>${cifra(busc)}</b> visitas llegaron desde un buscador, sin pagar publicidad.` : `Los robots de Google y Bing ya vinieron a leer <b>${cifra(robots)}</b> páginas; las visitas de buscadores llegan después de que nos indexan.`);
-  else out.push("Las visitas empiezan en cero: el experimento es ver cuánto tardan Google y Bing en mandar lectores sin pagar publicidad.");
+  if (robots > 0) out.push(busc ? `Los buscadores ya mandan lectores: <b>${cifra(busc)}</b> visitas llegaron desde uno, sin pagar publicidad.` : `Los robots de Google y Bing ya vinieron a leer <b>${cifra(robots)}</b> páginas; las visitas de buscadores llegan después de que nos indexan.`);
+  else out.push("Las visitas empiezan en cero: el experimento es ver cuánto tardan los buscadores en mandar lectores sin pagar publicidad.");
   return out.slice(0, 6);
 }
 
@@ -355,7 +368,6 @@ export async function fotoDe(env, ctx) {
 // Pensada a 3 años: un selector de periodo (Hoy · 7 días · 30 días · 12 meses · Todo) mueve toda la página; las gráficas
 // cambian solas de días a semanas y a meses; cada cifra se compara contra el periodo anterior del mismo largo.
 const COLORES = { azul: "#2A89FB", verde: "#1FAF6E", ambar: "#C98A12", violeta: "#A77BF3" };   // validados contra #001240 (las seis pruebas pasan)
-const NOMBRE_IDIOMA = { es: "Español", en: "Inglés", zh: "Chino", pt: "Portugués", fr: "Francés", de: "Alemán", ja: "Japonés", ko: "Coreano", it: "Italiano" };
 const MX = (t, op) => new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", ...op }).format(new Date(t));
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 
@@ -367,11 +379,11 @@ export function paginaMonitor(f) {
   const leyenda = (xs) => `<div class="mon-leyenda">${xs.map(([c, n]) => `<span><i class="k" style="background:${c}"></i>${n}</span>`).join("")}</div>`;
   const grafica = (id, titulo, ley, alto, nota) => `<div class="mon-tarjeta"><div class="mon-titulo"><h2>${titulo} <span class="mn-gran" data-gran>por día</span></h2>${ley}</div><div class="mn-graf" id="${id}" style="min-height:${alto}px" role="img" aria-label="${esc(titulo)}"></div>${nota ? `<p class="mon-sub mn-nota">${nota}</p>` : ""}</div>`;
   const sec = (n, t, sub) => `<h2 class="mn-sec"><span>${n}</span>${t}${sub ? `<small>${sub}</small>` : ""}</h2>`;
-  const H7 = f.hist?.s7 || {}, U = f.uni, conHist = !!H7.historias; let sig = 5;   // las secciones que aún no tienen datos no salen, y las demás se numeran solas
+  const H7 = f.hist?.s7 || {}, U = f.uni, conHist = !!H7.historias; let sig = 1;   // las secciones que aún no tienen datos no salen, y las demás se numeran solas
   const datos = JSON.stringify({ serie: f.serie, per: f.per, uni: U ? { semana: U.semana, mes: U.mesS } : null, c: COLORES, total: T.noticias, totales: T, periodos: PERIODOS }).replace(/</g, "\\u003c");
 
   const cuerpo = `
-  ${sec("1", "Lo que hay", "todo lo que se ha juntado desde el primer día")}
+  ${sec(sig++, "Lo que hay", "todo lo que se ha juntado desde el primer día")}
   <section class="mn-heroe">
     <div class="mon-tarjeta mon-h1 mn-h1">
       <div class="mon-ceja">Noticias en la base de datos</div>
@@ -385,7 +397,7 @@ export function paginaMonitor(f) {
     ${tile("Medios independientes", cifra(T.independientes), `${cifra(T.indepSolos)} periodistas por su cuenta · más ${cifra(T.asia)} de China y Asia`, "/medios/independientes")}
     ${tile("Reporteros", cifra(T.reporteros), "", "/reporteros", "reporteros")}
     ${tile("Universidades y centros", cifra(T.centros), `que generan los papers · ${cifra(T.autores)} autores`, "/papers/lugares")}
-    ${tile("Temas con página propia", cifra(T.temasFinos), `dentro de ${cifra(T.temas)} temas grandes`, "/temas")}
+    ${U ? tile("Unicornios", cifra(U.n), `empresas que ya valen mil millones de dólares · ${cifra(U.mes)} nuevas este mes`, "/unicornios") : tile("Temas con página propia", cifra(T.temasFinos), `dentro de ${cifra(T.temas)} temas grandes`, "/temas")}
   </section>
 
   <section class="mon-tarjeta mn-narra" aria-label="Lo que está pasando">
@@ -393,15 +405,17 @@ export function paginaMonitor(f) {
     <ul>${(f.narra || []).map((x) => `<li>${x}</li>`).join("")}</ul>
   </section>
 
-  ${sec("2", "Lo que entra", "lo nuevo de cada día, semana o mes")}
+  ${sec(sig++, "Lo que entra", "lo nuevo de cada día, semana o mes")}
   <section class="mn-dos mn-graficas">
     ${grafica("mn-noticias", "Noticias nuevas", leyenda([[COLORES.azul, "Resto de los medios"], [COLORES.verde, "Independientes"], [COLORES.ambar, "China y Asia"]]), 260)}
     ${grafica("mn-papers", "Papers explicados", leyenda([[COLORES.azul, "Del mundo"], [COLORES.verde, "De México"]]), 260)}
   </section>
 
-  ${sec("3", "Quién lo lee", "personas reales; sin publicidad pagada")}
+  ${U ? seccionUnicornios(U, sec(sig++, "Unicornios", `empresas que acaban de llegar a valer mil millones de dólares, desde ${MX(Date.parse(UNI_DESDE + "T18:00:00Z"), { month: "long", year: "numeric" })}`), tile, f.t) : ""}
+
+  ${sec(sig++, "Quién lo lee", "personas reales; sin publicidad pagada")}
   <section class="mn-dos mn-gente">
-    ${grafica("mn-visitas", "Visitas", leyenda([[COLORES.azul, "Directas y la app"], [COLORES.verde, "Buscadores"], [COLORES.ambar, "Ligas compartidas y redes"], [COLORES.violeta, "Asistentes de IA"]]), 250, "El experimento: cero publicidad pagada. Las visitas de buscadores llegan cuando Google y Bing deciden mostrarnos.")}
+    ${grafica("mn-visitas", "Visitas", leyenda([[COLORES.azul, "Directas y la app"], [COLORES.verde, "Buscadores"], [COLORES.ambar, "Ligas compartidas y redes"], [COLORES.violeta, "Asistentes de IA"]]), 250, "El experimento: cero publicidad pagada. Las visitas de buscadores llegan cuando cada uno decide mostrarnos.")}
     <div class="mn-gente-tiles">
       ${tile("Visitas", "—", "", "", "visitas")}
       ${tile("Personas por día", "—", "", "", "personas")}
@@ -412,7 +426,7 @@ export function paginaMonitor(f) {
     </div>
   </section>
 
-  ${sec("4", "Qué hacen y cómo nos encuentran", "lo que la gente comparte y lo que los buscadores leen")}
+  ${sec(sig++, "Qué hacen y cómo nos encuentran", "lo que la gente comparte y lo que los buscadores leen")}
   <section class="mn-dos mn-gente">
     ${grafica("mn-robots", "Páginas que leyeron los robots", leyenda([[COLORES.azul, "Google"], [COLORES.verde, "Bing"], [COLORES.violeta, "Asistentes de IA"], [COLORES.ambar, "Vistas previas de ligas"]]), 250, "Primero vienen los robots a leer; después los buscadores mandan personas. Vistas previas: lo que generan WhatsApp, X o Facebook al pegar una liga.")}
     <div class="mn-gente-tiles">
@@ -423,7 +437,9 @@ export function paginaMonitor(f) {
     </div>
   </section>
 
-  ${sec("4½", "Las IA que platican con nosotros", "agentes que entran por la puerta de /agentes, el MCP y la API")}
+  <section class="mon-tarjeta mn-busc"><div class="mon-titulo"><h2>Buscador por buscador</h2><span class="mon-sub" id="mn-busc-sub"></span></div><ul id="mn-busc"></ul></section>
+
+  ${sec(sig++, "Las IA que platican con nosotros", "agentes que entran por la puerta de /agentes, el MCP y la API")}
   ${(() => { const A = f.agentes || {}; return `<section class="mn-heroe mn-ias">
     ${tile("IA distintas", cifra(A.ias), "que han hablado con nosotros", "/agentes")}
     ${tile("Pláticas", cifra(A.platicas), `perfiles de personas armados · ${cifra(A.listas)} con su edición lista`, "/agentes")}
@@ -448,22 +464,6 @@ export function paginaMonitor(f) {
     <div class="mon-tarjeta"><div class="mon-titulo"><h2>Las que más medios cuentan</h2><span class="mon-sub" id="mn-hist-sub"></span></div><div id="mn-hist"></div></div>
   </section>` : ""}
 
-  ${sec(sig++, "Los que más", "en el periodo que elijas arriba")}
-  <section class="mn-dos mn-pares">
-    <div class="mon-tarjeta"><div class="mon-titulo"><h2>Medios con más noticias</h2></div><ol class="mn-top" id="mn-top-medios"></ol></div>
-    <div class="mon-tarjeta"><div class="mon-titulo"><h2>Reporteros con más noticias</h2></div><ol class="mn-top" id="mn-top-rep"></ol></div>
-  </section>
-
-  ${sec(sig++, "De qué se habla")}
-  <section class="mn-dos mn-temas-fila">
-    <div class="mon-tarjeta"><div class="mon-titulo"><h2>Noticias por tema</h2><span class="mon-sub" id="mn-temas-sub"></span></div><ul class="mn-barras" id="mn-temas"></ul></div>
-    <div class="mn-col">
-      <div class="mon-tarjeta"><div class="mon-titulo"><h2>¿Buenas o malas?</h2></div><div id="mn-tono"></div></div>
-      <div class="mon-tarjeta"><div class="mon-titulo"><h2>En qué idioma se escribieron</h2><span class="mon-sub">todas se leen aquí en español</span></div><ul class="mn-mini" id="mn-idiomas"></ul></div>
-      <div class="mon-tarjeta"><div class="mon-titulo"><h2>De qué país es el medio</h2></div><ul class="mn-mini" id="mn-paises"></ul></div>
-    </div>
-  </section>
-
   ${sec(sig++, "Papers", "la ciencia que se explica en español")}
   <section class="mn-dos mn-papers-fila">
     <div class="mn-gente-tiles">
@@ -474,8 +474,6 @@ export function paginaMonitor(f) {
     </div>
     <div class="mon-tarjeta"><div class="mon-titulo"><h2>Papers por área</h2></div><ul class="mn-barras mn-barras-c" id="mn-areas"></ul></div>
   </section>
-
-  ${U ? seccionUnicornios(U, sec(sig++, "Unicornios", `empresas que acaban de llegar a valer mil millones de dólares, desde ${MX(Date.parse(UNI_DESDE + "T18:00:00Z"), { month: "long", year: "numeric" })}`), tile, f.t) : ""}
 
   ${sec(sig++, "El sistema", "que todo siga entrando")}
   <section class="mn-sistema">
@@ -623,7 +621,7 @@ function todo(){
   pone('visitas',fmt(v),'personas que entraron '+NOMBRE[P]+cambio(v,va));
   var per=(s.u||0)+(s.appL||0);pone('personas',fmt(Math.round(per/Math.max(1,Math.min(dias,D.serie.dia.length||1)))),'distintas en promedio cada día (sitio y app) · '+fmt(per)+' sumadas'+cambio(per,a&&((a.u||0)+(a.appL||0))));
   pone('vistas',fmt((s.pv||0)+(s.app||0)),'páginas y aperturas de la app'+cambio((s.pv||0)+(s.app||0),a&&((a.pv||0)+(a.app||0))));
-  pone('buscadores',fmt(b),'Google '+fmt(s.vg)+' · Bing '+fmt(s.vbi)+' · otros '+fmt(s.vbo)+cambio(b,ba));
+  pone('buscadores',fmt(b),((X.busc||[]).filter(function(x){return x.v}).slice(0,4).map(function(x){return esc(x.nombre)+' '+fmt(x.v)}).join(' · ')||'todavía ninguna en este periodo')+cambio(b,ba));
   var mi=s.ses?Math.round(s.ms/s.ses/6e3)/10:0,mia=a&&a.ses?Math.round(a.ms/a.ses/6e3)/10:null;pone('minutos',String(mi)+'<small>min</small>','tiempo con la página a la vista'+cambio(mi,mia));
   // Qué hacen
   pone('corazones',fmt(s.cor),'noticias y papers marcados como favoritos'+cambio(s.cor,a&&a.cor));
@@ -648,21 +646,13 @@ function todo(){
   if(D.uni){var us=D.uni.semana,gu='semana';if(P==='todo'){if(us.length>106){us=D.uni.mes;gu='mes'}}else us=us.slice(P==='d365'?-53:-26);
     var gr=document.getElementById('mn-uni-gran');if(gr)gr.textContent=gu==='mes'?'por mes':'por semana';
     barras('mn-unicornios',us,[{k:'uni',n:'Llegaron',c:C.verde}],innerWidth>1100?318:250,gu);linea('mn-uni-spark',us.map(function(x){return x.a}),us.length?us[0].a-us[0].uni:0)}
-  // Los que más
-  lista('mn-top-medios',X.medios,function(m,i){return '<li><a href="/medios/'+esc(m.dominio)+'"><span class="mn-pos">'+(i+1)+'</span><span class="mn-logo" data-l="'+esc(ini(m.nombre).charAt(0))+'"><img src="/medio/'+encodeURIComponent(m.dominio)+'" alt="" loading="lazy" onerror="this.remove()"></span><span class="mn-txt"><b>'+esc(m.nombre)+'</b><small>'+(m.b||'')+' '+esc(m.dominio)+'</small></span><span class="mn-num"><b>'+fmt(m.n)+'</b><small>noticias</small></span></a></li>'});
-  lista('mn-top-rep',X.escritores,function(r,i){return '<li><a href="/reporteros/'+esc(r.id)+'"><span class="mn-pos">'+(i+1)+'</span><span class="mn-logo mn-cara" data-l="'+esc(ini(r.nombre))+'"><img src="/firma/'+encodeURIComponent(r.id)+'" alt="" loading="lazy" onerror="this.remove()"></span><span class="mn-txt"><b>'+esc(r.nombre)+'</b><small>'+esc(r.medio)+'</small></span><span class="mn-num"><b>'+fmt(r.n)+'</b><small>noticias</small></span></a></li>'});
   var h=X.historias||[],eh=document.getElementById('mn-hist'),va=function(x){return x.mejor?' href="/noticia/'+esc(x.mejor)+'"':''},ns=function(x){return x.notas?fmt(x.notas)+' noticias':''};
   if(eh){document.getElementById('mn-hist-sub').textContent=P==='hoy'?'entre las que siguen hoy':P==='todo'?'desde el primer día':NOMBRE[P];
     eh.innerHTML=h.length?'<a class="mn-hist1"'+va(h[0])+'><b class="mn-hist-n">'+fmt(h[0].medios)+'</b><span><small>medios distintos la cuentan</small>'+esc(h[0].nombre||h[0].titulo)+'<i>'+ns(h[0])+'</i></span></a><ol class="mn-hist-mas mn-asu">'+h.slice(1).map(function(x){return '<li><a'+va(x)+'><b>'+fmt(x.medios)+'</b><span class="mn-bn">'+esc(x.nombre||x.titulo)+'</span><span class="mn-bb"><i style="width:'+Math.max(2,x.medios/h[0].medios*100).toFixed(1)+'%"></i></span><small>'+ns(x)+'</small></a></li>'}).join('')+'</ol>':'<p class="mon-vacio">Ninguna historia la cuentan 5 medios o más en este periodo.</p>'}
-  // Temas
-  var tt=X.temas||[],tot=tt.reduce(function(s,x){return s+x.n},0),mx=Math.max.apply(null,[1].concat(tt.map(function(x){return x.n})));
-  $('#mn-temas-sub').textContent=fmt(tot)+' noticias '+NOMBRE[P]+(P!=='todo'?' · la flecha compara contra '+ANTES[P]:'');
-  lista('mn-temas',tt,function(t){var r=t.antes?t.n/t.antes:0,fl=P==='todo'||!t.antes?'':r>1.08?'<em class="sube">▲ '+Math.round((r-1)*100)+' %</em>':r<.92?'<em class="baja">▼ '+Math.round((1-r)*100)+' %</em>':'<em>＝</em>';
-    return '<li><a href="'+(t.k==='otros'?'/temas':'/temas/'+esc(t.k))+'" title="'+esc(t.nombre)+': '+fmt(t.n)+' noticias"><span class="mn-bn">'+esc(t.nombre)+'</span><span class="mn-bb"><i style="width:'+Math.max(.6,t.n/mx*100).toFixed(1)+'%"></i></span><span class="mn-bv">'+fmt(t.n)+'<small>'+(tot?Math.round(t.n/tot*1000)/10:0)+' %</small></span>'+fl+'</a></li>'});
-  var tn=X.tonos||{},tT=(tn.buena||0)+(tn.mala||0)+(tn.neutra||0),pc=function(x){return tT?Math.round((x||0)/tT*1000)/10:0};
-  $('#mn-tono').innerHTML=tT?'<div class="mn-tono"><i style="flex:'+(tn.buena||0)+';background:'+C.verde+'"></i><i style="flex:'+(tn.neutra||0)+';background:rgba(255,255,255,.28)"></i><i style="flex:'+(tn.mala||0)+';background:#F0706F"></i></div><div class="mn-tono-l"><span><i class="k" style="background:'+C.verde+'"></i>Buenas <b>'+pc(tn.buena)+' %</b></span><span><i class="k" style="background:rgba(255,255,255,.28)"></i>Solo informan <b>'+pc(tn.neutra)+' %</b></span><span><i class="k" style="background:#F0706F"></i>Malas <b>'+pc(tn.mala)+' %</b></span></div>':'<p class="mon-vacio">Sin datos en este periodo.</p>';
-  var ti=(X.idiomas||[]).reduce(function(s,x){return s+x.n},0);lista('mn-idiomas',X.idiomas,function(x){return '<li><span>'+esc(x.nombre)+'</span><b>'+(ti?Math.round(x.n/ti*1000)/10:0)+' %</b><small>'+fmt(x.n)+'</small></li>'});
-  var tp=(X.paises||[]).reduce(function(s,x){return s+x.n},0);lista('mn-paises',X.paises,function(x){return '<li><span>'+(x.b||'')+' '+esc(x.nombre)+'</span><b>'+(tp?Math.round(x.n/tp*1000)/10:0)+' %</b><small>'+fmt(x.n)+'</small></li>'});
+  // Buscador por buscador
+  var bs=X.busc||[],eb=document.getElementById('mn-busc');
+  if(eb){document.getElementById('mn-busc-sub').textContent=bs.length+(bs.length===1?' buscador nos lee ':' buscadores nos leen ')+NOMBRE[P]+' · los que no son Google ni Bing se cuentan por nombre desde el 23 de diciembre';
+    eb.innerHTML=bs.map(function(x){return '<li'+(x.v?' class="si"':'')+'><b>'+esc(x.nombre)+'</b><span><strong>'+fmt(x.v)+'</strong> '+(x.v===1?'visita':'visitas')+'</span><small>leyó '+fmt(x.r)+(x.r===1?' página':' páginas')+'</small></li>'}).join('')||'<li class="mon-vacio">Todavía no hay datos en este periodo.</li>'}
   var ar=X.areas||[],am=Math.max.apply(null,[1].concat(ar.map(function(x){return x.n})));
   lista('mn-areas',ar,function(x){return '<li><span class="mn-bn">'+esc(x.k)+'</span><span class="mn-bb"><i style="width:'+Math.max(.6,x.n/am*100).toFixed(1)+'%"></i></span><span class="mn-bv">'+fmt(x.n)+'</span></li>'},'Sin papers en este periodo.');
   // La tabla
@@ -773,6 +763,9 @@ a.mon-tarjeta{transition:border-color .25s,background .25s}a.mon-tarjeta:hover{b
 .mn-gente-tiles{display:grid;gap:16px;grid-template-columns:1fr 1fr;align-content:start}
 .mn-gente-tiles .mn-tile:last-child:nth-child(odd){grid-column:1 / -1}
 .mn-nota{margin-top:10px}
+.mn-busc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.mn-busc li{display:grid;gap:2px;padding:12px 16px;border-radius:14px;border:.5px solid var(--m-raya);background:rgba(255,255,255,.025);font-size:13.5px;color:var(--m-t2)}.mn-busc li>b{font-size:15px;color:#fff}.mn-busc li strong{font-size:22px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}.mn-busc li small{font-size:12.5px;color:var(--m-t3)}
+.mn-busc li.si{border-color:rgba(86,239,159,.45);background:rgba(86,239,159,.07)}.mn-busc .mon-vacio{grid-column:1/-1}
 .mn-robots{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .mn-robots span{display:inline-flex;align-items:baseline;gap:8px;padding:6px 12px;border-radius:20px;border:.5px solid rgba(255,255,255,.18);font-size:13px;color:var(--m-t2);cursor:help}.mn-robots b{color:#fff;font-weight:800;font-variant-numeric:tabular-nums}
 .mn-tabla-caja summary{cursor:pointer;font-size:15px;font-weight:700;color:var(--m-t2)}.mn-tabla-caja[open] summary{margin-bottom:12px;color:#fff}
