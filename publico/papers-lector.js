@@ -26,13 +26,16 @@
   // ── Las categorías del menú, igual que en Noticias: se prenden y se apagan, y se quedan (en el equipo y en su cuenta).
   // Por dentro se guarda lo que quedó fuera: { fuera: [áreas], mexico }
   const AREAS = temas ? $$("[data-area]", temas).map((b) => b.dataset.area) : [];
-  const elegidas = () => { const f = (yo.filtro && yo.filtro.fuera) || []; return f.length ? AREAS.filter((a) => !f.includes(a)) : []; };
+  // En Favoritos el filtro es de ese momento: empieza en «Todo» y no toca el de la portada
+  const FAVORITAS = "favoritas" in feed.dataset; let deFavoritos = null;
+  const filtroDe = () => (FAVORITAS ? deFavoritos : yo.filtro);
+  const elegidas = () => { const f = (filtroDe() && filtroDe().fuera) || []; return f.length ? AREAS.filter((a) => !f.includes(a)) : []; };
   function aplicar() {
     if (!portada) return;
-    const quitadas = new Set(yo.quitadas), van = new Set(elegidas()), mx = !!(yo.filtro && yo.filtro.mexico);
+    const quitadas = new Set(yo.quitadas), van = new Set(elegidas()), mx = !!(filtroDe() && filtroDe().mexico);
     let visibles = 0;
     for (const c of $$(".p-carta", feed)) {
-      const ok = !quitadas.has(c.dataset.id) && (!van.size || van.has(c.dataset.area)) && (!mx || c.dataset.mx === "1");
+      const ok = (FAVORITAS || !quitadas.has(c.dataset.id)) && (!van.size || van.has(c.dataset.area)) && (!mx || c.dataset.mx === "1");
       c.hidden = !ok; if (ok) visibles++;
     }
     const pinta = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); };
@@ -42,13 +45,15 @@
   }
   function guardarFiltro(van, mx) {
     const fuera = van.length && van.length < AREAS.length ? AREAS.filter((a) => !van.includes(a)) : [];
-    yo.filtro = fuera.length || mx ? { fuera, mexico: mx } : null;
+    const nuevo = fuera.length || mx ? { fuera, mexico: mx } : null;
+    if (FAVORITAS) { deFavoritos = nuevo; aplicar(); scrollTo({ top: 0 }); return; }
+    yo.filtro = nuevo;
     yo.cambiado = Date.now(); ponYo(); aplicar(); scrollTo({ top: 0 });
     api("papers/filtro", yo.filtro || { fuera: [], mexico: false });
   }
   if (temas) temas.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
-    const van = elegidas(), mx = !!(yo.filtro && yo.filtro.mexico), a = b.dataset.area;
+    const van = elegidas(), mx = !!(filtroDe() && filtroDe().mexico), a = b.dataset.area;
     if (a) guardarFiltro(van.includes(a) ? van.filter((x) => x !== a) : van.concat(a), mx);
     else if ("mx" in b.dataset) guardarFiltro(van, !mx);
     else guardarFiltro([], false);
@@ -88,6 +93,7 @@
     feed.innerHTML = html || '<p class="s-cuenta">Aún no tienes favoritos. Toca el corazón de un paper y aquí se queda.</p>';
     if (ids.length) { yo.favoritas = ids; ponYo(); }
     $$(".p-carta", feed).forEach((c) => { pintarFav(c); c.querySelector('[data-acc="quitar"]')?.remove(); });
+    aplicar();
   }
 
   // ── El orden para esta persona: los 10 primeros fijos; los otros 90 por lo que le interesa
@@ -111,7 +117,6 @@
     ponYo(); $$(".p-carta").forEach(pintarFav); aplicar();
   };
   // En las páginas de cada institución: solo pinta sus corazones
-  const FAVORITAS = "favoritas" in feed.dataset;
   if (FAVORITAS) { if (document.readyState === "complete") setTimeout(verFavoritos, 300); else addEventListener("load", () => setTimeout(verFavoritos, 300)); }
   else if (!dia) addEventListener("load", () => setTimeout(async () => { const r = await api("papers/favoritas"); if (r && r.ids) { yo.favoritas = [...new Set([...r.ids, ...yo.favoritas])].slice(0, 400); ponYo(); $$(".p-carta").forEach(pintarFav); } }, 300));
   if (dia) { if (document.readyState === "complete") setTimeout(pedir, 300); else addEventListener("load", () => setTimeout(pedir, 300)); }

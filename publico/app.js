@@ -22,9 +22,15 @@
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
   const EQUIPO = (() => { let e = guarda.lee("noticias_equipo", ""); if (!/^[a-z0-9-]{16,40}$/i.test(e)) { e = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 36); guarda.pon("noticias_equipo", e); } return e; })();
   let ajustes = Object.assign({ tono: "buena", temas: [], ver: "", saludo: false, visitas: 0, invitoApp: false, invitoAvisos: false }, guarda.lee("noticias_ajustes", {}));
-  if (ajustes.guardadas) { ajustes.ver = "guardadas"; delete ajustes.guardadas; }
-  if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = "";
-  const ponAjustes = () => guarda.pon("noticias_ajustes", ajustes);
+  // RLR · la sección abierta (Para ti, Personas, Favoritas) no es un ajuste: entrar a Noticias siempre abre «Para ti», con sus
+  // días y sus filtros. Solo se queda al recargar o al regresar en la misma pestaña (y nunca viaja a los otros equipos)
+  delete ajustes.guardadas; ajustes.ver = "";
+  const SECCION = "noticias_seccion";
+  try { const n = performance.getEntriesByType("navigation")[0], s = sessionStorage.getItem(SECCION); if (n && ["reload", "back_forward"].includes(n.type) && ["personas", "guardadas"].includes(s)) ajustes.ver = s; } catch {}
+  const ponAjustes = () => { guarda.pon("noticias_ajustes", { ...ajustes, ver: "" }); try { sessionStorage.setItem(SECCION, ajustes.ver); } catch {} };
+  // Los filtros de Personas y Favoritas son de ese momento: empiezan en «todo» y no tocan los de «Para ti»
+  let deSeccion = { tono: "", temas: [] };
+  const filtro = () => (ajustes.ver ? deSeccion : ajustes);
   let alVerTarjeta = () => {};   // la racha escucha cada tarjeta vista (se conecta más abajo)
 
   // RLR · lo que trae la dirección: de un aviso (sus tres noticias, o la sección Personas) o de abrir la app
@@ -360,13 +366,17 @@
 
   function vacio() {
     const v = crea("div", "vacio"), boton = (t, fn) => { const b = crea("button", "boton principal", t); b.type = "button"; b.onclick = fn; v.append(b); };
-    if (ajustes.ver === "personas") {
+    const conFiltro = () => !!(filtro().tono || filtro().temas.length);
+    if (ajustes.ver && conFiltro()) {
+      v.append(crea("h2", "", "Con este filtro no queda ninguna"), crea("p", "", "Prende otro botón o quita las categorías."));
+      boton("Ver todas", () => { deSeccion = { tono: "", temas: [] }; aplicar(); });
+    } else if (ajustes.ver === "personas") {
       const hay = !!(E.yo && E.yo.seguidas && E.yo.seguidas.length);
       v.append(crea("h2", "", hay ? "Todavía no sale nada nuevo" : "Sigue a quien te importa"), crea("p", "", hay ? "En cuanto se publique algo de ellas, aparece aquí y te llega en tu próximo aviso." : "Escribe su nombre y te llega todo lo que se publique de esa persona."));
       boton(hay ? "Seguir a alguien más" : "Seguir a alguien", () => abrirAjustes("personas"));
     } else if (ajustes.ver === "guardadas") {
       v.append(crea("h2", "", "Aún no tienes favoritas"), crea("p", "", "Toca el corazón de una noticia: aquí se queda, y te busco más como esa."));
-    } else if (!E.buscando && edicionHoy() && (ajustes.tono || ajustes.temas.length)) {
+    } else if (!E.buscando && edicionHoy() && conFiltro()) {
       v.append(crea("h2", "", "Con este filtro no queda ninguna"), crea("p", "", "Prende otro botón o quita las categorías."));
       boton("Ver todas", () => { ajustes.tono = ""; ajustes.temas = []; aplicar(); });
     } else {
@@ -380,7 +390,9 @@
     const q = new URLSearchParams({ desde, t0 });
     if (ajustes.ver === "guardadas") q.set("guardadas", "1");
     else if (ajustes.ver === "personas") q.set("personas", "1");
-    else { if (ajustes.tono) q.set("tono", ajustes.tono); if (ajustes.temas.length) q.set("temas", ajustes.temas.join(",")); if (!desde && E.hoy.length) q.set("hoy", E.hoy.join(".")); if (E.lote) q.set("lote", E.lote); }
+    if (filtro().tono) q.set("tono", filtro().tono);
+    if (filtro().temas.length) q.set("temas", filtro().temas.join(","));
+    if (!ajustes.ver) { if (!desde && E.hoy.length) q.set("hoy", E.hoy.join(".")); if (E.lote) q.set("lote", E.lote); }
     if (cuantasPedir(desde) !== 12) q.set("cuantas", cuantasPedir(desde));
     return "feed?" + q;
   }
@@ -424,7 +436,7 @@
       const base = E.fichas.length;
       nuevas.forEach((f, i) => { E.porId.set(f.id, f); E.fichas.push(f); feed.append(tarjeta(f, base + i, true)); });
       E.desde += son; E.sigue = r.sigue;
-      if (ajustes.ver === "guardadas") guarda.pon(FAVORITAS, E.fichas.slice(0, 200));
+      if (ajustes.ver === "guardadas" && !deSeccion.tono && !deSeccion.temas.length) guarda.pon(FAVORITAS, E.fichas.slice(0, 200));
       if (!E.fichas.length) vacio();
       ponerAlDia(); pintarFin();
       guardarMemoria();
@@ -1180,9 +1192,9 @@
   const edicionHoy = () => (E.lotes || []).find((x) => x.dia === fechaHoy());
   function pintarLotes() {
     const l = E.lotes || [], abiertos = guarda.lee(ABIERTOS, []);
-    lotesNav.hidden = !l.length || !!ajustes.ver;
+    lotesNav.hidden = !l.length;
     lotesNav.replaceChildren(...l.slice().reverse().map((x) => {
-      const on = x.n === E.lote, nuevo = !x.vivo && !on && !abiertos.includes(x.n);
+      const on = !ajustes.ver && x.n === E.lote, nuevo = !x.vivo && !on && !abiertos.includes(x.n);
       const b = crea("button", [on ? "on" : "", x.vivo ? "vivo" : "", nuevo ? "nuevo" : ""].filter(Boolean).join(" "));
       b.type = "button"; b.dataset.n = x.n; b.setAttribute("aria-pressed", on ? "true" : "false");
       b.setAttribute("aria-label", (x.dia ? "Edición de " : "") + nombreLote(x) + (x.vivo ? ", armándose" : ", " + cifra(x.total) + " noticias") + (nuevo ? ", nueva, sin abrir" : ""));
@@ -1212,28 +1224,34 @@
   // RLR · filtros: buenas, neutrales y malas (cada una se prende y se apaga) y temas; se quedan como la persona los dejó.
   // ajustes.tono guarda las prendidas ("buena,neutra"); vacío son las tres
   const TONOS = ["buena", "neutra", "mala"], NOMBRE_TONO = { buena: "buenas", neutra: "neutrales", mala: "malas" };
-  const tonosDe = () => (ajustes.tono ? ajustes.tono.split(",") : TONOS);
+  const tonosDe = () => (filtro().tono ? filtro().tono.split(",") : TONOS);
   function pintarFiltros() {
     document.querySelectorAll("#secciones [data-ver]").forEach((b) => { const on = b.dataset.ver === ajustes.ver; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
-    $("#filtros").hidden = !!ajustes.ver;
     document.querySelectorAll(".tonos button").forEach((b) => { const on = tonosDe().includes(b.dataset.tono); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
     const nav = $("#temas"); nav.replaceChildren();
     const chip = (texto, activo, fn) => { const b = crea("button", activo ? "on" : "", texto); b.type = "button"; b.setAttribute("aria-pressed", activo ? "true" : "false"); b.onclick = fn; nav.append(b); };
-    chip("Todo", !ajustes.temas.length, () => { ajustes.temas = []; aplicar(); });
+    const fl = filtro();
+    chip("Todo", !fl.temas.length, () => { fl.temas = []; aplicar(); });
     const temas = (E.yo && E.yo.temas) || {};
-    for (const k of Object.keys(temas)) { if (k === "otros") continue; chip(temas[k], ajustes.temas.includes(k), () => { ajustes.temas = ajustes.temas.includes(k) ? ajustes.temas.filter((x) => x !== k) : ajustes.temas.concat(k); aplicar(); }); }
+    for (const k of Object.keys(temas)) { if (k === "otros") continue; chip(temas[k], fl.temas.includes(k), () => { fl.temas = fl.temas.includes(k) ? fl.temas.filter((x) => x !== k) : fl.temas.concat(k); aplicar(); }); }
     pintarCuentaPersonas(); pintarLotes();
   }
   // Al volver a «Para ti» (o a un filtro que ya tenía), la lista regresa tal como estaba
-  function aplicar() { setTimeout(pintarSaludo, 0); USO.ev("filtro", [ajustes.ver || "para-ti", ajustes.tono || "todas", ajustes.temas.join("+") || "todo"].join(" · ")); E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
+  function aplicar() { setTimeout(pintarSaludo, 0); USO.ev("filtro", [ajustes.ver || "para-ti", filtro().tono || "todas", filtro().temas.join("+") || "todo"].join(" · ")); E.hoy = []; ponAjustes(); pintarFiltros(); pildora.hidden = true; if (!ajustes.ver && restaurar()) return; scrollTo({ top: 0 }); cargar(true); }
   document.querySelectorAll(".tonos button").forEach((b) => { b.onclick = () => {
     const antes = tonosDe(), k = b.dataset.tono, van = TONOS.filter((t) => (t === k ? !antes.includes(t) : antes.includes(t)));
     if (!van.length) { aviso("Deja prendida al menos una."); return; }
     if (!ajustes.ver) guardarMemoria();
-    ajustes.tono = van.length === TONOS.length ? "" : van.join(","); aplicar();
+    filtro().tono = van.length === TONOS.length ? "" : van.join(","); aplicar();
     aviso(van.length === TONOS.length ? "Ves todas: buenas, neutrales y malas." : "Ves " + (van.length === 1 ? "solo " : "") + van.map((t) => NOMBRE_TONO[t]).join(" y ") + ".");
   }; });
-  document.querySelectorAll("#secciones [data-ver]").forEach((b) => { b.onclick = () => { if (ajustes.ver === b.dataset.ver) { scrollTo({ top: 0, behavior: "smooth" }); return; } if (!ajustes.ver) guardarMemoria(); ajustes.ver = b.dataset.ver; aplicar(); }; });
+  document.querySelectorAll("#secciones [data-ver]").forEach((b) => { b.onclick = () => { if (ajustes.ver === b.dataset.ver) { scrollTo({ top: 0, behavior: "smooth" }); return; } irA(b.dataset.ver); }; });
+  function irA(ver) { if (!ajustes.ver) guardarMemoria(); ajustes.ver = ver; deSeccion = { tono: "", temas: [] }; aplicar(); }
+  // «Noticias» (y la marca) llevan a «Para ti» aunque ya estés en la página: con sus días y sus filtros, sin recargar
+  document.querySelectorAll('.barra .modo a[href="/"], .barra .marca').forEach((a) => a.addEventListener("click", (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
+    ev.preventDefault(); if (ajustes.ver) irA(""); else scrollTo({ top: 0, behavior: "smooth" });
+  }));
 
   // RLR · ajustes: Gustos · Personas · Avisos · App, en una sola hoja que recuerda dónde se quedó
   const hoja = $("#ajustes"), texto = $("#g-texto");
@@ -2203,11 +2221,10 @@
     arrancar(true);
   });
   if (window.LoginCT && LoginCT.alPrefs) LoginCT.alPrefs(() => {
-    const antes = [ajustes.ver, claveFiltro()].join("#");
-    ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {})); if ((ajustes.bienvenida || 0) >= VERSION_B && bien.open) bien.close();
-    if (!["", "personas", "guardadas"].includes(ajustes.ver)) ajustes.ver = "";
+    const antes = claveFiltro(), ver = ajustes.ver;
+    ajustes = Object.assign(ajustes, guarda.lee("noticias_ajustes", {}), { ver }); if ((ajustes.bienvenida || 0) >= VERSION_B && bien.open) bien.close();
     ponerTema(ajustes.tema); pintarFiltros(); aplicarVelocidad(); pintarVelocidad();
-    if ([ajustes.ver, claveFiltro()].join("#") !== antes) aplicar();
+    if (!ver && claveFiltro() !== antes) aplicar();
   });
   arrancar(false);
 })();
