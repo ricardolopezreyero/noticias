@@ -254,6 +254,7 @@ export async function fotoDeLaCasa(env, id, nombre, ficha, mejor) {
   await env.FOTOS.put(llaveUni(id, 0), await aJpeg(env, b, { width: 1280 }, 86).catch(() => b), { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "casa" } });
   return { k: 0, v: Date.now().toString(36), casa: 1, c: "50,50" };
 }
+const dominio = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 export const llaveUni = (id, k) => `uni/${id}-${k}.jpg`;
 
 // Unas cuantas por vuelta del reloj, hasta que no quede ninguna pendiente
@@ -266,6 +267,9 @@ export async function investigarPendientes(env) {
     try {
       const f = await investigar(env, x);
       if (f.estado !== "listo") { await db.prepare("UPDATE unicornios SET estado = ?, motivo = ?, listo = ? WHERE id = ?").bind(f.estado, corta(f.motivo, 500), Date.now(), x.id).run(); console.log("unicornios:", x.empresa, "→", f.estado, corta(f.motivo, 120)); return; }
+      // La misma empresa puede llegar con otro nombre: si su sitio ya es de una publicada, no se da de alta dos veces
+      const casa = dominio(f.sitio), otra = casa ? (await db.prepare("SELECT id, sitio FROM unicornios WHERE estado IN ('listo','sinfotos') AND id <> ? AND sitio LIKE ? LIMIT 20").bind(x.id, "%" + casa + "%").all()).results.find((o) => dominio(o.sitio) === casa) : null;
+      if (otra) { await db.prepare("UPDATE unicornios SET estado = 'repetida', motivo = ?, listo = ? WHERE id = ?").bind("es la misma que " + otra.id, Date.now(), x.id).run(); console.log("unicornios:", x.empresa, "es", otra.id); return; }
       await db.prepare(`UPDATE unicornios SET estado = 'listo', fecha = ?, usd = ?, mas = ?, monto = ?, etapa = ?, pais = ?, ciudad = ?, sector = ?, fundada = ?, frase = ?, resumen = ?, datos = ?, sitio = ?, fotos = ?, fuentes = ?, motivo = ?, listo = ? WHERE id = ?`)
         .bind(f.fecha, f.usd, f.mas, f.monto, f.etapa, f.pais, f.ciudad, f.sector, f.fundada, f.frase, f.resumen, JSON.stringify(f.datos), f.sitio, JSON.stringify(f.fotos), JSON.stringify(f.fuentes), f.motivo, Date.now(), x.id).run();
       console.log("unicornios:", x.empresa, "→ listo", f.fecha, f.usd / 1e9, f.fotos.length, "fotos");
