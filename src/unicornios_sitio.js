@@ -11,7 +11,7 @@ const VISIBLES = `estado = 'listo' AND fecha >= '${DESDE}'`;
 const LIBRO = "?v=1";
 const PAIS_CC = Object.fromEntries(Object.entries(NOMBRE_PAIS).map(([cc, n]) => [n, cc]));
 const OTROS_NOMBRES = { "Emiratos Árabes Unidos": "AE", "EE. UU.": "US", "Estados Unidos de América": "US", "República Checa": "CZ", "Inglaterra": "GB", "Arabia Saudí": "SA", "Taiwan": "TW", "Holanda": "NL" };
-const flag = (p) => bandera(PAIS_CC[p] || OTROS_NOMBRES[p] || "");
+export const flag = (p) => bandera(PAIS_CC[p] || OTROS_NOMBRES[p] || "");
 const casa = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const img = (u, k = 0) => `/unicornios/img/${esc(u.id)}-${k}.jpg${LIBRO}`;
 

@@ -1,7 +1,7 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon · 19-dic-2026
 // El monitor público (/monitor): «que todo mundo pueda ver las métricas… si todo mundo oculta sus datos, aquí están
 // expuestos… todo real». Cuántas noticias, papers, medios, reporteros y centros hay; lo que entra cada día; quién
-// escribe más; la historia que más medios contaron; los temas; y la gente: visitas, de dónde llegan, corazones,
+// escribe más; las historias que más medios cuentan; los unicornios nuevos; los temas; y la gente: visitas, de dónde llegan, corazones,
 // compartidas y minutos. Pensado para la pantalla grande de la oficina. Vive solo aquí: noticias.capitaltorreon.com/monitor.
 //
 // Lo pesado (contar 45 mil notas, agrupar historias) lo hace el reloj y deja una foto; la página solo la lee.
@@ -18,6 +18,7 @@ import { PULSO_JS } from "./pulso.js";
 import { cuentasAgentes } from "./platica.js";
 import { cuentasSala } from "./sala.js";
 import { cuentasHotel } from "./hotel.js";
+import { DESDE as UNI_DESDE, vale, flag } from "./unicornios_sitio.js";
 
 const DIA = 864e5, LOCAL = 6 * 3600e3;                         // Torreón: UTC−6, sin horario de verano
 const BASE = "https://noticias.capitaltorreon.com";
@@ -82,7 +83,8 @@ export async function contarPulso(env, req, c) {
   if (pares.length) await sumar(env.DB, dia, pares);
 }
 
-// ---------- Las historias que más medios contaron ----------
+// ---------- Las historias que más medios contaron, por titular parecido ----------
+// Las usa el taller («Ponme al día»), con su tema. El monitor enseña las de los asuntos, que juntan mejor (historiasDe, abajo).
 // Dos notas son la misma historia si comparten sus palabras de peso (la misma regla que acomoda el feed), pero aquí,
 // para no juntar cosas distintas que solo comparten dos nombres propios, cada nota debe parecerse de verdad a la primera.
 const fuerte = (a, b) => { let n = 0; for (const p of a) if (b.has(p)) n++; const c = Math.min(a.size, b.size); return (n >= 3 && n / c >= 0.4) || (n >= 2 && n === c); };
@@ -133,7 +135,9 @@ export async function diasAlDia(env, G) {
   const hace3 = diaDe(ahora - 2 * DIA); if (desdeDia > hace3) desdeDia = hace3;
   const desde = inicioDe(desdeDia);
   G = G || (await gruposMedios(db));
-  const [porDia, papersDia, trafico, appDia, corDia, corPDia, compDia, medN, repN] = await Promise.all([
+  // Las historias nuevas de cada día (cada una se cuenta el día de su primera nota). La primera vez se cuentan también las de antes
+  const conHist = await uno(db.prepare(`SELECT 1 AS si FROM monitor_dias WHERE datos LIKE '%"hn"%' LIMIT 1`).first());
+  const [porDia, papersDia, trafico, appDia, corDia, corPDia, compDia, medN, repN, histDia] = await Promise.all([
     filas(db.prepare(`SELECT ${SQL_DIA("creado")} AS d, CASE WHEN fuente IN (SELECT value FROM json_each(?1)) THEN 'i' WHEN fuente IN (SELECT value FROM json_each(?2)) THEN 'a' ELSE 'r' END AS g, COUNT(*) AS n
       FROM articulos WHERE titulo IS NOT NULL AND creado >= ?3 GROUP BY d, g`).bind(G.ind, G.asia, desde).all()),
     filas(db.prepare(`SELECT dia AS d, COUNT(*) AS n, SUM(mexico) AS mx FROM papers WHERE ${VISIBLES} AND dia >= ? AND dia <= ? GROUP BY dia`).bind(desdeDia, visibleHasta()).all()),
@@ -144,6 +148,7 @@ export async function diasAlDia(env, G) {
     filas(db.prepare(`SELECT ${SQL_DIA("t")} AS d, SUM(CASE WHEN ${COMPARTIDA} THEN 1 ELSE 0 END) AS mando, SUM(CASE WHEN ${COMPARTIDA} THEN 0 ELSE 1 END) AS toque FROM uso_eventos WHERE tipo = 'compartir' AND t >= ? GROUP BY d`).bind(desde).all()),
     filas(db.prepare(`SELECT ${SQL_DIA("primera")} AS d, COUNT(*) AS n FROM medios WHERE total > 0 AND primera >= ? GROUP BY d`).bind(desde).all()),
     filas(db.prepare(`SELECT ${SQL_DIA("creado")} AS d, nombre FROM reporteros WHERE total > 0 AND creado >= ?`).bind(desde).all()),
+    filas(db.prepare(`SELECT ${SQL_DIA("primera")} AS d, COUNT(*) AS n FROM asuntos WHERE ultima >= ?1 AND primera >= ?1 GROUP BY d`).bind(conHist ? desde : 0).all()),
   ]);
   const m = new Map(), f = (d) => { let x = m.get(d); if (!x) m.set(d, (x = {})); return x; }, mas = (x, k, n) => { if (n) x[k] = (x[k] || 0) + n; };
   for (const x of porDia) mas(f(x.d), "n" + x.g, x.n);
@@ -156,7 +161,8 @@ export async function diasAlDia(env, G) {
   for (const x of compDia) { mas(f(x.d), "mando", x.mando || 0); mas(f(x.d), "toque", x.toque || 0); }
   for (const x of medN) mas(f(x.d), "med", x.n);
   for (const x of repN) if (esPersona(x.nombre)) mas(f(x.d), "rep", 1);
-  const ops = [];
+  for (const x of histDia) if (x.d >= desdeDia) mas(f(x.d), "hn", x.n);
+  const ops = histDia.filter((x) => x.d < desdeDia).map((x) => db.prepare("UPDATE monitor_dias SET datos = json_set(datos, '$.hn', ?) WHERE dia = ?").bind(x.n, x.d));
   for (let d = desdeDia; d <= hoy; d = sigDia(d)) ops.push(db.prepare("INSERT INTO monitor_dias (dia, datos, t) VALUES (?, ?, ?) ON CONFLICT (dia) DO UPDATE SET datos = excluded.datos, t = excluded.t").bind(d, JSON.stringify(m.get(d) || {}), ahora));
   for (let i = 0; i < ops.length; i += 80) await db.batch(ops.slice(i, i + 80));
   return ops.length;
@@ -164,40 +170,81 @@ export async function diasAlDia(env, G) {
 
 // ---------- Los periodos: Hoy, 7 días, 30 días, 12 meses y Todo (cada uno contra el periodo anterior del mismo largo) ----------
 export const PERIODOS = [["hoy", "Hoy", 1], ["d7", "7 días", 7], ["d30", "30 días", 30], ["d365", "12 meses", 365], ["todo", "Todo", 0]];
-const CLAVES = ["ni", "na", "nr", "p", "pmx", "pv", "app", "appL", "u", "vg", "vbi", "vbo", "vi", "vc", "vr", "vd", "vs", "rg", "rb", "ri", "rp", "ro", "cor", "toque", "mando", "ms", "ses", "med", "rep"];
+const CLAVES = ["ni", "na", "nr", "p", "pmx", "pv", "app", "appL", "u", "vg", "vbi", "vbo", "vi", "vc", "vr", "vd", "vs", "rg", "rb", "ri", "rp", "ro", "cor", "toque", "mando", "ms", "ses", "med", "rep", "hn"];
 const sumaDe = (xs) => { const s = {}; for (const k of CLAVES) s[k] = 0; for (const x of xs) for (const k of CLAVES) s[k] += x[k] || 0; return s; };
 const lunes = (d) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
 const agrupaPor = (dias, clave) => { const m = new Map(); for (const x of dias) { const k = clave(x.d); let y = m.get(k); if (!y) m.set(k, (y = { d: k })); for (const c of CLAVES) if (x[c]) y[c] = (y[c] || 0) + x[c]; } return [...m.values()]; };
 
-// Lo que cambia con el periodo y cuesta leerlo (los que más, los temas, los idiomas…): hoy y 7 días cada vuelta; lo largo, cada hora
-async function rangosDe(env, desde, antes, desdeDia) {
+// Lo que cambia con el periodo y cuesta leerlo (los que más, los temas, los idiomas…): hoy y 7 días cada vuelta; lo largo, cada hora.
+// Si una consulta falla, falla todo el periodo y se queda lo que ya había: nunca se guarda una lista vacía como si fuera el dato.
+// Lo largo recorre todas las notas: va de una en una, para no llenar la fila de la base.
+async function rangosDe(env, desde, antes, desdeDia, largo) {
   const db = env.DB, hasta = visibleHasta();
   const cond = desde ? "a.titulo IS NOT NULL AND a.creado >= ?1" : "a.titulo IS NOT NULL AND ?1 = ?1";
-  const [medios, reps, temas, temasA, tonos, idiomas, paises, hist, areas] = await Promise.all([
-    filas(db.prepare(`SELECT a.dominio, COALESCE(m.nombre, MAX(a.fuente)) AS nombre, m.pais, COUNT(*) AS n FROM articulos a LEFT JOIN medios m ON m.dominio = a.dominio WHERE ${cond} GROUP BY a.dominio ORDER BY n DESC LIMIT 5`).bind(desde || 0).all()),
-    filas(db.prepare(`SELECT n.reportero AS id, COUNT(*) AS n, MAX(n.dominio) AS dominio FROM articulos a JOIN notas_reportero n ON n.art = a.id WHERE ${cond} GROUP BY n.reportero ORDER BY n DESC LIMIT 40`).bind(desde || 0).all()),
-    filas(db.prepare(`SELECT a.tema AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.tema ORDER BY n DESC`).bind(desde || 0).all()),
-    desde ? filas(db.prepare("SELECT tema AS k, COUNT(*) AS n FROM articulos WHERE titulo IS NOT NULL AND creado >= ? AND creado < ? GROUP BY tema").bind(antes, desde).all()) : Promise.resolve([]),
-    filas(db.prepare(`SELECT a.tono AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.tono`).bind(desde || 0).all()),
-    filas(db.prepare(`SELECT a.idioma AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.idioma ORDER BY n DESC LIMIT 6`).bind(desde || 0).all()),
-    filas(db.prepare(`SELECT m.pais AS k, COUNT(*) AS n FROM articulos a JOIN medios m ON m.dominio = a.dominio WHERE ${cond} AND m.pais IS NOT NULL GROUP BY m.pais ORDER BY n DESC LIMIT 10`).bind(desde || 0).all()),
-    filas(db.prepare("SELECT id, titulo, mejor, medios, notas FROM historias WHERE ultima >= ? ORDER BY medios DESC, notas DESC LIMIT 14").bind(desde || 0).all()),
-    filas(db.prepare(`SELECT COALESCE(area, 'Otras') AS k, COUNT(*) AS n FROM papers WHERE ${VISIBLES} AND dia >= ? AND dia <= ? GROUP BY area ORDER BY n DESC LIMIT 8`).bind(desdeDia || "0000", hasta).all()),
-  ]);
+  const pide = (sql, ...v) => () => db.prepare(sql).bind(...v).all().then((r) => r.results || []);
+  const pasos = [
+    pide(`SELECT a.dominio, COALESCE(m.nombre, MAX(a.fuente)) AS nombre, m.pais, COUNT(*) AS n FROM articulos a LEFT JOIN medios m ON m.dominio = a.dominio WHERE ${cond} GROUP BY a.dominio ORDER BY n DESC LIMIT 5`, desde || 0),
+    pide(`SELECT n.reportero AS id, COUNT(*) AS n, MAX(n.dominio) AS dominio FROM articulos a JOIN notas_reportero n ON n.art = a.id WHERE ${cond} GROUP BY n.reportero ORDER BY n DESC LIMIT 40`, desde || 0),
+    pide(`SELECT a.tema AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.tema ORDER BY n DESC`, desde || 0),
+    desde ? pide("SELECT tema AS k, COUNT(*) AS n FROM articulos WHERE titulo IS NOT NULL AND creado >= ? AND creado < ? GROUP BY tema", antes, desde) : async () => [],
+    pide(`SELECT a.tono AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.tono`, desde || 0),
+    pide(`SELECT a.idioma AS k, COUNT(*) AS n FROM articulos a WHERE ${cond} GROUP BY a.idioma ORDER BY n DESC LIMIT 6`, desde || 0),
+    pide(`SELECT m.pais AS k, COUNT(*) AS n FROM articulos a JOIN medios m ON m.dominio = a.dominio WHERE ${cond} AND m.pais IS NOT NULL GROUP BY m.pais ORDER BY n DESC LIMIT 10`, desde || 0),
+    pide(`SELECT COALESCE(area, 'Otras') AS k, COUNT(*) AS n FROM papers WHERE ${VISIBLES} AND dia >= ? AND dia <= ? GROUP BY area ORDER BY n DESC LIMIT 8`, desdeDia || "0000", hasta),
+  ];
+  const salen = []; if (largo) for (const p of pasos) salen.push(await p()); else salen.push(...await Promise.all(pasos.map((p) => p())));
+  const [medios, reps, temas, temasA, tonos, idiomas, paises, areas] = salen;
   const ids = reps.map((r) => r.id), nombres = ids.length ? await filas(db.prepare("SELECT id, nombre FROM reporteros WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()) : [];
   const nom = new Map(nombres.map((r) => [r.id, r.nombre])), doms = [...new Set(reps.map((r) => r.dominio).filter(Boolean))];
   const mn = doms.length ? new Map((await filas(db.prepare("SELECT dominio, nombre FROM medios WHERE dominio IN (SELECT value FROM json_each(?))").bind(JSON.stringify(doms)).all())).map((x) => [x.dominio, x.nombre])) : new Map();
   const escritores = reps.filter((r) => nom.get(r.id) && esPersona(nom.get(r.id))).slice(0, 5).map((r) => ({ id: r.id, nombre: nom.get(r.id), n: r.n, medio: mn.get(r.dominio) || r.dominio || "" }));
-  const historias = []; for (const h of hist) { const k = clavesDe(h.titulo); if (historias.some((y) => fuerte(k, y.k))) continue; historias.push({ ...h, k }); if (historias.length === 5) break; }
   const ta = new Map(temasA.map((x) => [x.k, x.n]));
   return {
     medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre || m.dominio, n: m.n, b: m.pais ? bandera(m.pais) : "" })), escritores,
-    historias: historias.map(({ k, ...h }) => h),
     temas: temas.filter((x) => x.k).map((x) => ({ k: x.k, nombre: TEMAS[x.k] || (x.k === "otros" ? "Otros" : x.k), n: x.n, antes: ta.get(x.k) || 0 })),
     tonos: Object.fromEntries(tonos.map((x) => [x.k || "neutra", x.n])),
     idiomas: idiomas.map((x) => ({ k: x.k || "?", nombre: NOMBRE_IDIOMA[x.k] || x.k || "?", n: x.n })),
-    paises: paises.map((x) => ({ k: x.k, n: x.n, nombre: PAISES[x.k] || NOMBRE_PAIS[x.k] || x.k, b: bandera(x.k) })),
+    paises: paises.map((x) => ({ k: x.k, n: x.n, nombre: NOMBRE_PAIS[x.k] || PAISES[x.k]?.[0] || x.k, b: bandera(x.k) })),
     areas: areas.map((x) => ({ k: x.k, n: x.n })),
+  };
+}
+
+// ---------- Las historias (asuntos): lo mismo contado por varios medios es una sola ----------
+// De cada periodo, las que más medios cuentan entre las que siguieron vivas en él; y cuántas noticias juntan las de 7 días.
+// Hoy y 7 días cada vuelta; lo demás y la mejor nota de cada una (a donde lleva la liga), cada hora.
+async function historiasDe(env, ahora, antes) {
+  const db = env.DB, A = antes || {}, lento = !A.s7?.historias || ahora - A.t > 55 * 60e3, claves = PERIODOS.filter(([k]) => lento || k === "hoy" || k === "d7");
+  const pide = claves.map(([, , n]) => db.prepare("SELECT id, nombre, medios, notas FROM asuntos WHERE medios >= 5 AND ultima >= ? ORDER BY medios DESC, notas DESC LIMIT 8").bind(n ? inicioDe(diaDe(ahora - (n - 1) * DIA)) : 0));
+  if (lento) pide.push(db.prepare("SELECT COUNT(*) AS historias, SUM(notas) AS notas, SUM(medios > 1) AS varios, SUM(CASE WHEN medios > 1 THEN notas ELSE 0 END) AS notasVarios FROM asuntos WHERE ultima >= ?").bind(inicioDe(diaDe(ahora - 6 * DIA))));
+  const r = await db.batch(pide), top = { ...A.top }, s7 = lento ? r[r.length - 1].results[0] || {} : A.s7;
+  claves.forEach(([k], i) => { top[k] = r[i].results; });
+  const mejor = new Map(lento ? [] : Object.values(A.top || {}).flat().filter((h) => h.mejor).map((h) => [h.id, h.mejor]));
+  const faltan = [...new Set(Object.values(top).flat().map((h) => h.id))].filter((id) => !mejor.has(id));
+  if (faltan.length) for (const x of (await db.prepare(`SELECT n.asunto, a.id, MAX(COALESCE(a.calidad, 0) * 2 + (a.imagen IS NOT NULL)) AS v FROM asunto_notas n JOIN articulos a ON a.id = n.art
+    WHERE n.asunto IN (SELECT value FROM json_each(?)) AND a.titulo IS NOT NULL GROUP BY n.asunto`).bind(JSON.stringify(faltan)).all()).results) mejor.set(x.asunto, x.id);
+  for (const k of Object.keys(top)) top[k] = top[k].map((h) => ({ ...h, mejor: mejor.get(h.id) || "" }));
+  return { t: lento ? ahora : A.t, top, s7 };
+}
+
+// ---------- Los unicornios: son pocos (unos cientos al año), se leen todos los publicados y las cuentas salen de ahí ----------
+async function unicorniosDe(env, hoy) {
+  const us = (await env.DB.prepare("SELECT id, empresa, fecha, usd, mas, pais, sector FROM unicornios WHERE estado = 'listo' AND fecha >= ? ORDER BY fecha DESC, usd DESC").bind(UNI_DESDE).all()).results;
+  if (!us.length) return null;
+  const n1 = await uno(env.DB.prepare("SELECT frase, fotos FROM unicornios WHERE id = ?").bind(us[0].id).first()) || {};
+  const ft = (jsonDe(n1.fotos)[0]) || null, sem = lunes(hoy), semA = lunes(diaDe(inicioDe(sem) - DIA)), mes = hoy.slice(0, 7), mesA = diaDe(inicioDe(mes + "-01") - DIA).slice(0, 7);
+  const cuantos = (f) => us.filter(f).length;
+  const masDe = (c, n) => { const m = new Map(); for (const u of us) if (u[c]) m.set(u[c], (m.get(u[c]) || 0) + 1); const l = [...m].sort((a, b) => b[1] - a[1]); return { total: l.length, top: l.slice(0, n).map(([k, x]) => ({ k, n: x, ...(c === "pais" ? { b: flag(k) } : {}) })) }; };
+  // Por semana (o por mes, cuando ya sean muchas): los que llegaron, también las semanas en cero, y cuántos van
+  const porCada = (clave, sig) => {
+    const m = new Map(); for (const u of us) { const k = clave(u.fecha); m.set(k, (m.get(k) || 0) + 1); }
+    const out = []; let a = 0; for (let d = clave(us[us.length - 1].fecha); d <= hoy; d = sig(d)) { a += m.get(d) || 0; out.push({ d, uni: m.get(d) || 0, a }); } return out;
+  };
+  return {
+    n: us.length, desde: us[us.length - 1].fecha, usd: us.reduce((s, u) => s + (u.usd || 0), 0), mas: us.some((u) => u.mas) ? 1 : 0,
+    sem: cuantos((u) => u.fecha >= sem), semA: cuantos((u) => u.fecha >= semA && u.fecha < sem), mes: cuantos((u) => u.fecha.startsWith(mes)), mesA: mesA >= UNI_DESDE.slice(0, 7) ? cuantos((u) => u.fecha.startsWith(mesA)) : null, elMesA: mesA,
+    nuevos: us.slice(0, 4).map((u, i) => ({ id: u.id, empresa: u.empresa, fecha: u.fecha, pais: u.pais || "", b: flag(u.pais), vale: vale(u), ...(i ? {} : { frase: n1.frase || "", foto: ft ? { k: Number(ft.k) || 0, c: String(ft.c || "50,50") } : null }) })),
+    temas: masDe("sector", 3), paises: masDe("pais", 5),
+    semana: porCada(lunes, (d) => diaDe(inicioDe(d) + 7 * DIA)), mesS: porCada((d) => d.slice(0, 7) + "-01", (d) => diaDe(inicioDe(d) + 32 * DIA).slice(0, 7) + "-01"),
   };
 }
 
@@ -230,17 +277,23 @@ export async function armarFoto(env) {
   const serieDia = dias.slice(Math.max(0, primero));
 
   // Los periodos y sus sumas (el «antes» es el periodo anterior del mismo largo)
-  const viejo = jsonDe(previa?.datos)?.per || {}, viejoT = jsonDe(previa?.datos)?.perT || {};
-  const per = {}, perT = {};
+  const vieja = jsonDe(previa?.datos), viejo = vieja.per || {}, viejoT = vieja.perT || {};
+  const per = {}, perT = {}; let entero = null;
+  const [hist, uni] = await Promise.all([
+    historiasDe(env, ahora, vieja.hist).catch((e) => { console.warn("monitor historias", e?.message || e); return vieja.hist || null; }),
+    unicorniosDe(env, hoy).catch((e) => { console.warn("monitor unicornios", e?.message || e); return vieja.uni || null; }),
+  ]);
   for (const [k, , n] of PERIODOS) {
     const ini = n ? diaDe(ahora - (n - 1) * DIA) : "0000", iniA = n ? diaDe(ahora - (2 * n - 1) * DIA) : "";
     const s = sumaDe(serieDia.filter((x) => x.d >= ini)), a = n ? sumaDe(serieDia.filter((x) => x.d >= iniA && x.d < ini)) : null;
     // Lo que cuesta leer: hoy y 7 días cada vuelta (10 min); 30 días, 12 meses y todo, cada hora
-    const fresco = k === "hoy" || k === "d7" || !viejo[k]?.temas || ahora - (viejoT[k] || 0) > 55 * 60e3;
+    const fresco = k === "hoy" || k === "d7" || !viejo[k]?.temas?.length || ahora - (viejoT[k] || 0) > 55 * 60e3;
     const desde = n ? inicioDe(ini) : 0, antes = n ? inicioDe(iniA) : 0;
-    const r = fresco ? await rangosDe(env, desde, antes, n ? ini : "").catch((e) => { console.warn("monitor rangos", k, e?.message || e); return null; }) : null;
-    per[k] = { s, a, ...(r || { medios: viejo[k]?.medios || [], escritores: viejo[k]?.escritores || [], historias: viejo[k]?.historias || [], temas: viejo[k]?.temas || [], tonos: viejo[k]?.tonos || {}, idiomas: viejo[k]?.idiomas || [], paises: viejo[k]?.paises || [], areas: viejo[k]?.areas || [] }) };
-    perT[k] = r ? ahora : viejoT[k] || ahora;
+    // Un periodo que empieza antes que la base es la base completa: se lee una sola vez (30 días, 12 meses y Todo son lo mismo el primer mes)
+    const completo = desde <= tot.desde, r = !fresco || (completo && entero === false) ? null : completo && entero ? entero : await rangosDe(env, desde, antes, n ? ini : "", k !== "hoy" && k !== "d7").catch((e) => { console.warn("monitor rangos", k, e?.message || e); return null; });
+    if (completo && fresco) entero = r || false;   // si falló, no se insiste en esta vuelta
+    per[k] = { s, a, ...(r || { medios: viejo[k]?.medios || [], escritores: viejo[k]?.escritores || [], temas: viejo[k]?.temas || [], tonos: viejo[k]?.tonos || {}, idiomas: viejo[k]?.idiomas || [], paises: viejo[k]?.paises || [], areas: viejo[k]?.areas || [] }), historias: hist?.top?.[k] || [] };
+    perT[k] = r ? ahora : viejoT[k] || 0;
   }
   const hoyD = serieDia[serieDia.length - 1] || {};
   const foto = {
@@ -254,7 +307,7 @@ export async function armarFoto(env) {
     hoyN: { noticias: (hoyD.ni || 0) + (hoyD.na || 0) + (hoyD.nr || 0), papers: hoyD.p || 0 },
     sistema: { ultima: sis?.ultima || 0, hora: sis?.hora || 0, mediosHoy: sis?.mediosHoy || 0, papersDia: sis?.papersDia || "", dias: serieDia.length },
     serie: { dia: serieDia.slice(-120), semana: agrupaPor(serieDia, lunes), mes: agrupaPor(serieDia, (d) => d.slice(0, 7) + "-01") },
-    per, perT,
+    per, perT, hist, uni,
     agentes: await cuentasAgentes(env).catch(() => null),
     sala: await cuentasSala(env).catch(() => null),
     hotel: await cuentasHotel(env).catch(() => null),
@@ -277,13 +330,15 @@ function narrar(f, dias) {
   const crece = (s7?.temas || []).filter((t) => t.antes >= 30 && t.k !== "otros").map((t) => ({ ...t, r: t.n / t.antes })).sort((a, b) => b.r - a.r)[0];
   if (crece && crece.r > 1.08) out.push(`El tema que más crece esta semana es <b>${esc(crece.nombre)}</b>: ${cifra(crece.n)} notas contra ${cifra(crece.antes)} la semana anterior (${crece.r >= 1.995 ? "el doble o más" : "+" + Math.round((crece.r - 1) * 100) + " %"}).`);
   const h = f.per.d7?.historias?.[0] || f.per.todo?.historias?.[0];
-  if (h) out.push(`La historia que más medios contaron esta semana: <b>«${esc(h.titulo)}»</b>, en ${cifra(h.medios)} medios distintos.`);
+  if (h) out.push(`La historia que más medios contaron esta semana: <b>«${esc(h.nombre || h.titulo)}»</b>, en ${cifra(h.medios)} medios distintos${h.notas ? ` y ${cifra(h.notas)} noticias` : ""}.`);
+  const u = f.uni?.nuevos?.[0];
+  if (u) out.push(`El unicornio más nuevo es <b><a href="/unicornios/${esc(u.id)}">${esc(u.empresa)}</a></b>${u.pais ? `, de ${esc(u.pais)}` : ""}: vale ${esc(u.vale)}. En ${MX(f.t, { month: "long" })} ${f.uni.mes === 1 ? "va <b>1</b> empresa que llegó" : `van <b>${cifra(f.uni.mes)}</b> empresas que llegaron`} a mil millones.`);
   const tn = f.per.todo?.tonos || {}, totTono = (tn.buena || 0) + (tn.mala || 0) + (tn.neutra || 0);
   if (totTono) out.push(`De cada 10 noticias, <b>${Math.round((tn.buena || 0) / totTono * 10)}</b> son buenas noticias y <b>${Math.round((tn.mala || 0) / totTono * 10)}</b> son malas; el resto solo informa.`);
   const t = f.per.todo.s, busc = t.vg + t.vbi + t.vbo, robots = t.rg + t.rb;
   if (robots > 0) out.push(busc ? `Google y Bing ya mandan lectores: <b>${cifra(busc)}</b> visitas llegaron desde un buscador, sin pagar publicidad.` : `Los robots de Google y Bing ya vinieron a leer <b>${cifra(robots)}</b> páginas; las visitas de buscadores llegan después de que nos indexan.`);
   else out.push("Las visitas empiezan en cero: el experimento es ver cuánto tardan Google y Bing en mandar lectores sin pagar publicidad.");
-  return out.slice(0, 5);
+  return out.slice(0, 6);
 }
 
 export async function fotoDe(env, ctx) {
@@ -293,7 +348,6 @@ export async function fotoDe(env, ctx) {
     if (Date.now() - r.t > 20 * 60e3 && ctx) ctx.waitUntil(armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));
     return f;
   }
-  if (!f) await historiasAlDia(env).catch((e) => console.warn("historias", e?.message || e));   // la primera vez: las historias de los últimos 60 días
   return armarFoto(env);
 }
 
@@ -313,7 +367,8 @@ export function paginaMonitor(f) {
   const leyenda = (xs) => `<div class="mon-leyenda">${xs.map(([c, n]) => `<span><i class="k" style="background:${c}"></i>${n}</span>`).join("")}</div>`;
   const grafica = (id, titulo, ley, alto, nota) => `<div class="mon-tarjeta"><div class="mon-titulo"><h2>${titulo} <span class="mn-gran" data-gran>por día</span></h2>${ley}</div><div class="mn-graf" id="${id}" style="min-height:${alto}px" role="img" aria-label="${esc(titulo)}"></div>${nota ? `<p class="mon-sub mn-nota">${nota}</p>` : ""}</div>`;
   const sec = (n, t, sub) => `<h2 class="mn-sec"><span>${n}</span>${t}${sub ? `<small>${sub}</small>` : ""}</h2>`;
-  const datos = JSON.stringify({ serie: f.serie, per: f.per, c: COLORES, total: T.noticias, totales: T, periodos: PERIODOS }).replace(/</g, "\\u003c");
+  const H7 = f.hist?.s7 || {}, U = f.uni, conHist = !!H7.historias; let sig = 5;   // las secciones que aún no tienen datos no salen, y las demás se numeran solas
+  const datos = JSON.stringify({ serie: f.serie, per: f.per, uni: U ? { semana: U.semana, mes: U.mesS } : null, c: COLORES, total: T.noticias, totales: T, periodos: PERIODOS }).replace(/</g, "\\u003c");
 
   const cuerpo = `
   ${sec("1", "Lo que hay", "todo lo que se ha juntado desde el primer día")}
@@ -380,14 +435,26 @@ export function paginaMonitor(f) {
   </section>
   ${A.top?.length ? `<div class="mon-tarjeta"><div class="mon-ceja">Quiénes han platicado más</div><div class="mn-robots">${A.top.map((x) => `<span>${esc(x.agente)} <b>${cifra(x.n)}</b></span>`).join("")}</div></div>` : ""}`; })()}
 
-  ${sec("5", "Los que más", "en el periodo que elijas arriba")}
-  <section class="mn-tres">
+  ${conHist ? `${sec(sig++, "Las historias", "lo mismo contado por varios medios se junta: una historia, una tarjeta")}
+  <section class="mn-dos mn-historias">
+    <div class="mn-col">
+      <div class="mn-tres-t">
+        ${tile("Historias distintas", "—", "", "", "historias")}
+        ${tile("En varios medios", cifra(H7.varios), `de las ${cifra(H7.historias)} historias de los últimos 7 días`)}
+        ${tile("Noticias que juntan", cifra(H7.notasVarios), `en 7 días; se leen en ${cifra(H7.varios)} tarjetas, sin repetirse`)}
+      </div>
+      ${grafica("mn-asuntos", "Historias nuevas", "", 236, "Cada historia se cuenta el día de su primera noticia. Entran las noticias que pasan el filtro de calidad.")}
+    </div>
+    <div class="mon-tarjeta"><div class="mon-titulo"><h2>Las que más medios cuentan</h2><span class="mon-sub" id="mn-hist-sub"></span></div><div id="mn-hist"></div></div>
+  </section>` : ""}
+
+  ${sec(sig++, "Los que más", "en el periodo que elijas arriba")}
+  <section class="mn-dos mn-pares">
     <div class="mon-tarjeta"><div class="mon-titulo"><h2>Medios con más noticias</h2></div><ol class="mn-top" id="mn-top-medios"></ol></div>
     <div class="mon-tarjeta"><div class="mon-titulo"><h2>Reporteros con más noticias</h2></div><ol class="mn-top" id="mn-top-rep"></ol></div>
-    <div class="mon-tarjeta mn-hist"><div class="mon-titulo"><h2>Las historias más repetidas</h2></div><div id="mn-hist"></div></div>
   </section>
 
-  ${sec("6", "De qué se habla")}
+  ${sec(sig++, "De qué se habla")}
   <section class="mn-dos mn-temas-fila">
     <div class="mon-tarjeta"><div class="mon-titulo"><h2>Noticias por tema</h2><span class="mon-sub" id="mn-temas-sub"></span></div><ul class="mn-barras" id="mn-temas"></ul></div>
     <div class="mn-col">
@@ -397,7 +464,7 @@ export function paginaMonitor(f) {
     </div>
   </section>
 
-  ${sec("7", "Papers", "la ciencia que se explica en español")}
+  ${sec(sig++, "Papers", "la ciencia que se explica en español")}
   <section class="mn-dos mn-papers-fila">
     <div class="mn-gente-tiles">
       ${tile("Papers en el periodo", "—", "", "/papers", "papersP")}
@@ -408,7 +475,9 @@ export function paginaMonitor(f) {
     <div class="mon-tarjeta"><div class="mon-titulo"><h2>Papers por área</h2></div><ul class="mn-barras mn-barras-c" id="mn-areas"></ul></div>
   </section>
 
-  ${sec("8", "El sistema", "que todo siga entrando")}
+  ${U ? seccionUnicornios(U, sec(sig++, "Unicornios", `empresas que acaban de llegar a valer mil millones de dólares, desde ${MX(Date.parse(UNI_DESDE + "T18:00:00Z"), { month: "long", year: "numeric" })}`), tile, f.t) : ""}
+
+  ${sec(sig++, "El sistema", "que todo siga entrando")}
   <section class="mn-sistema">
     <div class="mn-pild"><span>Última noticia que entró</span><b data-hace="${S.ultima || 0}">—</b></div>
     <div class="mn-pild"><span>Noticias en la última hora</span><b>${cifra(S.hora)}</b></div>
@@ -439,6 +508,32 @@ export function paginaMonitor(f) {
 <script type="application/json" id="mn-datos">${datos}</script>
 <script>${MONITOR_JS}</script>`;
   return `<style>${ESTILOS}</style>` + html;
+}
+
+// Los unicornios: cuántos van y cómo crecen, el más nuevo, y los temas y países con más
+function seccionUnicornios(U, titulo, tile, t) {
+  const dia = (d, op) => esc(MX(Date.parse(d + "T18:00:00Z"), op)), p1 = U.paises.top[0], nv = U.nuevos[0], una = (n) => `${cifra(n)} ${n === 1 ? "empresa" : "empresas"}`;
+  const barras = (l, total) => `<ul class="mn-barras mn-uni-b">${l.map((x) => `<li><a href="/unicornios"><span class="mn-bn">${x.b ? x.b + " " : ""}${esc(x.k)}</span><span class="mn-bb"><i style="width:${Math.max(1, (x.n / l[0].n) * 100).toFixed(1)}%"></i></span><span class="mn-bv">${cifra(x.n)}<small>${Math.round(pct(x.n, total))} %</small></span></a></li>`).join("")}</ul>`;
+  const contra = (n, a, cual) => (n === a ? `igual que ${cual}` : `<em class="mn-d ${n > a ? "sube" : "baja"}">${n > a ? "▲" : "▼"} ${cifra(Math.abs(n - a))}</em><em class="mn-d">vs. ${cual} (${cifra(a)})</em>`);
+  return `${titulo}
+  <section class="mn-dos mn-gente mn-unis">
+    <div class="mon-tarjeta"><div class="mon-titulo"><h2>Unicornios nuevos <span class="mn-gran" id="mn-uni-gran">por semana</span></h2><a class="mon-boton" href="/unicornios">Ver los ${cifra(U.n)}</a></div><div class="mn-graf" id="mn-unicornios" style="min-height:250px" role="img" aria-label="Unicornios nuevos por semana"></div><p class="mon-sub mn-nota">Por la fecha en que llegaron a los mil millones. Lo que va de esta semana todavía puede crecer.</p></div>
+    <div class="mn-gente-tiles">
+      <a href="/unicornios" class="mon-tarjeta mn-tile mn-uni-total"><span><span class="mon-ceja">Unicornios publicados</span><span class="mon-val">${cifra(U.n)}</span><span class="mon-sub">de ${cifra(U.paises.total)} ${U.paises.total === 1 ? "país" : "países"}${p1 ? ` · ${cifra(p1.n)} de ${esc(p1.k)}` : ""}</span></span><span class="mn-spark" id="mn-uni-spark" aria-hidden="true"></span></a>
+      ${tile("Nuevos esta semana", cifra(U.sem), contra(U.sem, U.semA, "la semana pasada"), "/unicornios")}
+      ${tile("Nuevos este mes", cifra(U.mes), U.mesA == null ? esc(MX(t, { month: "long" })) : contra(U.mes, U.mesA, esc(MX(Date.parse(U.elMesA + "-15T18:00:00Z"), { month: "long" }))), "/unicornios")}
+      ${tile("Valor sumado", `US$${cifra(Math.round(U.usd / 1e6))}<small>millones</small>`, `lo que valían al llegar${U.mas ? ", como mínimo" : ""} · en promedio US$${cifra(Math.round(U.usd / U.n / 1e6))} millones`, "/unicornios")}
+    </div>
+  </section>
+  <section class="mn-dos mn-unis2">
+    <div class="mon-tarjeta"><div class="mon-titulo"><h2>El más nuevo</h2></div>
+      <a class="mn-uni1" href="/unicornios/${esc(nv.id)}">${nv.foto ? `<img src="/unicornios/img/${esc(nv.id)}-${nv.foto.k}.jpg?v=1" alt="" loading="lazy" style="object-position:${esc(nv.foto.c.split(",").map((x) => (Number(x) || 0) + "%").join(" "))}" onerror="this.remove()">` : ""}<span><small>${nv.b} ${esc(nv.pais)} · ${dia(nv.fecha, { day: "numeric", month: "long" })}</small><b>${esc(nv.empresa)}</b><i>${esc(nv.frase)}</i><em>Vale ${esc(nv.vale)}</em></span></a>
+      ${U.nuevos.length > 1 ? `<ol class="mn-hist-mas mn-uni-mas">${U.nuevos.slice(1).map((u) => `<li><a href="/unicornios/${esc(u.id)}"><b>${esc(u.empresa)}</b><span>${u.b} ${esc(u.vale)}</span><small>${dia(u.fecha, { day: "numeric", month: "short" })}</small></a></li>`).join("")}</ol>` : ""}</div>
+    <div class="mn-col">
+      <div class="mon-tarjeta"><div class="mon-titulo"><h2>Los tres temas con más</h2></div>${barras(U.temas.top, U.n)}</div>
+      <div class="mon-tarjeta"><div class="mon-titulo"><h2>Países con más</h2></div>${barras(U.paises.top, U.n)}</div>
+    </div>
+  </section>`;
 }
 
 export function documentoMonitor(f) {
@@ -481,12 +576,12 @@ function serie(){var d=D.serie.dia,l={hoy:14,d7:7,d30:30}[P];if(l){G='dia';retur
   if(P==='d365'){G='semana';return D.serie.semana.slice(-53)}
   var dias=D.serie.dia.length>=120?D.serie.semana.length*7:D.serie.dia.length;
   if(D.serie.mes.length>=8){G='mes';return D.serie.mes}if(D.serie.semana.length>=9){G='semana';return D.serie.semana}G='dia';return d}
-function et(d,larga){var p=d.split('-'),t=new Date(d+'T12:00:00Z');if(G==='mes')return MES[+p[1]-1]+(larga||p[1]==='01'?' '+p[0]:'');return (larga?(G==='semana'?'Semana del ':DS[t.getUTCDay()]+' '):'')+(+p[2])+' '+MES[+p[1]-1]+(larga&&G==='semana'?' '+p[0]:'')}
-function paso(max){var r=max/3,e=Math.pow(10,Math.floor(Math.log10(Math.max(1,r)))),m=r/e;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*e}
+function et(d,larga,g){var G0=g||G;var p=d.split('-'),t=new Date(d+'T12:00:00Z');if(G0==='mes')return MES[+p[1]-1]+(larga||p[1]==='01'?' '+p[0]:'');return (larga?(G0==='semana'?'Semana del ':DS[t.getUTCDay()]+' '):'')+(+p[2])+' '+MES[+p[1]-1]+(larga&&G0==='semana'?' '+p[0]:'')}
+function paso(max){var r=max/3,e=Math.pow(10,Math.floor(Math.log10(Math.max(1,r)))),m=r/e;return (m<=1?1:m<=2?2:m<=2.5&&e>1?2.5:m<=5?5:10)*e}
 function tope(x,y,w,h,r){r=Math.min(r,w/2,h);return 'M'+x+','+(y+h)+'V'+(y+r)+'Q'+x+','+y+' '+(x+r)+','+y+'H'+(x+w-r)+'Q'+(x+w)+','+y+' '+(x+w)+','+(y+r)+'V'+(y+h)+'Z'}
-function barras(id,filas,series,alto){
+function barras(id,filas,series,alto,gran){
   var el=document.getElementById(id);if(!el)return;
-  var W=Math.max(300,el.clientWidth),H=alto,ml=52,mr=6,mt=12,mb=28,iw=W-ml-mr,ih=H-mt-mb;
+  var W=Math.max(240,el.clientWidth),H=alto,ml=filas.some(function(f){return series.reduce(function(s,x){return s+(f[x.k]||0)},0)>=6e4})?64:52,mr=6,mt=12,mb=28,iw=W-ml-mr,ih=H-mt-mb;
   var tot=filas.map(function(f){return series.reduce(function(s,x){return s+(f[x.k]||0)},0)}),max=Math.max(1,Math.max.apply(null,tot));
   var p=paso(max),top=Math.ceil(max/p)*p,y=function(v){return mt+ih-(v/top)*ih};
   var N=filas.length,bw=iw/Math.max(N,1),g=Math.min(10,Math.max(1,bw*.22)),w=Math.max(1,Math.min(bw-g,90));
@@ -497,17 +592,18 @@ function barras(id,filas,series,alto){
     var x=ml+i*bw+(bw-w)/2,base=mt+ih,segs=series.filter(function(sr){return (f[sr.k]||0)>0});
     segs.forEach(function(sr,j){var h=(f[sr.k]/top)*ih,yy=base-h,ultimo=j===segs.length-1;
       s+=ultimo?'<path d="'+tope(x,yy,w,h,4)+'" fill="'+sr.c+'"/>':'<rect x="'+x+'" y="'+(yy+2)+'" width="'+w+'" height="'+Math.max(0,h-2)+'" fill="'+sr.c+'"/>';base=yy});
-    if((N-1-i)%cada===0)s+='<text x="'+(x+w/2)+'" y="'+(H-8)+'" text-anchor="middle" fill="rgba(255,255,255,.5)" font-size="12" font-weight="600">'+et(f.d)+'</text>';
+    if((N-1-i)%cada===0)s+='<text x="'+(x+w/2+22>W?W:x+w/2)+'" y="'+(H-8)+'" text-anchor="'+(x+w/2+22>W?'end':'middle')+'" fill="rgba(255,255,255,.5)" font-size="12" font-weight="600">'+et(f.d,0,gran)+'</text>';
     s+='<rect class="mn-hit" data-i="'+i+'" x="'+(ml+i*bw)+'" y="'+mt+'" width="'+bw+'" height="'+ih+'" fill="transparent"/>';
   });
   if(!max||tot.every(function(t){return !t}))s+='<text x="'+(ml+iw/2)+'" y="'+(mt+ih/2)+'" text-anchor="middle" fill="rgba(255,255,255,.45)" font-size="14" font-weight="600">Todavía en cero en este periodo</text>';
   s+='</svg>';el.innerHTML=s;
   el.querySelectorAll('.mn-hit').forEach(function(r){
-    r.addEventListener('mousemove',function(e){var f=filas[+r.dataset.i],t=0,h='<b>'+et(f.d,1)+'</b>';series.forEach(function(sr){t+=f[sr.k]||0;h+='<span><i style="background:'+sr.c+'"></i>'+sr.n+'<em>'+fmt(f[sr.k])+'</em></span>'});if(series.length>1)h+='<span class="t">Total<em>'+fmt(t)+'</em></span>';tip.innerHTML=h;tip.hidden=false;var x=e.clientX+16,yy=e.clientY+14;if(x+tip.offsetWidth>innerWidth-8)x=e.clientX-tip.offsetWidth-16;if(yy+tip.offsetHeight>innerHeight-8)yy=e.clientY-tip.offsetHeight-14;tip.style.left=x+'px';tip.style.top=yy+'px';r.setAttribute('fill','rgba(255,255,255,.05)')});
+    r.addEventListener('mousemove',function(e){var f=filas[+r.dataset.i],t=0,h='<b>'+et(f.d,1,gran)+'</b>';series.forEach(function(sr){t+=f[sr.k]||0;h+='<span><i style="background:'+sr.c+'"></i>'+sr.n+'<em>'+fmt(f[sr.k])+'</em></span>'});if(series.length>1)h+='<span class="t">Total<em>'+fmt(t)+'</em></span>';tip.innerHTML=h;tip.hidden=false;var x=e.clientX+16,yy=e.clientY+14;if(x+tip.offsetWidth>innerWidth-8)x=e.clientX-tip.offsetWidth-16;if(yy+tip.offsetHeight>innerHeight-8)yy=e.clientY-tip.offsetHeight-14;tip.style.left=x+'px';tip.style.top=yy+'px';r.setAttribute('fill','rgba(255,255,255,.05)')});
     r.addEventListener('mouseleave',function(){tip.hidden=true;r.setAttribute('fill','transparent')});
   });
 }
-function chispa(filas){var el=document.getElementById('mn-spark');if(!el)return;var acc=[],t=D.total;for(var i=filas.length-1;i>=0;i--){acc.unshift(t);t-=n(filas[i])}
+function chispa(filas){var acc=[],t=D.total;for(var i=filas.length-1;i>=0;i--){acc.unshift(t);t-=n(filas[i])}linea('mn-spark',acc,t)}
+function linea(id,acc,t){var el=document.getElementById(id);if(!el)return;
   var W=Math.max(200,el.clientWidth),H=64,max=Math.max.apply(null,acc),min=Math.min.apply(null,acc.concat([t])),x=function(i){return acc.length<2?W:i/(acc.length-1)*W},y=function(v){return 4+(H-8)*(1-(v-min)/Math.max(1,max-min))};
   var l=acc.map(function(v,i){return (i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)}).join('');
   el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" preserveAspectRatio="none"><path d="'+l+'L'+W+','+H+'L0,'+H+'Z" fill="rgba(31,175,110,.16)"/><path d="'+l+'" fill="none" stroke="'+C.verde+'" stroke-width="2" stroke-linejoin="round"/><circle cx="'+x(acc.length-1)+'" cy="'+y(acc[acc.length-1])+'" r="4" fill="'+C.verde+'"/></svg>'}
@@ -543,11 +639,21 @@ function todo(){
   barras('mn-visitas',F,[{k:'vda',n:'Directas y la app',c:C.azul},{k:'vb',n:'Buscadores',c:C.verde},{k:'vcr',n:'Ligas compartidas y redes',c:C.ambar},{k:'vi',n:'Asistentes de IA',c:C.violeta}],250);
   barras('mn-robots',F,[{k:'rg',n:'Google',c:C.azul},{k:'rb',n:'Bing',c:C.verde},{k:'ri',n:'Asistentes de IA',c:C.violeta},{k:'rp',n:'Vistas previas',c:C.ambar}],250);
   chispa(P==='todo'||P==='d365'?filas:D.serie.dia.slice(-90));
+  // Las historias nuevas (se guardan por día, como lo demás)
+  // Se compara o se saca el promedio solo con los días que ya tienen la cuenta (empezó después que las noticias)
+  var con=function(x){return x.hn},h0=(D.serie.dia[0]&&!D.serie.dia[0].hn&&D.serie.dia.filter(con)[0])||D.serie.semana.filter(con)[0],largo={hoy:1,d7:7,d30:30,d365:365}[P]||1e9,edad=h0?Math.round((new Date(D.serie.dia[D.serie.dia.length-1].d)-new Date(h0.d))/864e5)+1:1;
+  pone('historias',fmt(s.hn),'nuevas '+NOMBRE[P]+(a&&edad>=2*largo?cambio(s.hn,a.hn):P==='hoy'?'':' · '+fmt(Math.round(s.hn/Math.min(edad,largo)))+' por día'));
+  barras('mn-asuntos',F,[{k:'hn',n:'Historias nuevas',c:C.azul}],236);
+  // Los unicornios van por semana (12 meses y Todo enseñan más; por mes cuando ya son más de dos años)
+  if(D.uni){var us=D.uni.semana,gu='semana';if(P==='todo'){if(us.length>106){us=D.uni.mes;gu='mes'}}else us=us.slice(P==='d365'?-53:-26);
+    var gr=document.getElementById('mn-uni-gran');if(gr)gr.textContent=gu==='mes'?'por mes':'por semana';
+    barras('mn-unicornios',us,[{k:'uni',n:'Llegaron',c:C.verde}],innerWidth>1100?318:250,gu);linea('mn-uni-spark',us.map(function(x){return x.a}),us.length?us[0].a-us[0].uni:0)}
   // Los que más
   lista('mn-top-medios',X.medios,function(m,i){return '<li><a href="/medios/'+esc(m.dominio)+'"><span class="mn-pos">'+(i+1)+'</span><span class="mn-logo" data-l="'+esc(ini(m.nombre).charAt(0))+'"><img src="/medio/'+encodeURIComponent(m.dominio)+'" alt="" loading="lazy" onerror="this.remove()"></span><span class="mn-txt"><b>'+esc(m.nombre)+'</b><small>'+(m.b||'')+' '+esc(m.dominio)+'</small></span><span class="mn-num"><b>'+fmt(m.n)+'</b><small>noticias</small></span></a></li>'});
   lista('mn-top-rep',X.escritores,function(r,i){return '<li><a href="/reporteros/'+esc(r.id)+'"><span class="mn-pos">'+(i+1)+'</span><span class="mn-logo mn-cara" data-l="'+esc(ini(r.nombre))+'"><img src="/firma/'+encodeURIComponent(r.id)+'" alt="" loading="lazy" onerror="this.remove()"></span><span class="mn-txt"><b>'+esc(r.nombre)+'</b><small>'+esc(r.medio)+'</small></span><span class="mn-num"><b>'+fmt(r.n)+'</b><small>noticias</small></span></a></li>'});
-  var h=X.historias||[],eh=document.getElementById('mn-hist');
-  if(eh)eh.innerHTML=h.length?'<a class="mn-hist1" href="/noticia/'+esc(h[0].mejor)+'"><b class="mn-hist-n">'+fmt(h[0].medios)+'</b><span><small>medios distintos la contaron</small>'+esc(h[0].titulo)+'</span></a><ol class="mn-hist-mas">'+h.slice(1).map(function(x){return '<li><a href="/noticia/'+esc(x.mejor)+'"><b>'+fmt(x.medios)+'</b><span>'+esc(x.titulo)+'</span></a></li>'}).join('')+'</ol>':'<p class="mon-vacio">Ninguna historia la contaron 5 medios o más en este periodo.</p>';
+  var h=X.historias||[],eh=document.getElementById('mn-hist'),va=function(x){return x.mejor?' href="/noticia/'+esc(x.mejor)+'"':''},ns=function(x){return x.notas?fmt(x.notas)+' noticias':''};
+  if(eh){document.getElementById('mn-hist-sub').textContent=P==='hoy'?'entre las que siguen hoy':P==='todo'?'desde el primer día':NOMBRE[P];
+    eh.innerHTML=h.length?'<a class="mn-hist1"'+va(h[0])+'><b class="mn-hist-n">'+fmt(h[0].medios)+'</b><span><small>medios distintos la cuentan</small>'+esc(h[0].nombre||h[0].titulo)+'<i>'+ns(h[0])+'</i></span></a><ol class="mn-hist-mas mn-asu">'+h.slice(1).map(function(x){return '<li><a'+va(x)+'><b>'+fmt(x.medios)+'</b><span class="mn-bn">'+esc(x.nombre||x.titulo)+'</span><span class="mn-bb"><i style="width:'+Math.max(2,x.medios/h[0].medios*100).toFixed(1)+'%"></i></span><small>'+ns(x)+'</small></a></li>'}).join('')+'</ol>':'<p class="mon-vacio">Ninguna historia la cuentan 5 medios o más en este periodo.</p>'}
   // Temas
   var tt=X.temas||[],tot=tt.reduce(function(s,x){return s+x.n},0),mx=Math.max.apply(null,[1].concat(tt.map(function(x){return x.n})));
   $('#mn-temas-sub').textContent=fmt(tot)+' noticias '+NOMBRE[P]+(P!=='todo'?' · la flecha compara contra '+ANTES[P]:'');
@@ -561,7 +667,7 @@ function todo(){
   lista('mn-areas',ar,function(x){return '<li><span class="mn-bn">'+esc(x.k)+'</span><span class="mn-bb"><i style="width:'+Math.max(.6,x.n/am*100).toFixed(1)+'%"></i></span><span class="mn-bv">'+fmt(x.n)+'</span></li>'},'Sin papers en este periodo.');
   // La tabla
   var et2=function(d){return et(d,1)};
-  $('#mn-tabla').innerHTML='<table class="mon-tabla"><thead><tr><th>'+(G==='dia'?'Día':G==='semana'?'Semana':'Mes')+'</th><th class="n">Noticias</th><th class="n">Independientes</th><th class="n">China y Asia</th><th class="n">Papers</th><th class="n">Visitas</th><th class="n">Desde buscadores</th><th class="n">Robot Google</th><th class="n">Robot Bing</th><th class="n">Corazones</th><th class="n">Compartidas</th></tr></thead><tbody>'+F.slice().reverse().map(function(x){return '<tr><td>'+et2(x.d)+'</td><td class="n">'+fmt(n(x))+'</td><td class="n">'+fmt(x.ni)+'</td><td class="n">'+fmt(x.na)+'</td><td class="n">'+fmt(x.p)+'</td><td class="n">'+fmt(vis(x))+'</td><td class="n">'+fmt(x.vb)+'</td><td class="n">'+fmt(x.rg)+'</td><td class="n">'+fmt(x.rb)+'</td><td class="n">'+fmt(x.cor)+'</td><td class="n">'+fmt(x.mando)+'</td></tr>'}).join('')+'</tbody></table>';
+  $('#mn-tabla').innerHTML='<table class="mon-tabla"><thead><tr><th>'+(G==='dia'?'Día':G==='semana'?'Semana':'Mes')+'</th><th class="n">Noticias</th><th class="n">Independientes</th><th class="n">China y Asia</th><th class="n">Historias</th><th class="n">Papers</th><th class="n">Visitas</th><th class="n">Desde buscadores</th><th class="n">Robot Google</th><th class="n">Robot Bing</th><th class="n">Corazones</th><th class="n">Compartidas</th></tr></thead><tbody>'+F.slice().reverse().map(function(x){return '<tr><td>'+et2(x.d)+'</td><td class="n">'+fmt(n(x))+'</td><td class="n">'+fmt(x.ni)+'</td><td class="n">'+fmt(x.na)+'</td><td class="n">'+fmt(x.hn)+'</td><td class="n">'+fmt(x.p)+'</td><td class="n">'+fmt(vis(x))+'</td><td class="n">'+fmt(x.vb)+'</td><td class="n">'+fmt(x.rg)+'</td><td class="n">'+fmt(x.rb)+'</td><td class="n">'+fmt(x.cor)+'</td><td class="n">'+fmt(x.mando)+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function elige(p){if(!D.per[p])return;P=p;try{localStorage.setItem('mon_periodo',p)}catch(e){}var u=new URL(location.href);if(p==='d30')u.searchParams.delete('p');else u.searchParams.set('p',p);history.replaceState(null,'',u);todo()}
 var q=new URLSearchParams(location.search).get('p');try{P=D.per[q]?q:(D.per[localStorage.getItem('mon_periodo')]?localStorage.getItem('mon_periodo'):'d30')}catch(e){}
@@ -625,7 +731,7 @@ a.mon-tarjeta{transition:border-color .25s,background .25s}a.mon-tarjeta:hover{b
 .mn-h1{grid-row:1 / 3}
 .mn-spark{height:64px;margin:6px 0 2px}.mn-spark svg{display:block;width:100%;height:64px}
 .mn-tile{display:flex;flex-direction:column;justify-content:center}
-.mn-narra ul{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:10px 28px}
+.mn-narra ul{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(max(360px,30%),1fr));gap:10px 28px}
 .mn-narra li{position:relative;padding-left:18px;font-size:16px;line-height:1.45;color:var(--m-t2)}.mn-narra li b{color:#fff}
 .mn-narra li::before{content:"";position:absolute;left:0;top:.55em;width:7px;height:7px;border-radius:50%;background:#1FAF6E}
 .mn-dos{display:grid;gap:16px;grid-template-columns:1.55fr 1fr}
@@ -695,7 +801,25 @@ a.mon-tarjeta{transition:border-color .25s,background .25s}a.mon-tarjeta:hover{b
 .mn-pild b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}.mn-pild b::first-letter{text-transform:uppercase}.mn-pild b.tarde{color:#FBB315}
 .mn-moneda{display:inline-grid;place-items:center;width:34px;height:34px;margin-right:4px;border-radius:50%;background:#1FAF6E;color:#fff;font-size:19px;font-weight:800;align-self:center}
 .mn-top .mon-vacio,.mn-mini .mon-vacio,.mn-barras .mon-vacio{list-style:none;border:0;grid-column:1 / -1}
+.mn-dos.mn-pares{grid-template-columns:1fr 1fr}
+.mn-unis .mon-sub>.mn-d:first-child{margin-left:0}
+.mn-tres-t{display:grid;gap:16px;grid-template-columns:repeat(3,1fr)}
+.mn-hist1 i{display:block;margin-top:4px;font-style:normal;font-size:13.5px;font-weight:600;color:var(--m-t2)}
+.mn-asu a{display:grid;grid-template-columns:34px minmax(0,1.25fr) minmax(0,1fr) 92px;gap:12px;align-items:center;padding:8px;font-size:15px}
+.mn-asu .mn-bn{font-size:15px;color:#fff}.mn-asu b{font-size:16px}.mn-asu .mn-bb i{background:#C98A12}
+.mn-asu small,.mn-uni-mas small{font-size:12.5px;color:var(--m-t3);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mn-uni-total{grid-column:1 / -1;flex-direction:row;align-items:center;justify-content:space-between;gap:28px}.mn-uni-total>span:first-child{flex:none;max-width:60%}.mn-uni-total .mon-ceja,.mn-uni-total .mon-val,.mn-uni-total .mon-sub{display:flex}
+.mn-uni-total .mn-spark{flex:1;min-width:0;margin:0}
+.mn-unis .mn-gente-tiles .mn-tile:last-child{grid-column:1 / -1}
+.mn-uni-b a{grid-template-columns:minmax(0,190px) 1fr 86px}
+.mn-uni1{display:flex;gap:18px;align-items:center;padding:12px;border-radius:16px;background:linear-gradient(160deg,rgba(31,175,110,.20),rgba(255,255,255,.03) 70%);border:.5px solid rgba(86,239,159,.35)}.mn-uni1:hover{border-color:rgba(86,239,159,.7)}
+.mn-uni1 img{flex:none;width:38%;max-width:360px;aspect-ratio:16/10;object-fit:cover;border-radius:10px}
+.mn-uni1 span{min-width:0;display:flex;flex-direction:column;gap:4px}.mn-uni1 small{font-size:12.5px;font-weight:600;color:var(--m-t2)}.mn-uni1 b{font-size:22px;font-weight:800;letter-spacing:-.015em;line-height:1.15}.mn-uni1 i{font-style:normal;font-size:14.5px;line-height:1.4;color:var(--m-t2)}.mn-uni1 em{font-style:normal;font-size:15px;font-weight:800;color:var(--m-verde)}
+.mn-uni-mas a{display:grid;grid-template-columns:minmax(0,1fr) auto 54px;gap:14px;font-size:14px}.mn-uni-mas b{min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1500px){.mn-sistema{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:1700px){.mn-asu a{grid-template-columns:34px minmax(0,1fr) auto}.mn-asu .mn-bb{display:none}}
+@media (max-width:1100px){.mn-dos.mn-pares{grid-template-columns:1fr}}
+@media (max-width:760px){.mn-tres-t{grid-template-columns:1fr}.mn-asu a{gap:10px;padding:8px 0}.mn-asu .mn-bn{white-space:normal}.mn-uni-b a{grid-template-columns:minmax(0,150px) 1fr 70px}.mn-uni-b .mn-bn{white-space:normal}.mn-uni-mas a{grid-template-columns:minmax(0,1fr) auto}.mn-uni-mas small{display:none}.mn-uni1{align-items:flex-start;gap:12px}.mn-uni1 b{font-size:19px}.mn-uni-total{flex-direction:column;align-items:stretch;gap:10px}.mn-uni-total>span:first-child{max-width:none}}
 @media (max-width:1100px){.mn-papers-fila{grid-template-columns:1fr}.mon-cab{gap:12px}.mn-periodos{order:5;width:100%;justify-content:space-between}.mn-periodos button{flex:1;padding:8px 6px}}
 @media (max-width:760px){.mn-sistema{grid-template-columns:1fr 1fr}.mn-barras-c li{grid-template-columns:110px 1fr 60px}.mn-sec{font-size:19px}.mn-sec small{display:none}.mon-hora{font-size:24px}.mon-sinc span{display:none}.mn-periodos button{font-size:13px}}
 `;
