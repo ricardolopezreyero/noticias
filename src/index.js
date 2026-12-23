@@ -6,6 +6,7 @@ import { paginaAgentes, paginaCodigo, paginaManifiesto, manifiestoMd } from "./s
 import { pendienteDe, confirmarPlatica, descartarPlatica } from "./platica.js";
 import { conMarca, MARCA } from "./marca.js";
 import { asegurarFotos, fotoCaida } from "./garantia.js";
+import { asuntosAlDia, asuntosDe, historiasQuitadas, juntarHistorias, yaContadas, relacionadas } from "./asuntos.js";
 import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
 import { Buscador, importanteDe, SEGUNDOS_EDICION, SEGUNDOS_PRIMERA, SEGUNDOS_SIGUIENTE } from "./buscador.js";
 import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
@@ -44,6 +45,7 @@ import qrcode from "qrcode-generator";
 import { exponer, despertarAlmacen, estadoAlmacen, alimentarTanda } from "./completa.js";
 import { ordenar, arrancarOrdenes, trabajar, estadoFabrica } from "./fabrica.js";
 export { Almacen } from "./completa.js";
+export { Asuntos } from "./asuntos.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
 import { saldoDe, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
@@ -142,7 +144,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   const [fuera, mp] = await Promise.all([quien.id && !o.guardadas ? paisesFuera(env, quien.id) : [], mapaPaises(env)]);
   const sinPais = new Set(fuera);
 
-  const filas = r.results.filter((x) => (!sinPais.size || !sinPais.has(paisDe(mp, x.dominio))) && (!quitadas.length || !quitadas.some((k) => parecidas(clavesDe(x.titulo), k))) && !(veto && veto(x.titulo, x.resumen, x.fuente, x.dominio))).map((x) => {
+  let filas = r.results.filter((x) => (!sinPais.size || !sinPais.has(paisDe(mp, x.dominio))) && (!quitadas.length || !quitadas.some((k) => parecidas(clavesDe(x.titulo), k))) && !(veto && veto(x.titulo, x.resumen, x.fuente, x.dominio))).map((x) => {
     const suya = propio || x.pp == null, interes = suya ? x.iu : x.ip;
     const gusto = gustoDe(suya ? x.pu : x.pp, suya ? x.fu : x.fp);
     const cerca = lugar ? (esDeSuCiudad(lugar, x.titulo + " " + (x.resumen || "")) ? 2 : x.pais === lugar.pais ? 1 : 0) : 0;
@@ -155,6 +157,12 @@ async function armarFeed(env, quien, propio, perfil, o) {
   else {
     filas.sort((a, b) => b.pre - a.pre);
     agrupar(filas);
+    // RLR · una historia, una tarjeta: las que cuentan lo mismo se juntan aunque sean de otro día o de otro medio (src/asuntos.js)
+    const [historias, sinHistoria, contada] = await Promise.all([asuntosDe(env, filas.map((x) => x.id)), quien.id ? historiasQuitadas(env, quien.id) : new Set(), o.edicion && o.previos ? yaContadas(env, o.previos) : null]);
+    juntarHistorias(filas, historias);
+    if (sinHistoria.size) filas = filas.filter((x) => !sinHistoria.has(x.asunto));
+    if (contada) filas = filas.filter((x) => !contada(x));
+    if (contada) juntarHistorias(filas, historias);
     for (const x of filas) x.grupo.cmax = Math.max(x.grupo.cmax || 0, x.cal); // la nota mejor calificada de cada historia
     for (const x of filas) {
       let pts = o.tono === "mala" ? 35 + 4.5 * x.cal + 0.25 * x.gusto - (x.foto ? 0 : 6) : x.pre;
@@ -178,6 +186,10 @@ async function armarFeed(env, quien, propio, perfil, o) {
     lista = o.en ? filas : filas.filter((x) => x.pts >= corte);   // lo que entró a un lote ya no sale de él
     // Las malas que acepta en «Buenas» son solo las que importan: de portada o que cuentan muchos medios
     if (mez) lista = lista.filter((x) => x.tono !== "mala" || x.cal >= 6 || x.mundo);
+    // Las repetidas de una historia no salen sueltas: van atrás de la principal, que toma el lugar de la primera que salió
+    if (o.fijo) { const pos = new Map(o.en.map((id, i) => [id, i])); for (const x of lista) if (x.grupo?.asunto) x.pos = Math.min(...lista.filter((y) => y.grupo === x.grupo).map((y) => pos.get(y.id) ?? 1e9)); }
+    const primera = new Map(); for (const x of lista) if (x.grupo?.asunto && !(primera.get(x.grupo)?.lugar <= x.lugar)) primera.set(x.grupo, x);
+    lista = lista.filter((x) => !x.grupo?.asunto || primera.get(x.grupo) === x);
     if (o.edicion) lista = lista.filter((x) => x.lugar === 0);                                // en la edición, cada historia una sola vez (la mejor contada)
     for (const x of lista) {
       const horas = Math.max(0, (o.t0 - x.pub) / HORA);
@@ -190,7 +202,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
       const suyas = conMalas ? lista.filter((x) => !pos.has(x.id) && x.pts >= corte && x.lugar === 0).sort((a, b) => b.pts - a.pts).slice(0, o.tono === "mala" ? 40 : Math.ceil(lista.filter((x) => pos.has(x.id)).length / 3)) : [];
       const donde = new Map(suyas.map((x, k) => [x.id, 3 * k + 2.5]));
       lista = lista.filter((x) => pos.has(x.id) || donde.has(x.id));
-      for (const x of lista) x.s = -(pos.get(x.id) ?? donde.get(x.id));
+      for (const x of lista) x.s = -(x.pos < 1e9 ? x.pos : pos.get(x.id) ?? donde.get(x.id));
     }
   }
   lista.sort((a, b) => b.s - a.s);
@@ -248,6 +260,14 @@ async function fichasDeCorte(env, yo, pagina) {
   }).filter(Boolean);
 }
 
+// RLR · atrás de cada tarjeta, las demás notas de la misma historia (se pasan de lado a lado)
+async function conRelacionadas(env, quien, fichas) {
+  const rel = await relacionadas(env, fichas.map((f) => f.id)); if (!rel.size) return;
+  const ids = [...new Set([...rel.values()].flatMap((x) => x.ids))], hechas = new Map();
+  await Promise.all(Array.from({ length: Math.ceil(ids.length / 80) }, async (_, k) => { for (const f of await fichasDe(env, quien, ids.slice(k * 80, k * 80 + 80))) { delete f.hoy; hechas.set(f.id, f); } }));
+  for (const f of fichas) { const g = rel.get(f.id); if (!g) continue; const l = g.ids.map((id) => hechas.get(id)).filter(Boolean); if (l.length) { f.rel = l; f.hist = { n: g.nombre, c: g.notas, m: g.medios }; } }
+}
+
 // RLR · unas cuantas noticias por su id, tal como le quedan a esta persona (las de su resumen)
 async function fichasDe(env, quien, ids) {
   if (!ids.length) return [];
@@ -290,7 +310,7 @@ async function miembrosDe(env, quien, previos, dia) {
   const o = { tono: "", temas: [], t0: Date.now(), desde: 0, n: 299, guardadas: false, soloIds: true };
   // RLR · la edición del día: hasta 100, sin malas, sin lo que ya vio ni lo de las ediciones anteriores; si pasan menos, salen menos
   if (dia) {
-    const a = (await armarFeed(env, quien, propio, perfil, { ...o, fuera, edicion: true })).ids.filter((x) => !x[1]).map((x) => x[0]);
+    const a = (await armarFeed(env, quien, propio, perfil, { ...o, fuera, previos, edicion: true })).ids.filter((x) => !x[1]).map((x) => x[0]);
     return { ids: a.slice(0, EDICION), nuevas: Math.min(EDICION, a.length) };
   }
   const a = (await armarFeed(env, quien, propio, perfil, { ...o, fuera })).ids;
@@ -535,6 +555,7 @@ async function api(req, env, ctx, url) {
     // Si viene de su resumen, esas tres van hasta arriba
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
+    if (!guardadas) await conRelacionadas(env, quien, r.fichas).catch((e) => console.warn("relacionadas", e?.message || e));
     return json({ ...expone(r), t0 });
   }
 
@@ -1037,7 +1058,8 @@ export default {
         if (m % 15 === 2) await A.resolverPronosticos(env).catch((e) => console.error("resolver", e?.message || e));
       }
       // RLR · la garantía de foto: ninguna de las 100 del día sale sin foto (aparte, sin frenar lo demás)
-      ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
+      ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
+      if (m % 5 !== 0) ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }
       const llaves = await llavesDe(env);
       const tareas = [vigilar(env, llaves), resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), correosPendientes(env, evento.scheduledTime)];

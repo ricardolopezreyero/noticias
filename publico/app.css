@@ -890,3 +890,20 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 .ia-bots button{padding:13px 16px;border-radius:12px;border:1px solid var(--borde);background:transparent;color:var(--tx);font:600 15px/1 inherit;cursor:pointer}
 .ia-bots .ia-si{background:var(--ac);border-color:var(--ac);color:#111}
 .ia-bots .ia-no-son{border:0;color:var(--te);font-weight:500}
+
+/* RLR · el mazo: varias notas de la misma historia en una sola tarjeta. La que sigue se asoma por la derecha */
+.mazo{position:relative;min-width:0;display:flex;flex-direction:column}
+.mazo.entra{animation:entra .5s cubic-bezier(.2,.8,.2,1) both}.mazo.sale{animation:sale .3s ease both}
+.mazo-barra{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 2px 6px 4px;font-size:13.5px;color:var(--su)}
+.mazo-barra b{flex:1;min-width:0;color:var(--tx);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mazo-n{flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mazo-fl{flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:none;color:var(--tx);cursor:pointer;position:relative}
+.mazo-fl::after{content:"";position:absolute;inset:-6px -3px}
+.mazo-fl svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.mazo-fl:hover{background:var(--carta2)}.mazo-fl:disabled{opacity:.3;cursor:default;background:none}
+.mazo-tira{flex:1;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.mazo-tira::-webkit-scrollbar{display:none}
+.mazo-hoja{flex:0 0 calc(100% - 30px);min-width:0;display:flex;scroll-snap-align:start;scroll-snap-stop:always}
+.mazo-hoja>.ficha{flex:1;min-width:0}
+.mazo .ficha:hover{transform:none;box-shadow:none}
+@media (min-width:700px){.mazo.grande{grid-column:span 2}.mazo.grande .ficha div.foto{aspect-ratio:2/1}}

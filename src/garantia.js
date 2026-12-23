@@ -12,7 +12,7 @@ import { fotoEditorial } from "./interpretaciones.js";
 import { otraFuente, pintar, aJpeg, llaveMejorada, pedirFoto } from "./fotos.js";
 
 const _RLR = "Ricardo López Reyero";
-const REVISAR = 150, A_LA_VEZ = 12, PINTAR = 9, PINTORES = 3, MEJORES_AL_DIA = 40, ATORADA = 12 * 60_000;
+const REVISAR = 100, A_LA_VEZ = 12, PINTAR = 9, PINTORES = 3, MEJORES_AL_DIA = 40, ATORADA = 12 * 60_000;
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 async function aLaVez(xs, n, fn) {

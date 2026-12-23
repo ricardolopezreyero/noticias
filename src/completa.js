@@ -118,7 +118,13 @@ export async function alimentarTanda(env, despertar = true) {
   const fila = await db.prepare(`SELECT SUM(p.tomada IS NULL) AS libres, SUM(a.importante IS NULL) AS sin_resumen, COUNT(*) AS n FROM por_completar p JOIN articulos a ON a.id = p.art WHERE p.t < ?`).bind(DE_TANDA).first();
   if ((fila?.libres || 0) >= 40 || (fila?.sin_resumen || 0) >= 60 || (fila?.n || 0) >= 1500) return 0;
   const r = await db.prepare("SELECT art, orden FROM tandas WHERE puesta IS NULL ORDER BY orden LIMIT ?").bind(TANDA_A_LA_VEZ).all();
-  if (!r.results.length) return 0;
+  // RLR · toda noticia buena del día (calidad 6 o más) se termina: cuando ya no hay tandas, entran las que falten
+  if (!r.results.length) {
+    const n = await db.prepare(`INSERT OR IGNORE INTO tandas (art, nombre, orden) SELECT id, 'del día', 50000 + ROW_NUMBER() OVER (ORDER BY calidad DESC, publicado DESC) FROM articulos
+      WHERE calidad >= 6 AND titulo IS NOT NULL AND lista IS NULL AND creado > ? AND id NOT IN (SELECT art FROM tandas) AND id NOT IN (SELECT art FROM por_completar) ORDER BY calidad DESC LIMIT 300`).bind(Date.now() - 5 * 864e5).run().catch(() => null);
+    if (!n?.meta?.changes) return 0;
+    r.results = (await db.prepare("SELECT art, orden FROM tandas WHERE puesta IS NULL ORDER BY orden LIMIT ?").bind(TANDA_A_LA_VEZ).all()).results;
+  }
   const ahora = Date.now();
   await db.batch([...r.results.map((x) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(x.art, 1_000_000 - x.orden)),
     // D1 acepta máximo 100 valores por consulta: se marcan de 90 en 90

@@ -298,7 +298,7 @@
     a.append(av, crea("span", "", "Por "), crea("b", "", f.au));
     return a;
   }
-  function fotoDe(f, perezosa) {
+  function fotoDe(f, perezosa, sinGaleria) {
     const caja = crea("div", "foto");
     const sinFoto = () => { caja.classList.add("sin"); caja.style.setProperty("--tinte", TINTES[f.tema] || TINTES.otros); caja.querySelector(".tira")?.remove(); caja.querySelectorAll(".puntos,.g-fl").forEach((x) => x.remove()); caja.classList.remove("con-mas", "otra"); caja.querySelector("img")?.remove(); caja.querySelector(".v-foto")?.remove(); if (!caja.querySelector("span")) caja.prepend(crea("span", "", f.persona ? f.por.split(" · ")[0] : (E.yo && E.yo.temas[f.tema]) || "Noticias")); };
     if (f.foto) {
@@ -314,7 +314,7 @@
         caja.append(b);
       }
       pintarFoto(caja, f);
-      galeriaEn(caja, f, img);
+      if (!sinGaleria) galeriaEn(caja, f, img);
     } else sinFoto();
     // (Sin etiqueta de «Buena noticia»: eso ya lo dice el filtro de arriba)
     if (f.pts) { const p = crea("span", "pts" + (f.pts >= 85 ? " alto" : "")); p.title = "Puntaje para ti: " + f.pts + " de 100"; p.append(crea("b", "", String(f.pts)), " pts"); caja.append(p); }
@@ -332,7 +332,39 @@
     api("clic", { id: f.id }, true).catch(() => {});
   }
 
+  // RLR · una historia, una tarjeta: si otros medios contaron lo mismo, sus notas van atrás y se pasan de lado a lado.
+  // Hacia abajo se cambia de noticia; de izquierda a derecha, de versión de la misma.
   function tarjeta(f, k, entra) {
+    if (!f.rel || !f.rel.length || ajustes.ver === "guardadas") return ficha(f, k, entra);
+    const todas = [f, ...f.rel], m = crea("section", "mazo" + (f.foto && k % 7 === 0 ? " grande" : "") + (entra ? " entra" : ""));
+    m.setAttribute("aria-label", "Historia: " + (f.hist ? f.hist.n : f.t));
+    if (entra) m.style.animationDelay = Math.min(k, 8) * 45 + "ms";
+    const barra = crea("div", "mazo-barra"), nombre = crea("b", "", f.hist ? f.hist.n : "La misma historia"), cuenta = crea("span", "mazo-n"), tira = crea("div", "mazo-tira");
+    nombre.title = nombre.textContent;
+    const flecha = (paso, titulo) => { const b = crea("button", "mazo-fl"); b.type = "button"; b.title = titulo; b.setAttribute("aria-label", titulo); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (paso < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7") + '"/></svg>'; b.onclick = (ev) => { ev.stopPropagation(); ir((meta ?? va()) + paso); }; return b; };
+    const ant = flecha(-1, "Nota anterior de esta historia"), sig = flecha(1, "Siguiente nota de esta historia");
+    barra.append(nombre, ant, cuenta, sig);
+    // Las de atrás se arman hasta que hacen falta: primero la que se asoma, y las demás al empezar a deslizar
+    const hojas = todas.map((x, i) => { const h = crea("div", "mazo-hoja"); if (i < 2) h.append(ficha(x, i ? 9 : k, false, i > 0)); tira.append(h); return h; });
+    const arma = (i) => { const h = hojas[i]; if (h && !h.firstChild) h.append(ficha(todas[i], 9, false, true)); };
+    const paso = () => (hojas[1].offsetLeft - hojas[0].offsetLeft) || tira.clientWidth || 1;
+    const va = () => tira.scrollLeft + tira.clientWidth >= tira.scrollWidth - 4 && tira.scrollLeft > 0 ? hojas.length - 1 : Math.max(0, Math.min(hojas.length - 1, Math.round(tira.scrollLeft / paso())));
+    // `meta`: a dónde va mientras se desliza (dos toques seguidos a la flecha avanzan dos)
+    let meta = null, relojMeta = 0;
+    const ir = (i) => { i = Math.max(0, Math.min(hojas.length - 1, i)); meta = i; clearTimeout(relojMeta); relojMeta = setTimeout(() => { meta = null; marca(); }, 1200); arma(i); arma(i + 1); marca(); tira.scrollTo({ left: i * paso(), behavior: "smooth" }); };
+    let visto = -1;
+    const marca = () => { const i = meta ?? va(); if (i === visto) return; if (visto >= 0 && i > 0 && !m._usado) { m._usado = true; USO.ev("historia", f.hist ? f.hist.n : f.t, f.id, todas.length); } visto = i; cuenta.textContent = (i + 1) + " de " + todas.length; ant.disabled = i === 0; sig.disabled = i === hojas.length - 1; arma(i + 1); arma(i + 2); };
+    tira.addEventListener("scroll", marca, { passive: true });
+    for (const e of ["touchstart", "wheel"]) tira.addEventListener(e, () => { meta = null; }, { passive: true });
+    m.append(barra, tira); cuenta.textContent = "1 de " + todas.length; ant.disabled = true; visto = 0;
+    return m;
+  }
+  // La tarjeta completa de una noticia en pantalla: su mazo, si está en uno
+  const cartaDe = (id) => { const c = feed.querySelector('[data-id="' + id + '"]'); return c ? c.closest(".mazo") || c : null; };
+  const cabezaDe = (f) => E.fichas.find((x) => x.id === f.id) || E.fichas.find((x) => x.rel && x.rel.some((y) => y.id === f.id)) || f;
+  const apuntar = (f) => { E.porId.set(f.id, f); for (const x of f.rel || []) if (!E.porId.has(x.id)) E.porId.set(x.id, x); };
+
+  function ficha(f, k, entra, atras) {
     const a = crea("article", "ficha" + (f.visto ? " vista" : "") + (f.hoy ? " hoy" : "") + (f.persona ? " persona" : "") + (entra ? " entra" : ""));
     a.dataset.id = f.id;
     if (f.foto && k % 7 === 0) a.classList.add("grande");
@@ -350,13 +382,13 @@
     if (!VOZ_ACTIVA) oye.hidden = true;                                   // la voz narrada está apagada por ahora
     pie.append(leer, oye, crea("span", "esp"), gusta, boton("", SVG.liga, "Copiar la liga", (b) => copiarLiga(f, b)), boton("", SVG.compartir, "Compartir", () => compartir(f)));
     // La tachita: la quita del feed y enseña qué no le interesa
-    if (ajustes.ver !== "guardadas") { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(f, -1); }; a.append(x); }
+    if (ajustes.ver !== "guardadas" && !atras) { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(f, -1); }; a.append(x); }
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
     liga.onclick = (ev) => { ev.stopPropagation(); if (!navigator.onLine) { ev.preventDefault(); abrir(f.id); return; } anotarClic(f); };
     const h = crea("h2"); h.append(liga);
     const firma = firmaDe(f);
     cuerpo.append(fuente); if (!meta.hidden) cuerpo.append(meta); cuerpo.append(h); if (firma) cuerpo.append(firma); if (f.r) cuerpo.append(resaltar(crea("p", ""), f.r, f.cl)); cuerpo.append(pie);
-    a.append(fotoDe(f, k > 2), cuerpo);
+    a.append(fotoDe(f, k > 2, atras || !!(f.rel && f.rel.length && ajustes.ver !== "guardadas")), cuerpo);
     a.onclick = (ev) => { if (ev.target.closest("a,button")) return; liga.click(); };
     ojo.observe(a); USO.ver(a);
     return a;
@@ -404,7 +436,7 @@
   function ponerLlamadas() {
     feed.querySelectorAll(".llama").forEach((x) => x.remove());
     if (!enVitrina() || !E.fichas.length) return;
-    const fichas = feed.querySelectorAll(".ficha"), n = fichas.length;
+    const fichas = feed.querySelectorAll(":scope > .ficha, :scope > .mazo"), n = fichas.length;
     const llama = (titulo, texto, botones, clase) => {
       const el = crea("section", "llama" + (clase ? " " + clase : ""));
       el.append(crea("b", "", titulo), crea("p", "", texto));
@@ -434,7 +466,7 @@
       if (deNuevo) { feed.replaceChildren(); E.t0 = r.t0 || E.t0; }
       const nuevas = r.fichas.filter((f) => !E.porId.has(f.id));
       const base = E.fichas.length;
-      nuevas.forEach((f, i) => { E.porId.set(f.id, f); E.fichas.push(f); feed.append(tarjeta(f, base + i, true)); });
+      nuevas.forEach((f, i) => { apuntar(f); E.fichas.push(f); feed.append(tarjeta(f, base + i, true)); });
       E.desde += son; E.sigue = r.sigue;
       if (ajustes.ver === "guardadas" && !deSeccion.tono && !deSeccion.temas.length) guarda.pon(FAVORITAS, E.fichas.slice(0, 200));
       if (!E.fichas.length) vacio();
@@ -462,7 +494,7 @@
   }
 
   // RLR · la lista se queda como la dejó: al volver, las mismas noticias y a la misma altura. Solo cambia con Recargar.
-  const MEMORIA = "noticias_lista", FAVORITAS = "noticias_favoritas", PERFIL = "noticias_yo", DESCARGADAS = "noticias_descargadas";
+  const MEMORIA = "noticias_lista2", FAVORITAS = "noticias_favoritas", PERFIL = "noticias_yo", DESCARGADAS = "noticias_descargadas";
   function pintarFavoritasGuardadas() {
     const l = guarda.lee(FAVORITAS, []); if (!l.length) return false;
     E.serie++; E.fichas = l.slice(); E.porId = new Map(l.map((f) => [f.id, f])); E.sigue = false;
@@ -487,7 +519,7 @@
     if (enVitrina() && Date.now() - (m.cuando || 0) > 3 * 3600_000 && navigator.onLine) return false;   // sin edición propia, la portada se trae fresca
     E.tope = Math.max(PRIMERAS, m.fichas.length);
     E.serie++; E.cargando = false; E.deMuestra = false;
-    E.fichas = m.fichas; E.porId = new Map(m.fichas.map((f) => [f.id, f])); E.desde = m.desde; E.sigue = m.sigue; E.t0 = m.t0;
+    E.fichas = m.fichas; E.porId = new Map(); m.fichas.forEach(apuntar); E.desde = m.desde; E.sigue = m.sigue; E.t0 = m.t0;
     const fr = document.createDocumentFragment();
     E.fichas.forEach((f, i) => fr.append(tarjeta(f, i, false)));
     feed.replaceChildren(fr); ponerAlDia(); pintarFin();
@@ -506,7 +538,7 @@
     try {
       const r = await api("fichas?ids=" + ids.join("."));
       if (!r.fichas.length) return;
-      for (const f of r.fichas) { feed.querySelector('[data-id="' + f.id + '"]')?.remove(); E.fichas = E.fichas.filter((x) => x.id !== f.id); E.porId.set(f.id, f); }
+      for (const f of r.fichas) { cartaDe(f.id)?.remove(); E.fichas = E.fichas.filter((x) => x.id !== f.id); E.porId.set(f.id, f); }
       E.fichas = r.fichas.concat(E.fichas);
       const fr = document.createDocumentFragment(); r.fichas.forEach((f, i) => fr.append(tarjeta(f, i + 1, true)));
       feed.querySelector(".vacio")?.remove(); feed.prepend(fr); scrollTo(0, 0); guardarMemoria();
@@ -525,7 +557,7 @@
       feed.querySelector(".vacio")?.remove();
       feed.querySelectorAll(".hueso").forEach((h) => h.remove());
       const fr = document.createDocumentFragment();
-      nuevas.forEach((f, i) => { E.porId.set(f.id, f); fr.append(tarjeta(f, i === 0 && !E.fichas.length ? 0 : 1 + i, true)); });
+      nuevas.forEach((f, i) => { apuntar(f); fr.append(tarjeta(f, i === 0 && !E.fichas.length ? 0 : 1 + i, true)); });
       E.fichas = nuevas.concat(E.fichas);
       feed.prepend(fr); pintarFin(); guardarMemoria();
     } catch {}
@@ -555,8 +587,8 @@
   async function votar(f, v) {
     const antes = f.voto; f.voto = v;
     USO.ev(v < 0 ? "quitar" : "favorita", f.t, f.id, v);
-    const carta = feed.querySelector('[data-id="' + f.id + '"]');
-    const gusta = carta?.querySelector(".gusta");
+    const carta = cartaDe(f.id), cabeza = cabezaDe(f);
+    const gusta = feed.querySelector('[data-id="' + f.id + '"] .gusta');
     if (gusta) { gusta.classList.toggle("on", v > 0); gusta.title = v > 0 ? "En favoritas" : "Favorita"; gusta.setAttribute("aria-label", gusta.title); }
     if (E.abierta === f.id) pintarVotoLector(f);
     if (antes > 0 && v <= 0) contar("favoritas", -1);
@@ -564,14 +596,14 @@
     if (v < 0) {
       contar("quitadas", 1);
       if (E.abierta === f.id) cerrarLector();
-      const k = E.fichas.indexOf(f), sig = carta?.nextElementSibling;
+      const k = E.fichas.indexOf(cabeza), sig = carta?.nextElementSibling;
       if (carta) { carta.classList.add("sale"); setTimeout(() => { carta.remove(); ponerAlDia(); }, 280); }
-      E.fichas = E.fichas.filter((x) => x.id !== f.id); guardarMemoria();
-      aviso("Quitada. Aprendo de esto.", "Deshacer", () => {
+      E.fichas = E.fichas.filter((x) => x !== cabeza); guardarMemoria();
+      aviso(cabeza.rel && cabeza.rel.length ? "Quité toda la historia. Aprendo de esto." : "Quitada. Aprendo de esto.", "Deshacer", () => {
         f.voto = antes; contar("quitadas", -1); api("voto", { id: f.id, voto: antes }).catch(() => {});
         if (ajustes.ver === "guardadas" || E.porId.get(f.id) !== f) return;
-        E.fichas.splice(Math.max(0, Math.min(k, E.fichas.length)), 0, f);
-        const nueva = tarjeta(f, k, true); if (sig && sig.isConnected) feed.insertBefore(nueva, sig); else feed.append(nueva);
+        E.fichas.splice(Math.max(0, Math.min(k, E.fichas.length)), 0, cabeza);
+        const nueva = tarjeta(cabeza, k, true); if (sig && sig.isConnected) feed.insertBefore(nueva, sig); else feed.append(nueva);
         guardarMemoria();
       });
     } else if (v > 0) aviso("En tus favoritas. Te busco más como esta.");
@@ -1391,7 +1423,7 @@
       if (id === undefined) { if (viejo) viejo.remove(); feed.classList.remove("cerrado"); return; }   // aún no llega a su dosis
       corteDia.id = id;
     }
-    const tras = corteDia.id && feed.querySelector('.ficha[data-id="' + corteDia.id + '"]');
+    const tras = corteDia.id && cartaDe(corteDia.id);
     if (corteDia.id && !tras) { if (!intento) { corteDia.id = undefined; ponerAlDia(true); } return; }
     if (!viejo || viejo.dataset.tras !== String(corteDia.id) || viejo.classList.contains("seguir") !== !!h.seguir) {
       if (viejo) viejo.remove();
