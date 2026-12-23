@@ -120,7 +120,12 @@ async function investigar(env, u) {
   const pag = (await Promise.all(leer.map(async (x) => { const html = await bajar(x.url, 9000, 1_200_000).catch(() => ""); return { ...x, html, texto: alrededor(html ? textoDe(html) : "", nombre) }; }))).filter((x) => x.texto.length > 200);
   const frag = [...pag.slice(0, 7).map((x) => ({ u: x.url, f: x.fuente || host(x.url), p: x.publicado, t: x.titulo, x: [x.titulo, x.desc, x.texto].filter(Boolean).join(". ") })),
     ...notas.filter((x) => !pag.some((p) => p.url === x.url)).slice(0, 14).map((x) => ({ u: x.url, f: x.fuente || host(x.url), p: x.publicado, t: x.titulo, x: x.titulo + ". " + x.desc }))];
-  if (!frag.length) return { estado: "todavia", motivo: "no encontré notas que la nombren" };
+  if (!frag.length) {
+    // La prensa casi nunca usa el nombre legal completo: «Xona Space Systems» sale como «Xona Space» o «Xona»
+    const corto = nombre.replace(/[\s,]+(space systems|systems|technolog(y|ies)|international|manufacturing|solutions|holdings?|group|inc|corp|ltd|limited|labs|security)\.?$/i, "").trim();
+    if (corto !== nombre && corto.length >= 3) return investigar(env, { ...u, empresa: corto, pista: `${u.pista || ""} (también conocida como ${nombre})` });
+    return { estado: "todavia", motivo: "no encontré notas que la nombren" };
+  }
   const txt = frag.map((x, i) => `[${i + 1}] ${x.f}${x.p ? ", " + new Date(x.p).toISOString().slice(0, 10) : ""}\n${x.x}`).join("\n\n").slice(0, 26000);
   const v = await pedirJSON(env, JUEZ, `HOY ES ${hoyMx()}. EMPRESA: ${nombre}\nPISTA: ${u.pista || ""}\n\n${txt}`, { tokens: 3500, ms: 90000, temp: 0 });
   if (!v || !Array.isArray(v.historial)) throw new Error("el verificador no contestó");
@@ -182,12 +187,19 @@ Una foto de personas posando, en una oficina, en un escenario o en un retrato, p
 Ordénalas: primero su producto o tecnología, luego sus instalaciones, al final los retratos de su gente. Contesta solo JSON: {"orden":[números en orden]}; si ninguna sirve, {"orden":[]}`;
 
 // ── 3 · Sus fotos: las de su sitio primero, luego las de las notas; nunca un logo, un texto ni una captura ──
-async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha) {
+async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuyas = false) {
   const cand = [], vistas = new Set();
   const pon = (u, de, l) => { if (!u || !/^https?:/.test(u) || /logo|icon|sprite|favicon|avatar|badge/i.test(u)) return; const k = llaveFoto(u); if (vistas.has(k)) return; vistas.add(k); cand.push({ u, de, l }); };
   if (web) { pon(fotoDe(web, sitio), nombre, sitio); for (const f of fotosDe(web, sitio).slice(0, 8)) pon(f.u, nombre, sitio); }
-  for (const x of pag.slice(0, 5)) pon(fotoDe(x.html, x.url), x.fuente || host(x.url), x.url);
-  const vista = await Promise.all(cand.slice(0, 12).map(async (c) => {
+  for (const x of pag.slice(0, 9)) pon(fotoDe(x.html, x.url), x.fuente || host(x.url), x.url);
+  if (web) {
+    // Sus páginas de adentro: producto, tecnología, quiénes son y sala de prensa
+    const dentro = [...web.matchAll(/href=["']([^"'#\s>]+)["']/gi)].map((m) => { try { return new URL(m[1], sitio); } catch { return null; } })
+      .filter((x) => x && host(x.href) === host(sitio) && /product|platform|technolog|solution|about|company|team|press|news|media|career|vehicle|robot|hardware|science|mission/i.test(x.pathname) && !/\.(pdf|jpg|png|svg|css|js|xml)$/i.test(x.pathname)).map((x) => x.origin + x.pathname);
+    const pags = await Promise.all([...new Set(dentro)].sort((a, b) => a.length - b.length).slice(0, 6).map(async (l) => ({ l, h: await bajar(l, 7000, 1_200_000).catch(() => "") })));
+    for (const p of pags) if (p.h) { pon(fotoDe(p.h, p.l), nombre, sitio); for (const f of fotosDe(p.h, p.l).slice(0, 5)) pon(f.u, nombre, sitio); }
+  }
+  const vista = await Promise.all(cand.slice(0, 26).map(async (c) => {
     try {
       let b = await traer(c.u, 7000), m = b && await medidas(env, b);
       if (!m || m.w < 900) for (const v of variantes(c.u)) { const b2 = await traer(v, 6000), m2 = b2 && await medidas(env, b2); if (m2 && (!m || m2.w > m.w)) { b = b2; m = m2; break; } }
@@ -209,7 +221,7 @@ async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha) {
     await env.FOTOS.put(llaveUni(id, k), jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "medio" } });
     fotos.push({ k, de: corta(f.de, 60), l: f.l, c: f.rev.cx + "," + f.rev.cy, tipo: f.rev.tipo, ...(f.rev.personas ? { gente: 1 } : {}) });
   }
-  if (!fotos.length) {
+  if (!fotos.length && !soloSuyas) {
     // Ninguna sirvió: la casa hace la mejor imagen posible de lo que produce
     const escena = await escenaDe(env, { titulo: `${nombre}: ${ficha.frase}`, resumen: ficha.datos.que_hace[0], tema: ficha.sector, pais: ficha.pais }), prompt = escena + CAMARA;
     const r = await fotoEditorial(env, prompt).catch((e) => { console.warn("unicornios: pintores", String(e?.message || e).slice(0, 200)); return null; }), b = r?.b || await pintar(env, prompt, null).catch(() => null);
@@ -242,6 +254,21 @@ export async function investigarPendientes(env) {
   return r.length;
 }
 
+// Las que se quedaron con imagen de la casa buscan otra vez fotos suyas (tomado = -1), sin tocar lo demás de la ficha
+async function buscarOtrasFotos(env) {
+  const db = env.DB, r = (await db.prepare("SELECT * FROM unicornios WHERE estado = 'listo' AND tomado = -1 LIMIT 3").all()).results;
+  if (!r.length) return;
+  await db.batch(r.map((x) => db.prepare("UPDATE unicornios SET tomado = ? WHERE id = ?").bind(Date.now(), x.id)));
+  await Promise.all(r.map(async (x) => {
+    const leer = async (l) => await bajar(l, 9000, 1_500_000).catch(() => "");
+    const [web, mas, ...pag] = await Promise.all([x.sitio ? leer(x.sitio) : "", noticias(`"${x.empresa}" raises series`).catch(() => []), ...JSON.parse(x.fuentes).map(async (f) => ({ url: f.u, fuente: f.f, titulo: f.t, html: await leer(f.u) }))]);
+    const otras = await Promise.all(mas.filter((n) => plano(n.titulo).includes(plano(x.empresa)) && !NO_LEER.test(host(n.url)) && !pag.some((p) => host(p.url) === host(n.url))).slice(0, 5).map(async (n) => ({ url: n.url, fuente: n.fuente, titulo: n.titulo, html: await leer(n.url) })));
+    const fotos = await escogerFotos(env, x.id, x.empresa, { sitio: x.sitio, web, pag: [...pag, ...otras].filter((p) => p.html) }, { frase: x.frase, datos: JSON.parse(x.datos), sector: x.sector, pais: x.pais }, true);
+    if (fotos.length) await db.prepare("UPDATE unicornios SET fotos = ? WHERE id = ?").bind(JSON.stringify(fotos), x.id).run();
+    console.log("unicornios: fotos de", x.empresa, fotos.length);
+  }));
+}
+
 // ── 4 · El reloj: a las 6:30 de la mañana se buscan los nuevos; las pendientes se investigan en cada vuelta ──
 export async function unicorniosAlDia(env) {
   const t = Date.now(), dia = hoyMx(t), min = Math.floor((t - 6 * 36e5) / 60000) % 1440;
@@ -252,7 +279,8 @@ export async function unicorniosAlDia(env) {
       catch (e) { console.error("unicornios: búsqueda", e?.message || e); await env.DB.prepare("DELETE FROM unicornios_rondas WHERE dia = ?").bind(dia).run(); }
     }
   }
-  return investigarPendientes(env);
+  const [n] = await Promise.all([investigarPendientes(env), buscarOtrasFotos(env).catch((e) => console.warn("unicornios: otras fotos", e?.message || e))]);
+  return n;
 }
 
 // ── 5 · Lo de cada quien: favoritos, los que quitó y sus temas ───────────────
