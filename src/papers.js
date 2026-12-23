@@ -57,6 +57,9 @@ export const LUGARES = [
   ["", "CIMAT", "Centro de Investigacion en Matematicas CIMAT", /Centro de Investigaci[oó]n en Matem[aá]ticas|\bCIMAT\b/i, "mx", "Centro de Investigación en Matemáticas", "Guanajuato, Guanajuato"],
 ];
 const slug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+// Tocayos de fuera (la UNaM de Misiones, la UNAM de Moquegua, el INSPI de Ecuador, la Ibero de República Dominicana): no son de México
+const TOCAYO = (f) => /UNaM\b/.test(f) || /Universidad Nacional de (Misiones|Moquegua)|Posadas|University of Namibia|Salud P[uú]blica e Investigaci[oó]n|Rep[uú]blica Dominicana|Dominican Republic/i.test(f);
+const lugaresEn = (afi) => LUGARES.filter((l) => afi.some((f) => l[3].test(f) && !(l[4] === "mx" && TOCAYO(f)))).map((l) => l[1]);
 export const LUGAR = new Map(LUGARES.map((l) => [slug(l[1]), { nombre: l[1], pais: l[4], completo: l[5] || l[1], ciudad: l[6] || "" }]));
 
 // RLR · Su sitio oficial y su ficha en Wikidata (para la liga «Ir a su sitio» y el sameAs del SEO). Los logotipos viven en R2: papers/logo/<slug>.webp
@@ -201,7 +204,7 @@ export const SEL_CR = "DOI,title,container-title,author,abstract,license,link,pu
 export function deCrossref(x) {
   const titulo = sinEtiquetas((x.title || [])[0]); if (!titulo || !x.DOI) return null;
   const afi = (x.author || []).flatMap((a) => (a.affiliation || []).map((f) => f.name || ""));
-  const lugares = LUGARES.filter((l) => afi.some((f) => l[3].test(f))).map((l) => l[1]);
+  const lugares = lugaresEn(afi);
   if (!lugares.length) return null;
   const p = x.published?.["date-parts"]?.[0] || [];
   const lic = licenciaDe(x.license);
@@ -725,7 +728,7 @@ function deCita(x) {
   const p = x.published?.["date-parts"]?.[0] || [], doi = x.DOI.toLowerCase(), lic = licenciaDe(x.license);
   return { clave: "doi:" + doi, doi, titulo, revista: sinEtiquetas((x["container-title"] || [])[0]), fecha: p.length ? p.map((n) => String(n).padStart(2, "0")).join("-") : "",
     area: "", autores: (x.author || []).slice(0, 12).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean), n_autores: (x.author || []).length,
-    lugares: LUGARES.filter((l) => afi.some((f) => l[3].test(f))).map((l) => l[1]), otros: 0, resumen: sinEtiquetas(x.abstract).replace(/^Abstract\s*/i, ""), licencia: lic, landing: "https://doi.org/" + x.DOI, pdf: "", tipo: x.type || "" };
+    lugares: lugaresEn(afi), otros: 0, resumen: sinEtiquetas(x.abstract).replace(/^Abstract\s*/i, ""), licencia: lic, landing: "https://doi.org/" + x.DOI, pdf: "", tipo: x.type || "" };
 }
 const SIS_CITAS = `Eres el editor de una sección de ciencia en español. Te paso un paper (título y de qué trata) y una lista de papers que cita, cada uno con número, título, año y un pedazo de su resumen. Escoge los que MÁS ayudan a entender este paper: el trabajo en el que se apoya directamente, el método o el hallazgo previo que retoma, el antecedente clave. Nada de citas de relleno, de software, de bases de datos genéricas ni de libros de texto. Máximo ${CITAS_POR_PAPER}; si ninguno es de verdad importante, no escojas ninguno.
 Contesta JSON {"citas":[{"n": número, "porque": "una frase en español: qué aporta para entender el paper"}]}.`;
