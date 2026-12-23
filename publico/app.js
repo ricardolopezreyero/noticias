@@ -39,7 +39,7 @@
   if (HOY.length) ajustes.ver = "";
   if (["personas", "guardadas"].includes(PIDE.get("ver"))) ajustes.ver = PIDE.get("ver");
   if (PIDE.get("ajustes")) ajustes._abrir = PIDE.get("ajustes");
-  if (PIDE.get("bienvenida")) ajustes.bienvenida = 0;
+  if (PIDE.get("bienvenida") && PIDE.get("bienvenida") !== "medios") ajustes.bienvenida = 0;
   const DE_RECARGA = PIDE.get("recarga") === "1";
   if (DE_RECARGA) ajustes.ver = "";
   // RLR · la liga de invitación (/r/CÓDIGO → ?ref=CÓDIGO): solo cuenta en un equipo nuevo y solo la primera; se manda hasta que la casa la anota
@@ -1958,25 +1958,25 @@
   if (COMO_APP && !ajustes.temaInstalada) ajustes.temaInstalada = ajustes.tema === "claro" ? "claro" : "oscuro";
   ponerTema(ajustes.tema); ponAjustes();
 
-  // RLR · la bienvenida: cinco pantallas (qué es, temas, ciudad, medios y avisos). Quien llega por primera vez ve antes la portada:
+  // RLR · la bienvenida: tres preguntas (temas, ciudad y avisos); los medios se eligen aparte (?bienvenida=medios). Quien llega por primera vez ve antes la portada:
   // esto sale cuando toca «Personalizar», a los 30 segundos o cuando va de salida
-  const bien = $("#bienvenida"), TOTAL_B = 5, PASO_TEMAS = 2, PASO_LUGAR = 3, PASO_MEDIOS = 4, VERSION_B = 2;
-  let pasoB = 1, ciclosB = "", vioLugar = false, mediosB = null, mediosAntes = "", gustosB = null;
+  const bien = $("#bienvenida"), TOTAL_B = 3, PASO_TEMAS = 1, PASO_LUGAR = 2, PASO_MEDIOS = 4, VERSION_B = 2, NOMBRE_B = { 1: "temas", 2: "ciudad", 3: "avisos", 4: "medios" };
+  let soloB = 0, pasoB = 1, ciclosB = "", vioLugar = false, mediosB = null, mediosAntes = "", gustosB = null;
   ideasEn($("#b-ideas"), $("#b-texto"));
   const gustosDeB = () => $("#b-texto").value.replace(/\s+/g, " ").trim();
   function pasoBienvenida(n) {
     // Al pasar de los temas se guardan de una vez: mientras contesta lo demás, la casa ya prepara su búsqueda
     if (pasoB === PASO_TEMAS && n > PASO_TEMAS) adelantarGustos();
-    pasoB = Math.max(1, Math.min(TOTAL_B, n));
+    pasoB = soloB || Math.max(1, Math.min(TOTAL_B, n));
     bien.querySelectorAll(".b-paso").forEach((x) => { x.hidden = Number(x.dataset.b) !== pasoB; });
     bien.querySelectorAll(".b-puntos i").forEach((x, k) => x.classList.toggle("on", k < pasoB));
-    bien.querySelector(".b-pie").hidden = pasoB === 1;                    // en la primera, el botón va arriba de los textos, grande y al centro
-    $("#b-atras").hidden = pasoB === 1;
-    $("#b-sigue").textContent = pasoB === TOTAL_B ? "Ver mis noticias" : "Siguiente";
+    bien.querySelector(".b-puntos").style.visibility = soloB ? "hidden" : "";
+    $("#b-atras").hidden = pasoB === 1 || !!soloB;
+    $("#b-sigue").textContent = soloB ? "Guardar" : pasoB === TOTAL_B ? "Ver mis noticias" : "Siguiente";
     bien.querySelector("[data-b-saltar]").hidden = pasoB === TOTAL_B;
     if (pasoB === PASO_LUGAR) vioLugar = true;
     if (pasoB === PASO_MEDIOS) pintarMediosB();
-    USO.ev("bienvenida", "paso " + pasoB, null, pasoB);
+    USO.ev("bienvenida", NOMBRE_B[pasoB], null, pasoB);
     if (pasoB === TOTAL_B) pintarAvisosB();
     bien.querySelector(".b-caja").scrollTop = 0;
   }
@@ -2009,7 +2009,7 @@
     $("#b-ya").hidden = !yaContesto;
     $("#b-ya").textContent = paso === PASO_LUGAR ? "Agregamos una pregunta: dónde vives. Todo lo que ya contestaste sigue igual y puedes revisarlo con «Atrás». Cerrar no borra nada." : "Lo que ya contestaste sigue aquí. Cambia solo lo que quieras: cerrar no borra ni cambia nada.";
     bien.querySelector("[data-b-saltar]").textContent = yaContesto ? "Cerrar" : "Saltar";
-    pintarLugar(); pasoB = 1; pasoBienvenida(paso || 1);
+    pintarLugar(); soloB = paso === PASO_MEDIOS ? PASO_MEDIOS : 0; if (soloB) { $("#b-ya").hidden = true; bien.querySelector("[data-b-saltar]").textContent = "Cerrar"; } pasoB = soloB || 1; pasoBienvenida(paso || 1);
     if (!bien.open) bien.showModal();
     bien.querySelector(".b-caja").focus({ preventScroll: true });
   }
@@ -2028,7 +2028,7 @@
   async function terminarBienvenida(salta) {
     salta = salta === true;
     USO.ev("bienvenida", salta ? "saltó" : "terminó", null, pasoB);
-    ajustes.bienvenida = VERSION_B; ajustes.saludo = true; ponAjustes();
+    if (!soloB) { ajustes.bienvenida = VERSION_B; ajustes.saludo = true; ponAjustes(); }
     if (bien.open) bien.close();
     const c = leerCiclos("b"), t = gustosDeB(), l = lugarEn(bien.querySelector("[data-lugar]"));
     if (JSON.stringify(c) !== ciclosB) api("avisos", Object.assign({ zona: zona() }, c)).then((r) => { E.yo.avisos = r.avisos; }).catch(() => aviso("No se guardaron tus avisos. Cámbialos en Ajustes."));
@@ -2051,8 +2051,7 @@
       E.deMuestra = E.fichas.length > 0; E.paraTiVisto = 0; pintarFin(); pintarBusca(r); sondear(); scrollTo({ top: 0 }); if (!E.deMuestra) cargar(true);
     } catch { aviso("No se pudo guardar. Intenta otra vez.", "Reintentar", () => { ajustes.bienvenida = 0; abrirBienvenida(TOTAL_B); }); }
   }
-  bien.querySelectorAll("[data-b-empezar]").forEach((x) => { x.onclick = () => pasoBienvenida(2); });
-  $("#b-sigue").onclick = () => (pasoB < TOTAL_B ? pasoBienvenida(pasoB + 1) : terminarBienvenida());
+  $("#b-sigue").onclick = () => (!soloB && pasoB < TOTAL_B ? pasoBienvenida(pasoB + 1) : terminarBienvenida());
   $("#b-atras").onclick = () => pasoBienvenida(pasoB - 1);
   bien.querySelector("[data-b-saltar]").onclick = () => terminarBienvenida(true);
   bien.addEventListener("cancel", (ev) => { ev.preventDefault(); terminarBienvenida(true); });
@@ -2229,10 +2228,12 @@
     if (hoja.open) panel(ajustes.panel);
     // Quien llega por primera vez ve la portada; la bienvenida espera su momento. Quien ya la había hecho entra directo a la pregunta nueva
     if (E.yo && E.yo.iaPendiente && !lector.open && !ajustes['iaNo_' + E.yo.iaPendiente.id]) { setTimeout(() => confirmarIa(E.yo.iaPendiente), 700); return; }
-    if (PIDE.get("bienvenida") && !alEntrar && !lector.open) { abrirBienvenida(1); return; }
+    if (PIDE.get("bienvenida") && !alEntrar && !lector.open) { abrirBienvenida(PIDE.get("bienvenida") === "medios" ? PASO_MEDIOS : 1); return; }
     if ((ajustes.bienvenida || 0) < VERSION_B && navigator.onLine) {
       if (E.yo.propio || (ajustes.bienvenida && E.yo.lugar)) { ajustes.bienvenida = VERSION_B; ponAjustes(); if (bien.open) bien.close(); }
       else if (ajustes.bienvenida && !lector.open) { if (hoja.open) hoja.close(); abrirBienvenida(PASO_LUGAR); return; }
+      // Quien acaba de hacer login ya dijo que sí: las tres preguntas salen de una vez
+      else if (E.yo.cuenta && !ajustes._abrir && !document.querySelector("dialog[open]")) { abrirBienvenida(1); return; }
       else { esperarBienvenida(); if (!ajustes._abrir) return; }
     }
     if (ajustes._abrir) { const p = ajustes._abrir; delete ajustes._abrir; ponAjustes(); abrirAjustes(p); return; }

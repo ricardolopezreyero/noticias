@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=40">
+<link rel="stylesheet" href="/app.css?v=41">
 <link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
@@ -333,24 +333,12 @@
 
 <dialog class="bienvenida" id="bienvenida" aria-labelledby="b-titulo-1">
   <div class="b-caja" tabindex="-1">
-    <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
+    <div class="b-arriba"><div class="b-puntos" aria-hidden="true"><i></i><i></i><i></i></div><button class="b-saltar" type="button" data-b-saltar>Saltar</button></div>
     <p class="b-ya" id="b-ya" hidden>Lo que ya contestaste sigue aquí. Cambia solo lo que quieras: cerrar no borra ni cambia nada.</p>
 
     <section class="b-paso" data-b="1">
-      <img class="b-logo" data-icono src="/icono-192.png?v=3" alt="" width="72" height="72">
-      <h2 id="b-titulo-1">Tus noticias, sin ruido</h2>
-      <p class="b-sub">Un lugar limpio, hecho a tu medida, que te informa en minutos.</p>
-      <button class="boton principal b-grande" type="button" data-b-empezar>Siguiente</button>
-      <ul class="b-lista" data-b-empezar>
-        <li><b>Sin anuncios ni relleno.</b> Solo lo que te importa.</li>
-        <li><b>Lo esencial en medio minuto.</b> Cada noticia, resumida.</li>
-        <li><b>Mejora contigo.</b> Mientras más la usas, más te conoce.</li>
-      </ul>
-    </section>
-
-    <section class="b-paso" data-b="2" hidden>
-      <h2>¿Qué te gusta leer?</h2>
-      <p class="b-sub">Toca todos los que quieras. Entre más elijas, más rico sale.</p>
+      <h2 id="b-titulo-1">¿Qué te gusta leer?</h2>
+      <p class="b-sub">Toca los que quieras y armamos tus noticias con eso. Son tres preguntas.</p>
       <div class="g-ideas b-temas" id="b-ideas" aria-label="Temas para elegir"></div>
       <h3 class="b-h3">¿Algo más?</h3>
       <div class="g-caja" data-gustos>
@@ -364,7 +352,7 @@
       </div>
     </section>
 
-    <section class="b-paso" data-b="3" hidden>
+    <section class="b-paso" data-b="2" hidden>
       <h2>¿Dónde vives?</h2>
       <p class="b-sub">Para que lo importante de tu ciudad te salga más arriba. Si no es Torreón, cámbialo.</p>
       <div class="l-lugar" data-lugar>
@@ -380,7 +368,7 @@
       <div class="b-medios" id="b-medios" aria-label="Medios para elegir"></div>
     </section>
 
-    <section class="b-paso" data-b="5" hidden>
+    <section class="b-paso" data-b="3" hidden>
       <h2>¿Cuándo te aviso?</h2>
       <p class="b-sub">Lo más importante para ti, en la mañana y en la noche. Quita la palomita del que no quieras.</p>
       <div class="a-ciclos" data-ciclos>
@@ -394,7 +382,7 @@
     <div class="b-pie">
       <button class="boton" type="button" id="b-atras" hidden>Atrás</button>
       <span class="esp"></span>
-      <button class="boton principal" type="button" id="b-sigue">Empezar</button>
+      <button class="boton principal" type="button" id="b-sigue">Siguiente</button>
     </div>
   </div>
 </dialog>
@@ -447,7 +435,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=40" defer></script>
+<script src="/app.js?v=41" defer></script>
 <script src="/buscar.js?v=1" defer></script>
 <script src="/avisame.js?v=1" defer></script>
 <!-- RLR · Ricardo López Reyero -->

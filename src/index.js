@@ -17,7 +17,7 @@ import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_C
 import { llavesDe, subValida, avisarA } from "./empuje.js";
 import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe, DE_CASA } from "./avisos.js";
 import { mediosDe, agregarMedio, quitarMedio, elegirMedios, TOP30, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
-import { bienvenida, correosPendientes } from "./correos.js";
+import { bienvenida, correosPendientes, sitioCorreos } from "./correos.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { dineroAlDia } from "./dinero.js";
 import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor } from "./monitor.js";
@@ -519,8 +519,8 @@ async function api(req, env, ctx, url) {
     // Los nombres que le dejaron listos se le ponen al entrar con su cuenta, y se sale a buscarlos de una vez
     const recien = await sembrarSeguidas(env, quien).catch(() => []);
     if (recien.length) ctx.waitUntil((async () => { for (const v of recien.slice(0, 12)) await revisarNombre(env, v, null).catch(() => {}); })());
-    // La primera vez que entra con su cuenta le llega el correo de bienvenida (el segundo, dos horas después)
-    if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre).catch((e) => console.warn("bienvenida", e?.message || e)));
+    // La primera vez que entra con su cuenta le llega el correo de bienvenida (los otros dos, a las 3:33 de los dos días siguientes)
+    if (quien.cuenta) ctx.waitUntil(bienvenida(env, quien, quien.nombre, req.cf?.timezone).catch((e) => console.warn("bienvenida", e?.message || e)));
     // RLR · si llegó con la liga de alguien, se anota quién lo invitó (antes de crear su propio código)
     const ref = String(req.headers.get("x-ref") || "").toUpperCase();
     if (codigoValido(ref)) await anotarLlegada(env, quien, ref).catch((e) => console.warn("referido", e?.message || e));
@@ -1010,6 +1010,7 @@ export default {
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       if (url.pathname === "/buscar") return await sitioBuscar(req, env, ctx, url, esClaro(req));
+      if (url.pathname.startsWith("/correos/")) return await sitioCorreos(req, env, url);
       if (url.pathname === "/notificaciones") return sitioNotificaciones(esClaro(req));
       if (url.pathname === "/ads" || url.pathname === "/ads/") return sitioAds(esClaro(req));
       if (url.pathname === "/temas" || url.pathname === "/temas/") return await directorioTemas(req, env, url, esClaro(req));
@@ -1065,13 +1066,14 @@ export default {
       // RLR · la garantía de foto: ninguna de las 100 del día sale sin foto (aparte, sin frenar lo demás)
       ctx.waitUntil(unicorniosAlDia(env).catch((e) => console.error("unicornios", e?.message || e)));   // a las 6:30, los unicornios nuevos
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
+      ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien
       if (m % 5 !== 0) ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }
       const llaves = await llavesDe(env);
       // Primero las ediciones de la gente, con la base para ellas solas; lo demás arranca espaciado, para no pedirle todo a la base en el mismo segundo
       await edicionesDelDia(env, ctx).catch((e) => console.error("reloj: ediciones", e?.message || e));
       const tareas = [], pon = (...f) => tareas.push(...f);
-      pon(() => vigilar(env, llaves), () => resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime), () => correosPendientes(env, evento.scheduledTime));
+      pon(() => vigilar(env, llaves), () => resumenes(env, llaves, armarFeed, (f) => prepararA(env, f), evento.scheduledTime));
       // La edición de la casa se rearma cada 30 min; en horas pico de DeepSeek, cada hora
       if (m % (horaCara(d) ? 60 : 30) === 0) pon(() => buscadorDe(env, PORTADA).iniciar({ quien: PORTADA, gustos: GUSTOS_DE_CASA, perfil: PERFIL_DE_CASA, segundos: 120 }));
       if (d.getUTCHours() === 10 && m === 0) pon(() => limpiar(env));
