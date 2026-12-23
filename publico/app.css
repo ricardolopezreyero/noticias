@@ -622,7 +622,7 @@ a.medio:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 
 /* RLR · las recargas: cada una es su propio lote, a la derecha de los filtros (en el celular, su propia fila arriba) */
 .lotes{display:flex;flex:none;gap:6px;margin-left:auto;padding:2px 0}
-.lotes[hidden]{display:none}
+.lotes[hidden],.tonos[hidden],.temas[hidden]{display:none}
 .lotes.muchos{max-width:424px;overflow-x:auto;scrollbar-width:none;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .lotes.muchos::-webkit-scrollbar{display:none}
 .lotes.muchos a{flex:none}

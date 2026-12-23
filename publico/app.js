@@ -28,7 +28,7 @@
   const SECCION = "noticias_seccion";
   try { const n = performance.getEntriesByType("navigation")[0], s = sessionStorage.getItem(SECCION); if (n && ["reload", "back_forward"].includes(n.type) && ["personas", "guardadas"].includes(s)) ajustes.ver = s; } catch {}
   const ponAjustes = () => { guarda.pon("noticias_ajustes", { ...ajustes, ver: "" }); try { sessionStorage.setItem(SECCION, ajustes.ver); } catch {} };
-  // Los filtros de Personas y Favoritas son de ese momento: empiezan en «todo» y no tocan los de «Para ti»
+  // Los filtros de Favoritas son de ese momento: empiezan en «todo» y no tocan los de «Para ti»
   let deSeccion = { tono: "", temas: [] };
   const filtro = () => (ajustes.ver ? deSeccion : ajustes);
   let alVerTarjeta = () => {};   // la racha escucha cada tarjeta vista (se conecta más abajo)
@@ -367,7 +367,7 @@
   function vacio() {
     const v = crea("div", "vacio"), boton = (t, fn) => { const b = crea("button", "boton principal", t); b.type = "button"; b.onclick = fn; v.append(b); };
     const conFiltro = () => !!(filtro().tono || filtro().temas.length);
-    if (ajustes.ver && conFiltro()) {
+    if (ajustes.ver === "guardadas" && conFiltro()) {
       v.append(crea("h2", "", "Con este filtro no queda ninguna"), crea("p", "", "Prende otro botón o quita las categorías."));
       boton("Ver todas", () => { deSeccion = { tono: "", temas: [] }; aplicar(); });
     } else if (ajustes.ver === "personas") {
@@ -1227,6 +1227,8 @@
   const tonosDe = () => (filtro().tono ? filtro().tono.split(",") : TONOS);
   function pintarFiltros() {
     document.querySelectorAll("#secciones [data-ver]").forEach((b) => { const on = b.dataset.ver === ajustes.ver; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
+    // En Personas solo van los días: casi ninguna de esas noticias trae tema, y un filtro que no deja nada no sirve
+    document.querySelector("#filtros .tonos").hidden = $("#temas").hidden = ajustes.ver === "personas";
     document.querySelectorAll(".tonos button").forEach((b) => { const on = tonosDe().includes(b.dataset.tono); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
     const nav = $("#temas"); nav.replaceChildren();
     const chip = (texto, activo, fn) => { const b = crea("button", activo ? "on" : "", texto); b.type = "button"; b.setAttribute("aria-pressed", activo ? "true" : "false"); b.onclick = fn; nav.append(b); };

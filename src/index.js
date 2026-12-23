@@ -530,7 +530,7 @@ async function api(req, env, ctx, url) {
     const desde = Math.max(0, Math.min(600, Number(q.get("desde")) || 0));
     // RLR · toda noticia que se enseña queda completa (lo importante, negritas, foto, galería y firma) y guardada para siempre
     const expone = (r) => { ctx.waitUntil(exponer(env, (r.fichas || []).map((f) => f.id)).catch((e) => console.warn("exponer", e?.message || e))); return r; };
-    if (q.get("personas") === "1") return json({ ...expone(quien.id ? await feedPersonas(env, quien.id, desde, 12, { tonos: tonos.length === 3 ? [] : tonos, temas }) : { fichas: [], sigue: false }), t0 });
+    if (q.get("personas") === "1") return json({ ...expone(quien.id ? await feedPersonas(env, quien.id, desde, 12) : { fichas: [], sigue: false }), t0 });
     const persona = await personaDe(env, quien.id), guardadas = q.get("guardadas") === "1";
     // RLR · el feed de una recarga en particular (sus noticias congeladas, o la que va corriendo)
     const n = Number(q.get("lote")) || 0;
