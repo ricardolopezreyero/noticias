@@ -111,8 +111,8 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=42">
-<link rel="stylesheet" href="/medios.css?v=31">
+<link rel="stylesheet" href="/app.css?v=43">
+<link rel="stylesheet" href="/medios.css?v=33">
 <link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=1" defer></script>
@@ -223,10 +223,10 @@ function fichaFeed(a) {
   <div class="foto${a.imagen ? "" : " sin"}"${a.imagen ? "" : ` style="--tinte:${esc(COLOR_TEMA[a.tema] || "#2a2f3c")}"`}>${a.imagen ? `<img src="/foto/${esc(a.id)}" alt="" loading="lazy" decoding="async"${centro(a.foto_c)} onload="this.classList.add('ya')" onerror="var f=this.parentNode;this.remove();f.classList.add('sin')">` : `<span>${esc(tema || nombre)}</span>`}</div>
   <div class="cuerpo">
     <div class="fuente"><a class="medio" href="/medios/${esc(d)}" title="Todas las noticias de ${esc(nombre)}"><span class="medio-ic" data-l="${esc(nombre.charAt(0).toUpperCase())}" style="--tono:${h}"><img src="/medio/${encodeURIComponent(d)}" alt="" loading="lazy" decoding="async" onload="if(this.naturalWidth<12)this.remove();else this.parentNode.classList.add('ya')" onerror="this.remove()"></span><span class="medio-tx">${pm ? `<b><span class="band" title="Escrita en ${esc(NOMBRE_PAIS[pm] || pm)}">${bandera(pm)}</span> ${esc(nombre)}</b>` : `<b>${esc(nombre)}</b>`}${nombre.toLowerCase().replace(/\s+/g, "") !== d ? `<small>${esc(d)}</small>` : ""}</span></a><time datetime="${new Date(cuando).toISOString()}" title="${esc(fecha(cuando))}">${esc(hace(cuando))}</time></div>
-    ${tema ? `<div class="meta"><span class="por">${esc(tema)}</span></div>` : ""}
+    <div class="meta">${tema ? `<span class="por">${esc(tema)}</span>` : ""}</div>
     <h2><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(t)}</a></h2>
-    ${rid ? `<a class="firma" href="/reporteros/${esc(rid)}"><span class="firma-av" data-l="${esc(iniciales(rnombre))}" style="--tono:${hf}">${String(a.firma).endsWith("|1") ? `<img src="/firma/${esc(rid)}" alt="" loading="lazy" onload="this.parentNode.classList.add('ya')" onerror="this.remove()">` : ""}</span><span>Por </span><b>${esc(rnombre)}</b></a>` : ""}
-    ${r ? `<p>${esc(r)}</p>` : ""}
+    <p>${esc(r)}</p>
+    <div class="firma-ren">${rid ? `<a class="firma" href="/reporteros/${esc(rid)}"><span class="firma-av" data-l="${esc(iniciales(rnombre))}" style="--tono:${hf}">${String(a.firma).endsWith("|1") ? `<img src="/firma/${esc(rid)}" alt="" loading="lazy" onload="this.parentNode.classList.add('ya')" onerror="this.remove()">` : ""}</span><span>Por </span><b>${esc(rnombre)}</b></a>` : ""}</div>
     <div class="pie"><a class="leer" href="${esc(a.imp ? ligaNoticia(a) : a.url)}"${a.imp ? "" : ' target="_blank" rel="noopener"'}>Leer más</a><span class="esp"></span><button type="button" class="icono gusta" data-fav="${esc(a.id)}" title="Favorita" aria-label="Favorita">${SVG_F.corazon}</button><button type="button" class="icono s-copiar" data-u="${esc(aqui)}" title="Copiar la liga" aria-label="Copiar la liga">${SVG_F.liga}</button><button type="button" class="icono s-comp" data-u="${esc(aqui)}" data-t="${esc(t)}" title="Compartir" aria-label="Compartir">${SVG_F.compartir}</button></div>
   </div>
 </article>`;
@@ -1174,16 +1174,16 @@ const papersDe = (n) => { const a = articuloDe(n); return "Papers " + (a === "el
 function cartaPaper(p, sinQuitar) {
   const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []);
   const foto = p.imagen ? `<div class="p-foto"><img src="${imgPaper(p)}" alt="" loading="lazy" decoding="async">${moneda(p)}</div>` : `<div class="p-foto p-sin" style="--tono:${tonoDe(p.id)}"><span>${p.orden || ""}</span>${moneda(p)}</div>`;
-  const ins = [insigniaDinero(p), p.mexico ? '<span class="p-ins mx">México</span>' : "", p.trozos ? `<span class="p-ins si">${p.estado === "listo" ? "Completo en español" : "Completo en camino"}</span>` : "", `<span class="p-ins">${d.minutos || 5} min</span>`].join("");
-  const titulo = p.titulo || p.titulo_orig, n = p.canal === "top" && p.orden ? `<b class="p-n">#${p.orden}</b><i>·</i>` : "";
-  return `<article class="s-nota p-carta" data-id="${esc(p.id)}" data-area="${esc(p.area || "")}" data-mx="${p.mexico ? 1 : 0}" data-orden="${p.orden || 0}">
+  const ins = [insigniaDinero(p), p.mexico ? '<span class="p-ins mx">México</span>' : "", p.trozos ? `<span class="p-ins si">${p.estado === "listo" ? "Completo en español" : "Completo en camino"}</span>` : ""].join("");
+  const titulo = p.titulo || p.titulo_orig, n = p.canal === "top" && p.orden ? `<b class="p-n">#${p.orden}</b>` : "";
+  return `<article class="s-nota p-carta p-papers" data-id="${esc(p.id)}" data-area="${esc(p.area || "")}" data-mx="${p.mexico ? 1 : 0}" data-orden="${p.orden || 0}">
   <a class="p-liga" href="/papers/${esc(p.id)}">
   ${foto}
   <div class="p-tx">
-    <p class="s-meta">${n}<span>${esc(p.revista || "")}</span>${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}</p>
+    <div class="u-cab"><span class="u-que">${n}<span>${esc(p.revista || "")}</span></span><span class="u-donde"><b>${esc(p.area || "")}</b><span>${d.minutos || 5} min</span></span></div>
     <h2>${esc(titulo)}</h2>
-    <p>${esc(sinMarcas(d.frase || p.porque || ""))}</p>
-    ${lug.length ? `<p class="p-lug">${esc(lug.join(" · "))}${p.otros ? ` <small>y ${cifra(p.otros)} más</small>` : ""}</p>` : ""}
+    <p class="u-frase">${esc(sinMarcas(d.frase || p.porque || ""))}</p>
+    <p class="p-lug">${esc(lug.join(" · "))}${p.otros && lug.length ? ` <small>y ${cifra(p.otros)} más</small>` : ""}</p>
     <p class="p-insignias">${ins}</p>
   </div></a>
   <div class="pie p-pie"><a class="leer" href="/papers/${esc(p.id)}">Leer completo</a><span class="esp"></span><button type="button" class="icono gusta" data-acc="fav" title="Favorito" aria-label="Guardar en favoritos">${ICONO.corazon}</button><button type="button" class="icono" data-acc="copiar" title="Copiar la liga" aria-label="Copiar la liga">${ICONO.liga}</button><button type="button" class="icono" data-acc="compartir" title="Compartir" aria-label="Compartir">${ICONO.compartir}</button></div>
@@ -1226,7 +1226,7 @@ export async function directorioPapers(req, env, url, claro) {
     <div><h1>${favoritas ? "Tus papers favoritos" : "Los papers más importantes del día"}</h1>${ed && !favoritas ? `<p class="p-fecha">${esc(diaPaper(ed.dia))}</p>` : ""}</div>
   </section>
   ${faltan && !favoritas ? `<p class="s-cuenta p-prep">Se están leyendo ${cifra(faltan)} ${faltan === 1 ? "paper más" : "papers más"}; aparecen aquí en cuanto quedan listos.</p>` : ""}
-  <div class="s-lista p-lista" id="p-feed" data-dia="${favoritas ? "" : esc(ed?.dia || "")}"${favoritas ? " data-favoritas" : ""}>${favoritas ? '<p class="s-cuenta">Buscando tus favoritos…</p>' : papers.map((p) => cartaPaper(p)).join("") || `<p class="s-cuenta">La edición de hoy sale a las 6 de la mañana (hora de México).</p>`}</div>
+  <div class="p-lista u-rejilla" id="p-feed" data-dia="${favoritas ? "" : esc(ed?.dia || "")}"${favoritas ? " data-favoritas" : ""}>${favoritas ? '<p class="s-cuenta">Buscando tus favoritos…</p>' : papers.map((p) => cartaPaper(p)).join("") || `<p class="s-cuenta">La edición de hoy sale a las 6 de la mañana (hora de México).</p>`}</div>
   <p class="s-cuenta p-nada" id="p-nada" hidden>Con esas categorías no hay papers${favoritas ? " en tus favoritos" : " en este día"}. <button type="button" class="boton" data-acc="todas">Ver todas</button></p>
   <div class="aviso" id="p-aviso" role="status" hidden></div>
   <section class="s-bloque p-como" aria-labelledby="p-como">
@@ -1271,13 +1271,13 @@ const recortaTxt = (s, n) => { s = String(s || ""); return s.length > n ? s.slic
 // si ya la tenemos o al original), los nuestros que lo citan y, hasta abajo, hasta 3 videos que de verdad valen la pena
 function tejido(p, base, apoyos, citas, citanlo, videos, podcast) {
   const t = p.titulo || p.titulo_orig, sec = [];
-  if (apoyos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("se-apoya", "En qué se apoya", base, t + " · en qué se apoya")}<p class="s-cuenta">Papers que cita y que ayudan a entenderlo, también explicados en español.</p><div class="s-lista p-lista">${apoyos.map((x) => cartaPaper(x, true)).join("")}</div></section>`);
+  if (apoyos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("se-apoya", "En qué se apoya", base, t + " · en qué se apoya")}<p class="s-cuenta">Papers que cita y que ayudan a entenderlo, también explicados en español.</p><div class="p-lista u-rejilla">${apoyos.map((x) => cartaPaper(x, true)).join("")}</div></section>`);
   if (citas.length) {
     const fila = (c) => `<li><a href="${c.nuestro ? "/papers/" + esc(c.nuestro) : "https://doi.org/" + esc(c.doi)}"${c.nuestro ? "" : ' target="_blank" rel="noopener"'}><span class="p-bib-n">${c.n}</span><span class="p-bib-tx"><strong>${esc(c.nuestro && c.t_es ? c.t_es : c.titulo || c.doi)}</strong><small>${[c.autores, c.anio, c.revista].filter(Boolean).map(esc).join(" · ")}</small></span>${c.nuestro ? '<em class="p-bib-aqui">En español</em>' : '<em class="p-bib-fuera">Original ↗</em>'}</a></li>`;
     const aqui = citas.filter((c) => c.nuestro).length;
     sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("bibliografia", "Lo que cita", base, t + " · su bibliografía")}<p class="s-cuenta">${cifra(citas.length)} ${citas.length === 1 ? "referencia" : "referencias"}${aqui ? `; ${cifra(aqui)} ${aqui === 1 ? "ya está explicada" : "ya están explicadas"} en español aquí` : ""}. Las demás te llevan al original.</p><ol class="p-bib">${citas.slice(0, 12).map(fila).join("")}</ol>${citas.length > 12 ? `<details class="p-bib-mas"><summary>Ver las ${cifra(citas.length - 12)} restantes</summary><ol class="p-bib" start="13">${citas.slice(12).map(fila).join("")}</ol></details>` : ""}</section>`);
   }
-  if (citanlo.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("lo-citan", "Lo citan aquí", base, t + " · quién lo cita")}<p class="s-cuenta">Papers explicados aquí que se apoyan en este.</p><div class="s-lista p-lista">${citanlo.slice(0, 6).map((x) => cartaPaper(x, true)).join("")}</div></section>`);
+  if (citanlo.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("lo-citan", "Lo citan aquí", base, t + " · quién lo cita")}<p class="s-cuenta">Papers explicados aquí que se apoyan en este.</p><div class="p-lista u-rejilla">${citanlo.slice(0, 6).map((x) => cartaPaper(x, true)).join("")}</div></section>`);
   const IDIOMA = { es: "Español", en: "Inglés", zh: "Chino", de: "Alemán", fr: "Francés", ja: "Japonés", pt: "Portugués", ko: "Coreano", it: "Italiano", ru: "Ruso" };
   if (videos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("videos", videos.length === 1 ? "Un video que vale la pena" : "Videos que valen la pena", base, t + " · videos")}<div class="p-videos">${videos.map((v) => `<figure class="p-video"><button type="button" class="p-video-play" data-v="${esc(v.id)}" data-t="${esc(v.titulo)}" aria-label="Ver el video: ${esc(v.titulo)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="p-video-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button><figcaption><strong>${esc(v.titulo)}</strong><small>${esc(v.canal)} · ${v.min} min${v.idioma ? " · " + esc(IDIOMA[String(v.idioma).slice(0, 2)] || v.idioma) : ""} · <a href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">Verlo en YouTube ↗</a></small>${v.porque ? `<p>${esc(v.porque)}</p>` : ""}</figcaption></figure>`).join("")}</div></section>`);
   if (podcast?.audio) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("podcast", "Un podcast sobre esto", base, t + " · podcast")}<figure class="p-podcast"><figcaption><small>${esc(podcast.show)}${podcast.fecha ? " · " + esc(fechaDia(podcast.fecha)) : ""}${podcast.min ? ` · ${podcast.min} min` : ""}${podcast.idioma ? " · " + esc(IDIOMA[String(podcast.idioma).slice(0, 2)] || podcast.idioma) : ""}</small><strong>${esc(podcast.titulo)}</strong>${podcast.porque ? `<p>${esc(podcast.porque)}</p>` : ""}</figcaption><audio controls preload="none" src="${esc(podcast.audio)}"></audio>${podcast.url ? `<a class="p-podcast-ir" href="${esc(podcast.url)}" target="_blank" rel="noopener">Ver el episodio en Apple Podcasts ↗</a>` : ""}</figure></section>`);
@@ -1362,7 +1362,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     ${completo}
   </article>
   ${firmantes.length ? `<section class="s-bloque p-tejido">${tituloSeccion("autores", firmantes.length === 1 ? "Quién lo firma" : "Quiénes lo firman", canonica, (p.titulo || p.titulo_orig) + " · sus autores")}<p class="s-cuenta">${p.n_autores > firmantes.length ? `Los primeros ${cifra(firmantes.length)} de ${cifra(p.n_autores)} autores. ` : ""}Pícale a cada uno para ver sus papers aquí.</p><ul class="p-autores-lista">${firmantes.map((a) => `<li>${chipAutor({ ...a, n: nFirmas.get(a.slug) || 1, extra: a.orden === 0 ? "Primer autor" : "" })}</li>`).join("")}</ul></section>` : ""}
-  ${deSusAutores.length ? `<section class="s-bloque p-tejido">${tituloSeccion("de-sus-autores", "Más de sus autores", canonica, (p.titulo || p.titulo_orig) + " · más de sus autores")}<div class="s-lista p-lista">${deSusAutores.map((x) => cartaPaper(x, true)).join("")}</div></section>` : ""}
+  ${deSusAutores.length ? `<section class="s-bloque p-tejido">${tituloSeccion("de-sus-autores", "Más de sus autores", canonica, (p.titulo || p.titulo_orig) + " · más de sus autores")}<div class="p-lista u-rejilla">${deSusAutores.map((x) => cartaPaper(x, true)).join("")}</div></section>` : ""}
   ${tejido(p, canonica, apoyos, citas, citanlo, videos, jsonDe(p.podcast, null))}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
@@ -1437,11 +1437,11 @@ export async function lugaresPapers(req, env, url, claro) {
     <button class="boton principal" type="submit">Buscar</button>
   </form>
   ${temasTop.length > 1 ? `<nav class="s-chips p-filtros" aria-label="Sus temas">${temasTop.map(([t, k]) => `<a class="s-chip${t === tema ? " on" : ""}" href="${esc(liga({ tema: t === tema ? "" : t, p: "" }))}">${esc(TEMAS_PAPERS[t])} <small>${cifra(k)}</small></a>`).join("")}</nav>` : ""}
-  ${enTop.length && pag === 1 && !filtrado ? `<section class="s-bloque">${tituloSeccion("top-100", "En el top 100 del día", base, titulo + " · en el top 100 del día")}<div class="s-lista p-lista p-feed-lugar">${enTop.slice(0, 6).map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
+  ${enTop.length && pag === 1 && !filtrado ? `<section class="s-bloque">${tituloSeccion("top-100", "En el top 100 del día", base, titulo + " · en el top 100 del día")}<div class="p-lista u-rejilla p-feed-lugar">${enTop.slice(0, 6).map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
   <section class="s-bloque">
     ${tituloSeccion("papers", filtrado ? `${cifra(nTot)} ${nTot === 1 ? "paper" : "papers"}${tema ? " de " + esc(TEMAS_PAPERS[tema]) : ""}${q ? ` con «${esc(q)}»` : ""}` : pag > 1 ? `Sus papers · página ${pag}` : "Sus papers, explicados en español", base, titulo + " · sus papers")}
     ${filtrado ? `<p class="s-cuenta"><a href="/papers/lugares/${s}">Ver todos</a></p>` : ""}
-    ${lista.length ? `<div class="s-lista p-lista p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">${filtrado ? "Nada con ese filtro todavía." : "Sus papers se están leyendo; aparecen aquí en cuanto quedan listos."}</p>`}
+    ${lista.length ? `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">${filtrado ? "Nada con ese filtro todavía." : "Sus papers se están leyendo; aparecen aquí en cuanto quedan listos."}</p>`}
     <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="${esc(liga({ p: pag > 2 ? pag - 1 : "" }))}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="${esc(liga({ p: pag + 1 }))}">Anteriores →</a>` : ""}</nav>
   </section>
   ${firman.length ? `<section class="s-bloque">${tituloSeccion("autores", "Quiénes más firman sus papers", base, titulo + " · sus autores")}<p class="s-cuenta">Los que más se repiten en sus papers explicados aquí (pueden ser de otra institución que firmó con ${esc(art + l.nombre)}).</p><ul class="p-autores-lista">${firman.map((a) => `<li>${chipAutor(a)}</li>`).join("")}</ul></section>` : ""}
@@ -1514,10 +1514,10 @@ export async function autoresPapers(req, env, url, claro) {
     <p class="p-inst-tx">Sus papers que han pasado nuestro filtro, explicados en español, con la cita y la liga al original.</p>
     ${accionesPagina(base, titulo + " · en español")}
   </section>
-  <section class="s-bloque">${tituloSeccion("papers", n === 1 ? "Su paper" : "Sus papers", base, titulo)}<div class="s-lista p-lista p-feed-lugar" id="p-feed">${suyos.map((p) => cartaPaper(p, true)).join("")}</div></section>
+  <section class="s-bloque">${tituloSeccion("papers", n === 1 ? "Su paper" : "Sus papers", base, titulo)}<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${suyos.map((p) => cartaPaper(p, true)).join("")}</div></section>
   ${coautores.length ? `<section class="s-bloque">${tituloSeccion("coautores", "Con quién firma", base, titulo + " · con quién firma")}<ul class="p-autores-lista">${coautores.map((a) => `<li>${chipAutor({ ...a, n: nCo.get(a.slug) || 1, extra: a.n > 1 ? cifra(a.n) + " papers juntos" : "" })}</li>`).join("")}</ul></section>` : ""}
   ${susLugares.length ? `<section class="s-bloque">${tituloSeccion("instituciones", "Instituciones en sus papers", base, titulo + " · instituciones en sus papers")}<p class="s-cuenta">Las universidades y centros que firman sus papers; no siempre son donde trabaja.</p>${""}<ul class="p-lugares-lista">${susLugares.filter((l) => LUGAR.has(lugarSlug(l))).map((l) => { const k = lugarSlug(l); return `<li class="p-lugar"><a href="/papers/lugares/${k}">${logoLugar(k, l, true)}<span><strong>${esc(l)}</strong><small>${cifra(lugares[l])} ${lugares[l] === 1 ? "paper" : "papers"} con su firma</small></span></a></li>`; }).join("")}</ul></section>` : ""}
-  ${relacionados.length ? `<section class="s-bloque">${tituloSeccion("relacionados", "Papers relacionados", base, titulo + " · relacionados")}<p class="s-cuenta">De sus mismos temas: ${temas.map((t) => `<a href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join(", ")}.</p><div class="s-lista p-lista p-feed-lugar">${relacionados.map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
+  ${relacionados.length ? `<section class="s-bloque">${tituloSeccion("relacionados", "Papers relacionados", base, titulo + " · relacionados")}<p class="s-cuenta">De sus mismos temas: ${temas.map((t) => `<a href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join(", ")}.</p><div class="p-lista u-rejilla p-feed-lugar">${relacionados.map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
   <script src="/papers-lector.js?v=6" defer></script>`;
@@ -1545,7 +1545,7 @@ export async function mexicoPapers(req, env, url, claro) {
   <p>Lo que publican las universidades y centros de investigación de México en revistas científicas, explicado en español: ${cifra(tot?.n || 0)} papers, del más reciente al más antiguo. Cada universidad tiene su página con todos sus papers.</p>${accionesPagina(base, "Ciencia de México, explicada en español")}</section>
   ${pag === 1 ? `${tituloSeccion("centros", "Universidades y centros", base, "Universidades y centros de México · sus papers")}<ul class="p-lugares-lista">${centros.map(([, nombre, , , , completo, ciudad]) => `<li class="p-lugar"><a href="/papers/lugares/${lugarSlug(nombre)}">${logoLugar(lugarSlug(nombre), nombre, true)}<span><strong>${esc(nombre)}</strong><small>${esc(completo !== nombre ? completo : ciudad)} · ${cifra(n.get(nombre) || 0)} papers</small></span></a></li>`).join("")}</ul>` : ""}
   ${tituloSeccion("recientes", "Lo más reciente", base, "Lo más reciente de la ciencia de México")}
-  ${lista.length ? `<div class="s-lista p-lista p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">Se están leyendo; aparecen aquí en cuanto quedan listos.</p>`}
+  ${lista.length ? `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">Se están leyendo; aparecen aquí en cuanto quedan listos.</p>`}
   <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="/papers/mexico${pag > 2 ? "?p=" + (pag - 1) : ""}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="/papers/mexico?p=${pag + 1}">Anteriores →</a>` : ""}</nav>
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
@@ -1564,7 +1564,7 @@ export async function monetizablesPapers(req, env, url, claro) {
   ]);
   const muy = ps.filter((p) => p.dinero_nivel === 2), si = ps.filter((p) => p.dinero_nivel === 1), base = BASE + "/papers/monetizables";
   const linea = (p) => { const a = jsonDe(p.dinero, {}); return a.linea ? `<p class="p-dinero-linea">${moneda(p)}<span>${esc(a.linea)}</span></p>` : ""; };
-  const bloque = (id, t, txt, l) => l.length ? `<section class="s-bloque">${tituloSeccion(id, t, base, t)}<p class="s-cuenta">${txt}</p><div class="s-lista p-lista p-dinero-lista">${l.map((p) => `<div class="p-dinero-item">${linea(p)}${cartaPaper(p, true)}</div>`).join("")}</div></section>` : "";
+  const bloque = (id, t, txt, l) => l.length ? `<section class="s-bloque">${tituloSeccion(id, t, base, t)}<p class="s-cuenta">${txt}</p><div class="p-lista u-rejilla p-dinero-lista">${l.map((p) => `<div class="p-dinero-item">${linea(p)}${cartaPaper(p, true)}</div>`).join("")}</div></section>` : "";
   const cuerpo = `<section class="s-hero"><h1><span class="p-moneda muy grande">$</span> Papers monetizables</h1>
   <p>Ciencia con la que alguien podría cobrar en los próximos 12 meses, no en 10 años. De ${cifra(tot?.n || 0)} papers revisados, solo 6 de cada 1,000 llevan la marca: 3 <b>muy monetizables</b> (moneda llena) y 3 <b>monetizables</b> (moneda de contorno). Cada uno trae qué se vende, quién paga, cómo se cobra y qué hacer en los primeros 12 meses.</p>
   <p class="s-cuenta">Es la lectura del editor (IA) para quien quiera emprender; puede equivocarse. No es asesoría de inversión.</p></section>

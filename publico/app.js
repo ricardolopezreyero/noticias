@@ -336,15 +336,15 @@
   // Hacia abajo se cambia de noticia; de izquierda a derecha, de versión de la misma.
   function tarjeta(f, k, entra) {
     if (!f.rel || !f.rel.length || ajustes.ver === "guardadas") return ficha(f, k, entra);
-    const todas = [f, ...f.rel], m = crea("section", "mazo" + (f.foto && k % 7 === 0 ? " grande" : "") + (entra ? " entra" : ""));
+    const todas = [f, ...f.rel], m = crea("section", "mazo" + (entra ? " entra" : ""));
     m.setAttribute("aria-label", "Historia: " + (f.hist ? f.hist.n : f.t));
     if (entra) m.style.animationDelay = Math.min(k, 8) * 45 + "ms";
-    const barra = crea("div", "mazo-barra"), nombre = crea("b", "", f.hist ? f.hist.n : "La misma historia"), cuenta = crea("span", "mazo-n"), tira = crea("div", "mazo-tira");
-    nombre.title = nombre.textContent;
+    const barra = crea("div", "mazo-barra"), cuenta = crea("span", "mazo-n"), tira = crea("div", "mazo-tira");
+    barra.title = f.hist ? f.hist.n : "La misma historia";
     const flecha = (paso, titulo) => { const b = crea("button", "mazo-fl"); b.type = "button"; b.title = titulo; b.setAttribute("aria-label", titulo); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (paso < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7") + '"/></svg>'; b.onclick = (ev) => { ev.stopPropagation(); ir((meta ?? va()) + paso); }; return b; };
     const ant = flecha(-1, "Nota anterior de esta historia"), sig = flecha(1, "Siguiente nota de esta historia");
-    barra.append(nombre, ant, cuenta, sig);
-    // Las de atrás se arman hasta que hacen falta: primero la que se asoma, y las demás al empezar a deslizar
+    barra.append(ant, cuenta, sig);
+    // Las de atrás se arman hasta que hacen falta: primero la que sigue, y las demás al empezar a deslizar
     const hojas = todas.map((x, i) => { const h = crea("div", "mazo-hoja"); if (i < 2) h.append(ficha(x, i ? 9 : k, false, i > 0)); tira.append(h); return h; });
     const arma = (i) => { const h = hojas[i]; if (h && !h.firstChild) h.append(ficha(todas[i], 9, false, true)); };
     const paso = () => (hojas[1].offsetLeft - hojas[0].offsetLeft) || tira.clientWidth || 1;
@@ -367,7 +367,6 @@
   function ficha(f, k, entra, atras) {
     const a = crea("article", "ficha" + (f.visto ? " vista" : "") + (f.hoy ? " hoy" : "") + (f.persona ? " persona" : "") + (entra ? " entra" : ""));
     a.dataset.id = f.id;
-    if (f.foto && k % 7 === 0) a.classList.add("grande");
     if (entra) a.style.animationDelay = Math.min(k, 8) * 45 + "ms";
     const cuerpo = crea("div", "cuerpo"), fuente = crea("div", "fuente"), meta = crea("div", "meta"); fuenteDe(f, fuente); metaDe(f, meta);
     const pie = crea("div", "pie");
@@ -382,12 +381,14 @@
     if (!VOZ_ACTIVA) oye.hidden = true;                                   // la voz narrada está apagada por ahora
     pie.append(leer, oye, crea("span", "esp"), gusta, boton("", SVG.liga, "Copiar la liga", (b) => copiarLiga(f, b)), boton("", SVG.compartir, "Compartir", () => compartir(f)));
     // La tachita: la quita del feed y enseña qué no le interesa
-    if (ajustes.ver !== "guardadas" && !atras) { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(f, -1); }; a.append(x); }
+    if (ajustes.ver !== "guardadas") { const x = crea("button", "quitar"); x.type = "button"; x.innerHTML = SVG.tacha; x.title = "Quitar"; x.setAttribute("aria-label", "Quitar esta noticia"); x.onclick = (ev) => { ev.stopPropagation(); votar(atras ? cabezaDe(f) : f, -1); }; a.append(x); }
     const liga = crea("a", "", f.t); liga.href = f.u; liga.target = "_blank"; liga.rel = "noopener";
     liga.onclick = (ev) => { ev.stopPropagation(); if (!navigator.onLine) { ev.preventDefault(); abrir(f.id); return; } anotarClic(f); };
     const h = crea("h2"); h.append(liga);
     const firma = firmaDe(f);
-    cuerpo.append(fuente); if (!meta.hidden) cuerpo.append(meta); cuerpo.append(h); if (firma) cuerpo.append(firma); if (f.r) cuerpo.append(resaltar(crea("p", ""), f.r, f.cl)); cuerpo.append(pie);
+    const ren = crea("div", "firma-ren"); if (firma) ren.append(firma);
+    meta.hidden = false;                                                  // cada renglón guarda su lugar aunque venga vacío: así todas quedan parejas
+    cuerpo.append(fuente, meta, h, resaltar(crea("p", ""), f.r || "", f.cl), ren, pie);
     a.append(fotoDe(f, k > 2, atras || !!(f.rel && f.rel.length && ajustes.ver !== "guardadas")), cuerpo);
     a.onclick = (ev) => { if (ev.target.closest("a,button")) return; liga.click(); };
     ojo.observe(a); USO.ver(a);

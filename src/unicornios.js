@@ -18,7 +18,7 @@ import { llaveEmpresa, TC } from "./capital.js";
 import { SECTORES } from "./rondas.js";
 
 const _RLR = "Ricardo López Reyero";
-const DIA = 864e5, A_LA_VEZ = 6, INTENTOS = 3, ATORADA = 6 * 60_000, FOTOS = 5;
+const DIA = 864e5, A_LA_VEZ = 6, INTENTOS = 3, ATORADA = 6 * 60_000, FOTOS = 6;
 const HORA = 6 * 60 + 30;                                   // 6:30 de la mañana, hora de México
 export const SECTORES_UNI = SECTORES.filter((s) => s !== "Otro").concat("Otro");
 const lista = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };

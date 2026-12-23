@@ -217,7 +217,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-dias{margin:-4px 0 14px}
 .p-prep{font-size:14px}
 .p-lista{gap:16px}
-.p-carta .p-liga{display:grid;grid-template-columns:260px 1fr;gap:18px;padding:14px;color:var(--tx);text-decoration:none}
+.p-carta .p-liga{color:var(--tx);text-decoration:none}
 .p-foto{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:var(--carta2)}
 .p-foto img{width:100%;height:100%;object-fit:cover;display:block}
 .p-sin{display:grid;place-items:center;background:linear-gradient(135deg,hsl(var(--tono) 45% 22%),hsl(calc(var(--tono) + 50) 50% 12%))}
@@ -273,7 +273,6 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-texto p{margin:0 0 12px;overflow-wrap:anywhere}
 .p-pie{margin-top:24px;font-size:13px}
 @media (max-width:620px){
-  .p-carta .p-liga{grid-template-columns:1fr;gap:10px;padding:0 0 14px}
   .p-foto{border-radius:0;aspect-ratio:16/9}
   .p-tx{padding:0 14px}
   .p-cab h1{font-size:26px}
@@ -332,7 +331,6 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-cabeza .p-fecha{margin:5px 0 0}
 .p-carta{position:relative}
 .p-carta[hidden]{display:none}
-.p-carta .p-liga{padding:14px 14px 4px}
 .p-pie{padding:0 10px 8px 14px;margin:0}
 .p-pie .leer{text-decoration:none}
 .p-carta .quitar{top:22px;right:22px}
@@ -345,7 +343,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .p-nada{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .p-mas{margin-top:12px}
 .p-dias{margin:6px 0 18px}
-@media (max-width:620px){.p-cabeza h1{font-size:22px}.p-carta .p-liga{padding:0 0 10px}.p-pie{padding:0 6px 8px 14px}.p-carta .quitar{top:10px;right:10px;background:rgba(11,12,16,.62);color:#fff}.p-carta:has(.quitar) .p-tx :is(h2,p.s-meta){padding-right:0}}   /* la tachita va sobre la foto: con su círculo, para que se vea */
+@media (max-width:620px){.p-cabeza h1{font-size:22px}.p-pie{padding:0 6px 8px 14px}.p-carta .quitar{top:10px;right:10px;background:rgba(11,12,16,.62);color:#fff}.p-carta:has(.quitar) .p-tx :is(h2,p.s-meta){padding-right:0}}   /* la tachita va sobre la foto: con su círculo, para que se vea */
 @media (max-width:620px){.p-cabeza .p-fecha{font-size:13px;white-space:nowrap}}
 /* RLR · Micrositio de cada institución: su logotipo centrado en una tarjeta blanca (así se ve bien cualquier color de logo), «Papers de …», cifras y acciones */
 .p-inst{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;margin:8px 0 18px}
@@ -482,15 +480,24 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .pie a.leer{text-decoration:none;display:inline-flex;align-items:center}
 
 /* RLR · Unicornios: las mismas fichas de Noticias (foto arriba, mismo tamaño y mismas columnas) */
-.s-main:has(#p-feed.u-rejilla){max-width:var(--ancho);padding-left:18px;padding-right:18px}
-.u-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ficha,310px),1fr));gap:22px}
+.s-main:has(#p-feed.u-rejilla,.p-feed-lugar,.p-dinero-lista){max-width:var(--ancho);padding-left:18px;padding-right:18px}
+.u-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:22px}
+@media (min-width:1000px){.s-main:has(#p-feed.u-rejilla,.p-feed-lugar,.p-dinero-lista) .u-rejilla{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:700px) and (max-width:999px){.u-rejilla{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .u-rejilla .p-carta{display:flex;flex-direction:column}
 .u-rejilla .p-carta[hidden]{display:none}
 .u-rejilla .p-carta .p-liga{display:flex;flex-direction:column;gap:0;padding:0;flex:1}
 .u-rejilla .p-foto{border-radius:0;aspect-ratio:16/10}
 .u-rejilla .p-tx{padding:14px 17px 4px;gap:0}
-.u-rejilla .p-tx h2{margin:12px 0 5px;font-size:21px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.u-rejilla .p-tx>p.u-frase{font-size:15px;line-height:22px;min-height:66px}
+.u-rejilla .p-tx h2{margin:12px 0 6px;font-size:20px;line-height:1.3;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-rejilla .p-tx>p.u-frase{font-size:15px;line-height:1.47;min-height:4.41em}
+.p-papers .p-tx h2{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;min-height:3.9em}
+.p-papers .p-tx>p.u-frase.u-frase{min-height:5.88em;-webkit-line-clamp:4}
+.p-papers .u-cab{height:38px}.p-papers .u-que>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.u-rejilla .p-tx .p-lug{margin-top:9px;height:19px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-rejilla .p-insignias{height:24px;flex-wrap:nowrap;align-items:center;min-width:0}.u-rejilla .p-ins{flex:none;line-height:18px;white-space:nowrap}.u-rejilla .p-ins+.p-ins:last-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.p-dinero-item{align-content:start}.p-dinero-item .p-carta{height:100%}.p-dinero-lista .p-dinero-linea{height:5.6em}.p-dinero-lista .p-dinero-linea>span:last-child{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:699px){.p-dinero-lista .p-dinero-linea{height:auto}}
 .u-rejilla .p-insignias{margin:10px 0 0;padding:0}
 .u-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;min-height:38px;font-size:13px;line-height:19px;color:var(--te)}
 .u-que{display:flex;align-items:center;gap:8px;min-width:0;min-height:38px;line-height:17px}
@@ -504,7 +511,8 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .u-fotos .u-tira img.mas{opacity:0;transition:opacity .3s}.u-fotos .u-tira img.mas.ya{opacity:1}
 .u-fotos.con-mas::after{content:"";position:absolute;left:0;right:0;bottom:0;height:44px;background:linear-gradient(transparent,rgba(0,0,0,.34));pointer-events:none}
 .u-rejilla .p-pie{padding:8px 10px 8px 17px}
-.u-rejilla .p-carta .quitar{top:9px;right:10px;background:rgba(11,12,16,.62);color:#fff}
+.u-dia{margin:4px 0 0;color:var(--su);font-size:16px}
+.u-rejilla .p-carta .quitar{top:9px;right:10px;width:34px;height:34px;opacity:.85;background:rgba(11,12,16,.62);color:#fff}
 .u-rejilla .p-carta .p-tx :is(h2,p.s-meta){padding-right:0}
 .u-rejilla>.s-cuenta{grid-column:1/-1}
 .u-rejilla .p-insignias{display:flex}
@@ -523,7 +531,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .u-acciones{margin:4px 0 26px}
 .u-fuentes{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:14.5px;line-height:1.45}
 .u-fuentes small{color:var(--te)}
-@media (max-width:699px){.s-main:has(#p-feed.u-rejilla){padding-left:12px;padding-right:12px}.u-rejilla{grid-template-columns:1fr;gap:28px}.u-rejilla .p-foto{aspect-ratio:4/3}.u-datos{grid-template-columns:1fr 1fr}}
+@media (max-width:699px){.s-main:has(#p-feed.u-rejilla,.p-feed-lugar,.p-dinero-lista){padding-left:12px;padding-right:12px}.u-rejilla,.p-lista.u-rejilla{grid-template-columns:1fr;gap:28px}.u-rejilla .p-foto{aspect-ratio:4/3}.u-rejilla .p-carta .quitar{width:38px;height:38px}.u-datos{grid-template-columns:1fr 1fr}}
 /* RLR · con el dedo: las ligas chicas (migas, pie, «Ver notas», copiar sección) se tocan en 36 px o más sin verse más grandes */
 @media (max-width:699px),(pointer:coarse){
   .s-pie a{display:inline-flex;align-items:center;min-height:36px}.s-pie nav{gap:0 12px}
@@ -532,10 +540,5 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
   .c-notas summary,.p-bib-mas summary{padding:9px 0}
   .s-h2-bot .icono{width:38px;height:38px}
 }
-/* RLR · monitor grande: los papers van en dos columnas y las listas aprovechan el ancho (la lectura se queda en su medida) */
-@media (min-width:1800px){
-  .s-main:has(#p-feed.p-lista:not(.u-rejilla)){max-width:var(--ancho);padding-left:18px;padding-right:18px}
-  #p-feed.p-lista:not(.u-rejilla){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  #p-feed>.s-cuenta{grid-column:1/-1}
-  .s-main:has(.s-medios,.s-finos,.c-barras){max-width:1320px}
-}
+/* RLR · monitor grande: las listas aprovechan el ancho (la lectura se queda en su medida) */
+@media (min-width:1800px){.s-main:has(.s-medios,.s-finos,.c-barras){max-width:1320px}}

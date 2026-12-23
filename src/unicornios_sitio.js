@@ -27,7 +27,7 @@ const centro = (f) => String(f.c || "50,50").split(",").map((x) => Number(x) + "
 // RLR · la ficha: sus fotos se deslizan ahí mismo; a la izquierda a qué se dedica, a la derecha el país y, abajo de él, la fecha.
 // Todo cae a la misma altura en todas: un renglón de nombre, espacio para tres de resumen y luego las etiquetas.
 function cartaUni(u, sinQuitar, k = 9) {
-  const fotos = jsonDe(u.fotos, []).slice(0, 5), dom = casa(u.sitio), liga = "/unicornios/" + esc(u.id), varias = fotos.length > 1;
+  const fotos = jsonDe(u.fotos, []).slice(0, 6), dom = casa(u.sitio), liga = "/unicornios/" + esc(u.id), varias = fotos.length > 1;
   const lam = (fotos.length ? fotos : [{}]).map((f, i) => `<img ${i ? "data-src" : "src"}="${img(u, f)}" alt="" ${i ? 'class="mas" ' : k < 6 ? 'fetchpriority="high" ' : 'loading="lazy" '}decoding="async" draggable="false" style="object-position:${esc(centro(f))}">`).join("");
   const flecha = (cl, nombre, d) => `<button type="button" class="g-fl ${cl}" title="${nombre}" aria-label="${nombre}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
   return `<article class="s-nota p-carta" data-id="${esc(u.id)}" data-area="${esc(u.sector || "Otro")}">
@@ -54,7 +54,7 @@ export async function directorioUnicornios(env, url, claro) {
   <p class="s-cuenta p-nada" id="p-nada" hidden>Con esos temas no hay unicornios${favoritas ? " en tus favoritos" : ""}. <button type="button" class="boton" data-acc="todas">Ver todos</button></p>
   <div class="aviso" id="p-aviso" role="status" hidden></div>
   <section class="s-bloque p-como" aria-labelledby="p-como"><h2 class="s-h2" id="p-como">Cómo se hace</h2>
-    <p class="s-cuenta">Un unicornio es una empresa privada, que no cotiza en bolsa, valuada en mil millones de dólares o más. Todos los días a las 6:30 de la mañana (hora de México) se revisan los medios para encontrar a las que llegaron por primera vez. Cada ficha se escribe en español con IA a partir del sitio de la empresa y de las noticias, y dice de dónde sale su valuación. La valuación es la del día en que se anunció: puede haber cambiado. No es una recomendación para invertir.</p></section>
+    <p class="s-cuenta">Un unicornio es una empresa privada, que no cotiza en bolsa, valuada en mil millones de dólares o más. Todos los días a las 6:30 de la mañana (hora de México) se revisan los medios para encontrar a las que llegaron por primera vez. Cada ficha se escribe en español con IA a partir del sitio de la empresa y de las noticias, y dice de dónde sale su valuación. Cada ficha se queda guardada como era la empresa cuando llegó: la valuación es la del día en que se anunció y puede haber cambiado. No es una recomendación para invertir.</p></section>
   <script src="/papers-lector.js?v=6" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Unicornios · las empresas que acaban de llegar a mil millones de dólares", url: BASE + "/unicornios", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: us.slice(0, 100).map((u, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/unicornios/" + u.id, name: u.empresa })) } };
@@ -92,6 +92,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
     <header class="p-cab">
       <p class="s-meta">${dom ? `<img class="u-logo-ch" src="/medio/${esc(dom)}" alt="" width="18" height="18" onerror="this.remove()">` : ""}<span>${esc(u.sector || "")}</span>${u.pais ? `<i>·</i><span>${banderas(u.pais)} ${esc(u.pais)}</span>` : ""}<i>·</i><time datetime="${esc(u.fecha)}">${esc(fechaDia(u.fecha))}</time></p>
       <h1>${esc(u.empresa)}</h1>
+      <p class="u-dia">Así era cuando se volvió unicornio</p>
     </header>
     ${figura}
     <p class="p-frase">${esc(u.frase)}.</p>
@@ -102,7 +103,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
     ${d.camino ? `<section class="p-sec"><h2>De dónde venía</h2><p>${esc(d.camino)}</p></section>` : ""}
     <div class="u-acciones">${accionesPagina(canonica, u.empresa + ": " + u.frase, u.sitio)}</div>
     <section class="p-cita" aria-labelledby="u-fuentes"><h2 id="u-fuentes">De dónde sale</h2>
-      <p class="p-nota">Ficha escrita en español con IA a partir del sitio de la empresa y de estas noticias. La valuación es la del ${esc(fechaDia(u.fecha))} y puede haber cambiado. No es una recomendación para invertir.</p>
+      <p class="p-nota">Ficha escrita en español con IA a partir del sitio de la empresa y de estas noticias. Esta ficha se queda como registro del momento en que llegó a unicornio: las fotos y los datos son los que había entonces, y la valuación es la del ${esc(fechaDia(u.fecha))}. Hoy puede ser distinta. No es una recomendación para invertir.</p>
       <ul class="u-fuentes">${fuentes.map((f) => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.t)}</a> <small>${esc(f.f)}</small></li>`).join("")}</ul></section>
   </article>
   ${mas.length ? `<section class="s-bloque"><h2 class="s-h2">Más unicornios nuevos</h2><div class="p-lista u-rejilla" data-base="unicornios">${mas.map((x) => cartaUni(x, true)).join("")}</div></section>` : ""}
