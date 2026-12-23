@@ -1296,7 +1296,7 @@
     ajustes.panel = p; ponAjustes(); USO.ev("ajustes", p);
     if (p === "personas") pintarPersonas();
     if (p === "gustos") { pintarMedios(); pintarAprende(); }
-    if (p === "avisos") pintarAvisos();
+    if (p === "avisos") { pintarAvisos(); pintarSemanal(); }
     if (p === "app") pintarApp();
     if (p === "invitar") pintarInvitar(true);
     if (p === "ritmo") pintarRitmo();
@@ -1822,6 +1822,40 @@
     else if (!PUEDE_AVISAR) { nota.textContent = "Este navegador no recibe avisos. Ábrela en Chrome, Edge o Safari."; btn.hidden = true; }
     else if (Notification.permission === "denied") { nota.textContent = "Los avisos están bloqueados para esta página. Permítelos en los ajustes del navegador y vuelve aquí."; btn.hidden = true; }
   }
+
+  // RLR · el correo de los sábados con sus 7 mejores de la semana: se prende y se apaga aquí (sin cuenta no hay a dónde mandarlo)
+  async function pintarSemanal() {
+    const s = E.yo ? E.yo.semanal : null, con = s != null;
+    $("#sem-palanca").hidden = !con; $("#sem-entrar").hidden = con; $("#sem-on").checked = !!s;
+    $("#sem-nota").textContent = !con ? "Haz login y te llega cada sábado a las 9:33 a. m." : s ? "Cada sábado a las 9:33 a. m., en tu correo" : "Apagado. Préndelo y te llega cada sábado a las 9:33 a. m.";
+    const casa = $("#sem-casa"); casa.hidden = !(E.yo && E.yo.dueno);
+    if (!casa.hidden && !casa._listo) { casa._listo = 1; try { ponNovedad(await api("correo-semanal/novedad")); } catch { casa._listo = 0; } }
+  }
+  function ponNovedad(r) {
+    const n = r.novedad || {}; for (const k of ["titulo", "texto", "liga", "boton"]) $("#nov-" + k).value = n[k] || "";
+    $("#nov-dia").textContent = new Date(r.dia + "T12:00:00").toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+  }
+  $("#sem-entrar").onclick = () => { if (window.LoginCT && LoginCT.entrar) LoginCT.entrar(); };
+  $("#sem-on").addEventListener("change", async () => {
+    const c = $("#sem-on"), on = c.checked; c.disabled = true;
+    try { E.yo.semanal = (await api("correo-semanal", { on: on ? 1 : 0, zona: zona() })).semanal; aviso(on ? "Listo. Te llega cada sábado a las 9:33 a. m." : "Listo. Ya no te llega el correo semanal."); USO.ev("semanal", on ? "prende" : "apaga"); }
+    catch { aviso("No se pudo guardar. Intenta otra vez."); }
+    c.disabled = false; pintarSemanal();
+  });
+  const novedad = () => Object.fromEntries(["titulo", "texto", "liga", "boton"].map((k) => [k, $("#nov-" + k).value.trim()]));
+  $("#nov-guardar").onclick = async () => {
+    const n = novedad(), b = $("#nov-guardar");
+    if (!!n.titulo !== !!n.texto) return aviso("Ponle título y texto.");
+    if (n.liga && !/^https:\/\/\S+$/.test(n.liga)) return aviso("La liga tiene que empezar con https://");
+    b.disabled = true;
+    try { ponNovedad(await api("correo-semanal/novedad", n)); aviso(n.titulo ? "Guardado. Sale en el correo del sábado." : "Listo. El correo sale sin novedad."); } catch { aviso("No se pudo guardar. Intenta otra vez."); }
+    b.disabled = false;
+  };
+  $("#nov-muestra").onclick = async () => {
+    const b = $("#nov-muestra"), t = b.textContent; b.disabled = true; b.textContent = "Escogiendo las 7…";
+    try { const r = await api("correo-semanal/muestra", {}); aviso(r.ok ? "Enviada. Revisa tu correo." : "No salió. Intenta otra vez."); } catch { aviso("No salió. Intenta otra vez."); }
+    b.disabled = false; b.textContent = t;
+  };
 
   // RLR · pedir permiso y dar de alta este equipo (desde Ajustes o desde la bienvenida)
   async function suscribir(btn, horas) {

@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=41">
+<link rel="stylesheet" href="/app.css?v=42">
 <link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
@@ -263,6 +263,21 @@
           <button class="boton" type="button" id="av-probar">Enviar uno de prueba</button>
         </div>
       </div>
+      <div class="a-filas" id="sem">
+        <div class="a-fila">
+          <div class="a-texto"><b>Correo semanal: tus 7 mejores noticias</b><span id="sem-nota">Cada sábado a las 9:33 a. m., en tu correo</span></div>
+          <label class="palanca" id="sem-palanca"><input type="checkbox" id="sem-on"><i></i><span class="oculto">Recibir el correo semanal con tus 7 mejores noticias</span></label>
+          <button class="boton" type="button" id="sem-entrar" hidden>Login</button>
+        </div>
+        <details class="a-novedad" id="sem-casa" hidden>
+          <summary>Lo nuevo que verán todos en el correo del <span id="nov-dia">sábado</span></summary>
+          <input type="text" id="nov-titulo" maxlength="90" placeholder="Título: qué hay de nuevo" aria-label="Título de la novedad">
+          <textarea id="nov-texto" maxlength="500" rows="3" placeholder="En una o dos frases, para qué le sirve a la persona" aria-label="Texto de la novedad"></textarea>
+          <input type="text" id="nov-liga" maxlength="400" inputmode="url" placeholder="Liga (https://…), si lleva" aria-label="Liga de la novedad">
+          <input type="text" id="nov-boton" maxlength="40" placeholder="Texto de la liga: Conocerlo" aria-label="Texto de la liga">
+          <div class="a-pie"><button class="boton principal" type="button" id="nov-guardar">Guardar</button><span class="esp"></span><button class="boton" type="button" id="nov-muestra">Mandarme una muestra</button></div>
+        </details>
+      </div>
     </div>
 
     <div class="a-panel" data-panel="invitar" hidden>
@@ -435,7 +450,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=41" defer></script>
+<script src="/app.js?v=42" defer></script>
 <script src="/buscar.js?v=1" defer></script>
 <script src="/avisame.js?v=1" defer></script>
 <!-- RLR · Ricardo López Reyero -->

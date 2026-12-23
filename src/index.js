@@ -18,6 +18,7 @@ import { llavesDe, subValida, avisarA } from "./empuje.js";
 import { avisosDe, guardarAvisos, resumenes, mandarResumen, relojDe, DE_CASA } from "./avisos.js";
 import { mediosDe, agregarMedio, quitarMedio, elegirMedios, TOP30, esDeSusMedios, TOPE_MEDIOS } from "./medios.js";
 import { bienvenida, correosPendientes, sitioCorreos } from "./correos.js";
+import { semanales, semanalDe, apiSemanal, limpiarSemanales } from "./semanal.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { dineroAlDia } from "./dinero.js";
 import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor } from "./monitor.js";
@@ -192,10 +193,11 @@ async function armarFeed(env, quien, propio, perfil, o) {
     if (o.fijo) { const pos = new Map(o.en.map((id, i) => [id, i])); for (const x of lista) if (x.grupo?.asunto) x.pos = Math.min(...lista.filter((y) => y.grupo === x.grupo).map((y) => pos.get(y.id) ?? 1e9)); }
     const primera = new Map(); for (const x of lista) if (x.grupo?.asunto && !(primera.get(x.grupo)?.lugar <= x.lugar)) primera.set(x.grupo, x);
     lista = lista.filter((x) => !x.grupo?.asunto || primera.get(x.grupo) === x);
-    if (o.edicion) lista = lista.filter((x) => x.lugar === 0);                                // en la edición, cada historia una sola vez (la mejor contada)
+    if (o.edicion || o.semana) lista = lista.filter((x) => x.lugar === 0);                                // en la edición, cada historia una sola vez (la mejor contada)
     for (const x of lista) {
       const horas = Math.max(0, (o.t0 - x.pub) / HORA);
-      x.s = x.pts * (0.5 + 0.5 * Math.exp(-horas / 26)) * (x.yaVista ? 0.3 : 1);
+      // Para lo mejor de la semana cuenta lo que vale, no qué tan nueva es ni si ya la vio; lo que guardó o abrió, un poco más
+      x.s = o.semana ? x.pts + (x.voto > 0 ? 6 : 0) + (x.clic ? 3 : 0) + (x.foto ? 2 : 0) : x.pts * (0.5 + 0.5 * Math.exp(-horas / 26)) * (x.yaVista ? 0.3 : 1);
     }
     // RLR · la edición sale en el orden en que se escogió en la mañana, todo el día
     if (o.fijo) {
@@ -393,7 +395,7 @@ async function limpiar(env) {
     // RLR · el almacén crece para siempre: toda noticia redactada se queda (con su fecha). Solo se va lo que nunca se redactó, al mes.
     env.DB.prepare("DELETE FROM articulos WHERE titulo IS NULL AND creado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(Date.now() - 30 * DIA),
     env.DB.prepare("DELETE FROM fuentes_vistas WHERE t < ?").bind(Date.now() - DIA),
-    limpiarLotes(env),
+    limpiarLotes(env), limpiarSemanales(env),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
     env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
     ...(await import("./hotel.js")).barrer(env),
@@ -532,7 +534,7 @@ async function api(req, env, ctx, url) {
     ctx.waitUntil(presente(env, quien, req.headers.get("x-equipo")).catch(() => {}));
     if (invitacion?.nuevos) ctx.waitUntil(invitacionesVistas(env, quien.id).catch(() => {}));
     return json({ cuenta: quien.cuenta, dueno, yo: quien.id.slice(0, 14), propio: !!persona?.gustos, gustos: persona?.gustos || "", resumen: perfil?.resumen || PERFIL_DE_CASA.resumen, temas: TEMAS,
-      avisos, llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: (quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo) + extra.seguidas,
+      avisos, semanal: await semanalDe(env, quien), llave: env.VAPID_PUBLICA_LOCAL || env.VAPID_PUBLICA || "", seguidas, nuevasPersonas: nuevas, topeSeguidas: (quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo) + extra.seguidas,
       medios: medios.map((m) => ({ dominio: m.dominio, nombre: m.nombre })), topeMedios: TOPE_MEDIOS + extra.medios, racha,
       recargas, invitacion, lotes: await lotesVista(env, quien).catch(() => []), capa: { malas: capa.malas, noche: capa.noche, nunca: capa.nunca, dosis: capa.dosis, propia: !!capa.cambiado }, grupos: NOMBRES_GRUPOS, topeNunca: TOPE_NUNCA,
       lugar: lugar ? { pais: lugar.pais, ciudad: lugar.ciudad || "" } : null, sugerido: lugar ? null : { pais: DE_ENTRADA.pais, ciudad: DE_ENTRADA.ciudad }, paises: Object.fromEntries(Object.entries(PAISES).map(([k, v]) => [k, v[0]])),
@@ -703,6 +705,7 @@ async function api(req, env, ctx, url) {
   if (!quien.id) return json({ error: "sin-equipo" }, 400);
 
   // RLR · avisos: en qué equipos, a qué horas y de qué
+  if (ruta.startsWith("correo-semanal")) { const r = await apiSemanal(ruta, metodo, cuerpo, quien, env, json, () => esDueno(env, quien), armarFeed); if (r) return r; }
   if (ruta === "avisos") {
     // Cuando el navegador renueva el permiso por su cuenta, el equipo nuevo se queda con el mismo dueño
     const previo = typeof cuerpo.baja === "string" ? await db.prepare("SELECT quien FROM dispositivos WHERE punto = ?").bind(cuerpo.baja.slice(0, 1200)).first() : null;
@@ -1067,6 +1070,7 @@ export default {
       ctx.waitUntil(unicorniosAlDia(env).catch((e) => console.error("unicornios", e?.message || e)));   // a las 6:30, los unicornios nuevos
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien
+      ctx.waitUntil(semanales(env, armarFeed, evento.scheduledTime).catch((e) => console.error("semanal", e?.message || e)));   // los sábados a las 9:33: sus 7 mejores de la semana
       if (m % 5 !== 0) ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }
       const llaves = await llavesDe(env);

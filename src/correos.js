@@ -6,14 +6,14 @@ import { relojDe } from "./avisos.js";
 import { ligaNoticia } from "./sitios.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
-const SITIO = "https://noticias.capitaltorreon.com";
+export const SITIO = "https://noticias.capitaltorreon.com";
 const DE = "Noticias · CapitalTorreon <noticias@capitaltorreon.com>";
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const primerNombre = (n) => { const p = String(n || "").trim().split(/\s+/)[0] || ""; return p.length >= 2 && p.length <= 24 && /^\p{L}[\p{L}'’-]*$/u.test(p) ? p : ""; };
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const primerNombre = (n) => { const p = String(n || "").trim().split(/\s+/)[0] || ""; return p.length >= 2 && p.length <= 24 && /^\p{L}[\p{L}'’-]*$/u.test(p) ? p : ""; };
 
 // RLR · el molde: fondo blanco, el ícono de Noticias, un solo botón y un pie corto
-function molde({ previo, titulo, saludo, cuerpo, boton, liga, n = 0, ficha = "", grande = false, bajoBoton = "" }) {
+export function molde({ previo, titulo, saludo, cuerpo, boton, liga, n = 0, ficha = "", grande = false, bajoBoton = "", pie = "" }) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(titulo)}</title></head>
 <body style="margin:0;padding:0;background:#ffffff;color:#16181d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(previo)}</div>
@@ -23,11 +23,11 @@ function molde({ previo, titulo, saludo, cuerpo, boton, liga, n = 0, ficha = "",
 <tr><td style="font-size:${grande ? "32px;line-height:1.15;font-weight:800;letter-spacing:-.03em;padding-bottom:12px" : "26px;line-height:1.25;font-weight:700;letter-spacing:-.02em;padding-bottom:16px"}">${esc(titulo)}</td></tr>
 <tr><td style="font-size:16px;line-height:1.6;color:#2b2f37">${saludo ? `<p style="margin:0 0 14px">${esc(saludo)}</p>` : ""}${cuerpo}</td></tr>
 <tr><td style="padding:26px 0 34px"><a href="${liga}" style="display:inline-block;background:#f7931a;color:#1a1203;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:12px">${esc(boton)}</a>${bajoBoton ? `<div style="font-size:14px;color:#6b7079;padding-top:10px">${esc(bajoBoton)}</div>` : ""}</td></tr>
-<tr><td style="border-top:1px solid #e7e8ec;padding-top:16px;font-size:12.5px;line-height:1.55;color:#80858f">Te llegó porque entraste a <a href="${SITIO}" style="color:#80858f">noticias.capitaltorreon.com</a> con esta cuenta. ${n >= 3 ? "Es el último de los tres correos de bienvenida." : `Es el ${n === 2 ? "segundo" : "primero"} de tres correos de bienvenida.${ficha ? ` <a href="${SITIO}/correos/${ficha}" style="color:#80858f">No recibir los que faltan</a>.` : ""}`}<br>CapitalTorreon</td></tr>
+<tr><td style="border-top:1px solid #e7e8ec;padding-top:16px;font-size:12.5px;line-height:1.55;color:#80858f">${pie || `Te llegó porque entraste a <a href="${SITIO}" style="color:#80858f">noticias.capitaltorreon.com</a> con esta cuenta. ${n >= 3 ? "Es el último de los tres correos de bienvenida." : `Es el ${n === 2 ? "segundo" : "primero"} de tres correos de bienvenida.${ficha ? ` <a href="${SITIO}/correos/${ficha}" style="color:#80858f">No recibir los que faltan</a>.` : ""}`}<br>CapitalTorreon`}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
-const tabla = (filas) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px;font-size:16px;line-height:1.55;color:#2b2f37">${filas}</table>`;
+export const tabla = (filas) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px;font-size:16px;line-height:1.55;color:#2b2f37">${filas}</table>`;
 // RLR · una sección: lo importante en grande y negritas, y una sola línea que lo explica. La primera va en naranja suave: es el beneficio principal
 const seccion = (t, d, fuerte = false) => `<tr><td style="padding:0 0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:${fuerte ? "#ffeeda" : "#f5f6f8"};border-radius:16px;padding:19px 20px 18px"><div style="font-size:${fuerte ? 24 : 21}px;line-height:1.2;font-weight:800;letter-spacing:-.02em;color:#16181d">${t}</div><div style="font-size:16px;line-height:1.45;color:#444a54;padding-top:6px">${d}</div></td></tr></table></td></tr>`;
 const lugar = (t, d, u, ver) => `<tr><td style="border-top:1px solid #e7e8ec;padding:16px 0"><a href="${SITIO}${u}" style="color:#16181d;text-decoration:none;font-weight:700;font-size:17px">${t}</a><br>${d}<br><a href="${SITIO}${u}" style="color:#a95c00;font-weight:600;text-decoration:none">${ver} →</a></td></tr>`;
@@ -39,7 +39,14 @@ const noticia = (x, i) => {
   return `<tr><td style="padding:${i ? "22px" : "4px"} 0 22px;${i ? "border-top:1px solid #e7e8ec" : ""}">${ancha ? foto(560, 292, "width:100%;height:auto;aspect-ratio:560/292;border-radius:16px;margin-bottom:14px") + texto
     : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top">${texto}</td>${x.foto ? `<td valign="top" align="right" width="110" style="width:110px;padding-left:14px">${foto(96, 96, "width:96px;height:96px;margin-left:auto;border-radius:12px")}</td>` : ""}</tr></table>`}${porque}</td></tr>`;
 };
-const p = (html, m = "0 0 16px") => `<p style="margin:${m}">${html}</p>`;
+export const p = (html, m = "0 0 16px") => `<p style="margin:${m}">${html}</p>`;
+
+// «Por qué importa», entero: si venía cortado, hasta donde se entiende
+export function porqueDe(importante) {
+  let q = ""; try { q = String((typeof importante === "string" ? JSON.parse(importante) : importante)?.porque || "").trim(); } catch {}
+  if (/(…|\.\.\.)$/.test(q)) q = q.includes(",") ? q.slice(0, q.lastIndexOf(",")) + "." : "";
+  return q.length >= 30 && q.length <= 260 ? q : "";
+}
 
 // RLR · los tres correos. d = lo que se sabe de la persona ese día: { propio, notas, paper, unicornio }; sin nada de eso, también se entienden
 export const CORREOS = 3;
@@ -88,15 +95,16 @@ export function correoDe(n, nombre = "", d = {}) {
           + lugar("Papers", "La ciencia nueva, explicada en español y sin rodeos." + (d.paper ? ` Hoy: «${esc(d.paper.titulo)}».` : ""), "/papers", "Ver lo que viene")
           + lugar("Personas", "Sigue a un cliente, a un competidor o a quien admires y te avisamos cuando salga en una noticia.", "/?ajustes=personas", "Seguir a alguien")
           + lugar("Tu inteligencia artificial", "Si ya usas una, conéctala y pídele tus noticias ahí mismo.", "/agentes", "Conectarla"))
-        + p("<strong style=\"color:#16181d\">Una rutina sencilla:</strong> cinco minutos en la mañana con lo de arriba, y guarda en Favoritas lo que quieras platicar con tu equipo o con un cliente.", "8px 0 0"),
+        + p("<strong style=\"color:#16181d\">Una rutina sencilla:</strong> cinco minutos en la mañana con lo de arriba, y guarda en Favoritas lo que quieras platicar con tu equipo o con un cliente.", "8px 0 0")
+        + p("<strong style=\"color:#16181d\">Y cada sábado a las 9:33 a. m.</strong> te llegan aquí tus 7 mejores noticias de la semana.", "14px 0 0"),
     }),
-    texto: `${saludo}\n\nLo que más sirve para trabajar y hacer negocio está un paso más adentro:\n\n— Unicornios: quién está creciendo. ${SITIO}/unicornios\n— Capital: qué fondos están invirtiendo y en qué. ${SITIO}/capital\n— Papers: la ciencia nueva, explicada en español. ${SITIO}/papers\n— Personas: sigue a un cliente o a un competidor. ${SITIO}/?ajustes=personas\n— Tu inteligencia artificial: conéctala. ${SITIO}/agentes\n\nUna rutina sencilla: cinco minutos en la mañana, y guarda en Favoritas lo que quieras platicar.\n\n${boton}: ${liga}\n`,
+    texto: `${saludo}\n\nLo que más sirve para trabajar y hacer negocio está un paso más adentro:\n\n— Unicornios: quién está creciendo. ${SITIO}/unicornios\n— Capital: qué fondos están invirtiendo y en qué. ${SITIO}/capital\n— Papers: la ciencia nueva, explicada en español. ${SITIO}/papers\n— Personas: sigue a un cliente o a un competidor. ${SITIO}/?ajustes=personas\n— Tu inteligencia artificial: conéctala. ${SITIO}/agentes\n\nUna rutina sencilla: cinco minutos en la mañana, y guarda en Favoritas lo que quieras platicar.\n\nY cada sábado a las 9:33 a. m. te llegan aquí tus 7 mejores noticias de la semana.\n\n${boton}: ${liga}\n`,
   };
 }
 
 const secreto = async (x) => (typeof x === "string" ? x : x && typeof x.get === "function" ? await x.get().catch(() => "") : "");
 const TARDE = 15 * 60 + 33, ZONA = "America/Monterrey";   // las 3:33 de la tarde, en la hora de cada quien
-const zonaBuena = (z) => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return z || ZONA; } catch { return ZONA; } };
+export const zonaBuena = (z) => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return z || ZONA; } catch { return ZONA; } };
 
 // RLR · el siguiente día a las 3:33 de la tarde en su zona (aunque esa noche cambie el horario)
 export function manana333(zona, ahora) {
@@ -131,7 +139,7 @@ async function loDeHoy(env, quien, n, armarFeed, ahora) {
     // «Para ti»: primero lo que toca uno de sus intereses; lo grande del mundo se queda para el feed
     const suyas = propio ? todas.filter((x) => x.por && !x.mundo) : [], buenas = suyas.length >= 3 ? suyas : todas, porques = new Map();
     if (buenas.length) for (const x of (await db.prepare(`SELECT id, importante FROM articulos WHERE id IN (${buenas.map(() => "?").join(",")})`).bind(...buenas.map((x) => x.id)).all().catch(() => ({ results: [] }))).results) {
-      try { let q = String(JSON.parse(x.importante || "{}").porque || "").trim(); if (/(…|\.\.\.)$/.test(q)) q = q.includes(",") ? q.slice(0, q.lastIndexOf(",")) + "." : ""; if (q.length >= 30 && q.length <= 240) porques.set(x.id, q); } catch {}   // si venía cortado, hasta donde se entiende
+      const q = porqueDe(x.importante); if (q) porques.set(x.id, q);
     }
     // Primero las que explican por qué importan y traen foto, en el orden de su feed; y abre la que toca su bolsillo, si hay
     const NEGOCIO = ["negocios", "ia", "tecnologia", "energia", "bitcoin"], vale = (x) => (porques.has(x.id) ? 2 : 0) + (x.foto ? 1 : 0);
@@ -172,16 +180,38 @@ export async function correosPendientes(env, armarFeed, ahora = Date.now()) {
   return filas.length;
 }
 
-// RLR · dejar de recibir los que faltan: la liga del pie abre esta página; el botón (o el propio correo, con un toque) lo confirma
+// RLR · mandar uno ya armado { asunto, html, texto, baja }. La llave evita que salga dos veces
+export async function enviarCorreo(env, a, c, llave) {
+  if (env.LOCAL === "1") { console.log("correo (local, no sale)", c.asunto); return true; }
+  const k = await secreto(env.RESEND_API_KEY); if (!k) return false;
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + k, "content-type": "application/json", "idempotency-key": llave.slice(0, 250) },
+    body: JSON.stringify({ from: DE, to: [a], subject: c.asunto, html: c.html, text: c.texto, headers: { "List-Unsubscribe": `<${c.baja}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }), signal: AbortSignal.timeout(10000) }).catch(() => null);
+  if (!r?.ok) console.warn("correo no salió", llave.slice(0, 24), r?.status || 0);
+  return !!r?.ok;
+}
+
+const paginaCorreos = (titulo, cuerpo) => `<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo} · Noticias</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;color:#16181d;font:17px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}main{max-width:420px;padding:32px 24px;text-align:center}h1{font-size:25px;line-height:1.25;margin:18px 0 8px}p{color:#50565f;margin:0 0 22px}form{margin:0 0 14px}button,a.b{display:inline-block;min-height:48px;box-sizing:border-box;padding:12px 26px;border:0;border-radius:12px;background:#f7931a;color:#1a1203;font:700 16px/24px inherit;font-family:inherit;text-decoration:none;cursor:pointer}button.s{background:#f1f2f5;color:#16181d}a.t{color:#50565f}</style></head><body><main><img src="/icono-192.png" width="56" height="56" alt="">${cuerpo}</main></body></html>`;
+
+// RLR · dejar de recibir: la liga del pie abre esta página; el botón (o el propio correo, con un toque) lo confirma.
+// /correos/<ficha> = los de bienvenida que faltan · /correos/semanal/<ficha> = el de los sábados (y ahí mismo se vuelve a prender)
 export async function sitioCorreos(req, env, url) {
-  const ficha = (url.pathname.match(/^\/correos\/([0-9a-f]{32})\/?$/) || [])[1], cab = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'" };
-  const f = ficha ? await env.DB.prepare("SELECT paso FROM correos WHERE ficha = ?").bind(ficha).first() : null;
+  const [, sem, ficha] = url.pathname.match(/^\/correos\/(semanal\/)?([0-9a-f]{32})\/?$/) || [], cab = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'" };
+  const f = ficha ? await env.DB.prepare("SELECT paso, semanal FROM correos WHERE ficha = ?").bind(ficha).first() : null, post = req.method === "POST";
   if (!f) return new Response(null, { status: 302, headers: { location: "/" } });
-  const listo = req.method === "POST" || f.paso >= CORREOS;
-  if (req.method === "POST") await env.DB.prepare("UPDATE correos SET paso = ?, siguiente = 0 WHERE ficha = ?").bind(CORREOS, ficha).run();
-  return new Response(`<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Correos de bienvenida · Noticias</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;color:#16181d;font:17px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}main{max-width:420px;padding:32px 24px;text-align:center}h1{font-size:25px;line-height:1.25;margin:18px 0 8px}p{color:#50565f;margin:0 0 22px}button,a.b{display:inline-block;min-height:48px;box-sizing:border-box;padding:12px 26px;border:0;border-radius:12px;background:#f7931a;color:#1a1203;font:700 16px/24px inherit;font-family:inherit;text-decoration:none;cursor:pointer}</style></head><body><main><img src="/icono-192.png" width="56" height="56" alt="">${listo
-    ? `<h1>Listo, no te llegan más</h1><p>Tu cuenta sigue igual y tus noticias te esperan cuando quieras.</p><a class="b" href="/">Abrir mis noticias</a>`
-    : `<h1>¿Ya no quieres los que faltan?</h1><p>Son solo tres correos de bienvenida. Tu cuenta y tus avisos no cambian.</p><form method="post"><button>No recibir los que faltan</button></form>`}</main></body></html>`, { headers: cab });
+  const abrir = `<a class="b" href="/">Abrir mis noticias</a>`;
+  if (sem) {
+    const prende = url.searchParams.get("alta") === "1";
+    if (post) { await env.DB.prepare("UPDATE correos SET semanal = ?, sabado = 0 WHERE ficha = ?").bind(prende ? 1 : 0, ficha).run(); f.semanal = prende ? 1 : 0; }
+    return new Response(paginaCorreos("Correo semanal", !f.semanal
+      ? `<h1>Listo, ya no te llega</h1><p>Tu cuenta y tus noticias siguen igual. Si lo extrañas, lo prendes aquí o en Ajustes.</p><form method="post" action="/correos/semanal/${ficha}?alta=1"><button class="s">Volver a recibirlo</button></form>${abrir}`
+      : post ? `<h1>Listo, te sigue llegando</h1><p>Tus 7 mejores noticias de la semana, cada sábado a las 9:33 a. m.</p>${abrir}`
+      : `<h1>¿Dejar de recibir el correo semanal?</h1><p>Es uno a la semana, con tus 7 mejores noticias. Lo puedes volver a prender cuando quieras.</p><form method="post" action="/correos/semanal/${ficha}"><button>Dejar de recibirlo</button></form><a class="t" href="/">Mejor me lo quedo</a>`), { headers: cab });
+  }
+  const listo = post || f.paso >= CORREOS;
+  if (post) await env.DB.prepare("UPDATE correos SET paso = ?, siguiente = 0 WHERE ficha = ?").bind(CORREOS, ficha).run();
+  return new Response(paginaCorreos("Correos de bienvenida", listo
+    ? `<h1>Listo, no te llegan más</h1><p>Tu cuenta sigue igual y tus noticias te esperan cuando quieras.${f.semanal ? ` Solo te queda el de los sábados, con tus 7 mejores de la semana; <a class="t" href="/correos/semanal/${ficha}">también se puede quitar</a>.` : ""}</p>${abrir}`
+    : `<h1>¿Ya no quieres los que faltan?</h1><p>Son solo tres correos de bienvenida. Tu cuenta y tus avisos no cambian.</p><form method="post"><button>No recibir los que faltan</button></form>`), { headers: cab });
 }
 
 // RLR · el resumen de lo que sigue, por correo: solo a quien tiene cuenta y no recibió el aviso en ningún equipo
