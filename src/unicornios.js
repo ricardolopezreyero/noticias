@@ -206,7 +206,7 @@ async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuy
       if (!m || m.w < 640 || m.h < 360 || m.w / m.h > 2.4 || m.w / m.h < 0.75) return null;
       const rev = await revisar(env, await aJpeg(env, b, { width: 511, height: 511, fit: "scale-down", background: "#ffffff" }, 82));
       if (!rev || !["foto", "ilustracion"].includes(rev.tipo) || rev.nitidez < 5) return null;
-      return { ...c, b, rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) };
+      return { ...c, b, rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) - (/thenextweb|ijr\.com|kucoin/.test(c.l) ? 4 : 0) };   // las que traen la franja o el letrero de otro medio, al final
     } catch { return null; }
   }));
   // El editor de fotos: fuera las de archivo (manos de robot, billetes, circuitos genéricos), las ajenas y las repetidas
@@ -254,12 +254,13 @@ export async function investigarPendientes(env) {
   return r.length;
 }
 
-// Las que se quedaron con imagen de la casa buscan otra vez fotos suyas (tomado = -1), sin tocar lo demás de la ficha
+// Las que se quedaron con imagen de la casa buscan otra vez fotos suyas (tomado < 0), sin tocar lo demás de la ficha
 async function buscarOtrasFotos(env) {
-  const db = env.DB, r = (await db.prepare("SELECT * FROM unicornios WHERE estado = 'listo' AND tomado = -1 LIMIT 6").all()).results;
+  const db = env.DB, r = (await db.prepare("SELECT * FROM unicornios WHERE estado = 'listo' AND tomado < 0 LIMIT 6").all()).results;
   if (!r.length) return;
   await db.batch(r.map((x) => db.prepare("UPDATE unicornios SET tomado = ? WHERE id = ?").bind(Date.now(), x.id)));
   await Promise.all(r.map(async (x) => {
+    if (x.tomado === -2) { const fotos = await escogerFotos(env, x.id, x.empresa, { pag: [] }, { frase: x.frase, datos: JSON.parse(x.datos), sector: x.sector, pais: x.pais }); await db.prepare("UPDATE unicornios SET fotos = ? WHERE id = ?").bind(JSON.stringify(fotos), x.id).run(); return; }   // -2: que la haga la casa
     const leer = async (l) => await bajar(l, 9000, 1_500_000).catch(() => "");
     const [web, mas, ...pag] = await Promise.all([x.sitio ? leer(x.sitio) : "", noticias(`"${x.empresa}" raises series`).catch(() => []), ...JSON.parse(x.fuentes).map(async (f) => ({ url: f.u, fuente: f.f, titulo: f.t, html: await leer(f.u) }))]);
     const otras = await Promise.all(mas.filter((n) => plano(n.titulo).includes(plano(x.empresa)) && !NO_LEER.test(host(n.url)) && !pag.some((p) => host(p.url) === host(n.url))).slice(0, 5).map(async (n) => ({ url: n.url, fuente: n.fuente, titulo: n.titulo, html: await leer(n.url) })));
