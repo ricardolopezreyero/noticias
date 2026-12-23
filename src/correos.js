@@ -121,7 +121,9 @@ async function loDeHoy(env, quien, n, armarFeed, ahora) {
     // «Hoy» es hoy: de las últimas 30 horas, y que el titular no hable de un mes que ya pasó
     const [anio, mes] = relojDe(ZONA, ahora).dia.split("-").map(Number), MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     const vieja = (s) => { const m = String(s).toLowerCase().match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(?:de\s+|del\s+)?(20\d\d)\b/); return !!m && Number(m[2]) * 12 + MESES.indexOf(m[1]) < anio * 12 + mes - 2; };
-    const buenas = (r?.fichas || []).filter((x) => x.t && !x.visto && x.p > ahora - 30 * 36e5 && !vieja(x.t)), con = buenas.filter((x) => x.foto);
+    const todas = (r?.fichas || []).filter((x) => x.t && !x.visto && x.p > ahora - 30 * 36e5 && !vieja(x.t));
+    // «Para ti»: primero lo que toca uno de sus intereses; lo grande del mundo se queda para el feed
+    const suyas = propio ? todas.filter((x) => x.por && !x.mundo) : [], buenas = suyas.length >= 3 ? suyas : todas, con = buenas.filter((x) => x.foto);
     return { propio, notas: (con.length >= 3 ? con : buenas).slice(0, 3).map((x) => ({ id: x.id, t: x.t, f: x.f, foto: !!x.foto, por: propio && x.por && x.por.length <= 42 ? x.por : "", u: ligaNoticia({ id: x.id, titulo: x.t }) })) };
   }
   if (n === 3) {
