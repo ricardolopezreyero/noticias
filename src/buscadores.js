@@ -10,7 +10,8 @@ import { REPARTIDORES } from "./abierto.js";
 
 const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
 
-const FIJAS_V = 1, FIJAS = ["/manifiesto", "/manifiesto/ia", "/agentes", "/agentes/codigo", "/llms.txt", "/llms-full.txt"];
+const INDEXNOW = ["https://www.bing.com/indexnow", "https://yandex.com/indexnow", "https://search.seznam.cz/indexnow", "https://searchadvisor.naver.com/indexnow", "https://indexnow.yep.com/indexnow", "https://internetarchive.indexnow.org/indexnow", "https://indexnow.amazonbot.amazon/indexnow"];
+const FIJAS_V = 2, FIJAS = ["/", "/papers", "/unicornios", "/temas", "/medios", "/reporteros", "/monitor", "/manifiesto", "/manifiesto/ia", "/agentes", "/agentes/codigo", "/llms.txt", "/llms-full.txt"];
 async function ultimo(env, que) { return (await env.DB.prepare("SELECT t FROM avisos_buscadores WHERE que = ?").bind(que).first().catch(() => null))?.t || 0; }
 const guardar = (env, que, t) => env.DB.prepare("INSERT INTO avisos_buscadores (que, t) VALUES (?, ?) ON CONFLICT(que) DO UPDATE SET t = excluded.t").bind(que, t);
 
@@ -32,15 +33,12 @@ export async function avisarBuscadores(env) {
     const x = feeds.length ? await fetch(h, { method: "POST", body: f, signal: AbortSignal.timeout(8000) }).catch(() => null) : { ok: true };
     if (!x?.ok) console.warn("websub:", h, x?.status);
   }));
-  // Cualquier buscador de IndexNow comparte el aviso con los demás: si uno contesta 429 (a la dirección compartida de Cloudflare), se prueba el siguiente
+  // Los siete buscadores de IndexNow (indexnow.org/searchengines.json). Dicen que se comparten los avisos, pero se le manda a cada uno:
+  // los chicos también cuentan. Con que uno lo reciba se da por avisado; a los demás les llega de él.
   const cuerpo = JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) });
-  let r = null;
-  for (const e of ["https://www.bing.com/indexnow", "https://yandex.com/indexnow", "https://search.seznam.cz/indexnow"]) {
-    r = await fetch(e, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: cuerpo }).catch(() => null);
-    if (r && r.status < 300) break;
-    console.warn("indexnow:", e, r?.status);
-  }
-  if (!r || r.status >= 300) return 0;
+  const rs = await Promise.all(INDEXNOW.map((e) => fetch(e, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: cuerpo, signal: AbortSignal.timeout(15000) }).then((r) => r.status).catch(() => 0)));
+  console.log("indexnow:", urls.length, INDEXNOW.map((e, i) => new URL(e).hostname + " " + rs[i]).join(" · "));
+  if (!rs.some((s) => s >= 200 && s < 300)) return 0;
   const sts = [];
   if (ns.length) sts.push(guardar(env, "noticias", ns[ns.length - 1].lista));
   if (ps.length) sts.push(guardar(env, "papers", ps[ps.length - 1].listo));
