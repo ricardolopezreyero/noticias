@@ -1068,6 +1068,7 @@ export default {
       }
       // RLR · la garantía de foto: ninguna de las 100 del día sale sin foto (aparte, sin frenar lo demás)
       ctx.waitUntil(unicorniosAlDia(env).catch((e) => console.error("unicornios", e?.message || e)));   // a las 6:30, los unicornios nuevos
+      ctx.waitUntil(import("./unicornios_archivo.js").then((A) => A.soltarArchivo(env)).catch((e) => console.error("archivo de unicornios", e?.message || e)));
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien
       ctx.waitUntil(semanales(env, armarFeed, evento.scheduledTime).catch((e) => console.error("semanal", e?.message || e)));   // los sábados a las 9:33: sus 7 mejores de la semana

@@ -22,14 +22,14 @@ const DIA = 864e5, A_LA_VEZ = 6, INTENTOS = 3, ATORADA = 6 * 60_000, FOTOS = 6;
 const HORA = 6 * 60 + 30;                                   // 6:30 de la mañana, hora de México
 export const SECTORES_UNI = SECTORES.filter((s) => s !== "Otro").concat("Otro");
 const lista = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
-const corta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) : s; };
-const plano = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const corta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) : s; };
+export const plano = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const slug = (s) => plano(s).replace(/ /g, "-").slice(0, 60) || "empresa";
-const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const hoyMx = (t = Date.now()) => new Date(t - 6 * 36e5).toISOString().slice(0, 10);
-const NO_LEER = /(^|\.)(youtube|facebook|instagram|tiktok|x|twitter|linkedin|reddit|crunchbase|pitchbook|tracxn|cbinsights|bing|msn|google)\.[a-z.]+$/;
+export const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+export const hoyMx = (t = Date.now()) => new Date(t - 6 * 36e5).toISOString().slice(0, 10);
+export const NO_LEER = /(^|\.)(youtube|facebook|instagram|tiktok|x|twitter|linkedin|reddit|crunchbase|pitchbook|tracxn|cbinsights|bing|msn|google)\.[a-z.]+$/;
 
-const noticias = (q, zona = "setlang=en&cc=US") => bajar(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&${zona}`, 9000).then((x) => leerFeed(x, { buscador: true, i: "en" })).catch(() => []);
+export const noticias = (q, zona = "setlang=en&cc=US") => bajar(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&${zona}`, 9000).then((x) => leerFeed(x, { buscador: true, i: "en" })).catch(() => []);
 const enLaWeb = (q) => bajar(`https://www.bing.com/search?q=${encodeURIComponent(q)}&format=rss&setlang=en&cc=US`, 9000).then((x) => leerFeed(x, { i: "en" })).catch(() => []);
 
 // ── 1 · Los nombres del día ──────────────────────────────────────────────────
@@ -98,16 +98,33 @@ const REDACTOR = `Eres redactor de una revista de negocios en español de Méxic
 - Nada de unidades de otros países (lakh, crore): conviértelas (8 lakh = 800,000). Cifras: «mil millones de dólares», nunca «billones» para referirte a 1,000 millones. En español no se dice «escuelas»: di colegios o universidades.`;
 
 // Los pedazos de un texto donde se nombra a la empresa
-function alrededor(texto, nombre, tope = 2600) {
+export function alrededor(texto, nombre, tope = 2600) {
   const t = String(texto || ""), b = t.toLowerCase(), n = nombre.toLowerCase(), out = []; let i = 0, fin = -1, largo = 0;
   if (t.length <= tope) return b.includes(n) ? t : "";
   while (largo < tope && (i = b.indexOf(n, i)) >= 0) { const a = Math.max(fin, i - 350), z = Math.min(t.length, i + 650); if (z > a) { out.push(t.slice(a, z)); largo += z - a; fin = z; } i = Math.max(z, i + n.length); }
   return out.join(" … ");
 }
-const cifraJunta = (s) => String(s || "").normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export const cifraJunta = (s) => String(s || "").normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 // La conversión a dólares la hace el código, no la IA: cantidad × unidad × tipo de cambio
 const UNIDAD = { "unidades": 1, "lakh": 1e5, "millones": 1e6, "crore": 1e7, "mil millones": 1e9 };
-const enDolares = (v) => { const m = String(v?.moneda || "USD").toUpperCase(); return Math.round((Number(v?.cantidad) || 0) * (UNIDAD[v?.unidad] || 0) * (m === "USD" ? 1 : TC[m] || 0) / 1e6) * 1e6; };
+export const enDolares = (v) => { const m = String(v?.moneda || "USD").toUpperCase(); return Math.round((Number(v?.cantidad) || 0) * (UNIDAD[v?.unidad] || 0) * (m === "USD" ? 1 : TC[m] || 0) / 1e6) * 1e6; };
+
+export async function sitioDe(env, nombre, { dado, pag = [], frag = [], buscador = [] }) {
+  // Su sitio: el que dio el verificador, los que ligan las notas, los del buscador y los obvios. Se entra a todos a la vez
+  // y se escoge el que de verdad es de esta empresa (hay muchas que se llaman igual)
+  const junto = plano(nombre).replace(/ /g, ""), base = (h) => h.split(".").slice(0, -1).join("").replace(/[^a-z0-9]/g, ""), parecido = (h) => { const x = base(h); return x.length > 2 && (x.includes(junto) || (junto.includes(x) && x.length >= Math.min(5, junto.length * 0.5))); };
+  const ligados = pag.flatMap((x) => [...x.html.matchAll(/href=["'](https?:\/\/[^"'\s>]+)/gi)].map((m) => m[1])).filter((x) => parecido(host(x)) && !pag.some((p) => host(p.url) === host(x)));
+  const candidatos = [dado, ...ligados, ...buscador.map((x) => x.url), ...(await enLaWeb(`${nombre} official site`)).map((x) => x.url).filter((x) => parecido(host(x))), ...["com", "ai", "io", "co"].map((z) => `https://www.${junto}.${z}`)]
+    .filter((x) => /^https?:\/\//.test(x || "") && !NO_LEER.test(host(x))).map((x) => "https://" + new URL(x).hostname).filter((x, i) => (i === 0 && dado) || parecido(host(x)));
+  const abiertos = (await Promise.all([...new Set(candidatos)].filter((x, i, l) => l.findIndex((y) => host(y) === host(x)) === i).slice(0, 8).map(async (c) => { const h = await bajar(c, 8000, 1_500_000).catch(() => ""); const p = h.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); return { c, h, d: (descripcionDe(h) + " " + p).slice(0, 450) }; }))).filter((x) => x.h.length > 500 && plano(x.d + x.h.slice(0, 60000).replace(/<[^>]+>/g, " ")).replace(/ /g, "").includes(junto));
+  let sitio = "", web = "";
+  if (abiertos.length) {
+    const e = await pedirJSON(env, `Te digo lo que cuentan las noticias de una empresa y te paso sitios web numerados. Di cuál es el sitio oficial de ESA empresa (no de otra con el mismo nombre, ni un dominio en venta). Contesta solo JSON: {"n":0}, con n = 0 si ninguno.`, `EMPRESA: ${nombre}\nNOTICIAS: ${frag.slice(0, 5).map((x) => corta(x.t, 160)).join(" | ")}\n${corta(frag[0].x, 700)}\n\n${abiertos.map((x, i) => `${i + 1}. ${host(x.c)}: ${x.d}`).join("\n")}`, { tokens: 400, ms: 40000, temp: 0 }).catch(() => null);
+    const s = abiertos[Number(e?.n) - 1]; if (s) { sitio = s.c; web = s.h; }
+  }
+  return { sitio, web };
+}
+export const textoSitio = (web) => web ? [descripcionDe(web), textoDe(web), web.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").slice(0, 4000)].join("\n").slice(0, 7000) : "";
 
 async function investigar(env, u) {
   const db = env.DB, nombre = u.empresa;
@@ -151,19 +168,8 @@ async function investigar(env, u) {
   if (j.monto_usd > 0 && j.monto_usd < 1e5) j.monto_usd *= 1e6;   // «180» en vez de 180,000,000
   const previa = pasos.filter((x) => x.fecha < j.fecha && x.valuacion_usd > 0).at(-1);
 
-  // Su sitio: el que dio el verificador, los que ligan las notas, los del buscador y los obvios. Se entra a todos a la vez
-  // y se escoge el que de verdad es de esta empresa (hay muchas que se llaman igual)
-  const junto = plano(nombre).replace(/ /g, ""), base = (h) => h.split(".").slice(0, -1).join("").replace(/[^a-z0-9]/g, ""), parecido = (h) => { const x = base(h); return x.length > 2 && (x.includes(junto) || (junto.includes(x) && x.length >= Math.min(5, junto.length * 0.5))); };
-  const ligados = pag.flatMap((x) => [...x.html.matchAll(/href=["'](https?:\/\/[^"'\s>]+)/gi)].map((m) => m[1])).filter((x) => parecido(host(x)) && !pag.some((p) => host(p.url) === host(x)));
-  const candidatos = [j.sitio, ...ligados, ...d.map((x) => x.url), ...(await enLaWeb(`${nombre} official site`)).map((x) => x.url).filter((x) => parecido(host(x))), ...["com", "ai", "io", "co"].map((z) => `https://www.${junto}.${z}`)]
-    .filter((x) => /^https?:\/\//.test(x || "") && !NO_LEER.test(host(x))).map((x) => "https://" + new URL(x).hostname).filter((x, i) => (i === 0 && j.sitio) || parecido(host(x)));
-  const abiertos = (await Promise.all([...new Set(candidatos)].filter((x, i, l) => l.findIndex((y) => host(y) === host(x)) === i).slice(0, 8).map(async (c) => { const h = await bajar(c, 8000, 1_500_000).catch(() => ""); const p = h.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); return { c, h, d: (descripcionDe(h) + " " + p).slice(0, 450) }; }))).filter((x) => x.h.length > 500 && plano(x.d + x.h.slice(0, 60000).replace(/<[^>]+>/g, " ")).replace(/ /g, "").includes(junto));
-  let sitio = "", web = "";
-  if (abiertos.length) {
-    const e = await pedirJSON(env, `Te digo lo que cuentan las noticias de una empresa y te paso sitios web numerados. Di cuál es el sitio oficial de ESA empresa (no de otra con el mismo nombre, ni un dominio en venta). Contesta solo JSON: {"n":0}, con n = 0 si ninguno.`, `EMPRESA: ${nombre}\nNOTICIAS: ${frag.slice(0, 5).map((x) => corta(x.t, 160)).join(" | ")}\n${corta(frag[0].x, 700)}\n\n${abiertos.map((x, i) => `${i + 1}. ${host(x.c)}: ${x.d}`).join("\n")}`, { tokens: 400, ms: 40000, temp: 0 }).catch(() => null);
-    const s = abiertos[Number(e?.n) - 1]; if (s) { sitio = s.c; web = s.h; }
-  }
-  const suyo = web ? [descripcionDe(web), textoDe(web), web.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").slice(0, 4000)].join("\n").slice(0, 7000) : "";
+  const { sitio, web } = await sitioDe(env, nombre, { dado: j.sitio, pag, frag, buscador: d });
+  const suyo = textoSitio(web);
   const r = await pedirJSON(env, REDACTOR, `EMPRESA: ${nombre}\nRONDA CON LA QUE LLEGÓ: ${j.etapa || ""}, ${j.monto_usd ? Math.round(j.monto_usd / 1e6) + " millones de USD" : "monto no dicho"}, valuación ${j.mas_de ? "de más de " : ""}${Math.round(j.valuacion_usd / 1e6)} millones de USD, ${j.fecha}${previa ? `\nANTES VALÍA: ${Math.round(previa.valuacion_usd / 1e6)} millones de USD (${previa.fecha})` : ""}\n\nSU SITIO (${sitio || "no lo encontré"}):\n${suyo}\n\nNOTAS:\n${txt}`, { tokens: 3000, ms: 90000, temp: 0.2 });
   if (!r?.frase || !Array.isArray(r.que_hace) || String(r.que_hace[0] || "").length < 80) throw new Error("el redactor no contestó completo");
 
@@ -182,16 +188,18 @@ const EDITOR_FOTOS = `Eres editor de fotografía. Te paso las descripciones de v
 - las genéricas o de archivo: robots humanoides de fantasía, manos tocando luces, circuitos, código en pantallas, encapuchados, dinero, gráficas, rascacielos, apretones de manos;
 - las que muestran algo que no tiene que ver con lo que hace;
 - las repetidas o casi iguales a otra (deja la primera);
-- las que son un cartel con texto o el logo de un medio.
+- las que son un cartel con texto o el logo de un medio, los anuncios y ofertas de productos de otras marcas, los íconos y los dibujos sueltos que no explican nada;
+- la gente que no es de la empresa (un reportero, un cliente famoso, otro empresario).
 Una foto de personas posando, en una oficina, en un escenario o en un retrato, publicada en una nota sobre la empresa, casi siempre es de su equipo o sus fundadores: déjala. Una ilustración hecha para su propio sitio que explica su producto también sirve.
 Ordénalas: primero su producto o tecnología, luego sus instalaciones, al final los retratos de su gente. Contesta solo JSON: {"orden":[números en orden]}; si ninguna sirve, {"orden":[]}`;
 
 // ── 3 · Sus fotos: las de su sitio primero, luego las de las notas; nunca un logo, un texto ni una captura ──
-async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuyas = false) {
+export async function escogerFotos(env, id, nombre, { sitio, web, pag, libres = [] }, ficha, soloSuyas = false) {
   const cand = [], vistas = new Set();
   const pon = (u, de, l) => { if (!u || !/^https?:/.test(u) || /logo|icon|sprite|favicon|avatar|badge/i.test(u)) return; const k = llaveFoto(u); if (vistas.has(k)) return; vistas.add(k); cand.push({ u, de, l }); };
   if (web) pon(fotoDe(web, sitio), nombre, sitio);
   for (const x of pag.slice(0, 9)) pon(fotoDe(x.html, x.url), x.fuente || host(x.url), x.url);
+  for (const f of libres) pon(f.u, f.de, f.l);
   if (web) for (const f of imagenesDe(web, sitio).slice(0, 14)) pon(f, nombre, sitio);
   // De cada nota, también las fotos de adentro que nombran a la empresa en su archivo o su descripción
   const n1 = " " + plano(nombre) + " ", n2 = n1.replace(/ /g, ""), nombra = (f) => { const t = " " + plano(f.u + " " + (f.alt || "")) + " "; return t.includes(n1) || t.includes(" " + n2 + " "); };
@@ -211,8 +219,7 @@ async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuy
       if (!m || m.w < 640 || m.h < 360 || m.w / m.h > 2.4 || m.w / m.h < 0.75) return null;
       const rev = await revisar(env, await aJpeg(env, b, { width: 511, height: 511, fit: "scale-down", background: "#ffffff" }, 82));
       if (!rev || !["foto", "ilustracion"].includes(rev.tipo) || rev.nitidez < 5) return null;
-      const jpg = await aJpeg(env, b, { width: 1280, fit: "scale-down", background: "#ffffff" }, 86);
-      return { ...c, jpg, huella: await huellaFoto(env, jpg), rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) - (/thenextweb|ijr\.com|kucoin/.test(c.l) ? 4 : 0) };   // las que traen la franja o el letrero de otro medio, al final
+      return { ...c, b, huella: await huellaFoto(env, b), rev, valor: (rev.tipo === "foto" ? 6 : 0) - (rev.personas ? 4 : 0) + (c.l === sitio ? 3 : 0) + rev.nitidez * 0.6 + Math.min(2, m.w / 800) - (/thenextweb|ijr\.com|kucoin/.test(c.l) ? 4 : 0) };   // las que traen la franja o el letrero de otro medio, al final
     } catch { return null; }
   };
   const vista = [];
@@ -226,7 +233,8 @@ async function escogerFotos(env, id, nombre, { sitio, web, pag }, ficha, soloSuy
   const buenas = pasan.slice(0, FOTOS), fotos = [];
   for (const f of buenas) {
     const k = fotos.length;
-    await env.FOTOS.put(llaveUni(id, k), f.jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "medio" } });
+    const jpg = await aJpeg(env, f.b, { width: 1280, fit: "scale-down", background: "#ffffff" }, 86).catch(() => null); if (!jpg) continue;
+    await env.FOTOS.put(llaveUni(id, k), jpg, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { de: "medio" } });
     fotos.push({ k, v: Date.now().toString(36), de: corta(f.de, 60), l: f.l, c: f.rev.cx + "," + f.rev.cy, tipo: f.rev.tipo, ...(f.rev.personas ? { gente: 1 } : {}) });
   }
   if (!fotos.length && !soloSuyas) {

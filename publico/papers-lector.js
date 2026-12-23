@@ -25,6 +25,41 @@
     aviso.hidden = false; clearTimeout(tAviso); tAviso = setTimeout(() => (aviso.hidden = true), accion ? 5000 : 1800);
   }
 
+  // ── RLR · Unicornios son miles: la lista llega por partes, con lo que la persona busca (texto, año, país, qué fue de ella y temas)
+  const LISTA = UNI && portada && "total" in feed.dataset;
+  const lista = {
+    p: 1, hay: false, van: "", turno: 0, ocupada: false, forma: $("#u-busca"), pie: $("#u-mas"), cuenta: $("#u-total"),
+    sectores() { return elegidas().join("|"); },
+    consulta() { const q = new URLSearchParams(); for (const [k, v] of new FormData(this.forma)) if (String(v).trim()) q.set(k, String(v).trim()); return q; },
+    dice(n) { this.cuenta.textContent = n.toLocaleString("en-US") + (n === 1 ? " empresa" : " empresas"); },
+    async trae(p) {
+      const t = ++this.turno, q = this.consulta(); this.van = this.sectores(); if (this.van) q.set("sectores", this.van); q.set("p", p); this.ocupada = true;
+      const r = await fetch("/unicornios/lista?" + q).catch(() => null); if (t !== this.turno) return; this.ocupada = false;
+      if (!r || !r.ok) { this.pie.hidden = false; return; }
+      const html = await r.text(), n = Number(r.headers.get("x-total")) || 0; if (t !== this.turno) return;
+      const ya = new Set(p > 1 ? $$(".p-carta", feed).map((c) => c.dataset.id) : []), caja = document.createElement("div"); caja.innerHTML = html;
+      const nuevas = $$(".p-carta", caja).filter((c) => !ya.has(c.dataset.id)); if (p === 1) feed.replaceChildren(...nuevas); else feed.append(...nuevas);
+      nuevas.forEach(pintarFav); galerias(feed); this.p = p; this.hay = p * Number(feed.dataset.cada) < n; this.pie.hidden = !this.hay; this.dice(n); $("#p-nada").hidden = n > 0;
+      aplicar(); this.mira();
+    },
+    mas() { if (this.hay && !this.ocupada) this.trae(this.p + 1); },
+    otra() {
+      const q = this.consulta(), a = q.toString(); this.hay = false; this.trae(1);
+      try { history.replaceState(null, "", "/unicornios" + (a ? "?" + a : "")); } catch {}
+    },
+    limpia() { for (const x of this.forma.elements) if (x.name) x.value = ""; },
+    mira() { if (this.ojo && this.hay) { this.ojo.unobserve(this.pie); this.ojo.observe(this.pie); } },
+    arranca() {
+      this.hay = Number(feed.dataset.total) > Number(feed.dataset.cada); let r = 0; const f = this.forma;
+      f.addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(r); this.otra(); document.activeElement && document.activeElement.blur(); });
+      f.addEventListener("input", (e) => { clearTimeout(r); if (e.target.type === "search") r = setTimeout(() => this.otra(), 350); });
+      f.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") { clearTimeout(r); this.otra(); } });
+      this.pie.addEventListener("click", (e) => { e.preventDefault(); this.mas(); });
+      if ("IntersectionObserver" in window) { this.ojo = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) this.mas(); }, { rootMargin: "900px" }); this.mira(); }
+      if (this.sectores()) this.trae(1);          // sus temas guardados
+    },
+  };
+
   // ── Las categorías del menú, igual que en Noticias: se prenden y se apagan, y se quedan (en el equipo y en su cuenta).
   // Por dentro se guarda lo que quedó fuera: { fuera: [áreas], mexico }
   const AREAS = temas ? $$("[data-area]", temas).map((b) => b.dataset.area) : [];
@@ -37,20 +72,21 @@
     const quitadas = new Set(yo.quitadas), van = new Set(elegidas()), mx = !!(filtroDe() && filtroDe().mexico);
     let visibles = 0;
     for (const c of $$(".p-carta", feed)) {
-      const ok = (FAVORITAS || !quitadas.has(c.dataset.id)) && (!van.size || van.has(c.dataset.area)) && (!mx || c.dataset.mx === "1");
+      const ok = (FAVORITAS || !quitadas.has(c.dataset.id)) && (LISTA || !van.size || van.has(c.dataset.area)) && (!mx || c.dataset.mx === "1");
       c.hidden = !ok; if (ok) visibles++;
     }
     const pinta = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); };
     pinta($("[data-todo]", temas), !van.size && !mx); if ($("[data-mx]", temas)) pinta($("[data-mx]", temas), mx);
     $$("[data-area]", temas).forEach((b) => pinta(b, van.has(b.dataset.area)));
-    $("#p-nada").hidden = visibles > 0 || !feed.querySelector(".p-carta");
+    if (!LISTA) $("#p-nada").hidden = visibles > 0 || !feed.querySelector(".p-carta");
+    else if (visibles < 6 && lista.hay) lista.mas();          // si quitó muchas, se traen otras
   }
   function guardarFiltro(van, mx) {
     const fuera = van.length && van.length < AREAS.length ? AREAS.filter((a) => !van.includes(a)) : [];
     const nuevo = fuera.length || mx ? { fuera, mexico: mx } : null;
     if (FAVORITAS) { deFavoritos = nuevo; aplicar(); scrollTo({ top: 0 }); return; }
     yo.filtro = nuevo;
-    yo.cambiado = Date.now(); ponYo(); aplicar(); scrollTo({ top: 0 });
+    yo.cambiado = Date.now(); ponYo(); aplicar(); scrollTo({ top: 0 }); if (LISTA) lista.otra();
     api(BASE + "/filtro", yo.filtro || { fuera: [], mexico: false });
   }
   if (temas) temas.addEventListener("click", (ev) => {
@@ -60,7 +96,7 @@
     else if ("mx" in b.dataset) guardarFiltro(van, !mx);
     else guardarFiltro([], false);
   });
-  document.addEventListener("click", (ev) => { if (ev.target.closest('[data-acc="todas"]')) guardarFiltro([], false); });
+  document.addEventListener("click", (ev) => { if (ev.target.closest('[data-acc="todas"]')) { if (LISTA) lista.limpia(); guardarFiltro([], false); } });
 
   // ── Las fichas: favorito, copiar, compartir, la tachita y al abrirla se aprende
   const titulo = (c) => c.querySelector("h2")?.textContent || "Paper";
@@ -126,6 +162,7 @@
     feed.append(fr);
   }
   $$(".p-carta").forEach(pintarFav);
+  if (LISTA) lista.arranca();
   aplicar();
   const dia = feed.dataset.dia;
   // Espera a que cargue el login (si tiene cuenta) para que el orden sea el de su cuenta
@@ -135,7 +172,7 @@
     yo.favoritas = [...new Set([...(r.favoritas || []), ...yo.favoritas])].slice(0, 400);
     yo.quitadas = [...new Set([...(r.quitadas || []), ...yo.quitadas])].slice(0, 600);
     if (r.filtro && (r.cambiado || 0) > (yo.cambiado || 0)) { yo.filtro = (r.filtro.fuera && r.filtro.fuera.length) || r.filtro.mexico ? r.filtro : null; yo.cambiado = r.cambiado; }
-    ponYo(); $$(".p-carta").forEach(pintarFav); aplicar();
+    ponYo(); $$(".p-carta").forEach(pintarFav); aplicar(); if (LISTA && lista.sectores() !== lista.van) lista.otra();
   };
   // En las páginas de cada institución: solo pinta sus corazones
   if (FAVORITAS) { if (document.readyState === "complete") setTimeout(verFavoritos, 300); else addEventListener("load", () => setTimeout(verFavoritos, 300)); }

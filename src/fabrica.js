@@ -159,7 +159,8 @@ export async function trabajar(lote, env0) {
     const b = m.body || {};
     try {
       let ok = false;
-      if (b.k === "paper") ok = ["listo", "no existe", "se rindió"].includes(await hacerPaper(env, b.c));
+      if (b.k === "uni") ok = await (await import("./unicornios_archivo.js")).trabajoUni(env, b.id);
+      else if (b.k === "paper") ok = ["listo", "no existe", "se rindió"].includes(await hacerPaper(env, b.c));
       else if (b.k === "nota") { await completar(env, [b.id]); ok = true; }
       else if (b.k === "interpreta") ok = (await interpretar(env, b.id)) !== "a medias";
       if (ok || m.attempts >= 3) { m.ack(); if (b.o) cuenta.set(b.o, (cuenta.get(b.o) || 0) + 1); }

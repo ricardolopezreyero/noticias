@@ -542,3 +542,14 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 }
 /* RLR · monitor grande: las listas aprovechan el ancho (la lectura se queda en su medida) */
 @media (min-width:1800px){.s-main:has(.s-medios,.s-finos,.c-barras){max-width:1320px}}
+
+/* ── Unicornios: buscar entre miles ── */
+.u-busca{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;margin:0 0 10px}
+.u-busca input,.u-busca select{height:44px;min-width:0;padding:0 14px;border:1px solid var(--borde);border-radius:12px;background:var(--carta);color:var(--tx);font-family:inherit;font-size:16px}
+.u-busca select{max-width:220px;padding-right:8px;font-size:15px;text-overflow:ellipsis}
+.u-busca input:focus-visible,.u-busca select:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.u-total{margin:0 0 14px;font-size:14px}
+.u-mas{display:flex;justify-content:center;margin:22px 0}
+.u-ligas{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}.u-ligas small{opacity:.65}
+.p-ins.u-fue{white-space:nowrap}
+@media (max-width:699px){.u-busca{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.u-busca input{grid-column:1/-1}.u-busca select{max-width:none;padding:0 6px;font-size:16px}}
