@@ -38,6 +38,8 @@ export async function avisarBuscadores(env) {
   const cuerpo = JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) });
   const rs = await Promise.all(INDEXNOW.map((e) => fetch(e, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: cuerpo, signal: AbortSignal.timeout(15000) }).then((r) => r.status).catch(() => 0)));
   console.log("indexnow:", urls.length, INDEXNOW.map((e, i) => new URL(e).hostname + " " + rs[i]).join(" · "));
+  // Cada uno deja su registro: «ok:» la última vez que lo recibió, «no:» la última que contestó otra cosa (con su número al final)
+  await env.DB.batch(INDEXNOW.map((e, i) => { const b = rs[i] >= 200 && rs[i] < 300; return guardar(env, (b ? "ok:" : "no:") + new URL(e).hostname, b ? Date.now() : Math.floor(Date.now() / 1000) * 1000 + rs[i]); })).catch(() => {});
   if (!rs.some((s) => s >= 200 && s < 300)) return 0;
   const sts = [];
   if (ns.length) sts.push(guardar(env, "noticias", ns[ns.length - 1].lista));
