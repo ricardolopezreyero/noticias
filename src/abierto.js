@@ -12,6 +12,7 @@
 import { ligaNoticia, visibleHasta } from "./sitios.js";
 import { TEMAS } from "./fuentes.js";
 import { CORTE, PORTADA } from "./puntaje.js";
+import { DESDE as UNI_DESDE, vale } from "./unicornios_sitio.js";
 
 const _RLR = "Ricardo López Reyero";
 export const BASE = "https://noticias.capitaltorreon.com";
@@ -341,7 +342,11 @@ import { listaDe } from "./ganchos.js";
 export async function feed(req, env, ctx, url, formato) {
   const cache = caches.default, llave = new Request(url.toString());
   const guardada = await cache.match(llave); if (guardada) return guardada;
-  const q = url.searchParams, dePapers = q.get("seccion") === "papers";
+  const q = url.searchParams, sec = url.pathname.match(/^\/(papers|unicornios)\//)?.[1] || q.get("seccion"), dePapers = sec === "papers";
+  if (sec === "unicornios") {
+    const us = (await env.DB.prepare("SELECT id, empresa, frase, fecha, usd, mas, pais, sector, listo FROM unicornios WHERE estado = 'listo' AND fecha >= ? ORDER BY fecha DESC, usd DESC LIMIT 60").bind(UNI_DESDE).all()).results;
+    return guardarFeed(ctx, llave, armarFeed(url, "Unicornios · " + NOMBRE, us.map((u) => ({ id: `${BASE}/unicornios/${u.id}`, url: `${BASE}/unicornios/${u.id}`, title: `${u.empresa} ya vale ${vale(u)}`, summary: [u.frase, [u.sector, u.pais].filter(Boolean).join(", ")].filter(Boolean).join(" · "), image: `${BASE}/unicornios/img/${u.id}-0.jpg`, date: u.fecha + "T12:00:00Z", author: NOMBRE })), formato, "/unicornios"));
+  }
   if (q.get("tipo")) {
     const l = await listaDe(env, q.get("tipo"), q.get("clave") || "", 40, q.get("nombre"));
     if (!l) return new Response("No existe", { status: 404 });
@@ -352,20 +357,22 @@ export async function feed(req, env, ctx, url, formato) {
   const items = dePapers
     ? (await papers(env, { q: q.get("q"), n: 40 })).map((p) => ({ id: p.url, url: p.url, title: p.titulo, summary: p.en_una_frase || "", image: p.imagen, date: p.dia + "T12:00:00Z", author: p.revista || "Paper" }))
     : (await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: 40 })).map((a) => ({ id: a.url, url: a.url, title: a.titulo, summary: a.resumen, image: a.imagen, date: a.publicado, author: a.reportero?.nombre || a.fuente.medio }));
-  return guardarFeed(ctx, llave, armarFeed(url, titulo, items, formato));
+  return guardarFeed(ctx, llave, armarFeed(url, titulo, items, formato, dePapers ? "/papers" : ""));
 }
 const guardarFeed = (ctx, llave, r) => { ctx.waitUntil(caches.default.put(llave, r.clone())); return r; };
-function armarFeed(url, titulo, items, formato) {
+// Los repartidores de WebSub: se les avisa de lo nuevo y ellos lo pasan al momento a los lectores que nos siguen (src/buscadores.js)
+export const REPARTIDORES = ["https://pubsubhubbub.appspot.com/", "https://pubsubhubbub.superfeedr.com/"];
+function armarFeed(url, titulo, items, formato, seccion = "") {
   const pie = ` — Fuente: ${NOMBRE}`;
   let r;
   if (formato === "json") {
-    r = new Response(JSON.stringify({ version: "https://jsonfeed.org/version/1.1", title: titulo, home_page_url: BASE, feed_url: url.toString(), language: "es", description: ATRIBUCION.regla,
+    r = new Response(JSON.stringify({ version: "https://jsonfeed.org/version/1.1", title: titulo, home_page_url: BASE + seccion, feed_url: url.toString(), hubs: REPARTIDORES.map((u) => ({ type: "WebSub", url: u })), language: "es", description: ATRIBUCION.regla,
       items: items.map((x) => ({ id: x.id, url: x.url, title: x.title, summary: x.summary + pie, content_text: x.summary + pie + " " + x.url, ...(x.image ? { image: x.image } : {}), date_published: x.date, authors: [{ name: x.author }] })) }),
       { headers: { "content-type": "application/feed+json; charset=utf-8", "cache-control": "public, max-age=600", ...CORS } });
   } else {
     r = new Response(`<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/">
-<channel><title>${esc(titulo)}</title><link>${BASE}</link><atom:link href="${esc(url.toString())}" rel="self" type="application/rss+xml"/><description>${esc(ATRIBUCION.regla)}</description><language>es-mx</language><copyright>${esc(ATRIBUCION.licencia)}</copyright>
+<channel><title>${esc(titulo)}</title><link>${BASE}${seccion}</link><atom:link href="${esc(url.toString())}" rel="self" type="application/rss+xml"/>${REPARTIDORES.map((u) => `<atom:link href="${u}" rel="hub"/>`).join("")}<description>${esc(ATRIBUCION.regla)}</description><language>es-mx</language><copyright>${esc(ATRIBUCION.licencia)}</copyright>
 ${items.map((x) => `<item><title>${esc(x.title)}</title><link>${esc(x.url)}</link><guid isPermaLink="true">${esc(x.id)}</guid><pubDate>${new Date(x.date).toUTCString()}</pubDate><dc:creator>${esc(x.author)}</dc:creator><description>${esc(x.summary + pie)}</description>${x.image ? `<media:content url="${esc(x.image)}" medium="image"/>` : ""}</item>`).join("\n")}
 </channel></rss>`, { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=600", ...CORS } });
   }

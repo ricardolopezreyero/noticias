@@ -47,7 +47,7 @@ export const LOS_BUSCADORES = [
   ["mojeek", "Mojeek", /(^|\.)mojeek\./, /mojeek/i], ["yep", "Yep", /(^|\.)yep\.com/, /yepbot|ahrefsbot/i], ["startpage", "Startpage", /(^|\.)startpage\./, /startpage/i],
   ["kagi", "Kagi", /(^|\.)kagi\./, /kagibot/i], ["swisscows", "Swisscows", /(^|\.)swisscows\./, /swisscows/i], ["sogou", "Sogou", /(^|\.)sogou\./, /sogou/i],
   ["coccoc", "Cốc Cốc", /(^|\.)coccoc\./, /coccoc/i], ["marginalia", "Marginalia", /(^|\.)marginalia/, /marginalia/i], ["wiby", "Wiby", /(^|\.)wiby\./, /wiby/i],
-  ["presearch", "Presearch", /(^|\.)presearch\./, /presearch/i], ["ask", "Ask", /(^|\.)ask\.com/, /ask jeeves|teoma/i], ["aol", "AOL", /search\.aol\./, null],
+  ["presearch", "Presearch", /(^|\.)presearch\./, /presearch/i], ["epochal", "Epochal", /(^|\.)epochal\.com/, /epochal/i], ["ask", "Ask", /(^|\.)ask\.com/, /ask jeeves|teoma/i], ["aol", "AOL", /search\.aol\./, null],
 ];
 
 const sumar = (db, dia, pares) => db.batch(pares.filter(([, n]) => n > 0).map(([k, n]) => db.prepare("INSERT INTO trafico (dia, clave, n) VALUES (?, ?, ?) ON CONFLICT (dia, clave) DO UPDATE SET n = n + excluded.n").bind(dia, k, n)));

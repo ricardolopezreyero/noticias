@@ -103,6 +103,8 @@ export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robot
 <meta name="twitter:image:alt" content="${esc(imagenAlt || titulo)}">
 ${cabeza || ""}
 <link rel="alternate" type="application/rss+xml" title="Noticias CapitalTorreon" href="/rss.xml">
+<link rel="alternate" type="application/rss+xml" title="Papers · Noticias CapitalTorreon" href="/papers/rss.xml">
+<link rel="alternate" type="application/rss+xml" title="Unicornios · Noticias CapitalTorreon" href="/unicornios/rss.xml">
 <script>${INSERTAR_JS}</script>
 <link rel="icon" type="image/svg+xml" href="/marca.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="/icono-180.png?v=3">

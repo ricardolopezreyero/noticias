@@ -6,6 +6,7 @@
 // La llave de IndexNow es pública por diseño: vive también en /<llave>.txt para que comprueben que el sitio es nuestro.
 import { ligaNoticia, visibleHasta } from "./sitios.js";
 import { DESDE } from "./unicornios_sitio.js";
+import { REPARTIDORES } from "./abierto.js";
 
 const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
 
@@ -24,6 +25,13 @@ export async function avisarBuscadores(env) {
   const fijas = (await ultimo(env, "fijas")) < FIJAS_V ? FIJAS.map((u) => BASE + u) : [];
   const urls = [...fijas, ...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id), ...(us.length ? [BASE + "/unicornios"] : []), ...us.map((u) => BASE + "/unicornios/" + u.id)];
   if (!urls.length) return 0;
+  // A los lectores de feeds (Feedly, Inoreader, Flipboard…): un aviso y ellos vienen por lo nuevo
+  const feeds = [ns.length && "/rss.xml", ps.length && "/papers/rss.xml", us.length && "/unicornios/rss.xml"].filter(Boolean);
+  await Promise.all(REPARTIDORES.map(async (h) => {
+    const f = new URLSearchParams({ "hub.mode": "publish" }); for (const u of feeds) f.append("hub.url", BASE + u);
+    const x = feeds.length ? await fetch(h, { method: "POST", body: f, signal: AbortSignal.timeout(8000) }).catch(() => null) : { ok: true };
+    if (!x?.ok) console.warn("websub:", h, x?.status);
+  }));
   // Cualquier buscador de IndexNow comparte el aviso con los demás: si uno contesta 429 (a la dirección compartida de Cloudflare), se prueba el siguiente
   const cuerpo = JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) });
   let r = null;

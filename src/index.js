@@ -966,7 +966,7 @@ export default {
         const r = await (await import("./agentes.js")).puertas(req, env, ctx, url); if (r) return r;
       }
       if (url.pathname === "/llms.txt") return llms();
-      if (url.pathname === "/rss.xml" || url.pathname === "/feed.xml") return await feed(req, env, ctx, url, "rss");
+      if (/^\/((papers|unicornios)\/)?(rss|feed)\.xml$/.test(url.pathname)) return await feed(req, env, ctx, url, "rss");
       if (url.pathname === "/feed.json") return await feed(req, env, ctx, url, "json");
       if (url.pathname === "/mcp" || url.pathname === "/mcp/") return await mcp(req, env, ctx);
       if (url.pathname === "/oembed") return await oembed(req, env, url);
