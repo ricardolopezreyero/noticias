@@ -34,7 +34,6 @@ html.lupa-abierta{overflow:hidden}
 .lupa-pie kbd{font:500 11px Inter,system-ui,sans-serif;border:1px solid var(--borde2);border-radius:5px;padding:1px 5px;margin:0 2px}
 @media (max-width:700px){.lupa-panel{width:100%;height:100%;max-height:none;margin:0;border-radius:0;border:0}.lupa-pie{display:none}.lupa-campo{font-size:17px}}
 /* la página /buscar */
-.s-busca{display:flex;gap:8px;margin:14px 0 10px}.s-busca input{flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid var(--borde);background:var(--carta);color:var(--tx);padding:0 14px;font:inherit;font-size:16px}
 .s-res{list-style:none;margin:0;padding:0}.s-res li a{display:flex;flex-direction:column;gap:3px;padding:12px 0;border-bottom:1px solid var(--borde);color:inherit;text-decoration:none}.s-res span{color:var(--su);font-size:14px}.s-res small{color:var(--te);font-size:12px}
 /* RLR · 19-dic-2026: en el celular la barra no se sale. Campana y lupa más juntas; en Papers se esconde «Mis noticias»
    (el selector Noticias/Papers ya lleva a las noticias). */
@@ -46,4 +45,4 @@ html.lupa-abierta{overflow:hidden}
 }
 @media (max-width:560px){.s-cabeza:has(.modo) .boton.principal{display:none}}
 @media (max-width:359px){.s-cabeza .boton.principal{display:none}}
-@media (max-width:400px){.barra,.s-cabeza{gap:5px}}
+@media (max-width:460px){.barra,.s-cabeza{gap:5px}}

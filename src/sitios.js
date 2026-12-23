@@ -1000,7 +1000,7 @@ function tarjetaRonda(r, fondos, notas, rolPropio, sinFondo) {
 
 export async function directorioCapital(req, env, url, claro) {
   const db = env.DB;
-  const sectores0 = await db.prepare("SELECT sector, COUNT(*) AS n, SUM(usd) AS usd FROM rondas WHERE tipo = 'ronda' GROUP BY sector ORDER BY usd DESC").all().then((x) => x.results).catch(() => []);
+  const sectores0 = await db.prepare("SELECT sector, COUNT(*) AS n, SUM(usd) AS usd FROM rondas WHERE tipo = 'ronda' GROUP BY sector ORDER BY usd DESC").all().then((x) => x.results.filter((r) => r.sector)).catch(() => []);   // sin tema todavía: no se pinta un botón en blanco
   const porSlug = Object.fromEntries(Object.entries(SECTOR_SLUG).map(([k, v]) => [v, k]));
   const tema = porSlug[url.searchParams.get("tema")] ? url.searchParams.get("tema") : "", sector = porSlug[tema] || "";
   const [tot, fondos, recientes, mayores, propios] = await Promise.all([
