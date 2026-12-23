@@ -111,9 +111,9 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=39">
-<link rel="stylesheet" href="/medios.css?v=28">
-<link rel="stylesheet" href="/buscar.css?v=5">
+<link rel="stylesheet" href="/app.css?v=40">
+<link rel="stylesheet" href="/medios.css?v=29">
+<link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=1" defer></script>
 <script src="/avisame.js?v=3" defer></script>

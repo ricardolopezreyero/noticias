@@ -779,7 +779,7 @@ a.mon-tarjeta{transition:border-color .25s,background .25s}a.mon-tarjeta:hover{b
 @media (max-width:760px){.mon{padding:18px 14px;border-radius:18px}.mn-heroe,.mn-tres,.mn-gente-tiles{grid-template-columns:1fr}.mn-barras a{grid-template-columns:110px 1fr 86px}.mn-barras em{display:none}.mon-h1-num b{font-size:64px}.mn-narra ul{grid-template-columns:1fr}.mon-fecha{display:none}}
 .mn-periodos{display:inline-flex;padding:3px;border-radius:22px;border:.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.03)}
 .mn-periodos button{font:inherit;font-size:14px;font-weight:700;color:var(--m-t2);background:none;border:0;padding:7px 15px;border-radius:18px;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
-.mn-periodos button:hover{color:#fff}.mn-periodos button.on{background:var(--m-verde);color:#001240}
+.mn-periodos button:hover{color:#fff}@media (pointer:coarse){.mn-periodos button{min-height:40px}.mn-tabla-caja summary{padding:10px 0}}.mn-periodos button.on{background:var(--m-verde);color:#001240}
 .mn-sec{display:flex;align-items:baseline;gap:12px;margin:14px 0 -2px;font-size:22px;font-weight:800;letter-spacing:-.015em;color:#fff}
 .mn-sec span{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(86,239,159,.14);border:.5px solid rgba(86,239,159,.45);color:var(--m-verde);font-size:14px;font-weight:800;transform:translateY(-3px)}
 .mn-sec small{font-size:14px;font-weight:500;color:var(--m-t3);letter-spacing:0}
