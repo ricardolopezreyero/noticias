@@ -36,7 +36,9 @@ export async function avisarBuscadores(env) {
   // Los siete buscadores de IndexNow (indexnow.org/searchengines.json). Dicen que se comparten los avisos, pero se le manda a cada uno:
   // los chicos también cuentan. Con que uno lo reciba se da por avisado; a los demás les llega de él.
   const cuerpo = JSON.stringify({ host: HOST, key: LLAVE, keyLocation: `${BASE}/${LLAVE}.txt`, urlList: urls.slice(0, 10000) });
-  const rs = await Promise.all(INDEXNOW.map((e) => fetch(e, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: cuerpo, signal: AbortSignal.timeout(15000) }).then((r) => r.status).catch(() => 0)));
+  const manda = (e) => fetch(e, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: cuerpo, signal: AbortSignal.timeout(15000) }).then((r) => r.status).catch(() => 0);
+  // 429 = la dirección compartida de Cloudflare ya mandó mucho: se espera tantito y se prueba dos veces más
+  const rs = await Promise.all(INDEXNOW.map(async (e) => { let s = await manda(e); for (const seg of [12, 30]) { if (s !== 429) break; await new Promise((ok) => setTimeout(ok, seg * 1000)); s = await manda(e); } return s; }));
   console.log("indexnow:", urls.length, INDEXNOW.map((e, i) => new URL(e).hostname + " " + rs[i]).join(" · "));
   // Cada uno deja su registro: «ok:» la última vez que lo recibió, «no:» la última que contestó otra cosa (con su número al final)
   await env.DB.batch(INDEXNOW.map((e, i) => { const b = rs[i] >= 200 && rs[i] < 300; return guardar(env, (b ? "ok:" : "no:") + new URL(e).hostname, b ? Date.now() : Math.floor(Date.now() / 1000) * 1000 + rs[i]); })).catch(() => {});
