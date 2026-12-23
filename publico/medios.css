@@ -552,4 +552,4 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .u-mas{display:flex;justify-content:center;margin:22px 0}
 .u-ligas{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}.u-ligas small{opacity:.65}
 .p-ins.u-fue{white-space:nowrap}
-@media (max-width:699px){.u-busca{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.u-busca input{grid-column:1/-1}.u-busca select{max-width:none;padding:0 6px;font-size:16px}}
+@media (max-width:1023px){.u-busca{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.u-busca input{grid-column:1/-1}.u-busca select{max-width:none;padding:0 6px;font-size:16px}}

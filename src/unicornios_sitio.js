@@ -86,10 +86,10 @@ export async function directorioUnicornios(env, url, claro, fijo = {}) {
   const dentro = `<nav class="temas" id="temas" aria-label="Temas">${chip("data-todo", "Todo", true)}${SECTORES_UNI.map((s) => chip(`data-area="${esc(s)}"`, s)).join("")}</nav>`;
   const op = (l, v) => l.map(([x, t]) => `<option value="${esc(x)}"${x === v ? " selected" : ""}>${esc(t)}</option>`).join("");
   const filtros = favoritas ? "" : `<form class="u-busca" id="u-busca" action="/unicornios" method="get" role="search">
-    <input type="search" name="q" value="${esc(f.q)}" placeholder="Busca una empresa, un país o a qué se dedica" aria-label="Buscar" autocomplete="off" enterkeyhint="search">
-    <select name="anio" aria-label="Año en que llegó"><option value="">Todos los años</option>${op(R.anios.map((x) => [x.x, `${x.x} (${x.n})`]), f.anio)}</select>
-    <select name="pais" aria-label="País"><option value="">Todos los países</option>${op(R.paises.filter((x) => !/ y /.test(x.x)).map((x) => [x.x, `${x.x} (${x.n})`]), f.pais)}</select>
-    <select name="fue" aria-label="Qué fue de ella"><option value="">Qué fue de ellas</option>${op(Object.entries(FUE), f.fue)}</select>
+    <input type="search" name="q" value="${esc(f.q)}" placeholder="Busca una empresa o un país" aria-label="Buscar" autocomplete="off" enterkeyhint="search">
+    <select name="anio" aria-label="Año en que llegó"><option value="">Año</option>${op(R.anios.map((x) => [x.x, `${x.x} (${x.n})`]), f.anio)}</select>
+    <select name="pais" aria-label="País"><option value="">País</option>${op(R.paises.filter((x) => !/ y /.test(x.x)).map((x) => [x.x, `${x.x} (${x.n})`]), f.pais)}</select>
+    <select name="fue" aria-label="Qué fue de ella"><option value="">Hoy</option>${op(Object.entries(FUE), f.fue)}</select>
     <noscript><button class="boton">Buscar</button></noscript></form>
   <p class="s-cuenta u-total" id="u-total" role="status">${dinero(total * 1e6)} ${total === 1 ? "empresa" : "empresas"}</p>`;
   const donde = fijo.anio ? ` de ${fijo.anio}` : fijo.pais ? ` de ${fijo.pais}` : "", h1 = favoritas ? "Tus unicornios favoritos" : donde ? `Los unicornios${donde}` : "Todos los unicornios del mundo";

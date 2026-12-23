@@ -5,7 +5,6 @@
 // (lista negativa = quedó sin foto o sin firma, pero con lo importante: también cuenta)
 // La llave de IndexNow es pública por diseño: vive también en /<llave>.txt para que comprueben que el sitio es nuestro.
 import { ligaNoticia, visibleHasta } from "./sitios.js";
-import { DESDE } from "./unicornios_sitio.js";
 import { REPARTIDORES } from "./abierto.js";
 
 const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
@@ -20,7 +19,7 @@ export async function avisarBuscadores(env) {
   const [ns, ps, us] = await Promise.all([
     env.DB.prepare("SELECT id, titulo, titulo_orig, ABS(lista) AS lista FROM articulos WHERE ABS(lista) > ? AND titulo IS NOT NULL AND importante IS NOT NULL ORDER BY ABS(lista) LIMIT ?").bind(tn, TOPE).all().then((x) => x.results),
     env.DB.prepare("SELECT id, listo FROM papers WHERE estado = 'listo' AND listo > ? AND dia <= ? ORDER BY listo LIMIT 200").bind(tp, visibleHasta()).all().then((x) => x.results),
-    env.DB.prepare("SELECT id, listo FROM unicornios WHERE estado = 'listo' AND fecha >= ? AND listo > ? ORDER BY listo LIMIT 200").bind(DESDE, tu).all().then((x) => x.results).catch(() => []),
+    env.DB.prepare("SELECT id, listo FROM unicornios WHERE estado = 'listo' AND listo > ? ORDER BY listo LIMIT 900").bind(tu).all().then((x) => x.results).catch(() => []),
   ]);
   // Las páginas fijas nuevas (manifiestos, agentes): una sola vez por versión
   const fijas = (await ultimo(env, "fijas")) < FIJAS_V ? FIJAS.map((u) => BASE + u) : [];

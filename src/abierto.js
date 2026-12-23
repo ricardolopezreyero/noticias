@@ -148,7 +148,7 @@ ${ATRIBUCION.regla}
 ## Secciones
 - [Noticias](${BASE}/): la portada
 - [Temas](${BASE}/temas) · [Medios](${BASE}/medios) · [Reporteros](${BASE}/reporteros)
-- [Papers](${BASE}/papers): los 100 papers del día, explicados · [Papers de México](${BASE}/papers/mexico) · [Unicornios](${BASE}/unicornios): las empresas que acaban de llegar a mil millones de dólares, una ficha por empresa
+- [Papers](${BASE}/papers): los 100 papers del día, explicados · [Papers de México](${BASE}/papers/mexico) · [Unicornios](${BASE}/unicornios): todas las empresas que han llegado a valer mil millones de dólares, una ficha por empresa, con búsqueda por año y país
 - [Capital](${BASE}/capital): fondos de inversión y rondas
 - [Monitor](${BASE}/monitor): los números del sistema, públicos
 `;
