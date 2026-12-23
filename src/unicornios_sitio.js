@@ -41,7 +41,7 @@ function cartaUni(u, sinQuitar, k = 9) {
     <div class="u-cab"><span class="u-que"><span class="u-logo">${esc(String(u.empresa || "").slice(0, 1).toUpperCase())}${dom ? `<img src="/medio/${esc(dom)}" alt="" width="22" height="22" loading="lazy" onerror="this.remove()">` : ""}</span><span>${esc(u.sector || "")}</span></span><span class="u-donde"><b>${u.pais ? `${banderas(u.pais)} ${esc(paisCorto(u.pais))}` : ""}</b><time datetime="${esc(u.fecha)}">${esc(cuando(u.fecha, u.precision))}</time></span></div>
     <h2>${esc(u.empresa)}</h2>
     <p class="u-frase">${esc(u.frase)}.</p>
-    <p class="p-insignias"><span class="p-ins si">${u.destino ? "Valía" : "Vale"} ${vale(u)}</span>${SELLO[u.destino] ? `<span class="p-ins u-fue ${u.destino}">${SELLO[u.destino]}</span>` : u.etapa ? `<span class="p-ins">${esc(u.etapa)}</span>` : ""}</p>
+    <p class="p-insignias"><span class="p-ins si">${verbo(u)} ${vale(u)}</span>${SELLO[u.destino] ? `<span class="p-ins u-fue ${u.destino}">${SELLO[u.destino]}</span>` : u.etapa ? `<span class="p-ins">${esc(u.etapa)}</span>` : ""}</p>
   </div></a>
   <div class="pie p-pie"><a class="leer" href="${liga}">Leer más</a><span class="esp"></span><button type="button" class="icono gusta" data-acc="fav" title="Favorito" aria-label="Guardar en favoritos">${ICONO.corazon}</button><button type="button" class="icono" data-acc="copiar" title="Copiar la liga" aria-label="Copiar la liga">${ICONO.liga}</button><button type="button" class="icono" data-acc="compartir" title="Compartir" aria-label="Compartir">${ICONO.compartir}</button></div>
   ${sinQuitar ? "" : `<button type="button" class="quitar" data-acc="quitar" title="No me interesa" aria-label="No me interesa: quitar esta empresa">${ICONO.tacha}</button>`}
@@ -49,6 +49,8 @@ function cartaUni(u, sinQuitar, k = 9) {
 }
 
 // ── La lista: se pide por partes, con lo que la persona busca. 24 fichas por vuelta ──
+// La cifra es la del día en que llegó: después de un año, o si ya no es privada, se dice en pasado
+function verbo(u) { return u.destino || Date.now() - Date.parse(u.fecha) > 365 * 864e5 ? "Valía" : "Vale"; }
 const CADA = 24, COLS = "id, empresa, fecha, usd, mas, etapa, pais, sector, frase, sitio, fotos, destino, precision";
 const FUE = { privada: "Siguen privadas", bolsa: "Salieron a bolsa", adquirida: "Adquiridas", cerro: "Cerraron" };
 // Los títulos que llegaron con sus signos en clave (&#8211;, &amp;)
@@ -150,7 +152,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
     </header>
     ${figura}
     <p class="p-frase">${esc(u.frase)}.</p>
-    <dl class="u-datos">${dato(u.destino ? "Valía" : "Vale", vale(u))}${dato("Llegó a unicornio", esc(cuando(u.fecha, u.precision)))}${dato("Ronda", [esc(u.etapa), u.monto ? `US$${dinero(u.monto)} millones` : ""].filter(Boolean).join(" · "))}${dato("Sede", esc(lugar))}${dato("Fundada", u.fundada || "")}${dato("Fundadores", (d.fundadores || []).map(esc).join(", "))}${dato("Invirtieron", (d.inversionistas || []).map(esc).join(", "))}</dl>
+    <dl class="u-datos">${dato(verbo(u), vale(u))}${dato("Llegó a unicornio", esc(cuando(u.fecha, u.precision)))}${dato("Ronda", [esc(/^ronda( privada| de (capital|financiamiento|financiaci[oó]n))?$/i.test(u.etapa) ? "" : u.etapa), u.monto ? `US$${dinero(u.monto)} millones` : ""].filter(Boolean).join(" · "))}${dato("Sede", esc(lugar))}${dato("Fundada", u.fundada || "")}${dato("Fundadores", (d.fundadores || []).map(esc).join(", "))}${dato("Invirtieron", (d.inversionistas || []).map(esc).join(", "))}</dl>
     <section class="p-sec"><h2>Qué hace</h2>${(d.que_hace || []).map((x) => `<p>${esc(x)}</p>`).join("")}</section>
     ${(d.vende || []).length ? `<section class="p-sec u-vende"><h2>Qué vende</h2><ul>${d.vende.map((x) => { const i = x.indexOf(":"); return `<li>${i > 0 && i < 70 ? `<strong>${esc(x.slice(0, i))}:</strong>${esc(x.slice(i + 1))}` : esc(x)}</li>`; }).join("")}</ul></section>` : ""}
     ${d.clientes ? `<section class="p-sec"><h2>Quién la usa</h2><p>${esc(d.clientes)}</p></section>` : ""}
