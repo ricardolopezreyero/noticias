@@ -1,6 +1,6 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon
-// Tres correos de bienvenida: al entrar con la cuenta (para qué sirve y una sola cosa por hacer), al día siguiente a las 3:33 de la tarde
-// (tres noticias suyas y cómo afinarlas) y al otro día a las 3:33 (lo que hay más a fondo). La hora es la de cada persona.
+// Tres correos de bienvenida: al entrar con la cuenta (los beneficios, cada uno en su sección, y una sola cosa por hacer), al día siguiente a las 3:33 de la tarde
+// (tres noticias suyas, por qué importan y cómo afinarlas) y al otro día a las 3:33 (lo que hay más a fondo). La hora es la de cada persona.
 
 import { relojDe } from "./avisos.js";
 import { ligaNoticia } from "./sitios.js";
@@ -13,25 +13,32 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const primerNombre = (n) => { const p = String(n || "").trim().split(/\s+/)[0] || ""; return p.length >= 2 && p.length <= 24 && /^\p{L}[\p{L}'’-]*$/u.test(p) ? p : ""; };
 
 // RLR · el molde: fondo blanco, el ícono de Noticias, un solo botón y un pie corto
-function molde({ previo, titulo, saludo, cuerpo, boton, liga, n = 0, ficha = "" }) {
+function molde({ previo, titulo, saludo, cuerpo, boton, liga, n = 0, ficha = "", grande = false, bajoBoton = "" }) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(titulo)}</title></head>
 <body style="margin:0;padding:0;background:#ffffff;color:#16181d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(previo)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td align="center" style="padding:32px 18px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
 <tr><td style="padding-bottom:26px"><a href="${SITIO}" style="text-decoration:none;color:#16181d"><img src="${SITIO}/icono-192.png" width="44" height="44" alt="Noticias" style="display:inline-block;vertical-align:middle;border-radius:11px;border:0"><span style="display:inline-block;vertical-align:middle;margin-left:11px;font-size:19px;font-weight:700;letter-spacing:-.01em">Noticias</span></a></td></tr>
-<tr><td style="font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.02em;padding-bottom:16px">${esc(titulo)}</td></tr>
+<tr><td style="font-size:${grande ? "32px;line-height:1.15;font-weight:800;letter-spacing:-.03em;padding-bottom:12px" : "26px;line-height:1.25;font-weight:700;letter-spacing:-.02em;padding-bottom:16px"}">${esc(titulo)}</td></tr>
 <tr><td style="font-size:16px;line-height:1.6;color:#2b2f37">${saludo ? `<p style="margin:0 0 14px">${esc(saludo)}</p>` : ""}${cuerpo}</td></tr>
-<tr><td style="padding:26px 0 34px"><a href="${liga}" style="display:inline-block;background:#f7931a;color:#1a1203;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:12px">${esc(boton)}</a></td></tr>
+<tr><td style="padding:26px 0 34px"><a href="${liga}" style="display:inline-block;background:#f7931a;color:#1a1203;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:12px">${esc(boton)}</a>${bajoBoton ? `<div style="font-size:14px;color:#6b7079;padding-top:10px">${esc(bajoBoton)}</div>` : ""}</td></tr>
 <tr><td style="border-top:1px solid #e7e8ec;padding-top:16px;font-size:12.5px;line-height:1.55;color:#80858f">Te llegó porque entraste a <a href="${SITIO}" style="color:#80858f">noticias.capitaltorreon.com</a> con esta cuenta. ${n >= 3 ? "Es el último de los tres correos de bienvenida." : `Es el ${n === 2 ? "segundo" : "primero"} de tres correos de bienvenida.${ficha ? ` <a href="${SITIO}/correos/${ficha}" style="color:#80858f">No recibir los que faltan</a>.` : ""}`}<br>CapitalTorreon</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 const tabla = (filas) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px;font-size:16px;line-height:1.55;color:#2b2f37">${filas}</table>`;
-const punto = (t, d) => `<tr><td valign="top" style="width:26px;padding:3px 0 12px;color:#f7931a;font-weight:700">—</td><td style="padding:0 0 12px"><strong style="color:#16181d">${t}</strong> ${d}</td></tr>`;
-const paso = (n, t, d) => `<tr><td valign="top" style="width:34px;padding:0 0 16px"><span style="display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:50%;background:#fff3e3;color:#a95c00;font-weight:700;font-size:13px">${n}</span></td><td style="padding:1px 0 16px"><strong style="color:#16181d">${t}</strong><br>${d}</td></tr>`;
+// RLR · una sección: lo importante en grande y negritas, y una sola línea que lo explica. La primera va en naranja suave: es el beneficio principal
+const seccion = (t, d, fuerte = false) => `<tr><td style="padding:0 0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:${fuerte ? "#ffeeda" : "#f5f6f8"};border-radius:16px;padding:19px 20px 18px"><div style="font-size:${fuerte ? 24 : 21}px;line-height:1.2;font-weight:800;letter-spacing:-.02em;color:#16181d">${t}</div><div style="font-size:16px;line-height:1.45;color:#444a54;padding-top:6px">${d}</div></td></tr></table></td></tr>`;
 const lugar = (t, d, u, ver) => `<tr><td style="border-top:1px solid #e7e8ec;padding:16px 0"><a href="${SITIO}${u}" style="color:#16181d;text-decoration:none;font-weight:700;font-size:17px">${t}</a><br>${d}<br><a href="${SITIO}${u}" style="color:#a95c00;font-weight:600;text-decoration:none">${ver} →</a></td></tr>`;
-const noticia = (x) => `<tr>${x.foto ? `<td valign="top" style="width:112px;padding:14px 14px 14px 0;border-top:1px solid #e7e8ec"><a href="${SITIO}${x.u}"><img src="${SITIO}/foto/${x.id}" width="98" height="74" alt="" style="display:block;width:98px;height:74px;object-fit:cover;border-radius:10px;border:0;background:#f1f2f5"></a></td>` : ""}<td valign="top"${x.foto ? "" : ' colspan="2"'} style="padding:12px 0 14px;border-top:1px solid #e7e8ec"><a href="${SITIO}${x.u}" style="color:#16181d;text-decoration:none;font-weight:700;font-size:16.5px;line-height:1.35">${esc(x.t)}</a><br><span style="font-size:13px;color:#80858f">${esc(x.f)}${x.por ? " · Porque te interesa " + esc(x.por) : ""}</span></td></tr>`;
+// RLR · una noticia: foto a lo ancho en la primera; en todas, el titular en grande y por qué importa
+const noticia = (x, i) => {
+  const u = SITIO + x.u, ancha = i === 0 && x.foto, foto = (w, h, css) => `<a href="${u}"><img src="${SITIO}/foto/${x.id}" width="${w}" height="${h}" alt="" style="display:block;object-fit:cover;border:0;background:#f1f2f5;${css}"></a>`;
+  const texto = `${x.por ? `<div style="font-size:13px;line-height:1.35;font-weight:700;color:#a95c00;padding-bottom:5px">${esc(x.por)}</div>` : ""}<a href="${u}" style="display:block;color:#16181d;text-decoration:none;font-weight:800;font-size:${ancha ? 23 : 19}px;line-height:1.24;letter-spacing:-.015em">${esc(x.t)}</a><div style="font-size:13px;color:#80858f;padding-top:5px">${esc(x.f)}</div>`;
+  const porque = x.porque ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px"><tr><td style="background:#f5f6f8;border-radius:12px;padding:12px 15px;font-size:15.5px;line-height:1.45;color:#444a54"><strong style="color:#16181d">Por qué importa.</strong> ${esc(x.porque)}</td></tr></table>` : "";
+  return `<tr><td style="padding:${i ? "22px" : "4px"} 0 22px;${i ? "border-top:1px solid #e7e8ec" : ""}">${ancha ? foto(560, 292, "width:100%;height:auto;aspect-ratio:560/292;border-radius:16px;margin-bottom:14px") + texto
+    : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top">${texto}</td>${x.foto ? `<td valign="top" align="right" width="110" style="width:110px;padding-left:14px">${foto(96, 96, "width:96px;height:96px;margin-left:auto;border-radius:12px")}</td>` : ""}</tr></table>`}${porque}</td></tr>`;
+};
 const p = (html, m = "0 0 16px") => `<p style="margin:${m}">${html}</p>`;
 
 // RLR · los tres correos. d = lo que se sabe de la persona ese día: { propio, notas, paper, unicornio }; sin nada de eso, también se entienden
@@ -39,36 +46,35 @@ export const CORREOS = 3;
 export function correoDe(n, nombre = "", d = {}) {
   const pn = primerNombre(nombre), saludo = pn ? `Hola, ${pn}:` : "Hola:";
   if (n === 1) {
-    const titulo = "Tu cuenta de Noticias está lista";
-    const boton = d.propio ? "Abrir mis noticias" : "Decir qué me gusta", liga = SITIO + (d.propio ? "/" : "/?bienvenida=1");
+    const titulo = "Noticias que te ayudan a ganar más", boton = d.propio ? "Abrir mis noticias" : "Decir qué me gusta", liga = SITIO + (d.propio ? "/" : "/?bienvenida=1");
+    const intro = "Tu cuenta ya está lista. Esto es lo que vas a tener todos los días:", bajo = d.propio ? "Ya sabemos qué te gusta: tus noticias te están esperando." : "Son tres preguntas y toma un minuto.";
+    const beneficios = [
+      ["Oportunidades de negocio, a tiempo", "Un cliente nuevo, un buen trato o un error que te ahorras: todo empieza por enterarte."],
+      ["Solo lo que te sirve a ti", "Tu industria, tu ciudad y tus temas, escogidos entre cientos de medios de México y del mundo."],
+      ["Al día en cinco minutos", "Qué pasó y por qué importa. Sin anuncios y sin repetidas."],
+      ["Quién crece y quién invierte", "Las empresas que ya valen mil millones de dólares y los fondos que ponen el dinero."]];
     return {
-      asunto: titulo, boton, liga,
-      html: molde({
-        n, ficha: d.ficha, previo: "Un minuto y queda hecha a tu medida.", titulo, saludo, boton, liga,
-        cuerpo: p("Todos los días revisamos cientos de medios de México y del mundo y te dejamos arriba lo que te sirve <em>a ti</em>: tu industria, tu ciudad y lo que te interesa.")
-          + tabla(punto("Te enteras a tiempo.", "Una noticia a tiempo puede valer un cliente, un trato o un error que no cometiste.")
-            + punto("Entiendes rápido.", "Lo esencial de cada noticia se lee en medio minuto, con la liga a la fuente.")
-            + punto("No pierdes tiempo.", "Sin anuncios y cada historia una sola vez, aunque la cuenten veinte medios."))
-          + p(d.propio ? "Ya sabemos qué te gusta, así que tu edición ya te está esperando." : "<strong style=\"color:#16181d\">Para empezar, solo una cosa:</strong> dinos qué te gusta. Son tres preguntas y toma un minuto.", "10px 0 0"),
-      }),
-      texto: `${saludo}\n\nTodos los días revisamos cientos de medios de México y del mundo y te dejamos arriba lo que te sirve a ti.\n\n— Te enteras a tiempo: una noticia a tiempo puede valer un cliente, un trato o un error que no cometiste.\n— Entiendes rápido: lo esencial se lee en medio minuto, con la liga a la fuente.\n— No pierdes tiempo: sin anuncios y cada historia una sola vez.\n\n${boton}: ${liga}\n`,
+      asunto: "Tu cuenta de Noticias está lista", boton, liga,
+      html: molde({ n, ficha: d.ficha, grande: true, bajoBoton: bajo, previo: beneficios.slice(0, 3).map((x) => x[0]).join(" · "), titulo, saludo: "", boton, liga,
+        cuerpo: p(`${saludo.replace(/:$/, ".")} ${intro}`, "0 0 18px") + tabla(beneficios.map((x, i) => seccion(x[0], x[1], i === 0)).join("")) }),
+      texto: `${titulo.toUpperCase()}\n\n${saludo.replace(/:$/, ".")} ${intro}\n\n${beneficios.map((x) => x[0].toUpperCase() + "\n" + x[1]).join("\n\n")}\n\n${boton}: ${liga}\n${bajo}\n`,
     };
   }
   if (n === 2) {
     const notas = d.notas || [], hay = notas.length > 0, cuantas = ["", "Una noticia", "Dos noticias", "Tres noticias"][notas.length] || "";
     const titulo = !hay ? "Haz que tus noticias atinen más" : d.propio ? `${cuantas} para ti, hoy` : `${cuantas} que vale${notas.length === 1 ? "" : "n"} tu tiempo hoy`;
-    const boton = d.propio || !hay ? "Ver mis noticias de hoy" : "Decir qué me gusta", liga = SITIO + (d.propio || !hay ? "/" + (hay ? "?hoy=" + notas.map((x) => x.id).join(".") : "") : "/?bienvenida=1");
+    const boton = d.propio || !hay ? "Ver todas mis noticias" : "Decir qué me gusta", liga = SITIO + (d.propio || !hay ? "/" + (hay ? "?hoy=" + notas.map((x) => x.id).join(".") : "") : "/?bienvenida=1");
+    const intro = !hay ? "Tres toques y te conoce mejor." : d.propio ? "De todo lo que salió, esto es lo que más tiene que ver contigo." : "Todavía no sabemos qué te gusta, así que esto es lo mejor que salió para todos.";
+    const afinar = [
+      ["♥\uFE0E Guarda la que te sirva", "Te va a salir más de lo que se le parece."],
+      ["✕\uFE0E Quita la que no", "Deja de salir, y lo parecido baja."],
+      ["★\uFE0E Escoge tus medios", `<a href="${SITIO}/?bienvenida=medios" style="color:#a95c00;font-weight:600">Marca los que más lees</a> y se revisan primero.`]];
     return {
       asunto: titulo, boton, liga,
-      html: molde({
-        n, ficha: d.ficha, previo: notas[0]?.t || "Tres toques y te conoce mejor.", titulo, saludo, boton, liga,
-        cuerpo: (hay ? p(d.propio ? "De todo lo que salió, esto es lo que más tiene que ver contigo:" : "Todavía no sabemos qué te gusta, así que esto es lo mejor que salió para todos:", "0 0 12px") + tabla(notas.map(noticia).join("")) : "")
-          + p("<strong style=\"color:#16181d;font-size:18px\">Cómo hacer que atine más</strong>", hay ? "22px 0 12px" : "0 0 12px")
-          + tabla(paso(1, "Toca el corazón.", "Lo que marcas como favorita se guarda y sube lo que se le parece.")
-            + paso(2, "Quita lo que no.", "Con la ✕ de cada tarjeta deja de salir, y lo parecido baja.")
-            + paso(3, "Escoge tus medios.", `<a href="${SITIO}/?bienvenida=medios" style="color:#a95c00">Marca los que más lees</a> y se revisan primero.`)),
-      }),
-      texto: `${saludo}\n\n${hay ? notas.map((x) => `— ${x.t} (${x.f})\n  ${SITIO}${x.u}`).join("\n") + "\n\n" : ""}Cómo hacer que atine más:\n1. Toca el corazón en lo que te gusta.\n2. Quita con la ✕ lo que no.\n3. Escoge tus medios: ${SITIO}/?bienvenida=medios\n\n${boton}: ${liga}\n`,
+      html: molde({ n, ficha: d.ficha, grande: true, previo: notas[0]?.t || intro, titulo, saludo: "", boton, liga,
+        cuerpo: p(`${saludo.replace(/:$/, ".")} ${intro}`, "0 0 18px") + (hay ? tabla(notas.map(noticia).join("")) + `<div style="border-top:1px solid #e7e8ec;padding:26px 0 14px;font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-.02em;color:#16181d">Mañana puede atinar más</div>` : "")
+          + tabla(afinar.map((x) => seccion(x[0], x[1])).join("")) }),
+      texto: `${titulo.toUpperCase()}\n\n${saludo.replace(/:$/, ".")} ${intro}\n\n${hay ? notas.map((x) => `${x.t} (${x.f})\n${x.porque ? "Por qué importa: " + x.porque + "\n" : ""}${SITIO}${x.u}`).join("\n\n") + "\n\nMAÑANA PUEDE ATINAR MÁS\n" : ""}♥ Guarda la que te sirva: te va a salir más de lo que se le parece.\n✕ Quita la que no: deja de salir, y lo parecido baja.\n★ Escoge tus medios: ${SITIO}/?bienvenida=medios\n\n${boton}: ${liga}\n`,
     };
   }
   const titulo = "Lo que hay más a fondo", boton = "Abrir mis noticias", liga = SITIO + "/";
@@ -124,7 +130,9 @@ async function loDeHoy(env, quien, n, armarFeed, ahora) {
     const todas = (r?.fichas || []).filter((x) => x.t && !x.visto && x.p > ahora - 30 * 36e5 && !vieja(x.t));
     // «Para ti»: primero lo que toca uno de sus intereses; lo grande del mundo se queda para el feed
     const suyas = propio ? todas.filter((x) => x.por && !x.mundo) : [], buenas = suyas.length >= 3 ? suyas : todas, con = buenas.filter((x) => x.foto);
-    return { propio, notas: (con.length >= 3 ? con : buenas).slice(0, 3).map((x) => ({ id: x.id, t: x.t, f: x.f, foto: !!x.foto, por: propio && x.por && x.por.length <= 42 ? x.por : "", u: ligaNoticia({ id: x.id, titulo: x.t }) })) };
+    const tres = (con.length >= 3 ? con : buenas).slice(0, 3), porques = new Map();
+    if (tres.length) for (const x of (await db.prepare(`SELECT id, importante FROM articulos WHERE id IN (${tres.map(() => "?").join(",")})`).bind(...tres.map((x) => x.id)).all().catch(() => ({ results: [] }))).results) { try { let q = String(JSON.parse(x.importante || "{}").porque || "").trim(); if (/(…|\.\.\.)$/.test(q)) q = q.includes(",") ? q.slice(0, q.lastIndexOf(",")) + "." : ""; if (q.length >= 30 && q.length <= 240) porques.set(x.id, q); } catch {} }
+    return { propio, notas: tres.map((x) => ({ id: x.id, porque: porques.get(x.id) || "", t: x.t, f: x.f, foto: !!x.foto, por: propio && x.por && x.por.length <= 42 ? x.por : "", u: ligaNoticia({ id: x.id, titulo: x.t }) })) };
   }
   if (n === 3) {
     const [paper, unicornio] = await Promise.all([
