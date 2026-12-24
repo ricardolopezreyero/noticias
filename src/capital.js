@@ -7,6 +7,7 @@
 
 import { pedirJSON } from "./ia.js";
 import { bajar } from "./fuentes.js";
+import { ALIAS, nombreFondo } from "./fondos_alias.js";
 
 const INICIO = "2026-11-01";   // antes de esto el almacén tiene notas sueltas y viejas: no se cuentan
 // Tipos de cambio a dólares de referencia (diciembre 2026)
@@ -19,28 +20,23 @@ export const SECTOR_SLUG = { "IA": "ia", "Software empresarial": "software", "Fi
   "Movilidad y autos": "movilidad", "Comercio y consumo": "comercio", "Educación": "educacion", "Inmobiliario y construcción": "inmobiliario", "Agro y alimentos": "agro",
   "Logística": "logistica", "Medios y entretenimiento": "medios", "Telecomunicaciones": "telecom", "Otro": "otro" };
 
-const sinAcentos = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
+export const sinAcentos = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
 export function llaveEmpresa(n) {
   let k = sinAcentos(n).toLowerCase();
   k = k.replace(/\b(inc|incorporated|corp|corporation|ltd|limited|llc|s\.?a\.?(\s?de\s?c\.?v\.?)?|sapi|gmbh|ag|plc|co|company|technologies|technology|labs?|holdings?|ai|robotics|therapeutics|bio)\b\.?/g, " ");
   return k.replace(/[^a-z0-9]/g, "");
 }
-const VACIOS = new Set(["capital", "ventures", "venture", "partners", "management", "fund", "funds", "the", "llc", "lp", "inc", "group", "investments", "investment", "advisors", "asset", "vc", "co", "holdings", "fondo", "de", "y", "and", "global"]);
-const ALIAS = { "a16z": "andreessen horowitz", "andreessen horowitz a16z": "andreessen horowitz", "yc": "y combinator", "gc": "general catalyst", "kpcb": "kleiner perkins",
-  "softbank vision": "softbank", "softbank group": "softbank", "softbank vision fund 2": "softbank", "google ventures": "gv", "nvidia nventures": "nvidia", "nventures": "nvidia",
-  "microsoft m12": "microsoft", "m12": "microsoft", "salesforce ventures": "salesforce", "intel capital": "intel", "amazon alexa fund": "amazon", "amazon industrial innovation fund": "amazon",
-  "sequoia capital": "sequoia", "sequoia china": "sequoia", "tiger global management": "tiger global", "nea": "new enterprise associates", "peak xv partners": "peak xv",
-  "lightspeed venture partners": "lightspeed", "lsvp": "lightspeed", "iconiq growth": "iconiq", "iconiq capital": "iconiq", "bvp": "bessemer", "bessemer venture partners": "bessemer", "avenir growth": "avenir", "avenir growth capital": "avenir" };
+export const VACIOS = new Set(["capital", "ventures", "venture", "partners", "management", "fund", "funds", "the", "llc", "lp", "inc", "group", "investments", "investment", "advisors", "asset", "vc", "co", "holdings", "fondo", "de", "y", "and", "global", "ltd", "limited", "llp", "plc"]);
 export function llaveFondo(n) {
-  let k = sinAcentos(n).toLowerCase().replace(/&/g, " and ").replace(/\(.*?\)/g, " ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).join(" ");
-  if (ALIAS[k]) k = ALIAS[k];
+  const k = sinAcentos(n).toLowerCase().replace(/&/g, " and ").replace(/\(.*?\)/g, " ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).join(" ");
+  if (ALIAS[k]) return ALIAS[k];
   const k2 = k.split(" ").filter((w) => !VACIOS.has(w)).join(" ") || k;
   return ALIAS[k2] || k2;
 }
 const NO_INVERSIONISTA = /^(otros|others|inversionistas?|investors?|existing investors|inversionistas existentes|varios|angel investors|business angels|inversionistas [aá]ngeles?|inversionistas [aá]ngel|family offices|undisclosed|no revelados?)$/i;
 const NEGOCIA = /\b(busca|buscan|negocia|negocian|negociaci|planea|en pl[aá]ticas|en conversaciones|conversaciones para|podr[ií]a|estar[ií]a|explora|prepara una ronda|seeks?|in talks|considering|plans? to raise|looking to raise|aims? to raise|eyes?)\b/i;
 const CIERRA = /\b(recaud|levant|cierr|obtien|consigu|capt|asegur|suma|raises?d?|secures?d?|closes?d?|lands?)/i;
-const slug = (s) => sinAcentos(s).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "fondo";
+export const slug = (s) => sinAcentos(s).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "fondo";
 const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && !isNaN(Date.parse(s));
 const dias = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
 const parecido = (a, b) => {   // Dice sobre pares de letras: «prepia» y «preapia» se parecen 0.8
@@ -125,8 +121,8 @@ async function recalcularRondas(env, ids) {
     for (const x of notas) { lista(x.lideres).forEach((y) => ver(y, 1, x.art)); lista(x.inversionistas).forEach((y) => ver(y, 0, x.art)); }
     if (ronda.tipo === "fondo") for (const x of notas) ver(x.empresa, 2, x.art);
     for (const [k, c] of nombres) {
-      const nombre = [...c.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      ops.push(db.prepare("INSERT OR IGNORE INTO fondos (id, llave, nombre) VALUES (?, ?, ?)").bind(slug(nombre) + (await idOcupado(db, slug(nombre), k) ? "-" + slug(k) : ""), k, nombre));
+      const nombre = nombreFondo(k, [...c.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+      ops.push(db.prepare("INSERT OR IGNORE INTO fondos (id, llave, nombre) VALUES (?, ?, ?)").bind(idFondo(nombre, k) + (await idOcupado(db, idFondo(nombre, k), k) ? "-" + slug(k) : ""), k, nombre));
     }
     await db.batch(ops);
     const ids2 = new Map((await db.prepare(`SELECT id, llave FROM fondos WHERE llave IN (${[...rol.keys()].map(() => "?").join(",") || "''"})`).bind(...rol.keys()).all()).results.map((x) => [x.llave, x.id]));
@@ -138,7 +134,9 @@ async function recalcularRondas(env, ids) {
   return [...fondos];
 }
 // Dos fondos distintos con el mismo nombre para la liga (raro): el segundo lleva su llave
-const idOcupado = async (db, id, llave) => { const x = await db.prepare("SELECT llave FROM fondos WHERE id = ?").bind(id).first(); return !!x && x.llave !== llave; };
+// La liga sale del nombre sin su aclaración entre paréntesis
+const idFondo = (n, k) => { const s = slug(n.replace(/\(.*?\)/g, "")); return s.length > 2 ? s : slug(k); };
+export const idOcupado = async (db, id, llave) => { const x = await db.prepare("SELECT llave FROM fondos WHERE id = ?").bind(id).first(); return !!x && x.llave !== llave; };
 
 async function recalcularFondos(env, ids) {
   const db = env.DB;
@@ -173,48 +171,16 @@ async function personasPendientes(env) {
 // RLR · Investigar un fondo nuevo. El editor propone su sitio; se entra a comprobarlo (que el nombre aparezca en la página).
 // Del propio sitio salen su LinkedIn y su X (las ligas que publica), su descripción (la que el sitio da de sí mismo) y,
 // si el editor sabe quién lo encabeza, solo se guarda cuando ese nombre aparece en el sitio.
-const SISTEMA_FONDO = `Eres analista de capital de riesgo. Te doy el nombre de un fondo, firma o persona que invierte en startups, con las rondas en que aparece. Devuelve SOLO JSON:
-{"sitio":"https://...","tipo":"Fondo de capital de riesgo|Aceleradora|Corporativo|Banco o gestora de inversiones|Persona (inversionista ángel)|Red de ángeles","promotor":"","promotor_cargo":"","sede":"Ciudad, País","fundado":0}
-- sitio: su página oficial (la raíz). "" si no la sabes con seguridad. Nunca inventes una dirección.
-- promotor: su fundador o quien lo encabeza hoy; cargo en español. "" si no sabes.
-- sede en español. fundado: año o 0.`;
-const SISTEMA_DESC = `Escribe en español UNA oración de máximo 30 palabras sobre en qué invierte esta firma y en qué etapa, a partir SOLO del texto de su propio sitio. Sin adjetivos de venta. Devuelve JSON {"descripcion":""}; "" si el texto no lo dice.`;
+export const textoPlano = (html) => String(html || "").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ");
+export const metaDe = (html, n) => (html.match(new RegExp(`<meta[^>]+(?:name|property)=["']${n}["'][^>]+content=["']([^"']{10,400})`, "i")) || html.match(new RegExp(`<meta[^>]+content=["']([^"']{10,400})["'][^>]+(?:name|property)=["']${n}["']`, "i")) || [])[1] || "";
+export const ligaDe = (html, re) => { const m = html.match(re); return m ? m[0].replace(/["'<>\s].*$/, "").replace(/\/+$/, "") : ""; };
 
-const textoPlano = (html) => String(html || "").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ");
-const metaDe = (html, n) => (html.match(new RegExp(`<meta[^>]+(?:name|property)=["']${n}["'][^>]+content=["']([^"']{10,400})`, "i")) || html.match(new RegExp(`<meta[^>]+content=["']([^"']{10,400})["'][^>]+(?:name|property)=["']${n}["']`, "i")) || [])[1] || "";
-const ligaDe = (html, re) => { const m = html.match(re); return m ? m[0].replace(/["'<>\s].*$/, "").replace(/\/+$/, "") : ""; };
-
-export const INVESTIGAR = true;
-export async function investigarFondos(env0, cuantos = 6) {
-  if (!INVESTIGAR) return 0;
-  const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto }), db = env.DB;
-  const r = (await db.prepare("SELECT id, nombre, llave FROM fondos WHERE investigado IS NULL AND (rondas >= 2 OR notas >= 3 OR propios >= 1) ORDER BY rondas DESC, notas DESC LIMIT ?").bind(cuantos).all()).results;
-  for (const f of r) {
-    const contexto = (await db.prepare("SELECT r.empresa, r.sector, r.fecha FROM ronda_fondos rf JOIN rondas r ON r.id = rf.ronda WHERE rf.fondo = ? ORDER BY r.fecha DESC LIMIT 6").bind(f.id).all()).results.map((x) => `${x.empresa} (${x.sector}, ${x.fecha})`).join("; ");
-    const o = await pedirJSON(env, SISTEMA_FONDO, `NOMBRE: ${f.nombre}\nRONDAS: ${contexto}`, { tokens: 300, ms: 30000, temp: 0 }).catch(() => null) || {};
-    const datos = { sitio: "", linkedin: "", x: "", promotor: "", promotor_cargo: "", tipo: typeof o.tipo === "string" ? o.tipo.slice(0, 40) : "", sede: typeof o.sede === "string" ? o.sede.slice(0, 60) : "", fundado: o.fundado > 1800 && o.fundado < 2030 ? Math.round(o.fundado) : null, descripcion: "" };
-    if (typeof o.sitio === "string" && /^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(o.sitio)) {
-      const base = o.sitio.match(/^https?:\/\/[^/]+/i)[0];
-      const html = await bajar(base, 9000, 800_000).catch(() => "");
-      const palabras = sinAcentos(f.nombre).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !VACIOS.has(w));
-      const plano = sinAcentos(textoPlano(html)).toLowerCase();
-      if (html && palabras.length && palabras.every((w) => plano.includes(w) || base.toLowerCase().includes(w))) {
-        datos.sitio = base;
-        datos.linkedin = ligaDe(html, /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:company|school|in)\/[A-Za-z0-9_%-]+/i);
-        datos.x = ligaDe(html, /https?:\/\/(?:www\.)?(?:x|twitter)\.com\/(?!intent|share|home)[A-Za-z0-9_]{2,30}/i);
-        if (typeof o.promotor === "string" && o.promotor.split(" ").length >= 2) {
-          const extra = plano.includes(sinAcentos(o.promotor).toLowerCase()) ? plano : sinAcentos(textoPlano(await bajar(base + "/team", 9000, 800_000).catch(() => "") + " " + await bajar(base + "/about", 9000, 800_000).catch(() => ""))).toLowerCase();
-          if (extra.includes(sinAcentos(o.promotor).toLowerCase())) { datos.promotor = o.promotor.slice(0, 70); datos.promotor_cargo = String(o.promotor_cargo || "").slice(0, 80); }
-        }
-        const suyo = [metaDe(html, "description"), metaDe(html, "og:description"), textoPlano(html).slice(0, 1500)].filter(Boolean).join("\n");
-        const d = await pedirJSON(env, SISTEMA_DESC, `FIRMA: ${f.nombre}\nTEXTO DE SU SITIO:\n${suyo}`, { tokens: 120, ms: 20000, temp: 0.1 }).catch(() => null);
-        if (d && typeof d.descripcion === "string") datos.descripcion = d.descripcion.slice(0, 260);
-      }
-    }
-    await db.prepare("UPDATE fondos SET sitio = ?, linkedin = ?, x = ?, promotor = ?, promotor_cargo = ?, tipo = ?, sede = ?, fundado = ?, descripcion = ?, fuentes = ?, investigado = ? WHERE id = ? AND investigado IS NULL")
-      .bind(datos.sitio, datos.linkedin, datos.x, datos.promotor, datos.promotor_cargo, datos.tipo, datos.sede, datos.fundado, datos.descripcion, datos.sitio ? JSON.stringify([datos.sitio]) : "[]", Date.now(), f.id).run();
-  }
-  if (gasto.llamadas) await db.prepare(`INSERT INTO gasto_etiquetas (dia, notas, llamadas, entrada, cache, salida, usd) VALUES ('fondos ' || date('now', '-6 hours'), ?, ?, ?, ?, ?, ?)
+// En cada vuelta, unos cuantos de los que faltan (los más activos primero). El trabajo de cada uno está en fondos.js
+async function investigarFondos(env0, cuantos = 6) {
+  const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto }), { investigarFondo } = await import("./fondos.js");
+  const r = (await env.DB.prepare("SELECT id FROM fondos WHERE investigado IS NULL AND (rondas > 0 OR propios > 0 OR unicornios > 0) AND NOT EXISTS (SELECT 1 FROM unicornios_fila x WHERE x.id = 'fondo:' || fondos.id AND x.estado < 2) ORDER BY unicornios + rondas DESC LIMIT ?").bind(cuantos).all()).results;
+  for (const f of r) await investigarFondo(env, f).catch((e) => console.warn("fondo", f.id, e?.message));
+  if (gasto.llamadas) await env.DB.prepare(`INSERT INTO gasto_etiquetas (dia, notas, llamadas, entrada, cache, salida, usd) VALUES ('fondos ' || date('now', '-6 hours'), ?, ?, ?, ?, ?, ?)
     ON CONFLICT (dia) DO UPDATE SET notas = notas + excluded.notas, llamadas = llamadas + excluded.llamadas, entrada = entrada + excluded.entrada, cache = cache + excluded.cache, salida = salida + excluded.salida, usd = usd + excluded.usd`)
     .bind(r.length, gasto.llamadas, gasto.entrada, gasto.cache, gasto.salida, gasto.usd).run().catch(() => {});
   return r.length;
@@ -224,5 +190,6 @@ export async function investigarFondos(env0, cuantos = 6) {
 export async function capitalAlDia(env) {
   const n = await agruparRondas(env).catch((e) => { console.log("agrupar", e?.message); return 0; });
   const f = await investigarFondos(env).catch((e) => { console.log("investigar", e?.message); return 0; });
-  return { n, f };
+  const { fondosAlDia } = await import("./fondos.js"), v = await fondosAlDia(env).catch((e) => { console.log("noticias de fondos", e?.message); return null; });
+  return { n, f, v };
 }

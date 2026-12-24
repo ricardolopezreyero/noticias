@@ -9,9 +9,10 @@ import { pedirJSON } from "./ia.js";
 import { bajar } from "./fuentes.js";
 import { textoDe } from "./articulo.js";
 import { alrededor, cifraJunta, enDolares, noticias, sitioDe, textoSitio, escogerFotos, fotoDeLaCasa, plano, host, corta, hoyMx, NO_LEER, SECTORES_UNI } from "./unicornios.js";
+import { investigarFondo, ligarNoticias, ligarUnicornio } from "./fondos.js";
 
 const _RLR = "Ricardo López Reyero";
-const POR_MINUTO = { texto: 260, ficha: 350, sitio: 200, destino: 300, coteja: 400, fotos: 90 }, ATORADA = 15 * 60_000;
+const POR_MINUTO = { texto: 260, ficha: 350, sitio: 200, destino: 300, coteja: 400, inv: 420, fondo: 300, fnot: 60, fotos: 90 }, ATORADA = 15 * 60_000;
 const LEER_NO = /(^|\.)(techcrunch\.com|wsj\.com|bloomberg\.com|ft\.com|cbinsights\.com|crunchbase\.com|web\.archive\.org|archive\.(is|ph|today)|wikipedia\.org)$/;   // no permiten lectores automáticos o son de paga: solo se ligan
 const lista = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 const esDia = (x) => /^(19|20)\d{2}(-\d{2}){0,2}$/.test(x || "");
@@ -29,7 +30,7 @@ export async function soltarArchivo(env) {
 export async function trabajoUni(env, id) {
   const db = env.DB, f = await db.prepare("SELECT * FROM unicornios_fila WHERE id = ?").bind(id).first(); if (!f || f.estado === 2) return true;
   let salida, estado = 2;
-  try { salida = await ({ texto: deTexto, ficha: fichaArchivo, sitio: sitioArchivo, destino: destinoArchivo, coteja: cotejaArchivo, fotos: fotosArchivo })[f.k](env, JSON.parse(f.datos)); }
+  try { salida = await ({ texto: deTexto, ficha: fichaArchivo, sitio: sitioArchivo, destino: destinoArchivo, coteja: cotejaArchivo, inv: inversionistasArchivo, fondo: investigarFondo, fnot: (e, d) => ligarNoticias(e, d.a, d.b), fotos: fotosArchivo })[f.k](env, JSON.parse(f.datos)); }
   catch (e) { salida = "error: " + String(e?.message || e).slice(0, 300); estado = f.vueltas >= 3 ? 3 : 0; console.warn("archivo:", id, salida); }
   await db.prepare("UPDATE unicornios_fila SET estado = ?, salida = ?, t = ? WHERE id = ?").bind(estado, typeof salida === "string" ? salida : JSON.stringify(salida), Date.now(), id).run();
   return true;
@@ -179,6 +180,29 @@ async function cotejaArchivo(env, d) {
 - Si no conoces la empresa y la ficha es coherente, bien=true. Diferencias de redacción, de cifra o de fecha no cuentan.
 - problema: qué está mal, en una frase. que_es: a qué se dedica la empresa que sí llegó a unicornio con esa valuación y en ese año. sitio: su dominio, si lo sabes.`, `EMPRESA: ${u.empresa}\nPAÍS: ${u.pais} ${u.ciudad || ""}\nLLEGÓ: ${u.fecha.slice(0, 7)}, ${Math.round(u.usd / 1e6)} millones de dólares\nSITIO: ${u.sitio}\nFRASE: ${u.frase}\nRESUMEN: ${u.resumen}\nQUÉ HACE: ${(x.que_hace || []).join(" ").slice(0, 700)}\nFUNDADORES: ${(x.fundadores || []).join(", ")}\nINVERSIONISTAS: ${(x.inversionistas || []).join(", ")}\nCITA: ${x.cita || ""}\nFUENTES: ${lista(u.fuentes).map((f) => f.t).join(" · ").slice(0, 500)}`, { tokens: 300, ms: 60000, temp: 0 });
   if (typeof e?.bien !== "boolean") throw new Error("no contestó"); return { bien: e.bien, p: corta(e.problema, 220), q: corta(e.que_es, 200), s: corta(e.sitio, 80) };
+}
+
+// ── inv ──────────────────────────────────────────────────────────────────────
+// Quién le ha puesto dinero, desde el principio hasta hoy. Un nombre solo entra si está escrito en una fuente
+async function inversionistasArchivo(env, d) {
+  const u = await env.DB.prepare("SELECT empresa, frase, pais, fuentes FROM unicornios WHERE id = ?").bind(d.id).first(); if (!u) return "no está";
+  const ligas = lista(u.fuentes).map((f) => f.u).filter((l) => /^https?:/.test(l) && !LEER_NO.test(host(l)) && !NO_LEER.test(host(l)) && !(d.t || []).some((x) => x.u === l)).slice(0, 4);
+  const pag = (await Promise.all(ligas.map(async (l) => ({ u: l, x: alrededor(textoDe(await bajar(l, 9000, 1_200_000).catch(() => "")) || "", u.empresa).slice(0, 5000) })))).filter((x) => x.x.length > 150);
+  const txt = [...(d.t || []), ...pag], dichos = [...new Set([...(d.h || []), ...(d.l || [])])]; if (!txt.length && !dichos.length) return { inv: [] };
+  const e = await pedirJSON(env, `Armas la lista de quién ha invertido en una empresa. Te doy la empresa, nombres que ya vienen en listas y textos numerados. Contesta SOLO JSON: {"inv":[{"n":"","l":false,"p":false,"t":0}]}
+- Todos los que le pusieron dinero a ESA empresa a cambio de una parte (fondos, empresas, gobiernos, personas), en cualquier ronda, según los textos o las listas. n: el nombre comercial de la firma, en su idioma original, sin «Inc.», «LLC» ni el nombre de un fondo específico («Sequoia Capital China Growth Fund III» es «Sequoia Capital China»; «Kleiner Perkins Caufield & Byers» es «Kleiner Perkins»).
+- l: true si dice que encabezó alguna ronda. p: true si es una persona y no una firma. t: el número del texto donde está; 0 si solo viene en las listas.
+- No incluyas: a quien la compró entera, bancos que solo prestaron o la sacaron a bolsa, a sus fundadores, clientes, socios comerciales, ni grupos sin nombre («inversionistas ángeles», «fondos locales»). Tampoco a inversionistas de OTRA empresa que mencione el mismo texto.
+- Separa los nombres que vengan juntos. Si de las listas alguno no es un inversionista de verdad, déjalo fuera. No agregues ninguno de memoria.`, `EMPRESA: ${u.empresa} (${u.pais}). ${u.frase}\nEN LISTAS: ${dichos.join("; ") || "ninguno"}\n\nTEXTOS:\n${txt.map((x, i) => `[${i + 1}] ${host(x.u)}${x.f ? ", " + x.f : ""}: ${x.x}`).join("\n\n").slice(0, 26000) || "ninguno"}`, { tokens: 3500, ms: 120000, temp: 0 });
+  if (!Array.isArray(e?.inv)) throw new Error("no contestó");
+  const junto = plano(dichos.join(" ; ")), o = [];
+  for (const x of e.inv) {
+    const n = corta(x?.n, 80), w = plano(n).split(" ").filter((y) => y.length > 2 && !/^(capital|ventures?|partners?|group|fund|management|investments?|the|and)$/.test(y)), pal = w.length ? w : plano(n).split(" "); if (!n || !pal[0]) continue;
+    const esta = (t) => { const p = " " + plano(t) + " "; return pal.every((y) => p.includes(y)); }, de = txt[Number(x.t) - 1], t = de && esta(de.x) ? de : txt.find((y) => esta(y.x));
+    if (t || esta(junto)) o.push({ n, l: x.l ? 1 : 0, p: x.p ? 1 : 0, u: t?.u || "" });
+  }
+  if (d.ligar) await ligarUnicornio(env, d.id, o);
+  return { inv: o.slice(0, 60), leidas: pag.length, dijo: e.inv.length };
 }
 
 // ── fotos ────────────────────────────────────────────────────────────────────

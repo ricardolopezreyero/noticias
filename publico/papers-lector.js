@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const feed = $("#p-feed") || $(".p-lista"); if (!feed) return;
+  const feed = $("#p-feed") || $(".p-lista") || ($("#c-priv") && document.createElement("div")); if (!feed) return;
   const temas = $("#temas"), portada = !!temas;                                         // en /papers (filtro y tachita); en las de cada institución, solo las funciones de la ficha
   const guarda = { lee(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, pon(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
   // El mismo equipo que usa Noticias: así lo que aprende allá sirve aquí
@@ -178,4 +178,19 @@
   if (FAVORITAS) { if (document.readyState === "complete") setTimeout(verFavoritos, 300); else addEventListener("load", () => setTimeout(verFavoritos, 300)); }
   else if (!dia) addEventListener("load", () => setTimeout(async () => { const r = await api(BASE + "/favoritas"); if (r && r.ids) { yo.favoritas = [...new Set([...r.ids, ...yo.favoritas])].slice(0, 400); ponYo(); $$(".p-carta").forEach(pintarFav); } }, 300));
   if (dia) { if (document.readyState === "complete") setTimeout(pedir, 300); else addEventListener("load", () => setTimeout(pedir, 300)); }
+
+  // ── RLR · el micrositio de un fondo: sus demás unicornios, de 24 en 24, y sus correos guardados (solo para los dueños)
+  const masU = $("#c-mas-uni");
+  if (masU) { let p = 1; const b = $("button", masU); b.addEventListener("click", async () => {
+    b.disabled = true; const r = await fetch(`/capital/${masU.dataset.f}/fichas?p=${p + 1}`).catch(() => null); b.disabled = false; if (!r || !r.ok) return avisa("No cargó. Intenta otra vez.");
+    p++; const caja = document.createElement("div"); caja.innerHTML = await r.text(); const nuevas = $$(".p-carta", caja); feed.append(...nuevas); nuevas.forEach(pintarFav); galerias(feed); masU.hidden = p * Number(masU.dataset.cada) >= Number(masU.dataset.n);
+  }); }
+  const priv = $("#c-priv");
+  if (priv) { let veces = 0; const ve = async () => {
+    if (!(window.LoginCT && LoginCT.pase && LoginCT.pase())) { if (++veces < 6) setTimeout(ve, 700); return; }
+    const r = await api("capital/correos?f=" + priv.dataset.f); if (!r || !r.correos || !r.correos.length) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "boton"; b.textContent = r.correos.length === 1 ? "Ver su correo (solo tú)" : `Ver sus ${r.correos.length} correos (solo tú)`;
+    b.onclick = () => { const p = document.createElement("p"); p.className = "s-cuenta"; r.correos.forEach((c, i) => { const a = document.createElement("a"); a.href = "mailto:" + c.correo; a.textContent = c.correo; if (i) p.append(" · "); p.append(a); }); priv.replaceChildren(p); };
+    priv.append(b); priv.hidden = false;
+  }; ve(); }
 })();

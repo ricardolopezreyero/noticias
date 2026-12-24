@@ -21,7 +21,7 @@ export const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
 export const NO_SON_MEDIOS = ["news.google.com", "bing.com", "www.bing.com", "msn.com"];
 const ZONA = "America/Mexico_City";
-const TEMAS_NOMBRE = { ...TEMAS, otros: "Otros" };
+export const TEMAS_NOMBRE = { ...TEMAS, otros: "Otros" };
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const nombreMedio = (fuente, dominio) => String(fuente || dominio || "").split(" · ")[0].trim() || dominio;
@@ -112,7 +112,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=43">
-<link rel="stylesheet" href="/medios.css?v=35">
+<link rel="stylesheet" href="/medios.css?v=38">
 <link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=1" defer></script>
@@ -212,8 +212,8 @@ function noticia(a, conMedio, sinFirma, filtrable) {
 
 // RLR · la ficha del feed (la misma de la app: foto arriba, el medio, el tema, el título, quién la firma, el resumen,
 // «Leer más», corazón, liga y compartir), para las páginas que listan noticias de alguien
-const SVG_F = { corazon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>', compartir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>', liga: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>' };
-function fichaFeed(a) {
+export const SVG_F = { corazon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>', compartir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>', liga: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>' };
+export function fichaFeed(a) {
   const t = a.titulo || a.titulo_orig, r = a.resumen || a.desc_orig || "", nombre = nombreMedio(a.fuente, a.dominio), d = a.dominio || "";
   const [rid, rnombre] = String(a.firma || "").split("|"), cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] && a.tema !== "otros" ? TEMAS_NOMBRE[a.tema] : "";
   let h = 0; for (const c of d || nombre) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -232,7 +232,7 @@ function fichaFeed(a) {
 </article>`;
 }
 // El corazón de las fichas fuera de la app: se guarda con el mismo equipo de la app (sus favoritas son las mismas)
-const FAV_JS = `(function(){var d=document;function eq(){var e='';try{e=JSON.parse(localStorage.getItem('noticias_equipo')||'""')}catch(x){}if(!/^[a-z0-9-]{16,40}$/i.test(e)){e=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).slice(0,36);try{localStorage.setItem('noticias_equipo',JSON.stringify(e))}catch(x){}}return e}
+export const FAV_JS = `(function(){var d=document;function eq(){var e='';try{e=JSON.parse(localStorage.getItem('noticias_equipo')||'""')}catch(x){}if(!/^[a-z0-9-]{16,40}$/i.test(e)){e=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).slice(0,36);try{localStorage.setItem('noticias_equipo',JSON.stringify(e))}catch(x){}}return e}
 var mias={};try{mias=JSON.parse(localStorage.getItem('noticias_fav_sitio')||'{}')}catch(x){}
 d.querySelectorAll('[data-fav]').forEach(function(b){if(mias[b.dataset.fav]){b.classList.add('on');b.title='En favoritas'}});
 d.addEventListener('click',function(e){var b=e.target.closest('[data-fav]');if(!b)return;e.preventDefault();var on=!b.classList.contains('on');b.classList.toggle('on',on);b.title=on?'En favoritas':'Favorita';if(on)mias[b.dataset.fav]=1;else delete mias[b.dataset.fav];try{localStorage.setItem('noticias_fav_sitio',JSON.stringify(mias))}catch(x){}
@@ -241,7 +241,7 @@ d.querySelectorAll('.feed-sitio .ficha').forEach(function(a){a.addEventListener(
 
 // La foto siempre encuadrada en lo importante (el centro que encontró la revisión de fotos)
 const centro = (c) => /^\d{1,3},\d{1,3}$/.test(c || "") ? ` style="object-position:${c.split(",")[0]}% ${c.split(",")[1]}%"` : "";
-const COLUMNAS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.foto_c, a.fuente, a.dominio, a.tema, a.publicado, a.creado, a.escrito, a.importante IS NOT NULL AS imp, " + FIRMA_SQL;
+export const COLUMNAS = "a.id, a.url, a.titulo, a.titulo_orig, a.resumen, a.desc_orig, a.imagen, a.foto_c, a.fuente, a.dominio, a.tema, a.publicado, a.creado, a.escrito, a.importante IS NOT NULL AS imp, " + FIRMA_SQL;
 
 // RLR · /medios: el buscador de todo el almacén y la lista de medios (los que más noticias tienen, primero)
 export async function directorio(req, env, url, claro) {
@@ -413,7 +413,7 @@ export async function directorioReporteros(req, env, url, claro) {
 const TOPE_NOTAS = 1500;
 const diaLargo = (t) => { const x = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(t)); return x.charAt(0).toUpperCase() + x.slice(1); };
 const diaClave = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date(t));
-const lista3 = (xs) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1];
+export const lista3 = (xs) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1];
 export async function sitioReportero(req, env, ctx, url, claro) {
   const id = decodeURIComponent(url.pathname.slice(12)).toLowerCase().replace(/\/+$/, "");
   if (!idValido(id)) return null;
@@ -499,7 +499,7 @@ export async function sitioReportero(req, env, ctx, url, claro) {
 }
 // El filtro de la página de autor: tema y medio se combinan; las que no son se desvanecen y las demás se acomodan
 // con movimiento (FLIP), los días que se quedan sin noticias se esconden y la liga guarda el filtro para compartirlo
-const FILTRO_JS = `(function(){var d=document,T=d.querySelectorAll('.s-tema'),M=d.querySelectorAll('.s-cmedio'),A=[].slice.call(d.querySelectorAll('.s-notas .s-nota,.s-notas .ficha')),S=[].slice.call(d.querySelectorAll('.s-dia')),todos=d.querySelector('.s-todos'),q=new URLSearchParams(location.search),t=q.get('tema')||'',m=q.get('medio')||'',quieto=matchMedia('(prefers-reduced-motion: reduce)').matches,cuantas=d.querySelector('.s-cuantas');
+export const FILTRO_JS = `(function(){var d=document,T=d.querySelectorAll('.s-tema'),M=d.querySelectorAll('.s-cmedio'),A=[].slice.call(d.querySelectorAll('.s-notas .s-nota,.s-notas .ficha')),S=[].slice.call(d.querySelectorAll('.s-dia')),todos=d.querySelector('.s-todos'),q=new URLSearchParams(location.search),t=q.get('tema')||'',m=q.get('medio')||'',quieto=matchMedia('(prefers-reduced-motion: reduce)').matches,cuantas=d.querySelector('.s-cuantas');
 function ve(a){return(!t||a.dataset.tema===t)&&(!m||a.dataset.medio===m)}
 function pinta(animar){var antes=new Map();if(animar&&!quieto)A.concat(S).forEach(function(e){if(!e.hidden)antes.set(e,e.getBoundingClientRect().top)});var n=0;
 A.forEach(function(a){var si=ve(a);if(si)n++;if(si===!a.hidden)return;if(!si&&animar&&!quieto){a.hidden=true}else a.hidden=!si});
@@ -546,11 +546,12 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
   if (url.pathname !== ruta) return Response.redirect(url.origin + ruta + url.search, 301);
   const nombre = nombreMedio(a.fuente, a.dominio), t = a.titulo || a.titulo_orig, cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] ? a.tema : "";
-  const [reps, delMedio, delTema, ctas] = await Promise.all([
+  const [reps, delMedio, delTema, ctas, inv] = await Promise.all([
     db.prepare("SELECT r.id, r.nombre, r.foto IS NOT NULL AS foto, r.total FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = ? ORDER BY n.orden").bind(a.id).all().then((x) => x.results).catch(() => []),
     db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
     tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL AND a.publicado BETWEEN ? AND ? ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio, a.publicado - 3 * 864e5, a.publicado + 3 * 864e5).all().then((x) => x.results).catch(() => []) : [],
     cuentasDeTemas(env),
+    db.prepare("SELECT f.id, f.nombre FROM fondo_noticias n CROSS JOIN fondos f ON f.id = n.fondo WHERE n.art = ? ORDER BY f.unicornios DESC LIMIT 12").bind(a.id).all().then((x) => x.results).catch(() => []),
   ]);
   const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
@@ -569,6 +570,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
     <button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
+    ${inv.length ? `<nav class="s-chips s-finos" aria-label="Quién invierte en esta noticia">${inv.map((f) => `<a class="s-chip" href="/capital/${esc(f.id)}">${esc(f.nombre)} <small>sus unicornios y noticias</small></a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
   </article>
   ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2><div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a></section>` : ""}
@@ -944,10 +946,6 @@ export async function mapaDelSitio(env, url) {
     const fijas = ["/papers", "/papers/mexico", "/papers/lugares", "/papers/autores", "/papers/temas", "/papers/archivo", ...autores.map((a) => "/papers/autores/" + encodeURIComponent(a.slug)), ...LUGARES.map((l) => "/papers/lugares/" + lugarSlug(l[1])), ...Object.keys(TEMAS_PAPERS).map((t) => "/papers/temas/" + t)];
     return xmlResp(conjunto([...fijas.map((u) => urlXml(BASE + u, null)), ...r.map((x) => urlXml(BASE + "/papers/" + x.id, new Date(x.listo || x.creado).toISOString()))].join("\n")));
   }
-  if (p === "/sitemap-capital.xml") {
-    const r = await db.prepare("SELECT id, ultima FROM fondos WHERE rondas >= 1 ORDER BY rondas DESC LIMIT 20000").all().then((x) => x.results).catch(() => []);
-    return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/capital/" + x.id, x.ultima ? x.ultima + "T12:00:00Z" : null)).join("\n")));
-  }
   if (p === "/sitemap-news.xml") {   // Google Noticias: solo las fichas de las últimas 48 horas (máximo 1,000)
     const r = await db.prepare(`SELECT a.id, a.titulo, a.titulo_orig, a.publicado, a.escrito, a.creado FROM articulos a WHERE ${FICHA_INDEXABLE} AND a.creado > ? ORDER BY a.creado DESC LIMIT 1000`).bind(Date.now() - 48 * 3600_000).all().then((x) => x.results).catch(() => []);
     return xmlResp(conjunto(r.map((a) => urlXml(BASE + ligaNoticia(a), null, `<news:news><news:publication><news:name>Noticias CapitalTorreon</news:name><news:language>es</news:language></news:publication><news:publication_date>${new Date(a.creado).toISOString()}</news:publication_date><news:title>${esc(corto(a.titulo || a.titulo_orig, 110))}</news:title></news:news>`)).join("\n"), true));
@@ -965,26 +963,26 @@ export async function mapaDelSitio(env, url) {
 // RLR · Capital: /capital (quién está poniendo dinero, en qué temas y las rondas más recientes) y /capital/<fondo> (su ficha:
 // quién es, quién lo encabeza, dónde pone su dinero, con quién invierte y TODAS sus rondas con las notas que las publicaron).
 // Cada ronda cuenta una vez aunque la publiquen diez medios; se llena solo con cada noticia nueva (src/capital.js).
-const usdM = (x) => !x ? "monto no dicho" : "US$" + (x >= 1e6 ? Math.round(x / 1e6).toLocaleString("es-MX") : (x / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 1 })) + " M";
-const dominioDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const tonoDe = (s) => { let h = 0; for (const c of String(s || "")) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-const caraFondo = (f, grande) => { const d = dominioDe(f.sitio); return d ? icono(d, f.nombre, grande) : `<span class="medio-ic s-ic${grande ? " grande" : ""}" data-l="${esc(iniciales(f.nombre) || f.nombre.charAt(0))}" style="--tono:${tonoDe(f.id)}"></span>`; };
+export const usdM = (x) => !x ? "monto no dicho" : "US$" + (x >= 1e6 ? Math.round(x / 1e6).toLocaleString("es-MX") : (x / 1e6).toLocaleString("es-MX", { maximumFractionDigits: 1 })) + " M";
+export const dominioDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+export const tonoDe = (s) => { let h = 0; for (const c of String(s || "")) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+export const caraFondo = (f, grande) => { const d = dominioDe(f.sitio); return d ? icono(d, f.nombre, grande) : `<span class="medio-ic s-ic${grande ? " grande" : ""}" data-l="${esc(iniciales(f.nombre) || f.nombre.charAt(0))}" style="--tono:${tonoDe(f.id)}"></span>`; };
 export const fechaDia = (s) => s ? new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(new Date(s + "T12:00:00Z")).replace(/\./g, "") : "";
-const ROL = { 1: "Lidera", 0: "Participa", 2: "Su propio fondo" };
-const barrasH = (filas, max, liga) => `<div class="c-barras" role="list">${filas.map((x, i) => `<a class="c-barra" role="listitem" href="${esc(liga(x))}" style="--w:${Math.max(1.2, 100 * x.v / (max || 1)).toFixed(1)};--tono:${tonoDe(x.k)}"><span class="c-l"><i>${i + 1}</i>${esc(x.l)}</span><span class="c-b"><b></b></span><span class="c-n">${x.n}</span></a>`).join("")}</div>`;
+export const ROL = { 1: "Lidera", 0: "Participa", 2: "Su propio fondo" };
+export const barrasH = (filas, max, liga) => `<div class="c-barras" role="list">${filas.map((x, i) => `<a class="c-barra" role="listitem" href="${esc(liga(x))}" style="--w:${Math.max(1.2, 100 * x.v / (max || 1)).toFixed(1)};--tono:${tonoDe(x.k)}"><span class="c-l"><i>${i + 1}</i>${esc(x.l)}</span><span class="c-b"><b></b></span><span class="c-n">${x.n}</span></a>`).join("")}</div>`;
 
-async function notasDeRondas(db, ids) {
+export async function notasDeRondas(db, ids) {
   if (!ids.length) return new Map();
   const r = await db.prepare(`SELECT DISTINCT rn.ronda, a.id, a.titulo, a.titulo_orig, a.url, a.fuente, a.dominio, a.importante IS NOT NULL AS imp, COALESCE(a.escrito, a.publicado) AS t FROM ronda_notas rn JOIN articulos a ON a.id = rn.art WHERE rn.ronda IN (SELECT value FROM json_each(?)) ORDER BY t DESC`).bind(JSON.stringify(ids)).all().then((x) => x.results).catch(() => []);
   const m = new Map(); for (const a of r) { if (!m.has(a.ronda)) m.set(a.ronda, []); m.get(a.ronda).push(a); } return m;
 }
-async function fondosDeRondas(db, ids) {
+export async function fondosDeRondas(db, ids) {
   if (!ids.length) return new Map();
   const r = await db.prepare(`SELECT rf.ronda, rf.lidera, f.id, f.nombre FROM ronda_fondos rf JOIN fondos f ON f.id = rf.fondo WHERE rf.ronda IN (SELECT value FROM json_each(?)) ORDER BY rf.lidera DESC, f.rondas DESC`).bind(JSON.stringify(ids)).all().then((x) => x.results).catch(() => []);
   const m = new Map(); for (const x of r) { if (!m.has(x.ronda)) m.set(x.ronda, []); m.get(x.ronda).push(x); } return m;
 }
 // Una ronda: empresa, monto, etapa, tema, quién la puso y las notas que la publicaron
-function tarjetaRonda(r, fondos, notas, rolPropio, sinFondo) {
+export function tarjetaRonda(r, fondos, notas, rolPropio, sinFondo) {
   const tema = SECTOR_SLUG[r.sector] || "otro";
   const otros = (fondos || []).filter((x) => x.id !== sinFondo);
   return `<article class="s-nota c-ronda" data-tema="${tema}" data-medio="">
@@ -998,116 +996,8 @@ function tarjetaRonda(r, fondos, notas, rolPropio, sinFondo) {
 </article>`;
 }
 
-export async function directorioCapital(req, env, url, claro) {
-  const db = env.DB;
-  const sectores0 = await db.prepare("SELECT sector, COUNT(*) AS n, SUM(usd) AS usd FROM rondas WHERE tipo = 'ronda' GROUP BY sector ORDER BY usd DESC").all().then((x) => x.results.filter((r) => r.sector)).catch(() => []);   // sin tema todavía: no se pinta un botón en blanco
-  const porSlug = Object.fromEntries(Object.entries(SECTOR_SLUG).map(([k, v]) => [v, k]));
-  const tema = porSlug[url.searchParams.get("tema")] ? url.searchParams.get("tema") : "", sector = porSlug[tema] || "";
-  const [tot, fondos, recientes, mayores, propios] = await Promise.all([
-    db.prepare(`SELECT COUNT(*) AS n, SUM(usd) AS usd, SUM(notas) AS notas, MIN(fecha) AS desde, MAX(fecha) AS hasta FROM rondas WHERE tipo = 'ronda'${sector ? " AND sector = ?" : ""}`).bind(...(sector ? [sector] : [])).first().catch(() => null),
-    sector ? db.prepare("SELECT f.id, f.nombre, f.tipo, f.sitio, COUNT(*) AS rondas, SUM(rf.lidera = 1) AS lidera, SUM(r.usd) AS usd, f.notas FROM ronda_fondos rf JOIN rondas r ON r.id = rf.ronda JOIN fondos f ON f.id = rf.fondo WHERE r.tipo = 'ronda' AND r.sector = ? GROUP BY f.id ORDER BY rondas DESC, f.notas DESC, usd DESC LIMIT 800").bind(sector).all().then((x) => x.results).catch(() => [])
-      : db.prepare("SELECT id, nombre, tipo, sitio, rondas, lidera, usd, notas, propios FROM fondos WHERE rondas > 0 OR propios > 0 ORDER BY rondas DESC, notas DESC, usd DESC LIMIT 1500").all().then((x) => x.results).catch(() => []),
-    db.prepare(`SELECT * FROM rondas WHERE tipo = 'ronda'${sector ? " AND sector = ?" : ""} ORDER BY fecha DESC, usd DESC LIMIT 40`).bind(...(sector ? [sector] : [])).all().then((x) => x.results).catch(() => []),
-    db.prepare(`SELECT * FROM rondas WHERE tipo = 'ronda'${sector ? " AND sector = ?" : ""} ORDER BY usd DESC LIMIT 10`).bind(...(sector ? [sector] : [])).all().then((x) => x.results).catch(() => []),
-    sector ? [] : db.prepare("SELECT * FROM rondas WHERE tipo = 'fondo' ORDER BY fecha DESC LIMIT 12").all().then((x) => x.results).catch(() => []),
-  ]);
-  const ids = [...new Set([...recientes, ...mayores, ...propios].map((r) => r.id))];
-  const [fz, nz] = await Promise.all([fondosDeRondas(db, ids), notasDeRondas(db, ids)]);
-  const total = sectores0.reduce((a, x) => a + (x.usd || 0), 0) || 1;
-  const grafTemas = barrasH(sectores0.map((x) => ({ k: x.sector, l: x.sector, v: x.usd || 0, n: `${usdM(x.usd)} · ${Math.round(100 * (x.usd || 0) / total)} % · ${cifra(x.n)} ${x.n === 1 ? "ronda" : "rondas"}` })), sectores0[0]?.usd, (x) => "/capital?tema=" + (SECTOR_SLUG[x.k] || "otro"));
-  const top = fondos.slice(0, 20);
-  const grafFondos = barrasH(top.map((f) => ({ k: f.id, l: f.nombre, v: f.rondas, n: `${cifra(f.rondas)} ${f.rondas === 1 ? "ronda" : "rondas"} · lidera ${cifra(f.lidera || 0)} · ${usdM(f.usd)}` })), top[0]?.rondas, (f) => "/capital/" + f.id);
-  const chips = `<nav class="s-chips" aria-label="Temas"><a class="s-chip${tema ? "" : " on"}" href="/capital">Todos</a>${sectores0.map((x) => `<a class="s-chip${x.sector === sector ? " on" : ""}" href="/capital?tema=${SECTOR_SLUG[x.sector] || "otro"}">${esc(x.sector)} <small>${cifra(x.n)}</small></a>`).join("")}</nav>`;
-  const filas = fondos.map((f, i) => `<tr data-n="${esc(sinAcentosTx(f.nombre))}"><td>${i + 1}</td><td><a class="c-tf" href="/capital/${esc(f.id)}">${caraFondo(f)}<span><b>${esc(f.nombre)}</b>${f.tipo ? `<small>${esc(f.tipo)}</small>` : ""}</span></a></td><td>${cifra(f.rondas)}</td><td>${cifra(f.lidera || 0)}</td><td>${cifra(f.notas)}</td><td>${esc(usdM(f.usd))}</td></tr>`).join("");
-  const nombreTema = sector || "todos los temas";
-  const cuerpo = `<section class="s-hero">
-    <h1>Capital${sector ? ` · ${esc(sector)}` : ""}</h1>
-    <p>Quién está poniendo dinero y en qué. ${cifra(tot?.n)} rondas de levantamiento de capital${sector ? ` de ${esc(sector.toLowerCase())}` : ""} por ${esc(usdM(tot?.usd))}, sacadas de ${cifra(tot?.notas)} noticias${tot?.desde ? ` del ${esc(fechaDia(tot.desde))} al ${esc(fechaDia(tot.hasta))}` : ""}. Cada ronda cuenta una vez, aunque la publiquen diez medios. Se actualiza solo con cada noticia nueva.</p>
-  </section>
-  ${chips}
-  ${sector ? "" : `<section class="s-bloque" aria-labelledby="c-g1"><h2 class="s-h2" id="c-g1">Cuánto se levanta por tema</h2>${grafTemas}</section>`}
-  <section class="s-bloque" aria-labelledby="c-g2"><h2 class="s-h2" id="c-g2">Los fondos en más rondas${sector ? ` de ${esc(sector.toLowerCase())}` : ""}</h2><p class="s-cuenta">La cifra en dólares es lo que suman las rondas en las que entró (la ronda completa, no lo que puso ese fondo: casi nunca se publica).</p>${top.length ? grafFondos : `<p class="s-cuenta">Todavía no hay fondos aquí.</p>`}</section>
-  <section class="s-bloque" aria-labelledby="c-rec"><h2 class="s-h2" id="c-rec">Las rondas más recientes</h2><div class="s-lista">${recientes.map((r) => tarjetaRonda(r, fz.get(r.id), nz.get(r.id))).join("") || `<p class="s-cuenta">Todavía no hay rondas.</p>`}</div></section>
-  ${mayores.length ? `<section class="s-bloque" aria-labelledby="c-may"><h2 class="s-h2" id="c-may">Las más grandes</h2><div class="s-lista">${mayores.map((r) => tarjetaRonda(r, fz.get(r.id), nz.get(r.id))).join("")}</div></section>` : ""}
-  ${propios.length ? `<section class="s-bloque" aria-labelledby="c-pro"><h2 class="s-h2" id="c-pro">Fondos que levantaron dinero para invertir</h2><div class="s-lista">${propios.map((r) => tarjetaRonda(r, fz.get(r.id), nz.get(r.id))).join("")}</div></section>` : ""}
-  <section class="s-bloque" aria-labelledby="c-todos">
-    <div class="s-fila"><h2 class="s-h2" id="c-todos">Todos los fondos e inversionistas · ${cifra(fondos.length)}</h2><input class="s-filtro" type="search" placeholder="Buscar fondo" aria-label="Buscar fondo por nombre" oninput="var v=this.value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();document.querySelectorAll('.c-tabla tbody tr').forEach(function(l){l.hidden=v&&l.dataset.n.indexOf(v)<0})"></div>
-    <div class="c-tabla-caja"><table class="s-tabla c-tabla"><thead><tr><th>#</th><th>Fondo</th><th>Rondas</th><th>Lidera</th><th>Notas</th><th>Suman las rondas</th></tr></thead><tbody>${filas}</tbody></table></div>
-  </section>`;
-  const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Capital · quién está poniendo dinero", url: BASE + "/capital", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
-    mainEntity: { "@type": "ItemList", itemListElement: top.map((f, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/capital/" + f.id, name: f.nombre })) } };
-  return new Response(pagina({ titulo: `Capital${sector ? " · " + sector : ""} · quién está levantando y quién pone el dinero · Noticias CapitalTorreon`, descripcion: `${cifra(tot?.n)} rondas de levantamiento de capital en ${nombreTema} por ${usdM(tot?.usd)}: los fondos que más invierten, cuánto se levanta por tema y cada ronda con las notas que la publicaron.`,
-    canonica: BASE + "/capital", robots: tema ? NO_INDEXAR : INDEXAR, migas: [["Capital", BASE + "/capital"]], claro, cuerpo, ld }), { headers: cabeceras() });
-}
-const sinAcentosTx = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+export const sinAcentosTx = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-export async function sitioFondo(req, env, ctx, url, claro) {
-  const id = decodeURIComponent(url.pathname.slice(9)).toLowerCase().replace(/\/+$/, "");
-  if (!/^[a-z0-9-]{1,80}$/.test(id)) return null;
-  const db = env.DB, f = await db.prepare("SELECT * FROM fondos WHERE id = ?").bind(id).first();
-  if (!f) return null;
-  const [rondas, personas, socios] = await Promise.all([
-    db.prepare("SELECT r.*, rf.lidera AS rol FROM ronda_fondos rf JOIN rondas r ON r.id = rf.ronda WHERE rf.fondo = ? ORDER BY r.fecha DESC, r.usd DESC LIMIT 600").bind(id).all().then((x) => x.results).catch(() => []),
-    db.prepare("SELECT nombre, MAX(cargo) AS cargo, COUNT(*) AS n FROM capital_personas WHERE fondo = ? GROUP BY nombre ORDER BY n DESC LIMIT 20").bind(id).all().then((x) => x.results).catch(() => []),
-    db.prepare("SELECT g.id, g.nombre, COUNT(*) AS n FROM ronda_fondos a JOIN ronda_fondos b ON b.ronda = a.ronda AND b.fondo <> a.fondo JOIN fondos g ON g.id = b.fondo WHERE a.fondo = ? GROUP BY g.id ORDER BY n DESC, g.rondas DESC LIMIT 14").bind(id).all().then((x) => x.results).catch(() => []),
-  ]);
-  if (!rondas.length && !f.investigado) return null;
-  ctx.waitUntil(db.prepare("UPDATE fondos SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
-  const ids = rondas.map((r) => r.id);
-  const [fz, nz] = await Promise.all([fondosDeRondas(db, ids), notasDeRondas(db, ids)]);
-  const soloRondas = rondas.filter((r) => r.tipo === "ronda");
-  const cuenta = {}; for (const r of soloRondas) { const k = r.sector || "Otro"; cuenta[k] = cuenta[k] || { n: 0, usd: 0 }; cuenta[k].n++; cuenta[k].usd += r.usd || 0; }
-  const temas = Object.entries(cuenta).sort((a, b) => b[1].n - a[1].n || b[1].usd - a[1].usd);
-  const fTema = Object.values(SECTOR_SLUG).includes(url.searchParams.get("tema")) ? url.searchParams.get("tema") : "";
-  const canonica = BASE + "/capital/" + id;
-  // Las rondas, agrupadas por mes
-  let grupos = "", mes = "", abierto = false;
-  for (const r of rondas) {
-    const k = (r.fecha || "").slice(0, 7);
-    if (k !== mes) { if (abierto) grupos += `</div></section>`; const t = new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(k + "-15T12:00:00Z")); grupos += `<section class="s-dia"><h2 class="s-dia-t">${esc(t.charAt(0).toUpperCase() + t.slice(1))}</h2><div class="s-lista">`; mes = k; abierto = true; }
-    grupos += tarjetaRonda(r, fz.get(r.id), nz.get(r.id), r.rol, id);
-  }
-  if (abierto) grupos += `</div></section>`;
-  const ligas = [[f.sitio, "Sitio"], [f.linkedin, "LinkedIn"], [f.x, "X"]].filter(([u]) => /^https?:\/\//.test(u || ""));
-  const detalle = [f.tipo, f.sede, f.fundado ? "desde " + f.fundado : ""].filter(Boolean).join(" · ");
-  const cifras = [[cifra(soloRondas.length), soloRondas.length === 1 ? "ronda" : "rondas"], [cifra(f.lidera), "las encabeza"], [usdM(f.usd), "suman sus rondas"], [cifra(f.notas), f.notas === 1 ? "nota lo nombra" : "notas lo nombran"]];
-  if (f.propios) cifras.push([cifra(f.propios), f.propios === 1 ? "fondo propio" : "fondos propios"]);
-  const chipTema = ([k, v]) => { const s = SECTOR_SLUG[k] || "otro"; return `<button type="button" class="s-chip s-tema${s === fTema ? " on" : ""}" data-tema="${s}" aria-pressed="${s === fTema}" style="--c:hsl(${tonoDe(k)} 60% 52%)"><i aria-hidden="true"></i>${esc(k)} <small>${cifra(v.n)}</small></button>`; };
-  const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/capital">Capital</a><i>›</i><span>${esc(f.nombre)}</span></nav>
-  <section class="s-autor c-fondo">
-    ${caraFondo(f, true)}
-    <div class="s-autor-tx">
-      <h1>${esc(f.nombre)}</h1>
-      ${detalle ? `<p class="s-autor-donde">${esc(detalle)}</p>` : ""}
-      ${f.descripcion ? `<p class="s-bio">${esc(f.descripcion)}</p>` : ""}
-      ${f.promotor ? `<p class="c-promotor">Lo encabeza <b>${esc(f.promotor)}</b>${f.promotor_cargo ? `, ${esc(f.promotor_cargo.charAt(0).toLowerCase() + f.promotor_cargo.slice(1))}` : ""}${/^https?:\/\//.test(f.promotor_linkedin || "") ? ` · <a href="${esc(f.promotor_linkedin)}" target="_blank" rel="noopener nofollow">su LinkedIn</a>` : ""}</p>` : ""}
-      <dl class="s-cifras">${cifras.map(([n, t]) => `<div><dt>${esc(t)}</dt><dd>${esc(n)}</dd></div>`).join("")}</dl>
-      <div class="s-acciones">
-        <button type="button" class="boton principal s-comp-autor" data-u="${canonica}" data-t="${esc(f.nombre)} · sus rondas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Compartir</button>
-        <button type="button" class="boton s-copiar" data-u="${canonica}">Copiar liga</button>
-        ${ligas.map(([u, t]) => `<a class="s-chip" href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(t)}</a>`).join("")}
-      </div>
-    </div>
-  </section>
-  ${temas.length ? `<section class="s-bloque" aria-labelledby="c-donde"><h2 class="s-h2" id="c-donde">Dónde pone su dinero</h2>${barrasH(temas.map(([k, v]) => ({ k, l: k, v: v.n, n: `${cifra(v.n)} ${v.n === 1 ? "ronda" : "rondas"} · ${usdM(v.usd)}` })), temas[0][1].n, () => "#c-rondas")}</section>` : ""}
-  ${socios.length ? `<section class="s-bloque" aria-labelledby="c-con"><h2 class="s-h2" id="c-con">Con quién invierte</h2><nav class="s-chips">${socios.map((s) => `<a class="s-chip" href="/capital/${esc(s.id)}">${esc(s.nombre)} <small>${cifra(s.n)}</small></a>`).join("")}</nav></section>` : ""}
-  ${personas.length ? `<section class="s-bloque" aria-labelledby="c-per"><h2 class="s-h2" id="c-per">Quiénes de ${esc(f.nombre)} salen en las noticias</h2><ul class="c-personas">${personas.map((p) => `<li><b>${esc(p.nombre)}</b>${p.cargo ? `<small>${esc(p.cargo)}</small>` : ""}<span>${cifra(p.n)} ${p.n === 1 ? "nota" : "notas"}</span></li>`).join("")}</ul></section>` : ""}
-  <div class="s-filtros" id="c-rondas" role="group" aria-label="Filtrar las rondas por tema">
-    <div class="s-chips s-chips-temas"><button type="button" class="s-chip s-todos${fTema ? "" : " on"}" aria-pressed="${!fTema}">Todas <small>${cifra(rondas.length)}</small></button>${temas.map(chipTema).join("")}</div>
-    <p class="s-cuenta s-cuantas" data-u="ronda|rondas" aria-live="polite"></p>
-  </div>
-  <div class="s-notas" aria-label="Rondas de ${esc(f.nombre)}">${grupos || `<p class="s-cuenta">Todavía no aparece en ninguna ronda.</p>`}</div>
-  <p class="s-cuenta">Cada ronda cuenta una vez aunque la publiquen varios medios. «Suman sus rondas» es el tamaño completo de cada ronda donde entró, no lo que puso ${esc(f.nombre)}.${f.investigado && f.fuentes && f.fuentes !== "[]" ? " Sitio, LinkedIn y quién lo encabeza: de su propio sitio y fuentes públicas." : ""}</p>
-  <div class="s-aviso" role="status" hidden></div>
-  <script>${FILTRO_JS}</script>`;
-  const persona = /Persona/.test(f.tipo || "");
-  const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": canonica, url: canonica, name: f.nombre + " · sus rondas", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
-    mainEntity: { "@type": persona ? "Person" : "Organization", name: f.nombre, ...(f.sitio ? { url: f.sitio } : {}), ...(f.descripcion ? { description: f.descripcion } : {}), ...(ligas.length ? { sameAs: ligas.map((x) => x[0]) } : {}),
-      ...(f.promotor && !persona ? { [/fundador/i.test(f.promotor_cargo || "") ? "founder" : "employee"]: { "@type": "Person", name: f.promotor, ...(f.promotor_cargo ? { jobTitle: f.promotor_cargo } : {}) } } : {}) } };
-  const descripcion = `${f.nombre}${detalle ? " (" + detalle + ")" : ""}: ${cifra(soloRondas.length)} rondas en las noticias${temas.length ? ", sobre todo en " + lista3(temas.slice(0, 2).map(([k]) => k.toLowerCase())) : ""}. Cada ronda con su monto, con quién invirtió y las notas que la publicaron.`;
-  return new Response(pagina({ titulo: `${f.nombre} · sus rondas de inversión · Capital · Noticias CapitalTorreon`, descripcion, canonica, robots: soloRondas.length < 1 || [...url.searchParams.keys()].length ? NO_INDEXAR : INDEXAR, tipo: "profile",
-    migas: [["Capital", BASE + "/capital"], [f.nombre, canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RLR · Papers: /papers (los 100 del día, en orden de importancia), /papers/<id> (la reinterpretación en español),
@@ -1140,7 +1030,7 @@ export const ICONO = {
 };
 // RLR · Compartir y copiar: la página entera y cada sección (con su #ancla). Sirve en medios, instituciones y Papers
 const REDES = [["instagram", "Instagram"], ["threads", "Threads"], ["bluesky", "Bluesky"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["muckrack", "Muck Rack"], ["web", "Su sitio"]];
-const ICONO_RED = {
+export const ICONO_RED = {
   x: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>',
   linkedin: '<svg viewBox="0 0 24 24" aria-hidden="true" class="lleno"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3V9.5zm7 0h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.1c0-1.2 0-2.8-1.7-2.8s-2 1.3-2 2.7V21h-4V9.5z"/></svg>',
   instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/></svg>',
@@ -1234,7 +1124,7 @@ export async function directorioPapers(req, env, url, claro) {
     <p class="s-cuenta">Cada mañana se revisan los papers que publicaron en revistas científicas los 15 lugares que más ciencia de alta calidad producen en el mundo (Nature Index 2026) y los principales centros de México${ed?.revisados ? ` (para esta edición, ${cifra(ed.revisados)})` : ""}. El editor (IA) califica cada uno por su repercusión probable y deja los 100 más altos. Los 10 primeros son los mismos para todos; los otros 90 se acomodan según lo que a ti te interesa. Cada paper se reinterpreta en español: la misma idea, más clara, con las ideas clave en negritas y siempre con la cita del original. Las imágenes las hacemos con IA a partir del paper. Sale todos los días a las 6 de la mañana.</p>
     <nav class="s-chips p-mas" aria-label="Más de Papers"><a class="s-chip s-chip-dinero" href="/papers/monetizables"><span class="p-moneda muy">$</span>Monetizables</a><a class="s-chip" href="/papers/mexico">Ciencia de México</a><a class="s-chip" href="/papers/lugares">Universidades y centros</a><a class="s-chip" href="/papers/temas">Temas</a><a class="s-chip" href="/papers/archivo">Archivo</a></nav>
   </section>
-  <script src="/papers-lector.js?v=7" defer></script>`;
+  <script src="/papers-lector.js?v=8" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Papers · los 100 más importantes del día", url: BASE + "/papers", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: papers.slice(0, 100).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers · los 100 más importantes del día, en español · Noticias CapitalTorreon", descripcion: "Los 100 papers científicos más importantes del día de Harvard, Stanford, Max Planck, Tsinghua, la UNAM y más, reinterpretados en español con las ideas clave en negritas.",
@@ -1367,7 +1257,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
   <script>/* RLR · el video se carga solo cuando lo pican */document.querySelectorAll(".p-video-play").forEach(function(b){b.onclick=function(){var f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+b.dataset.v+"?autoplay=1&rel=0";f.title=b.dataset.t;f.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";f.allowFullscreen=true;f.loading="lazy";b.replaceWith(f)}})</script>
-  ${apoyos.length || citanlo.length || deSusAutores.length ? '<script src="/papers-lector.js?v=7" defer></script>' : ""}
+  ${apoyos.length || citanlo.length || deSusAutores.length ? '<script src="/papers-lector.js?v=8" defer></script>' : ""}
   <script>/* RLR · compartir y copiar la cita */(function(){var a=document.querySelector(".s-aviso");function av(t){a.textContent=t;a.hidden=false;setTimeout(function(){a.hidden=true},1800)}document.querySelectorAll(".p-comp").forEach(function(b){b.onclick=function(){var u=b.dataset.u,t=b.dataset.t;if(navigator.share){navigator.share({title:t,url:u}).catch(function(){});return}navigator.clipboard.writeText(u).then(function(){av("Liga copiada")})}});var c=document.querySelector(".p-copia");if(c)c.onclick=function(){navigator.clipboard.writeText(document.getElementById("p-ref").textContent).then(function(){av("Cita copiada")})}})()</script>`;
   const ld = { "@context": "https://schema.org", "@type": "ScholarlyArticle", "@id": canonica, url: canonica, headline: p.titulo || p.titulo_orig, alternativeHeadline: p.titulo_orig, inLanguage: "es-MX",
     ...(p.fecha ? { datePublished: p.fecha } : {}), ...(original ? { isBasedOn: original } : {}), ...(p.revista ? { publisher: { "@type": "Organization", name: p.revista } } : {}),
@@ -1448,7 +1338,7 @@ export async function lugaresPapers(req, env, url, claro) {
   ${arch.length ? `<section class="s-bloque">${tituloSeccion("archivo", "También en el archivo", base, titulo + " · el archivo")}<p class="s-cuenta">Papers suyos revisados que no se han reinterpretado (${cifra(n?.n || 0)} en total en el archivo).</p><ul class="p-archivo">${arch.map(filaArchivo).join("")}</ul></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=7" defer></script>`;
+  <script src="/papers-lector.js?v=8" defer></script>`;
   const org = { "@type": mx ? "CollegeOrUniversity" : "ResearchOrganization", "@id": base + "#institucion", name: l.completo, alternateName: l.nombre, logo: BASE + "/papers/logo/" + s + ".webp", ...(web ? { url: web } : {}), ...(wd ? { sameAs: ["https://www.wikidata.org/wiki/" + wd] } : {}), ...(l.ciudad ? { address: { "@type": "PostalAddress", addressLocality: l.ciudad, ...(mx ? { addressCountry: "MX" } : {}) } } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": canonica, url: canonica, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, about: org,
     mainEntity: { "@type": "ItemList", numberOfItems: nTot, itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
@@ -1520,7 +1410,7 @@ export async function autoresPapers(req, env, url, claro) {
   ${relacionados.length ? `<section class="s-bloque">${tituloSeccion("relacionados", "Papers relacionados", base, titulo + " · relacionados")}<p class="s-cuenta">De sus mismos temas: ${temas.map((t) => `<a href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join(", ")}.</p><div class="p-lista u-rejilla p-feed-lugar">${relacionados.map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=7" defer></script>`;
+  <script src="/papers-lector.js?v=8" defer></script>`;
   const persona = { "@type": "Person", "@id": base + "#autor", name: nombre };   // sin afiliación: los lugares son del paper, no necesariamente suyos
   const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base, url: base, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, mainEntity: persona,
     hasPart: suyos.slice(0, 50).map((p) => ({ "@type": "ScholarlyArticle", url: BASE + "/papers/" + p.id, headline: p.titulo || p.titulo_orig, author: { "@id": base + "#autor" } })) };
@@ -1549,7 +1439,7 @@ export async function mexicoPapers(req, env, url, claro) {
   <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="/papers/mexico${pag > 2 ? "?p=" + (pag - 1) : ""}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="/papers/mexico?p=${pag + 1}">Anteriores →</a>` : ""}</nav>
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=7" defer></script>`;
+  <script src="/papers-lector.js?v=8" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": canonica, url: canonica, inLanguage: "es-MX", name: "Ciencia de México: papers de sus universidades explicados en español", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: `Ciencia de México: papers de la UNAM, el IPN, el Tec y más, en español${pag > 1 ? " · página " + pag : ""}`, descripcion: "Los papers científicos que publican la UNAM, el IPN, el Cinvestav, el Tec de Monterrey, la UANL, la UdeG y más centros de México, explicados en español con la cita del original.",
@@ -1573,7 +1463,7 @@ export async function monetizablesPapers(req, env, url, claro) {
   ${ps.length ? "" : `<p class="s-cuenta">Se están revisando los papers; aparecen aquí en cuanto quedan.</p>`}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=7" defer></script>`;
+  <script src="/papers-lector.js?v=8" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base, url: base, inLanguage: "es-MX", name: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses",
     mainEntity: { "@type": "ItemList", itemListElement: ps.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses", descripcion: "Los papers científicos más cercanos a un negocio: qué se vende, quién paga, cómo se cobra y los primeros 12 meses. Solo 6 de cada 1,000 papers.",

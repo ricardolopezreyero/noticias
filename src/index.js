@@ -25,7 +25,8 @@ import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoM
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
 import { abrirLote, cerrarLote, lotesDe, vistaLotes, filtroDeLote, limpiarLotes, edicionDe, EDICION } from "./lotes.js";
 import { vozDe, audioVoz, nuevasHoy, NUEVAS_AL_DIA } from "./voz.js";
-import { directorio, sitioMedio, sitioIndependientes, sitioBuscar, sitioNotificaciones, sitioAds, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioCapital, sitioFondo, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, monetizablesPapers, fichasPapers, autoresPapers } from "./sitios.js";
+import { directorio, sitioMedio, sitioIndependientes, sitioBuscar, sitioNotificaciones, sitioAds, mapaDelSitio, medioAlDia, directorioReporteros, sitioReportero, sitioNoticia, directorioTemas, sitioTema, nombreMedio, directorioPapers, sitioPaper, imagenPaper, lugaresPapers, temasPapers, archivoPapers, mexicoPapers, monetizablesPapers, fichasPapers, autoresPapers } from "./sitios.js";
+import { directorioCapital, sitioFondo, listaFondos, fichasDeFondo, correosDeFondo, mapaCapital } from "./fondos_sitio.js";
 import { etiquetarPendientes } from "./etiquetas.js";
 import { leerRondas } from "./rondas.js";
 import { angulos } from "./angulos.js";
@@ -646,6 +647,11 @@ async function api(req, env, ctx, url) {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
     return json(await (await import("./sala.js")).ocultar(env, cuerpo.id));
   }
+  // RLR · los correos de los fondos no se publican: se guardan y solo los ve quien está en «duenos»
+  if (ruta === "capital/correos" && metodo === "GET") {
+    if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
+    return json({ correos: await correosDeFondo(env, url.searchParams.get("f")) });
+  }
   if (ruta === "ads/fondo") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
     const n = String((metodo === "POST" ? cuerpo.n : url.searchParams.get("n")) || "").replace(/[^a-z0-9-]/g, "").slice(0, 60);
@@ -1009,6 +1015,7 @@ export default {
       if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));
       if (url.pathname === "/medios/asia") return await sitioIndependientes(req, env, url, esClaro(req), "asia");
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
+      if (url.pathname === "/sitemap-capital.xml") return await mapaCapital(env);
       if (url.pathname === "/sitemap-unicornios.xml") return await mapaUnicornios(env);
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
@@ -1031,8 +1038,10 @@ export default {
       if (/^\/papers\/mexico\/?$/.test(url.pathname)) return await mexicoPapers(req, env, url, esClaro(req));
       if (/^\/papers\/archivo\/?$/.test(url.pathname)) return await archivoPapers(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/papers/")) return (await sitioPaper(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/papers", 302);
-      // RLR · Capital: /capital (fondos, temas y rondas) y /capital/<fondo> (su ficha con todas sus rondas)
+      // RLR · Quién invierte: /capital (el ranking) y /capital/<fondo> (sus unicornios y sus noticias) · src/fondos_sitio.js
       if (url.pathname === "/capital" || url.pathname === "/capital/") return await directorioCapital(req, env, url, esClaro(req));
+      if (url.pathname === "/capital/lista") return await listaFondos(env, url);
+      if (/^\/capital\/[a-z0-9-]+\/fichas$/.test(url.pathname)) return await fichasDeFondo(env, url);
       if (url.pathname.startsWith("/capital/")) return (await sitioFondo(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/capital", 302);
       if (url.pathname === "/reporteros" || url.pathname === "/reporteros/") return await directorioReporteros(req, env, url, esClaro(req));
       if (url.pathname.startsWith("/reporteros/")) return (await sitioReportero(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/reporteros", 302);

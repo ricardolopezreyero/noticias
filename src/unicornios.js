@@ -16,6 +16,7 @@ import { fotoEditorial } from "./interpretaciones.js";
 import { escenaDe, CAMARA } from "./garantia.js";
 import { llaveEmpresa, TC } from "./capital.js";
 import { SECTORES } from "./rondas.js";
+import { ligarUnicornio } from "./fondos.js";
 
 const _RLR = "Ricardo López Reyero";
 const DIA = 864e5, A_LA_VEZ = 6, INTENTOS = 3, ATORADA = 6 * 60_000, FOTOS = 6;
@@ -272,6 +273,9 @@ export async function investigarPendientes(env) {
       if (otra) { await db.prepare("UPDATE unicornios SET estado = 'repetida', motivo = ?, listo = ? WHERE id = ?").bind("es la misma que " + otra.id, Date.now(), x.id).run(); console.log("unicornios:", x.empresa, "es", otra.id); return; }
       await db.prepare(`UPDATE unicornios SET estado = 'listo', fecha = ?, usd = ?, mas = ?, monto = ?, etapa = ?, pais = ?, ciudad = ?, sector = ?, fundada = ?, frase = ?, resumen = ?, datos = ?, sitio = ?, fotos = ?, fuentes = ?, motivo = ?, listo = ? WHERE id = ?`)
         .bind(f.fecha, f.usd, f.mas, f.monto, f.etapa, f.pais, f.ciudad, f.sector, f.fundada, f.frase, f.resumen, JSON.stringify(f.datos), f.sitio, JSON.stringify(f.fotos), JSON.stringify(f.fuentes), f.motivo, Date.now(), x.id).run();
+      // Sus inversionistas: los de la ficha, de una vez, a su micrositio; los demás, cuando la fábrica termine de leer sus notas
+      const inv = (f.datos.inversionistas || []).map((n) => ({ n })); await ligarUnicornio(env, x.id, inv).catch((e) => console.warn("fondos de", x.id, e?.message));
+      await db.prepare("INSERT OR IGNORE INTO unicornios_fila (id, k, datos) VALUES (?, 'inv', ?)").bind("inv:" + x.id, JSON.stringify({ id: x.id, t: [], l: [], h: inv.map((y) => y.n), ligar: 1 })).run().catch(() => {});
       console.log("unicornios:", x.empresa, "→ listo", f.fecha, f.usd / 1e9, f.fotos.length, "fotos");
     } catch (e) {
       const n = x.intentos + 1; console.warn("unicornios:", x.empresa, String(e?.message || e).slice(0, 200));

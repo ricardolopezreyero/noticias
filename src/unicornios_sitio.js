@@ -4,6 +4,7 @@ import { pagina, esc, cifra, cabeceras, fechaDia, jsonDe, ICONO, INDEXAR, NO_IND
 import { SECTORES_UNI, llaveUni } from "./unicornios.js";
 import { conMarca, MARCA } from "./marca.js";
 import { NOMBRE_PAIS, bandera } from "./paises.js";
+import { pestanas, reportesUnicornios } from "./fondos_sitio.js";
 
 // Se enseñan las que ya tienen su ficha completa y sus fotos
 const VISIBLES = "estado = 'listo'";
@@ -30,7 +31,7 @@ const centro = (f) => String(f.c || "50,50").split(",").map((x) => Number(x) + "
 
 // RLR · la ficha: sus fotos se deslizan ahí mismo; a la izquierda a qué se dedica, a la derecha el país y, abajo de él, la fecha.
 // Todo cae a la misma altura en todas: un renglón de nombre, espacio para tres de resumen y luego las etiquetas.
-function cartaUni(u, sinQuitar, k = 9) {
+export function cartaUni(u, sinQuitar, k = 9) {
   const fotos = jsonDe(u.fotos, []).slice(0, 6), dom = casa(u.sitio), liga = "/unicornios/" + esc(u.id), varias = fotos.length > 1;
   const lam = (fotos.length ? fotos : [{}]).map((f, i) => `<img ${i ? "data-src" : "src"}="${img(u, f)}" alt="" ${i ? 'class="mas" ' : k < 6 ? 'fetchpriority="high" ' : 'loading="lazy" '}decoding="async" draggable="false" style="object-position:${esc(centro(f))}">`).join("");
   const flecha = (cl, nombre, d) => `<button type="button" class="g-fl ${cl}" title="${nombre}" aria-label="${nombre}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
@@ -51,7 +52,7 @@ function cartaUni(u, sinQuitar, k = 9) {
 // ── La lista: se pide por partes, con lo que la persona busca. 24 fichas por vuelta ──
 // La cifra es la del día en que llegó: después de un año, o si ya no es privada, se dice en pasado
 function verbo(u) { return u.destino || Date.now() - Date.parse(u.fecha) > 365 * 864e5 ? "Valía" : "Vale"; }
-const CADA = 24, COLS = "id, empresa, fecha, usd, mas, etapa, pais, sector, frase, sitio, fotos, destino, precision";
+export const CADA = 24, COLS = "id, empresa, fecha, usd, mas, etapa, pais, sector, frase, sitio, fotos, destino, precision";
 const FUE = { privada: "Siguen privadas", bolsa: "Salieron a bolsa", adquirida: "Adquiridas", cerro: "Cerraron" };
 // Los títulos que llegaron con sus signos en clave (&#8211;, &amp;)
 const legible = (t) => String(t || "").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&(amp|quot|apos|nbsp|lt|gt|rsquo|lsquo|ndash|mdash);/g, (_, n) => ({ amp: "&", quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">", rsquo: "’", lsquo: "‘", ndash: "–", mdash: "—" })[n]);
@@ -99,6 +100,7 @@ export async function directorioUnicornios(env, url, claro, fijo = {}) {
   const donde = fijo.anio ? ` de ${fijo.anio}` : fijo.pais ? ` de ${fijo.pais}` : "", h1 = favoritas ? "Tus unicornios favoritos" : donde ? `Los unicornios${donde}` : "Todos los unicornios del mundo";
   const ruta = fijo.anio ? "/unicornios/anio/" + fijo.anio : fijo.pais ? "/unicornios/pais/" + llano(fijo.pais) : "/unicornios", canonica = BASE + ruta;
   const cuerpo = `<section class="p-cabeza"><div><h1>${esc(h1)}</h1>${favoritas ? "" : `<p class="p-fecha">${fijo.anio ? `Las empresas que llegaron a valer mil millones de dólares en ${fijo.anio}` : fijo.pais ? "Las empresas de ahí que llegaron a valer mil millones de dólares" : "Las empresas que llegaron a valer mil millones de dólares, de la más nueva a la más antigua"}</p>`}</div></section>
+  ${favoritas ? "" : pestanas("/unicornios")}
   ${filtros}
   <div class="p-lista u-rejilla" id="p-feed" data-base="unicornios" data-dia="${favoritas ? "" : "todos"}"${favoritas ? " data-favoritas" : ` data-total="${total}" data-cada="${CADA}"`}>${favoritas ? '<p class="s-cuenta">Buscando tus favoritos…</p>' : us.map((u, k) => cartaUni(u, false, k)).join("")}</div>
   <p class="s-cuenta p-nada" id="p-nada"${favoritas || us.length ? " hidden" : ""}>No hay unicornios con eso. <button type="button" class="boton" data-acc="todas">Ver todos</button></p>
@@ -108,7 +110,7 @@ export async function directorioUnicornios(env, url, claro, fijo = {}) {
     <h2 class="s-h2">Por país</h2><p class="u-ligas">${R.paises.filter((x) => !/ y /.test(x.x)).map((x) => `<a class="s-chip" href="/unicornios/pais/${llano(x.x)}">${flag(x.x)} ${esc(x.x)} <small>${x.n}</small></a>`).join("")}</p></nav>`}
   <section class="s-bloque p-como" aria-labelledby="p-como"><h2 class="s-h2" id="p-como">Cómo se hace</h2>
     <p class="s-cuenta">Un unicornio es una empresa que, siendo privada (sin cotizar en bolsa), llegó a valer mil millones de dólares o más. Aquí está cada una como era cuando llegó, aunque después haya salido a bolsa, la hayan comprado o haya cerrado; en ese caso lleva su etiqueta. Todos los días a las 6:30 de la mañana (hora de México) se revisan los medios para encontrar a las nuevas. Cada ficha se escribe en español con IA a partir del sitio de la empresa, de notas de prensa, de la enciclopedia y de listas públicas de unicornios, y dice de dónde sale cada dato. Las más antiguas a veces solo tienen el mes o el año. No es una recomendación para invertir.</p></section>
-  <script src="/papers-lector.js?v=7" defer></script>`;
+  <script src="/papers-lector.js?v=8" defer></script>`;
   const nombre = donde ? `Unicornios${donde}` : "Todos los unicornios del mundo";
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · las empresas que llegaron a mil millones de dólares", url: canonica, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", numberOfItems: total, itemListElement: us.map((u, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/unicornios/" + u.id, name: u.empresa })) } };
@@ -138,6 +140,9 @@ export async function sitioUnicornio(env, ctx, url, claro) {
   if (u.estado === "repetida") { const a = String(u.motivo || "").match(/^es la misma que ([a-z0-9-]+)$/)?.[1]; return a && a !== id ? Response.redirect(BASE + "/unicornios/" + a, 301) : null; }   // la misma empresa con otro nombre
   ctx.waitUntil(env.DB.prepare("UPDATE unicornios SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
   const mas = await env.DB.prepare(`SELECT * FROM unicornios WHERE ${VISIBLES} AND id <> ? ORDER BY sector = ? DESC, ABS(julianday(fecha) - julianday(?)) LIMIT 6`).bind(id, u.sector, u.fecha).all().then((x) => x.results).catch(() => []);
+  // Todos los que se sabe que invirtieron, cada uno con su página; primero quien encabezó
+  const inv = await env.DB.prepare("SELECT f.id, f.nombre, x.lidera FROM unicornio_fondos x CROSS JOIN fondos f ON f.id = x.fondo WHERE x.unicornio = ? ORDER BY x.lidera DESC, f.unicornios DESC, f.nombre LIMIT 80").bind(id).all().then((x) => x.results).catch(() => []);
+  const ligaInv = (f) => `<a href="/capital/${esc(f.id)}">${esc(f.nombre.replace(/ \(.*?\)$/, ""))}</a>`, pocos = inv.length <= 6, invirtieron = inv.length ? inv.slice(0, pocos ? 6 : 5).map(ligaInv).join(", ") + (pocos ? "" : ` y <a href="#u-inv">${inv.length - 5} más</a>`) : (JSON.parse(u.datos || "{}").inversionistas || []).map(esc).join(", ");
   const nueva = Date.now() - Date.parse(u.fecha) < 150 * 864e5;
   const d = jsonDe(u.datos, {}), fotos = jsonDe(u.fotos, []), fuentes = jsonDe(u.fuentes, []), canonica = BASE + "/unicornios/" + u.id, dom = casa(u.sitio);
   const credito = (f) => f.casa ? "Ilustración hecha con IA; no es una foto de la empresa" : `Foto: <a href="${esc(f.l)}" target="_blank" rel="noopener">${esc(f.de)}</a>`;
@@ -152,12 +157,13 @@ export async function sitioUnicornio(env, ctx, url, claro) {
     </header>
     ${figura}
     <p class="p-frase">${esc(u.frase)}.</p>
-    <dl class="u-datos">${dato(verbo(u), vale(u))}${dato("Llegó a unicornio", esc(cuando(u.fecha, u.precision)))}${dato("Ronda", [esc(/^ronda( privada| de (capital|financiamiento|financiaci[oó]n))?$/i.test(u.etapa) ? "" : u.etapa), u.monto ? `US$${dinero(u.monto)} millones` : ""].filter(Boolean).join(" · "))}${dato("Sede", esc(lugar))}${dato("Fundada", u.fundada || "")}${dato("Fundadores", (d.fundadores || []).map(esc).join(", "))}${dato("Invirtieron", (d.inversionistas || []).map(esc).join(", "))}</dl>
+    <dl class="u-datos">${dato(verbo(u), vale(u))}${dato("Llegó a unicornio", esc(cuando(u.fecha, u.precision)))}${dato("Ronda", [esc(/^ronda( privada| de (capital|financiamiento|financiaci[oó]n))?$/i.test(u.etapa) ? "" : u.etapa), u.monto ? `US$${dinero(u.monto)} millones` : ""].filter(Boolean).join(" · "))}${dato("Sede", esc(lugar))}${dato("Fundada", u.fundada || "")}${dato("Fundadores", (d.fundadores || []).map(esc).join(", "))}${dato("Invirtieron", invirtieron)}</dl>
     <section class="p-sec"><h2>Qué hace</h2>${(d.que_hace || []).map((x) => `<p>${esc(x)}</p>`).join("")}</section>
     ${(d.vende || []).length ? `<section class="p-sec u-vende"><h2>Qué vende</h2><ul>${d.vende.map((x) => { const i = x.indexOf(":"); return `<li>${i > 0 && i < 70 ? `<strong>${esc(x.slice(0, i))}:</strong>${esc(x.slice(i + 1))}` : esc(x)}</li>`; }).join("")}</ul></section>` : ""}
     ${d.clientes ? `<section class="p-sec"><h2>Quién la usa</h2><p>${esc(d.clientes)}</p></section>` : ""}
     ${d.camino ? `<section class="p-sec"><h2>De dónde venía</h2><p>${esc(d.camino)}</p></section>` : ""}
     ${SELLO[u.destino] ? `<section class="p-sec u-despues"><h2>Qué fue de ella</h2><p><strong>${u.destino === "bolsa" ? "Salió a bolsa" : u.destino === "adquirida" ? "La compraron" : "Cerró"}${u.destino_fecha ? ` en ${esc(cuando(u.destino_fecha))}` : ""}.</strong> ${esc(d.despues || (u.destino_nota ? u.destino_nota + "." : ""))}</p></section>` : d.despues ? `<section class="p-sec"><h2>Qué siguió</h2><p>${esc(d.despues)}</p></section>` : ""}
+    ${pocos ? "" : `<section class="p-sec" id="u-inv"><h2>Quién le ha invertido</h2><p class="c-quien">${inv.map((f) => `<a class="c-f${f.lidera ? " lid" : ""}" href="/capital/${esc(f.id)}">${esc(f.nombre)}</a>`).join("")}</p>${inv.some((f) => f.lidera) ? '<p class="s-cuenta">En naranja, quien encabezó una ronda.</p>' : ""}</section>`}
     <div class="u-acciones">${accionesPagina(canonica, u.empresa + ": " + u.frase, u.sitio)}</div>
     <section class="p-cita" aria-labelledby="u-fuentes"><h2 id="u-fuentes">De dónde sale</h2>
       <p class="p-nota">Ficha escrita en español con IA a partir del sitio de la empresa y de estas fuentes. Esta ficha se queda como registro del momento en que llegó a unicornio${d.archivo ? "; se armó en diciembre de 2026, así que algunas fotos y datos pueden ser más recientes" : ": las fotos y los datos son los que había entonces"}. La valuación es la de ${esc(cuando(u.fecha, u.precision))}. Hoy puede ser distinta.${u.respaldo !== "cita" ? " La fecha y la valuación salen de listas públicas de unicornios, no de una nota de prensa." : ""} No es una recomendación para invertir.</p>
@@ -166,7 +172,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
   ${mas.length ? `<section class="s-bloque"><h2 class="s-h2">Otros unicornios de esos años</h2><div class="p-lista u-rejilla" data-base="unicornios">${mas.map((x) => cartaUni(x, true)).join("")}</div></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=7" defer></script>`;
+  <script src="/papers-lector.js?v=8" defer></script>`;
   const org = { "@type": "Organization", name: u.empresa, description: u.frase, ...(u.sitio ? { url: u.sitio } : {}), ...(u.fundada ? { foundingDate: String(u.fundada) } : {}), ...((d.fundadores || []).length ? { founder: d.fundadores.map((n) => ({ "@type": "Person", name: n })) } : {}), ...(u.pais ? { address: { "@type": "PostalAddress", ...(u.ciudad ? { addressLocality: u.ciudad } : {}), addressCountry: PAIS_CC[u.pais] || OTROS_NOMBRES[u.pais] || u.pais } } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "Article", "@id": canonica, url: canonica, headline: corto(`${u.empresa}, ${nueva ? "nuevo unicornio" : "unicornio desde " + u.fecha.slice(0, 4)}: ${u.frase}`, 110), description: u.resumen, inLanguage: "es-MX", datePublished: new Date(u.listo || u.creado).toISOString(), dateModified: new Date(u.listo || u.creado).toISOString(), image: fotos.map((f) => BASE + img(u, f)), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" }, isPartOf: { "@id": BASE + "/#sitio" }, about: org, citation: fuentes.map((f) => ({ "@type": "NewsArticle", name: f.t, url: f.u })) };
   return new Response(pagina({ titulo: `${u.empresa}: ${nueva ? "qué hace y cuánto vale el nuevo unicornio" : "qué hacía y cuánto valía cuando se volvió unicornio"}${u.pais ? " de " + u.pais : ""} · Unicornios`, descripcion: u.resumen, canonica, robots: INDEXAR, tipo: "article", migas: [["Unicornios", BASE + "/unicornios"], [u.empresa, canonica]], claro, cuerpo, ld, modo: "unicornios", imagen: fotos.length ? BASE + img(u, fotos[0]) : undefined, imagenAlt: `${u.empresa}: ${u.frase}` }), { headers: cabeceras() });
@@ -181,6 +187,7 @@ export async function mapaUnicornios(env) {
 export async function rutaUnicornios(req, env, ctx, url, claro) {
   const p = url.pathname;
   if (p === "/unicornios" || p === "/unicornios/") return directorioUnicornios(env, url, claro);
+  if (p === "/unicornios/reportes" || p === "/unicornios/reportes/") return reportesUnicornios(req, env, ctx, url, claro);
   if (p === "/unicornios/lista") return listaUnicornios(env, url);
   const por = p.match(/^\/unicornios\/(anio|pais)\/([a-z0-9-]{2,60})\/?$/);
   if (por) {
