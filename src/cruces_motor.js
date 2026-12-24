@@ -137,6 +137,8 @@ export async function revisarCruces(env) {
   aviso(await uno("SELECT COUNT(*) AS n FROM cruces_turno WHERE sigue < ?", ahora - DIA), "búsquedas atrasadas más de un día");
   aviso(await uno("SELECT COUNT(*) AS n FROM cruces_paginas WHERE avisada IS NULL AND creada < ?", ahora - 5 * DIA), "páginas sin avisar a los buscadores hace más de 5 días");
   aviso(await uno("SELECT COUNT(*) AS n FROM unicornios WHERE estado = 'listo' AND (notas_rev IS NULL OR notas_rev < 0) AND listo < ?", ahora - DIA), "unicornios sin buscar en las noticias");
+  // Dos inversionistas con el mismo sitio pueden ser el mismo con dos nombres, o dos brazos de la misma firma: se apuntan, no se juntan solos (se juntan en fondos_alias.js)
+  const pares = await filas(db.prepare("SELECT GROUP_CONCAT(nombre, ' = ') AS x FROM fondos WHERE sitio <> '' AND (unicornios > 0 OR rondas > 0) GROUP BY LOWER(RTRIM(REPLACE(REPLACE(REPLACE(sitio, 'https://', ''), 'http://', ''), 'www.', ''), '/')) HAVING COUNT(*) > 1 LIMIT 40")); if (pares.length) hecho.push("inversionistas que podrían ser el mismo: " + pares.map((x) => x.x).join(" · "));
   // Las equivalencias escritas a mano: que no quede suelto un sector o un tema de papers nuevo
   const ps = new Set(Object.values(X).flatMap(deP)), ss = new Set(Object.values(X).flatMap(deS));
   const sueltos = [...SECTORES_UNI.filter((s) => s !== "Otro" && !ss.has(s)), ...Object.keys(TEMAS_PAPERS).filter((t) => !ps.has(t))]; if (sueltos.length) hecho.push("sin tema de noticias que les toque: " + sueltos.join(", "));
