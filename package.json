@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "ligas": "node herramientas/probar-ligas.mjs",
     "dev": "wrangler dev --port 8811 --local-upstream localhost:8811 --persist-to .wrangler/state",
     "db:local": "wrangler d1 migrations apply noticias-db --local --persist-to .wrangler/state",
     "db:remota": "env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID wrangler d1 migrations apply noticias-db --remote",
@@ -16,6 +17,8 @@
     "wrangler": "^4"
   },
   "dependencies": {
+    "@jsquash/jpeg": "^1.6.0",
+    "@jsquash/webp": "^1.5.0",
     "@resvg/resvg-wasm": "^2.6.2",
     "qrcode-generator": "^2.0.4"
   }

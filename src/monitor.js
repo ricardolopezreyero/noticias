@@ -547,7 +547,7 @@ export function documentoMonitor(f) {
 <link rel="canonical" href="${BASE}/monitor">
 <meta property="og:type" content="website"><meta property="og:site_name" content="CapitalTorreon"><meta property="og:locale" content="es_MX">
 <meta property="og:title" content="Noticias en números"><meta property="og:description" content="${esc(descripcion)}"><meta property="og:url" content="${BASE}/monitor">
-<meta property="og:image" content="${BASE}/og.jpg?v=1"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="${BASE}/og/l/monitor.jpg?v=${new Date(Date.now() - 216e5).toISOString().slice(0, 10)}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#001240"><meta name="color-scheme" content="dark">
 <link rel="icon" type="image/svg+xml" href="/marca.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

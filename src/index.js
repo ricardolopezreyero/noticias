@@ -1106,6 +1106,7 @@ async function atender(req, env, ctx) {
       if (url.pathname.startsWith("/reporteros/")) return (await sitioReportero(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/reporteros", 302);
       if (url.pathname.startsWith("/firma/")) return await fotoReportero(req, env, ctx, url);
       // RLR · la imagen de cada liga que se comparte: la del reportero y la de una noticia sin foto
+      if (/^\/og\/[npul]\//.test(url.pathname)) return (await (await import("./compartida.js")).imagenCompartida(req, env, ctx, url, (u) => casa.fetch(new Request(url.origin + u, { headers: { accept: "text/html,image/jpeg,image/*;q=0.8" } }), env, ctx))) || new Response(null, { status: 404, headers: { "cache-control": "public, max-age=600" } });
       if (url.pathname.startsWith("/og/")) return (await tarjetaOg(req, env, ctx, url)) || new Response(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
       // RLR · la liga de invitación: /r/CÓDIGO abre la app con el código (la app lo guarda y lo manda una sola vez)
       if (url.pathname.startsWith("/r/")) { const c = decodeURIComponent(url.pathname.slice(3)).replace(/\/+$/, "").toUpperCase(); return Response.redirect(url.origin + (codigoValido(c) ? "/?ref=" + c : "/"), 302); }

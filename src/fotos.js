@@ -13,7 +13,7 @@ import { fotoDe, fotoDeclarada, fotosDe } from "./articulo.js";
 // RLR · 19-dic-2026: el tope subió de 400 a 3,000 por día (+15,000 para lo que se enseña y la fábrica: puso al día ~11,750 fotos atrasadas), para que las noticias salgan completas el mismo día
 const DIA = 864e5, TOPE_DIA = 3000, MARGEN_EXPUESTAS = 15000, POR_VUELTA = 3, GALERIAS_POR_VUELTA = 6, EXTRAS = 4;
 const VISION = "@cf/meta/llama-4-scout-17b-16e-instruct", PINTOR = "@cf/black-forest-labs/flux-2-klein-9b";
-const NAVEGADOR = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+export const NAVEGADOR = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 // Donde «cosas extrañas» se ven mejor con detalle: ahí sí se ilustra cuando no hay foto que sirva
 const TEMAS_ILUSTRABLES = new Set(["ciencia", "espacio", "tecnologia", "ia", "energia", "salud", "autos"]);
 
@@ -51,7 +51,7 @@ export async function traer(u, ms = 7000, tope = 9_000_000) {
   return b && b.byteLength > 500 && b.byteLength < tope ? b : null;
 }
 
-const flujo = (b) => new Response(b).body;
+export const flujo = (b) => new Response(b).body;
 export async function medidas(env, b) { try { const i = await env.IMAGES.info(flujo(b)); return i?.width ? { w: i.width, h: i.height } : null; } catch { return null; } }
 
 export async function aJpeg(env, b, transformar, calidad = 84) {

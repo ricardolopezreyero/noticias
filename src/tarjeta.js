@@ -70,6 +70,32 @@ async function dibujar(svg) {
   return png;
 }
 
+// Los píxeles de un dibujo, para guardarlo como JPG (src/compartida.js)
+export async function pixeles(svg, ancho) {
+  await arrancar();
+  const r = new Resvg(svg, { fitTo: { mode: "width", value: ancho }, font: { fontBuffers: LETRAS(), defaultFontFamily: "Inter", sansSerifFamily: "Inter", loadSystemFonts: false } }), i = r.render(), s = { data: new Uint8ClampedArray(i.pixels), width: i.width, height: i.height };
+  i.free?.(); r.free?.(); return s;
+}
+// Frases completas: las que quepan; si ni la primera cabe, se corta con puntos
+function frases(texto, tam, max, cuantos) {
+  const roto = /…\s*$/.test(texto), llega = roto ? String(texto).replace(/^([\s\S]*[^\s])[.;:][^.;:]*…\s*$/, "$1.") : texto;   // si ya venía cortado, hasta donde cierra la idea
+  const f = String(llega).trim().split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡0-9])/);
+  for (let n = f.length; n > 0; n--) { const t = f.slice(0, n).join(" "), r = renglones(t, tam, max, cuantos); if (!r.at(-1)?.endsWith("…") && (/[.!?]$/.test(t) || f.length === 1)) return r; }
+  return renglones(f[0], tam, max, cuantos);
+}
+// RLR · la imagen de una página: de qué es, su título y las fotos (o los logotipos) de lo que trae
+export function svgPagina({ que, titulo, texto, fotos = [], logos = [] }) {
+  const una = fotos.length === 1, x0 = logos.length ? 690 : fotos.length ? (una && !texto ? 720 : 640) : W, M = x0 - 76 - 40, largo = Math.max(...String(titulo).split(" ").map(ancho), 1);
+  let tam = [72, 62, 54, 46, 40].find((t) => largo * t <= M && renglones(titulo, t, M, 9).length <= (t > 60 ? 3 : t > 50 ? 4 : 5)) || 36; const tl = renglones(titulo, tam, M, 5), alto = tam * 1.08;
+  const lib = 470 - (tl.length * alto), en = texto && lib > 60 ? frases(texto, 25, M, Math.min(4, Math.floor(lib / 36))) : [], todo = tl.length * alto + (en.length ? 22 + en.length * 36 : 0), y0 = 128 + Math.max(0, (H - 128 - 90 - todo) / 2) + tam * 0.86;
+  const t = tl.map((l, i) => `<text x="76" y="${(y0 + i * alto).toFixed(1)}" font-family="Space Grotesk" font-weight="700" font-size="${tam}" fill="#f2f3f5" letter-spacing="-1.4">${esc(l)}</text>`).join("") + en.map((l, i) => `<text x="76" y="${(y0 + (tl.length - 1) * alto + 58 + i * 36).toFixed(1)}" font-family="Inter" font-weight="500" font-size="25" fill="#b3b8c4">${esc(l)}</text>`).join("");
+  const img = (h, x, y, w, l) => `<image href="${h}" x="${x}" y="${y}" width="${w}" height="${l}" preserveAspectRatio="xMidYMid slice"/>`;
+  const lado = logos.length ? logos.slice(0, 12).map((h, i) => { const x = 700 + (i % 3) * 156, y = 27 + Math.floor(i / 3) * 146; return `<rect x="${x}" y="${y}" width="138" height="138" rx="30" fill="#ffffff"/><clipPath id="l${i}"><rect x="${x + 13}" y="${y + 13}" width="112" height="112" rx="18"/></clipPath><g clip-path="url(#l${i})">${img(h, x + 13, y + 13, 112, 112)}</g>`; }).join("")
+    : fotos.length >= 3 ? img(fotos[0], 640, 0, 560, 365) + img(fotos[1], 640, 375, 275, 255) + img(fotos[2], 925, 375, 275, 255) : una ? img(fotos[0], x0, 0, W - x0, H) : "";
+  const pie = `<text x="76" y="${H - 46}" font-family="Inter" font-weight="500" font-size="22" fill="#858b98">noticias.capitaltorreon.com</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${FONDO}${lado}${MARCA(76, 52)}${que ? `<text x="${x0 - 40}" y="86" text-anchor="end" font-family="Inter" font-weight="700" font-size="22" fill="#f7931a">${esc(que)}</text>` : ""}${t}${pie}</svg>`;
+}
+
 // La foto del reportero, cuadrada y ligera, para meterla en la imagen (Images la recorta; si no se puede, van sus iniciales)
 async function fotoCuadrada(env, url) {
   if (!/^https?:\/\//.test(url || "") || !env.IMAGES) return null;

@@ -141,11 +141,11 @@ export async function sitioFondo(req, env, ctx, url, claro) {
   const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": canonica, url: canonica, name: f.nombre, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": persona ? "Person" : "Organization", "@id": canonica + "#fondo", name: corto, url: web(f.sitio) || canonica, ...(f.descripcion ? { description: f.descripcion } : {}), ...(ligas.length ? { sameAs: ligas.map((x) => x[0]) } : {}), ...(f.fundado && !persona ? { foundingDate: String(f.fundado) } : {}) },
     ...(n ? { hasPart: { "@type": "ItemList", numberOfItems: n, itemListElement: todos.slice(0, 50).map((u, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/unicornios/" + u.id, name: u.empresa })) } } : {}) };
-  const ej = us.length ? lista3([...us].sort((a, b) => b.usd - a.usd).slice(0, 3).map((u) => u.empresa)) : "", foto = us[0] ? JSON.parse(us[0].fotos || "[]")[0] : null;
+  const ej = us.length ? lista3([...us].sort((a, b) => b.usd - a.usd).slice(0, 3).map((u) => u.empresa)) : "";
   const descripcion = `${n ? `${corto} invirtió en ${n === 1 ? `${us[0].empresa}, empresa que llegó` : `${uni(n)}, como ${ej}: empresas que llegaron`} a valer mil millones de dólares.` : `${corto}: sus rondas de inversión.`}${f.noticias ? ` Con ${f.noticias === 1 ? "la noticia" : `las ${cifra(f.noticias)} noticias`} donde sale.` : ""}`;
   const indexa = !url.search && (n + f.rondas + Math.min(f.noticias, 5) >= 2 || f.descripcion);
   return new Response(pagina({ titulo: `${corto}: ${n ? `${n === 1 ? "su unicornio" : `sus ${cifra(n)} unicornios`} y sus noticias` : "sus rondas y sus noticias"} · Noticias CapitalTorreon`, descripcion, canonica, robots: indexa ? INDEXAR : NO_INDEXAR, tipo: "profile",
-    imagen: foto ? `${BASE}/unicornios/img/${us[0].id}-${foto.k || 0}.jpg?v=${foto.v || "2"}` : undefined, imagenAlt: us[0] ? us[0].empresa : undefined, migas: [["Unicornios", BASE + "/unicornios"], ["Quién invierte", BASE + "/capital"], [corto, canonica]], claro, cuerpo, ld, modo: "unicornios" }), { headers: cabeceras() });
+    migas: [["Unicornios", BASE + "/unicornios"], ["Quién invierte", BASE + "/capital"], [corto, canonica]], claro, cuerpo, ld, modo: "unicornios" }), { headers: cabeceras() });
 }
 const COPIA_JS = `document.addEventListener('click',function(e){var b=e.target.closest('.s-comp-autor');if(!b)return;var u=b.dataset.u;if(navigator.share)navigator.share({title:b.dataset.t,url:u}).catch(function(){});else navigator.clipboard.writeText(u).then(function(){var a=document.querySelector('.s-aviso');a.textContent='Liga copiada';a.hidden=false;setTimeout(function(){a.hidden=true},2000)})});`;
 

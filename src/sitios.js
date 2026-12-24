@@ -72,10 +72,11 @@ const SITIO = { "@type": "WebSite", "@id": BASE + "/#sitio", name: "Noticias Cap
   potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: BASE + "/buscar?q={q}" }, "query-input": "required name=q" } };
 const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
-export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tarjeta, tipo, migas, cabeza, modo, menu }) {
+export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tipo, migas, cabeza, modo, menu }) {
   descripcion = corto(descripcion, 158);
   const grafo = [CASA, SITIO, ...(migas?.length ? [{ "@type": "BreadcrumbList", itemListElement: [["Noticias", BASE + "/"], ...migas].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) }] : [])];
-  const img = imagen || BASE + "/og.jpg?v=1";
+  // RLR · la imagen de la liga: la propia de esa noticia, paper o empresa; en lo demás, la que se arma con lo que trae la página (src/compartida.js)
+  const c = new URL(canonica || BASE), et = c.searchParams.get("etiqueta"), img = imagen || (c.pathname.length > 1 ? `${BASE}/og/l${c.pathname.replace(/\/$/, "")}.jpg?${et ? "etiqueta=" + et + "&" : ""}v=${new Date(Date.now() - 216e5).toISOString().slice(0, 10)}` : BASE + "/og.jpg?v=1"), esPng = /\.png(\?|$)/.test(img);
   return `<!doctype html>
 <!-- RLR · Noticias · CapitalTorreon · Idea y dirección: Ing. Ricardo López Reyero -->
 <html lang="es-MX"${claro ? ' data-tema="claro"' : ""}>
@@ -97,7 +98,11 @@ export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robot
 <meta property="og:title" content="${esc(titulo)}">
 <meta property="og:description" content="${esc(descripcion)}">
 <meta property="og:url" content="${esc(canonica)}">
-<meta property="og:image" content="${esc(img)}">${tarjeta || !imagen ? `\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:image:type" content="${tarjeta ? "image/png" : "image/jpeg"}">` : ""}
+<meta property="og:image" content="${esc(img)}">
+<meta property="og:image:secure_url" content="${esc(img)}">
+<meta property="og:image:type" content="${esPng ? "image/png" : "image/jpeg"}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="${/^\/ads\//.test(new URL(img).pathname) ? 628 : 630}">
 <meta property="og:image:alt" content="${esc(imagenAlt || titulo)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(titulo)}">
@@ -500,7 +505,7 @@ export async function sitioReportero(req, env, ctx, url, claro) {
   const descripcion = `${rep.nombre}, periodista${dondeEscribe.length ? " de " + lista3(dondeEscribe.slice(0, 2)) : ""}${temasTexto.length ? ". Escribe de " + lista3(temasTexto) : ""}. Sus ${cifra(total)} noticias en un solo lugar, de la más nueva a la más vieja.`;
   const cabeza = `<meta property="profile:username" content="${esc(id)}">${rep.nombre.split(" ").length >= 2 ? `\n<meta property="profile:first_name" content="${esc(rep.nombre.split(" ")[0])}">\n<meta property="profile:last_name" content="${esc(rep.nombre.split(" ").slice(1).join(" "))}">` : ""}`;
   return new Response(pagina({ titulo: `${rep.nombre}${dondeEscribe.length ? " · " + dondeEscribe[0] : ""} · sus ${cifra(total)} noticias`, descripcion, canonica,
-    robots: !persona || total < 2 || [...url.searchParams.keys()].length ? NO_INDEXAR : INDEXAR, tipo: "profile", imagen: `${BASE}/og/reportero/${id}.png?v=${total}`, tarjeta: true,
+    robots: !persona || total < 2 || [...url.searchParams.keys()].length ? NO_INDEXAR : INDEXAR, tipo: "profile", imagen: `${BASE}/og/reportero/${id}.png?v=${total}`,
     imagenAlt: `${rep.nombre}: ${cifra(total)} noticias${dondeEscribe.length ? " en " + lista3(dondeEscribe.slice(0, 2)) : ""}`, cabeza,
     migas: [["Reporteros", BASE + "/reporteros"], [rep.nombre, canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
@@ -557,7 +562,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   const m = url.pathname.match(/^\/noticia\/(?:[a-z0-9-]*-)?([0-9a-f]{18})\/?$/);
   if (!m) return null;
   const db = env.DB;
-  const a = await db.prepare(`SELECT ${COLUMNAS}, a.importante, a.modificado, a.idioma, a.lista FROM articulos a WHERE a.id = ? AND a.titulo IS NOT NULL`).bind(m[1]).first();
+  const a = await db.prepare(`SELECT ${COLUMNAS}, a.importante, a.modificado, a.idioma, a.lista, a.foto_v FROM articulos a WHERE a.id = ? AND a.titulo IS NOT NULL`).bind(m[1]).first();
   if (!a) return null;
   const ruta = ligaNoticia(a);
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
@@ -600,13 +605,13 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     publisher: { "@type": "NewsMediaOrganization", name: nombre, url: "https://" + a.dominio },
     ...(reps.length ? { author: reps.map((r) => ({ "@type": "Person", name: r.nombre, url: BASE + "/reporteros/" + r.id })) } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "NewsArticle", "@id": BASE + ruta, mainEntityOfPage: BASE + ruta, url: BASE + ruta,
-    headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", image: [foto || `${BASE}/og/noticia/${a.id}.png`],
+    headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", image: [`${BASE}/og/n/${a.id}.jpg?v=${a.foto_v ?? "m"}`],
     datePublished: new Date(cuando).toISOString(), dateModified: new Date(Math.max(Math.abs(a.lista || 0), a.modificado || cuando)).toISOString(),   // cuenta cuando escribimos lo importante
     ...(tema ? { articleSection: TEMAS_NOMBRE[tema] } : {}), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" },
     isBasedOn: original, ...(unis.length || inv.length || est.lugares.length ? { mentions: [...unis.map((u) => [u.empresa, "/unicornios/" + u.id]), ...inv.map((f) => [f.nombre, "/capital/" + f.id]), ...est.lugares.map((l) => [l.nombre, l.liga])].map(([name, u]) => ({ "@type": "Organization", name, url: BASE + u })) } : {}), ...(est.papers.length ? { citation: est.papers.map((p) => ({ "@type": "ScholarlyArticle", name: p.titulo || p.titulo_orig, url: BASE + "/papers/" + p.id })) } : {}), ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
   const cabeza = `<link rel="alternate" type="application/json+oembed" href="${BASE}/oembed?url=${encodeURIComponent(BASE + ruta)}&amp;format=json" title="${esc(t)}">
 <meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
-  return new Response(pagina({ titulo: corto(t, 70) + " · " + nombre, descripcion: entrada || puntos[0] || t, canonica: BASE + ruta, robots: puntos.length ? INDEXAR : NO_INDEXAR, tipo: "article", imagen: foto || `${BASE}/og/noticia/${a.id}.png`, tarjeta: !foto, imagenAlt: t, cabeza,
+  return new Response(pagina({ titulo: corto(t, 70) + " · " + nombre, descripcion: entrada || puntos[0] || t, canonica: BASE + ruta, robots: puntos.length ? INDEXAR : NO_INDEXAR, tipo: "article", imagen: `${BASE}/og/n/${a.id}.jpg?v=${a.foto_v ?? "m"}`, imagenAlt: t, cabeza,
     migas: tema ? [[TEMAS_NOMBRE[tema], BASE + "/temas/" + tema], [corto(t, 60), BASE + ruta]] : [[nombre, BASE + "/medios/" + a.dominio], [corto(t, 60), BASE + ruta]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
 
@@ -1151,7 +1156,7 @@ export async function directorioPapers(req, env, url, claro) {
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Papers · los 100 más importantes del día", url: BASE + "/papers", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: papers.slice(0, 100).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers · los 100 más importantes del día, en español · Noticias CapitalTorreon", descripcion: "Los 100 papers científicos más importantes del día de Harvard, Stanford, Max Planck, Tsinghua, la UNAM y más, reinterpretados en español con las ideas clave en negritas.",
-    canonica: BASE + "/papers", robots: pide || favoritas ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"]], claro, cuerpo, ld, modo: "papers", menu: { ver: favoritas ? "favoritas" : "dia", dentro }, imagen: papers[0]?.imagen ? BASE + imgPaper(papers[0]) : undefined }), { headers: cabeceras() });
+    canonica: BASE + "/papers", robots: pide || favoritas ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"]], claro, cuerpo, ld, modo: "papers", menu: { ver: favoritas ? "favoritas" : "dia", dentro } }), { headers: cabeceras() });
 }
 
 // Las imágenes: /papers/img/<id>[-k].jpg (las nuestras), /papers/fig/<id>-<k> (figuras del paper) y /papers/voz/<id>.mp3 (apagado)
@@ -1292,7 +1297,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     ...(temas.length ? { about: temas.filter((t) => TEMAS_PAPERS[t]).map((t) => ({ "@type": "Thing", name: TEMAS_PAPERS[t] })) } : {}), isPartOf: { "@id": BASE + "/#sitio" },
     ...(citas.length ? { citation: citas.slice(0, 40).map((c) => ({ "@type": "ScholarlyArticle", ...(c.titulo ? { name: c.titulo } : {}), url: c.nuestro ? BASE + "/papers/" + c.nuestro : "https://doi.org/" + c.doi, sameAs: "https://doi.org/" + c.doi })) } : {}) };
   return new Response(pagina({ titulo: `${p.titulo || p.titulo_orig} · explicado en español · Papers`, descripcion: sinMarcas(d.frase) || p.porque || p.titulo_orig, canonica, robots: INDEXAR, tipo: "article",
-    migas: [["Papers", BASE + "/papers"], [p.titulo || p.titulo_orig, canonica]], claro, cuerpo, ld, modo: "papers", imagen: p.imagen ? BASE + imgPaper(p) : undefined,
+    migas: [["Papers", BASE + "/papers"], [p.titulo || p.titulo_orig, canonica]], claro, cuerpo, ld, modo: "papers", imagen: `${BASE}/og/p/${p.id}.jpg?v=1`,
     cabeza: `<link rel="alternate" type="application/json+oembed" href="${BASE}/oembed?url=${encodeURIComponent(canonica)}&amp;format=json" title="${esc(p.titulo || p.titulo_orig)}">` }), { headers: cabeceras() });
 }
 
@@ -1372,7 +1377,7 @@ export async function lugaresPapers(req, env, url, claro) {
     mainEntity: { "@type": "ItemList", numberOfItems: nTot, itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   const tituloPag = `${titulo}${l.completo !== l.nombre ? " (" + l.completo + ")" : ""}: sus papers científicos en español${pag > 1 ? " · página " + pag : ""}`;
   const desc = `${cifra(nTodos)} papers de ${l.completo}${l.ciudad ? ", " + l.ciudad : ""}, explicados en español con lo esencial, sus imágenes y la cita del original. Investigación de ${l.nombre} al día.`;
-  return new Response(pagina({ titulo: tituloPag, descripcion: desc, canonica, robots: filtrado ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"], ["Universidades y centros", BASE + "/papers/lugares"], [l.nombre, base]], claro, cuerpo, ld, modo: "papers", imagen: lista[0]?.imagen ? BASE + imgPaper(lista[0]) : BASE + "/papers/logo/" + s + ".webp", imagenAlt: "Logotipo de " + l.completo }), { headers: cabeceras() });
+  return new Response(pagina({ titulo: tituloPag, descripcion: desc, canonica, robots: filtrado ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"], ["Universidades y centros", BASE + "/papers/lugares"], [l.nombre, base]], claro, cuerpo, ld, modo: "papers" }), { headers: cabeceras() });
 }
 // ─────────────────────────────────────────────────────────────────────────────
 // RLR · Los autores: cada persona que firma un paper explicado aquí tiene su portal con sus papers, con quién firma,
@@ -1443,7 +1448,7 @@ export async function autoresPapers(req, env, url, claro) {
   const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base, url: base, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, mainEntity: persona,
     hasPart: suyos.slice(0, 50).map((p) => ({ "@type": "ScholarlyArticle", url: BASE + "/papers/" + p.id, headline: p.titulo || p.titulo_orig, author: { "@id": base + "#autor" } })) };
   const desc = `${cifra(n)} ${n === 1 ? "paper" : "papers"} de ${nombre}${susLugares.length ? " (" + susLugares.slice(0, 2).join(", ") + ")" : ""}, explicados en español con lo esencial y la cita del original${coautores.length ? `; firma con ${coautores.slice(0, 3).map((a) => a.nombre).join(", ")}` : ""}.`;
-  return new Response(pagina({ titulo: `${titulo}: sus papers científicos en español`, descripcion: desc, canonica: base, robots: n >= 2 ? INDEXAR : NO_INDEXAR, migas: [["Papers", BASE + "/papers"], ["Autores", BASE + "/papers/autores"], [nombre, base]], claro, cuerpo, ld, modo: "papers", imagen: suyos[0]?.imagen ? BASE + imgPaper(suyos[0]) : undefined }), { headers: cabeceras() });
+  return new Response(pagina({ titulo: `${titulo}: sus papers científicos en español`, descripcion: desc, canonica: base, robots: n >= 2 ? INDEXAR : NO_INDEXAR, migas: [["Papers", BASE + "/papers"], ["Autores", BASE + "/papers/autores"], [nombre, base]], claro, cuerpo, ld, modo: "papers" }), { headers: cabeceras() });
 }
 
 // /papers/mexico: lo último que publican los centros de México, explicado en español
@@ -1471,7 +1476,7 @@ export async function mexicoPapers(req, env, url, claro) {
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": canonica, url: canonica, inLanguage: "es-MX", name: "Ciencia de México: papers de sus universidades explicados en español", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: `Ciencia de México: papers de la UNAM, el IPN, el Tec y más, en español${pag > 1 ? " · página " + pag : ""}`, descripcion: "Los papers científicos que publican la UNAM, el IPN, el Cinvestav, el Tec de Monterrey, la UANL, la UdeG y más centros de México, explicados en español con la cita del original.",
-    canonica, robots: INDEXAR, migas: [["Papers", BASE + "/papers"], ["México", BASE + "/papers/mexico"]], claro, cuerpo, ld, modo: "papers", imagen: lista[0]?.imagen ? BASE + imgPaper(lista[0]) : undefined }), { headers: cabeceras() });
+    canonica, robots: INDEXAR, migas: [["Papers", BASE + "/papers"], ["México", BASE + "/papers/mexico"]], claro, cuerpo, ld, modo: "papers" }), { headers: cabeceras() });
 }
 // RLR · /papers/monetizables: los papers con los que alguien podría cobrar en los próximos 12 meses (3 + 3 de cada 1,000)
 export async function monetizablesPapers(req, env, url, claro) {
@@ -1495,7 +1500,7 @@ export async function monetizablesPapers(req, env, url, claro) {
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base, url: base, inLanguage: "es-MX", name: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses",
     mainEntity: { "@type": "ItemList", itemListElement: ps.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses", descripcion: "Los papers científicos más cercanos a un negocio: qué se vende, quién paga, cómo se cobra y los primeros 12 meses. Solo 6 de cada 1,000 papers.",
-    canonica: base, robots: INDEXAR, migas: [["Papers", BASE + "/papers"], ["Monetizables", base]], claro, cuerpo, ld, modo: "papers", imagen: ps[0]?.imagen ? BASE + imgPaper(ps[0]) : undefined }), { headers: cabeceras() });
+    canonica: base, robots: INDEXAR, migas: [["Papers", BASE + "/papers"], ["Monetizables", base]], claro, cuerpo, ld, modo: "papers" }), { headers: cabeceras() });
 }
 export function filaArchivo(a) {
   const lug = jsonDe(a.lugares, []), aut = jsonDe(a.autores, []);

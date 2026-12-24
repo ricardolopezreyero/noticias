@@ -104,7 +104,7 @@
     }
     async function mandar(saliendo) {
       tiempo();
-      if ((!cambio && !saliendo) || !navigator.onLine) return;
+      if (navigator.webdriver || (!cambio && !saliendo) || !navigator.onLine) return;   // las pruebas automáticas no cuentan como personas
       if (saliendo && !cambio && performance.now() - ultimo < 1500) return;
       ultimo = performance.now();
       const e = cola.splice(0, 150); cambio = cola.length > 0;
