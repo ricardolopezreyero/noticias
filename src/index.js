@@ -1,7 +1,7 @@
 // RLR · Ricardo López Reyero · Noticias CapitalTorreon · noticias.capitaltorreon.com
 // La puerta: entrega el feed de cada persona, recibe sus gustos y manda a su buscador por noticias.
 import { verificarPase } from "./verificar.js";
-import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion } from "./abierto.js";
+import { robots, llms, feed, apiAbierta, mcp, insertar, oembed, paginaConectar, aceptarConexion, aguanta, demasiado } from "./abierto.js";
 import { paginaAgentes, paginaCodigo, paginaManifiesto, manifiestoMd } from "./sitios.js";
 import { pendienteDe, confirmarPlatica, descartarPlatica } from "./platica.js";
 import { conMarca, MARCA } from "./marca.js";
@@ -46,6 +46,7 @@ import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoV
 import { mejorarFotos, llaveMejorada, pedirFoto, FOTO_SQL } from "./fotos.js";
 import { marcarClaves, CLAVES_SQL, clavesEn } from "./claves.js";
 import qrcode from "qrcode-generator";
+import { rutaHoja } from "./hojas.js";
 import { exponer, despertarAlmacen, estadoAlmacen, alimentarTanda } from "./completa.js";
 import { ordenar, arrancarOrdenes, trabajar, estadoFabrica } from "./fabrica.js";
 export { Almacen } from "./completa.js";
@@ -1008,6 +1009,12 @@ export default {
         const n = q.getModuleCount(); let d = "";
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += "M" + (x + 2) + " " + (y + 2) + "h1v1h-1z";
         return new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="${(n + 4) * 12}" height="${(n + 4) * 12}" viewBox="0 0 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0b0c10"/></svg>`, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=604800", "x-content-type-options": "nosniff" } });
+      }
+      // RLR · las hojas para imprimir: /pdf/noticia|paper|unicornio/<id>.pdf
+      if (url.pathname.startsWith("/pdf/")) {
+        if (!(await aguanta(env, req, 6))) return demasiado();
+        const pide = (f) => (r) => { const u = new URL(url.origin + r); return f(new Request(u), env, ctx, u); };
+        return await rutaHoja(env, ctx, url, { foto: pide(foto), icono: pide(iconoMedio) });
       }
       if (url.pathname.startsWith("/medio/")) return await iconoMedio(req, env, ctx, url);
       // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores

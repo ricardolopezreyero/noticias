@@ -1370,6 +1370,13 @@
     campo.value = ""; ponCapa({ nunca: c.nunca.concat(t) }, "nunca", "agregó " + t);
   });
 
+  // RLR · una frase para cada hora del día, de la medianoche a las once de la noche; si la app sigue abierta, cambia sola en punto
+  const SALUDOS = ["Feliz medianoche", "Buenas madrugadas", "La noche es tuya", "Qué calma a esta hora", "Ya casi amanece", "Buenos amaneceres",
+    "Qué gusto madrugar", "Que el café te quede perfecto", "Buenos días", "Buen arranque de día", "Linda mañana", "Que rinda la mañana",
+    "Feliz mediodía", "Buen provecho", "Buenas tardes", "Que rinda la tarde", "Buena tarde", "Date un respiro",
+    "Lindo atardecer", "Bienvenida la noche", "Buenas noches", "Linda noche", "Que sea una noche tranquila", "Buen cierre de día"];
+  (function cadaHora() { setTimeout(() => { pintarSaludo(); cadaHora(); }, 36e5 - Date.now() % 36e5 + 500); })();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pintarSaludo(); });
   // RLR · el saludo de arriba: su nombre y lo que hoy le toca, sin más
   function pintarSaludo() {
     const el = $("#saludo");
@@ -1383,7 +1390,7 @@
     if (rachaDias() >= 2) partes.push("llevas " + rachaDias() + " días seguidos al día");
     if (!nombre && !partes.length) { el.hidden = true; return; }
     el.textContent = "";
-    el.append(crea("b", "", (h >= 5 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches") + (nombre ? ", " + nombre : "") + "."));
+    el.append(crea("b", "", SALUDOS[h] + (nombre ? ", " + nombre : "") + "."));
     if (partes.length) { const t = partes.join(" · "); el.append(t.charAt(0).toUpperCase() + t.slice(1) + "."); }
     el.hidden = false;
   }

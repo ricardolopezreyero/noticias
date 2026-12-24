@@ -26,7 +26,7 @@ export const TEMAS_NOMBRE = { ...TEMAS, otros: "Otros" };
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const nombreMedio = (fuente, dominio) => String(fuente || dominio || "").split(" · ")[0].trim() || dominio;
 const dominioValido = (d) => /^[a-z0-9.-]{3,80}$/.test(d) && d.includes(".") && !NO_SON_MEDIOS.includes(d);
-const fecha = (t, conHora = true) => new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, day: "numeric", month: "short", year: "numeric", ...(conHora ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}) }).format(new Date(t)).replace(/\./g, "");
+export const fecha = (t, conHora = true) => new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, day: "numeric", month: "short", year: "numeric", ...(conHora ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}) }).format(new Date(t)).replace(/\./g, "");
 export const cifra = (n) => Number(n || 0).toLocaleString("es-MX");
 function hace(t) {
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
@@ -112,7 +112,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=43">
-<link rel="stylesheet" href="/medios.css?v=43">
+<link rel="stylesheet" href="/medios.css?v=45">
 <link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=1" defer></script>
@@ -523,9 +523,14 @@ pinta(false)})();`;
 // así cada página que Google ve tiene texto propio, no solo un titular.
 const slugDe = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").split("-").slice(0, 10).join("-").slice(0, 80).replace(/-+$/, "") || "noticia";
 export const ligaNoticia = (a) => `/noticia/${slugDe(a.titulo || a.titulo_orig)}-${a.id}`;
+// RLR · la hoja para imprimir (src/hojas.js). En prueba: por ahora solo estas cuatro; con HOJAS_TODAS = 1 la tienen todas
+const HOJAS_TODAS = 0, HOJAS_PRUEBA = new Set(["noticia/73053b8b56b8d210f7", "noticia/aca75263c883d4a9dd", "paper/sdss-v-lvm-el-mapeo-de-temperaturas-del-plasma-en-la-nebulosa-de-la-ebb20", "unicornio/antares-nuclear"]);
+export const conHoja = (tipo, id) => !!HOJAS_TODAS || HOJAS_PRUEBA.has(tipo + "/" + id);
+export const nombreHoja = (t) => corto(String(t || "Noticias").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim(), 90).replace(/…$/, "").replace(/(\s+(de|del|la|las|los|el|en|y|a|con|por|para|un|una|su|que))+$/i, "").replace(/[\s,;:]+$/, "") + " - CapitalTorreon.pdf";
+export const botonHoja = (tipo, id) => conHoja(tipo, id) ? `<a class="boton s-hoja" href="/pdf/${tipo}/${esc(id)}.pdf" download rel="nofollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/></svg>Descargar PDF</a>` : "";
 // Las ideas centrales (lo que va en negrita) y cómo se pintan en el HTML de la página
-const clavesDe = (imp) => { try { const o = JSON.parse(imp || "null"); return Array.isArray(o?.claves) ? o.claves.filter((c) => typeof c === "string" && c) : []; } catch { return []; } };
-function conNegritas(texto, claves) {
+export const clavesDe = (imp) => { try { const o = JSON.parse(imp || "null"); return Array.isArray(o?.claves) ? o.claves.filter((c) => typeof c === "string" && c) : []; } catch { return []; } };
+export function conNegritas(texto, claves) {
   texto = String(texto || ""); const t = [];
   for (const c of claves) { const i = texto.indexOf(c); if (i >= 0 && !t.some((x) => i < x[1] && i + c.length > x[0])) t.push([i, i + c.length]); }
   if (!t.length) return esc(texto);
@@ -534,7 +539,7 @@ function conNegritas(texto, claves) {
   for (const [a, b] of t) { out += esc(texto.slice(k, a)) + "<strong>" + esc(texto.slice(a, b)) + "</strong>"; k = b; }
   return out + esc(texto.slice(k));
 }
-const puntosDe = (imp) => { try { const o = JSON.parse(imp || "null"); return (Array.isArray(o) ? o : o?.puntos || []).map((x) => String(typeof x === "string" ? x : x?.texto || "").trim()).filter(Boolean).slice(0, 8); } catch { return []; } };
+export const puntosDe = (imp) => { try { const o = JSON.parse(imp || "null"); return (Array.isArray(o) ? o : o?.puntos || []).map((x) => String(typeof x === "string" ? x : x?.texto || "").trim()).filter(Boolean).slice(0, 8); } catch { return []; } };
 
 export async function sitioNoticia(req, env, ctx, url, claro) {
   const m = url.pathname.match(/^\/noticia\/(?:[a-z0-9-]*-)?([0-9a-f]{18})\/?$/);
@@ -568,7 +573,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
-    <button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button>
+    <div class="s-fila-hoja">${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
     ${inv.length ? `<nav class="s-chips s-finos" aria-label="Quién invierte en esta noticia">${inv.map((f) => `<a class="s-chip" href="/capital/${esc(f.id)}">${esc(f.nombre)} <small>sus unicornios y noticias</small></a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
@@ -1005,17 +1010,17 @@ export const sinAcentosTx = (s) => String(s || "").toLowerCase().normalize("NFD"
 const diaPaper = (d) => { const t = new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(d + "T12:00:00Z")); return t.charAt(0).toUpperCase() + t.slice(1); };
 const diaCorto = (d) => { const hoy = diaMx(); if (d === hoy) return "Hoy"; if (d === new Date(Date.parse(hoy + "T12:00:00Z") - 864e5).toISOString().slice(0, 10)) return "Ayer"; return new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(d + "T12:00:00Z")).replace(/\./g, ""); };
 export const jsonDe = (s, d) => { try { return JSON.parse(s || "") ?? d; } catch { return d; } };
-const imgPaper = (p, k) => p.imagen ? `/papers/img/${p.id}${k ? "-" + k : ""}.jpg` : "";
+export const imgPaper = (p, k) => p.imagen ? `/papers/img/${p.id}${k ? "-" + k : ""}.jpg` : "";
 const LISTOS = "estado IN ('explicado','ilustrado','listo')";
 const mesCorto = (f) => { if (!/^\d{4}-\d{2}/.test(f || "")) return ""; return new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", month: "short", year: "2-digit" }).format(new Date(f.slice(0, 7) + "-15T12:00:00Z")).replace(/\./g, ""); };
 // La edición de hoy se ve a partir de las 6 de la mañana (México)
 export const visibleHasta = () => (horaMx() >= HORA_EDICION ? diaMx() : new Date(Date.parse(diaMx() + "T12:00:00Z") - 864e5).toISOString().slice(0, 10));
 // Las ideas ancla vienen marcadas con **…**: se escapan y se vuelven negritas
-const negritas = (s) => esc(s).replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/\*\*/g, "");
-const sinMarcas = (s) => String(s || "").replace(/\*\*/g, "");
+export const negritas = (s) => esc(s).replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/\*\*/g, "");
+export const sinMarcas = (s) => String(s || "").replace(/\*\*/g, "");
 const chipsLugares = (lug) => lug.map((x) => LUGAR.has(lugarSlug(x)) ? `<a class="s-chip" href="/papers/lugares/${lugarSlug(x)}">${esc(x)}</a>` : `<span class="s-chip">${esc(x)}</span>`).join("");
 const chipsTemas = (ts) => ts.filter((t) => TEMAS_PAPERS[t]).map((t) => `<a class="s-chip p-tema" href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join("");
-const citaDe = (p, autores) => {
+export const citaDe = (p, autores) => {
   const quien = autores.length ? (autores.slice(0, 3).join(", ") + (p.n_autores > 3 ? " et al." : "")) : "";
   return `${quien}${quien ? " " : ""}(${(p.fecha || "").slice(0, 4) || "s. f."}). ${sinMarcas(p.titulo_orig)}. ${p.revista || ""}.${p.doi ? " https://doi.org/" + p.doi : p.landing ? " " + p.landing : ""}`;
 };
@@ -1243,6 +1248,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
       <div class="s-acciones p-acciones">
         ${original ? `<a class="boton principal" href="${esc(original)}" target="_blank" rel="noopener">Leer el original</a>` : ""}
         ${p.pdf ? `<a class="boton" href="${esc(p.pdf)}" target="_blank" rel="noopener">PDF abierto</a>` : ""}
+        ${botonHoja("paper", p.id)}
         <button type="button" class="boton p-copia">Copiar la cita</button>
         <button type="button" class="boton p-comp" data-u="${canonica}" data-t="${esc(p.titulo || p.titulo_orig)}">Compartir</button>
         <button type="button" class="boton s-insertar" data-u="${BASE}/insertar/paper/${esc(p.id)}" data-t="${esc(p.titulo || p.titulo_orig)}">Insertar</button>
@@ -1349,7 +1355,7 @@ export async function lugaresPapers(req, env, url, claro) {
 // ─────────────────────────────────────────────────────────────────────────────
 // RLR · Los autores: cada persona que firma un paper explicado aquí tiene su portal con sus papers, con quién firma,
 // dónde investiga y papers relacionados. Solo su nombre y su trabajo publicado; nada de datos de contacto.
-const ligaAutor = (n) => { const k = autorSlug(n); return k.includes("-") ? `/papers/autores/${encodeURIComponent(k)}` : ""; };
+export const ligaAutor = (n) => { const k = autorSlug(n); return k.includes("-") ? `/papers/autores/${encodeURIComponent(k)}` : ""; };
 const chipAutor = (a) => `<a class="p-autor" href="/papers/autores/${encodeURIComponent(a.slug)}">${avatar(a.slug, a.nombre, false)}<span><strong>${esc(a.nombre)}</strong>${a.n > 1 ? `<small>${cifra(a.n)} papers aquí</small>` : a.extra ? `<small>${esc(a.extra)}</small>` : ""}</span></a>`;
 // Cuántos papers explicados (y visibles) firma cada uno de estos autores
 async function cuentaAutores(db, slugs) {

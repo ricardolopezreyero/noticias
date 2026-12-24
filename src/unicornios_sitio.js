@@ -1,6 +1,6 @@
 // RLR · Ricardo López Reyero · Las páginas de Unicornios: /unicornios (del más nuevo al más viejo, con su menú de temas) y
 // /unicornios/<empresa> (qué hace, qué vende, cuánto vale, cuándo llegó y de dónde sale cada dato). Mismas fichas que Noticias.
-import { pagina, esc, cifra, cabeceras, fechaDia, jsonDe, ICONO, INDEXAR, NO_INDEXAR, BASE, urlXml, conjunto, accionesPagina, ACCIONES_JS } from "./sitios.js";
+import { pagina, esc, cifra, cabeceras, fechaDia, jsonDe, ICONO, INDEXAR, NO_INDEXAR, BASE, urlXml, conjunto, accionesPagina, ACCIONES_JS, botonHoja } from "./sitios.js";
 import { SECTORES_UNI, llaveUni } from "./unicornios.js";
 import { conMarca, MARCA } from "./marca.js";
 import { NOMBRE_PAIS, bandera } from "./paises.js";
@@ -12,8 +12,8 @@ const VISIBLES = "estado = 'listo'";
 export const DESDE = "2026-10-01";   // desde aquí se siguen al día: lo usan el canal y el monitor para hablar de «los nuevos»
 // De las más antiguas a veces solo se sabe el mes o el año: se dice hasta donde se sabe
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const cuando = (f, p = 0) => { f = String(f || ""); return p === 2 || f.length === 4 ? f.slice(0, 4) : p === 1 || f.length === 7 ? `${MES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}` : fechaDia(f); };
-const SELLO = { bolsa: "En bolsa", adquirida: "Adquirida", cerro: "Cerró" };
+export const cuando = (f, p = 0) => { f = String(f || ""); return p === 2 || f.length === 4 ? f.slice(0, 4) : p === 1 || f.length === 7 ? `${MES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}` : fechaDia(f); };
+export const SELLO = { bolsa: "En bolsa", adquirida: "Adquirida", cerro: "Cerró" };
 const LIBRO = "2";   // cada foto nueva trae su propia versión, para que nadie vea la anterior guardada
 const PAIS_CC = Object.fromEntries(Object.entries(NOMBRE_PAIS).map(([cc, n]) => [n, cc]));
 const OTROS_NOMBRES = { "Emiratos Árabes Unidos": "AE", "EE. UU.": "US", "Estados Unidos de América": "US", "República Checa": "CZ", "Inglaterra": "GB", "Arabia Saudí": "SA", "Taiwan": "TW", "Holanda": "NL" };
@@ -21,7 +21,7 @@ export const flag = (p) => bandera(PAIS_CC[p] || OTROS_NOMBRES[p] || "");
 // «Israel y Estados Unidos» lleva sus dos banderas y cabe en un renglón
 const banderas = (p) => flag(p) || String(p || "").split(" y ").map(flag).filter(Boolean).join(" ");
 const paisCorto = (p) => / y /.test(p) ? String(p).replace("Estados Unidos", "EE. UU.") : String(p || "");
-const casa = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+export const casa = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const img = (u, f = {}) => `/unicornios/img/${esc(u.id)}-${f.k || 0}.jpg?v=${f.v || LIBRO}`;
 
 // «1,200 millones de dólares», «más de 1,000 millones de dólares»
@@ -52,7 +52,7 @@ export function cartaUni(u, sinQuitar, k = 9) {
 
 // ── La lista: se pide por partes, con lo que la persona busca. 24 fichas por vuelta ──
 // La cifra es la del día en que llegó: después de un año, o si ya no es privada, se dice en pasado
-function verbo(u) { return u.destino || Date.now() - Date.parse(u.fecha) > 365 * 864e5 ? "Valía" : "Vale"; }
+export function verbo(u) { return u.destino || Date.now() - Date.parse(u.fecha) > 365 * 864e5 ? "Valía" : "Vale"; }
 export const CADA = 24, COLS = "id, empresa, fecha, usd, mas, etapa, pais, sector, frase, sitio, fotos, destino, precision";
 const FUE = { privada: "Siguen privadas", bolsa: "Salieron a bolsa", adquirida: "Adquiridas", cerro: "Cerraron" };
 // Los títulos que llegaron con sus signos en clave (&#8211;, &amp;)
@@ -165,7 +165,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
     ${d.camino ? `<section class="p-sec"><h2>De dónde venía</h2><p>${esc(d.camino)}</p></section>` : ""}
     ${SELLO[u.destino] ? `<section class="p-sec u-despues"><h2>Qué fue de ella</h2><p><strong>${u.destino === "bolsa" ? "Salió a bolsa" : u.destino === "adquirida" ? "La compraron" : "Cerró"}${u.destino_fecha ? ` en ${esc(cuando(u.destino_fecha))}` : ""}.</strong> ${esc(d.despues || (u.destino_nota ? u.destino_nota + "." : ""))}</p></section>` : d.despues ? `<section class="p-sec"><h2>Qué siguió</h2><p>${esc(d.despues)}</p></section>` : ""}
     ${pocos ? "" : `<section class="p-sec" id="u-inv"><h2>Quién le ha invertido</h2><p class="c-quien">${inv.map((f) => `<a class="c-f${f.lidera ? " lid" : ""}" href="/capital/${esc(f.id)}">${esc(f.nombre)}</a>`).join("")}</p>${inv.some((f) => f.lidera) ? '<p class="s-cuenta">En naranja, quien encabezó una ronda.</p>' : ""}</section>`}
-    <div class="u-acciones">${accionesPagina(canonica, u.empresa + ": " + u.frase, u.sitio)}</div>
+    <div class="u-acciones">${accionesPagina(canonica, u.empresa + ": " + u.frase, u.sitio).replace(/<\/div>$/, botonHoja("unicornio", u.id) + "</div>")}</div>
     <section class="p-cita" aria-labelledby="u-fuentes"><h2 id="u-fuentes">De dónde sale</h2>
       <p class="p-nota">Ficha escrita en español con IA a partir del sitio de la empresa y de estas fuentes. Esta ficha se queda como registro del momento en que llegó a unicornio${d.archivo ? "; se armó en diciembre de 2026, así que algunas fotos y datos pueden ser más recientes" : ": las fotos y los datos son los que había entonces"}. La valuación es la de ${esc(cuando(u.fecha, u.precision))}. Hoy puede ser distinta.${u.respaldo !== "cita" ? " La fecha y la valuación salen de listas públicas de unicornios, no de una nota de prensa." : ""} No es una recomendación para invertir.</p>
       <ul class="u-fuentes">${fuentes.map((f) => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(legible(f.t))}</a> <small>${esc(f.f)}</small></li>`).join("")}</ul></section>

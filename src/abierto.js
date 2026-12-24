@@ -57,6 +57,7 @@ Allow: /
 Allow: /api/v1/
 Disallow: /api/
 Disallow: /tablero
+Disallow: /pdf/
 Disallow: /sala
 Disallow: /ventana
 

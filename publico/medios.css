@@ -682,3 +682,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
   .m-lista td:nth-child(1){grid-area:1/1;font-size:12.5px}.m-lista td:nth-child(3){grid-area:1/2;font-size:13px}.m-lista td:nth-child(2),.m-lista td:nth-child(4){grid-column:1/-1}.m-lista td:nth-child(4){color:var(--su);font-size:13.5px}
 }
 @media (max-width:389px){.u-pest .s-chip{padding-inline:7px;font-size:12.8px}}
+
+/* RLR · el botón de la hoja para imprimir */
+.s-hoja{display:inline-flex;align-items:center;gap:7px}.s-hoja svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.s-fila-hoja{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 18px}.s-fila-hoja .boton{margin:0;display:inline-flex;align-items:center}
