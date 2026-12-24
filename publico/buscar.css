@@ -13,9 +13,13 @@ html.lupa-abierta{overflow:hidden}
 .lupa-x{width:36px;height:36px;border-radius:999px;border:1px solid var(--borde);background:transparent;color:var(--su);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .lupa.cargando .lupa-ic{animation:lupa-late 1s ease-in-out infinite}
 @keyframes lupa-late{50%{opacity:.35}}
-.lupa-tabs{display:flex;gap:6px;padding:10px 16px 0}
+.lupa-tabs{display:flex;gap:6px;padding:10px 16px 0;overflow-x:auto;scrollbar-width:none;flex:none}
+.lupa-tabs::-webkit-scrollbar{display:none}
+.lupa-tabs button{flex:none}
 .lupa-tabs button{border:1px solid var(--borde);background:transparent;color:var(--su);border-radius:999px;padding:6px 14px;font:500 13px Inter,system-ui,sans-serif;cursor:pointer}
 .lupa-tabs button.on{background:var(--tx);color:var(--carta);border-color:var(--tx)}
+@media (max-width:420px){.lupa-tabs{gap:5px;padding-inline:12px}.lupa-tabs button{padding-inline:10px}}
+@media (max-width:389px){.lupa-tabs button{padding-inline:8px;font-size:12.5px}}
 .lupa-estado{margin:10px 18px 0;color:var(--te);font-size:13px;min-height:1em}
 .lupa-chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 4px}
 .lupa-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--borde);border-radius:999px;padding:5px 11px;font-size:13px;color:var(--tx);text-decoration:none;background:var(--carta2);cursor:pointer;font-family:inherit}

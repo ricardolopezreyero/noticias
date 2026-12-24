@@ -2,12 +2,14 @@
 // El buscador predictivo (lupa en la app y en todas las páginas). Antes de teclear ya propone lo más probable para esta
 // persona a esta hora; mientras teclea responde con la palabra a medias. El orden mezcla: qué tan bien coincide, qué tan
 // reciente es, su calidad, si tiene nuestra página con «Lo importante», los temas que esta persona abre y guarda, lo que
-// más se lee a esta hora del día y lo que ya vio. Dos ámbitos: noticias y papers.
+// más se lee a esta hora del día y lo que ya vio. Cuatro ámbitos: noticias, papers, unicornios e inversionistas.
 import { TEMAS } from "./fuentes.js";
 import { TEMAS_FINOS, cuentasDeTemas, conPagina } from "./temas-finos.js";
 import { LUGARES, TEMAS_PAPERS, lugarSlug } from "./papers.js";
 import { mapaPaises, paisDe, paisesFuera } from "./paises.js";
 import { ligaNoticia, visibleHasta } from "./sitios.js";
+import { SECTORES_UNI } from "./unicornios.js";
+import { vale, verbo, cuando, flag, llano } from "./unicornios_sitio.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181219; // firma de autoría
 const HORA = 36e5, DIA = 864e5;
@@ -65,6 +67,38 @@ function cerca(a, b) {
 
 const recorta = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
 
+// ── Unicornios e inversionistas: son pocos miles, así que se tienen a la mano (diez minutos) y se comparan aquí mismo ──
+const FICHAS = {
+  unicornios: ["SELECT id, empresa AS n, frase, sector, pais, ciudad, fecha, precision, usd, mas, destino FROM unicornios WHERE estado = 'listo' ORDER BY fecha DESC, usd DESC", (x) => [x.sector, x.pais, x.ciudad, x.frase, String(x.fecha || "").slice(0, 4)].join(" "), (x) => Math.log10(Math.max(1, (x.usd || 0) / 1e9))],
+  inversionistas: ["SELECT id, nombre AS n, nombres, tipo, sede, unicornios, noticias, rondas FROM fondos WHERE unicornios > 0 OR rondas > 0 OR propios > 0 OR noticias > 0 ORDER BY unicornios DESC, noticias DESC", (x) => [x.nombres, x.tipo, x.sede].join(" "), (x) => Math.log10(1 + (x.unicornios || 0))],
+};
+const guardadas = {};
+async function fichas(env, k) {
+  const g = guardadas[k]; if (g && Date.now() - g.t < 10 * 60_000) return g.l;
+  const [sql, otros] = FICHAS[k], r = await env.DB.prepare(sql).all().then((x) => x.results).catch(() => null); if (!r) return g?.l || [];
+  const l = r.map((x) => { const nom = normal(x.n); return { x, nom, pn: nom.split(" "), pt: normal(otros(x)).split(" ") }; });
+  guardadas[k] = { t: Date.now(), l }; return l;
+}
+// 4 su nombre exacto · 3 empieza así · 2 todas las palabras van en su nombre · 1 van entre su nombre y sus datos · 0 no es
+const cuadra = (f, n, ts) => f.nom === n ? 4 : f.nom.startsWith(n) ? 3 : ts.every((t) => f.pn.some((w) => w.startsWith(t))) ? 2 : ts.every((t) => t.length > 1 && (f.pn.some((w) => w.startsWith(t)) || f.pt.some((w) => t.length > 3 ? w.startsWith(t) : w === t))) ? 1 : 0;
+const uniComo = (x) => ({ id: x.id, t: x.n, r: x.frase, f: [`${verbo(x)} ${vale(x)}`, x.sector, x.pais ? `${flag(x.pais)} ${x.pais}`.trim() : "", `unicornio desde ${cuando(x.fecha, x.precision)}`].filter(Boolean).join(" · "), propia: 1, foto: 0, u: "/unicornios/" + x.id });
+const cuantos = (n, uno, varios) => n ? `${n.toLocaleString("es-MX")} ${n === 1 ? uno : varios}` : "";
+const invComo = (x) => ({ id: x.id, t: x.n, r: [x.tipo, x.sede].filter(Boolean).join(" · "), f: [cuantos(x.unicornios, "unicornio", "unicornios"), cuantos(x.noticias, "noticia", "noticias"), cuantos(x.rondas, "ronda", "rondas")].filter(Boolean).join(" · "), propia: 1, foto: 0, u: "/capital/" + x.id });
+async function enFichas(env, k, q, o) {
+  const l = await fichas(env, k), n = normal(q), ts = n.split(" ").filter((t) => t && !/^(de|del|la|el|los|las|en|y)$/.test(t)), como = k === "unicornios" ? uniComo : invComo, peso = FICHAS[k][2]; let flojo = false;
+  if (!n) return { resultados: l.slice(0, o.n).map((f) => como(f.x)) };
+  let van = l.map((f, i) => ({ f, i, s: cuadra(f, n, ts.length ? ts : [n]) })).filter((y) => y.s);
+  if (!van.length && n.length >= 4) { flojo = true; van = l.map((f, i) => ({ f, i, s: ts.some((t) => t.length >= 4 && f.pn.some((w) => w.length >= 4 && cerca(t, w))) ? 1 : 0 })).filter((y) => y.s); }
+  return { flojo, resultados: van.sort((a, b) => b.s - a.s || (k === "unicornios" && a.s === 1 ? 0 : peso(b.f.x) - peso(a.f.x)) || a.i - b.i).slice(0, o.n).map((y) => como(y.f.x)) };
+}
+// Para las otras pestañas: la ficha de una empresa o de un inversionista que se llama así
+async function porNombre(env, q, k, tope) {
+  const n = normal(q); if (n.length < 3) return [];
+  const peso = FICHAS[k][2], tipo = k === "unicornios" ? "unicornio" : "inversionista";
+  return (await fichas(env, k)).map((f) => ({ f, s: cuadra(f, n, n.split(" ")) })).filter((y) => y.s >= 2).sort((a, b) => b.s - a.s || peso(b.f.x) - peso(a.f.x)).slice(0, tope)
+    .map(({ f: { x }, s }) => ({ tipo, t: x.n, u: (k === "unicornios" ? "/unicornios/" : "/capital/") + x.id, d: k === "unicornios" ? "unicornio" : cuantos(x.unicornios, "unicornio", "unicornios") || "invierte", exacta: s === 4 }));
+}
+
 // Sugerencias: temas finos y grandes, medios, reporteros (en noticias); lugares, temas y autores (en papers); y lo que
 // otras personas ya buscaron con ese principio
 async function sugerencias(env, q, ambito, ctas) {
@@ -72,7 +106,12 @@ async function sugerencias(env, q, ambito, ctas) {
   const empieza = (s) => { const t = normal(s); if (t.startsWith(n) || t.split(" ").some((w, i, l) => l.slice(i).join(" ").startsWith(n))) return true;
     return n.length >= 4 && !n.includes(" ") && t.split(" ").some((w) => w.length >= 4 && cerca(n, w.slice(0, Math.max(n.length, Math.min(w.length, n.length + 1))))); };
   const out = [], db = env.DB, like = "%" + q.trim().replace(/[%_]/g, "") + "%";
-  if (ambito === "papers") {
+  if (ambito === "unicornios") {
+    const ps = new Map(); for (const { x } of await fichas(env, "unicornios")) if (x.pais && !/ y /.test(x.pais)) ps.set(x.pais, (ps.get(x.pais) || 0) + 1);
+    for (const [p, c] of ps) if (empieza(p)) out.push({ tipo: "lugar", t: p, u: "/unicornios/pais/" + llano(p), d: cuantos(c, "unicornio", "unicornios"), n: c });
+    for (const s of SECTORES_UNI) if (s !== "Otro" && empieza(s)) out.push({ tipo: "tema", t: s, u: "/unicornios/sector/" + llano(s) });
+  } else if (ambito === "inversionistas") { /* aquí los resultados ya son sus fichas */ }
+  else if (ambito === "papers") {
     for (const l of LUGARES) if (empieza(l[1]) || empieza(l[2])) out.push({ tipo: "lugar", t: l[1], u: "/papers/lugares/" + lugarSlug(l[1]) });
     for (const [k, v] of Object.entries(TEMAS_PAPERS)) if (empieza(v)) out.push({ tipo: "tema", t: v, u: "/papers/temas/" + k });
     const au = await db.prepare("SELECT slug, nombre, COUNT(*) AS n FROM papers_autores WHERE nombre LIKE ? GROUP BY slug ORDER BY n DESC LIMIT 4").bind(like).all().then((x) => x.results).catch(() => []);
@@ -91,10 +130,13 @@ async function sugerencias(env, q, ambito, ctas) {
     for (const m of ms) out.push({ tipo: "medio", t: m.nombre || m.dominio, u: "/medios/" + m.dominio, d: m.total + " noticias" });
     for (const r of rs) out.push({ tipo: "reportero", t: r.nombre, u: "/reporteros/" + r.id, d: r.total + " notas" });
   }
+  // La ficha de una empresa o de un inversionista con ese nombre, aunque busque en otra pestaña
+  const [us, is] = await Promise.all([ambito === "unicornios" ? [] : porNombre(env, q, "unicornios", 2), ambito === "inversionistas" ? [] : porNombre(env, q, "inversionistas", 2)]), hay = [...us, ...is];
+  out.unshift(...hay.filter((x) => x.exacta)); out.splice(6, 0, ...hay.filter((x) => !x.exacta));
   // Lo que otras personas buscaron (solo si lo buscaron tres o más)
   const ya = await db.prepare("SELECT q, COUNT(DISTINCT quien) AS p FROM busquedas WHERE q LIKE ? AND q <> ? AND ambito = ? AND t > ? GROUP BY q HAVING p >= 3 ORDER BY p DESC LIMIT 3").bind(n + "%", n, ambito, Date.now() - 30 * DIA).all().then((x) => x.results).catch(() => []);
   for (const x of ya) out.push({ tipo: "consulta", t: x.q });
-  return out.slice(0, 8);
+  return out.slice(0, 10).map(({ exacta, ...x }) => x);
 }
 
 // ── Noticias
@@ -165,14 +207,16 @@ async function papers(env, quien, q, o) {
   }) };
 }
 
-// RLR · /api/buscar?q=&ambito=noticias|papers&fin=1  (fin=1: la persona dejó de teclear; se anota para aprender)
+export const AMBITOS = ["noticias", "papers", "unicornios", "inversionistas"];
+export const ambitoDe = (x) => AMBITOS.includes(x) ? x : "noticias";
+// RLR · /api/buscar?q=&ambito=noticias|papers|unicornios|inversionistas&fin=1  (fin=1: la persona dejó de teclear; se anota para aprender)
 export async function buscar(env, ctx, quien, url) {
-  const q = String(url.searchParams.get("q") || "").slice(0, 120), ambito = url.searchParams.get("ambito") === "papers" ? "papers" : "noticias";
+  const q = String(url.searchParams.get("q") || "").slice(0, 120), ambito = ambitoDe(url.searchParams.get("ambito"));
   const n = Math.min(30, Math.max(5, Number(url.searchParams.get("n")) || 18));
   const ctas = await cuentasDeTemas(env);
-  const [r, sug] = await Promise.all([(ambito === "papers" ? papers : noticias)(env, quien.id, q, { n }), sugerencias(env, q, ambito, ctas)]);
+  const [r, sug] = await Promise.all([FICHAS[ambito] ? enFichas(env, ambito, q, { n }) : (ambito === "papers" ? papers : noticias)(env, quien.id, q, { n }), sugerencias(env, q, ambito, ctas)]);
   // Antes de teclear: los temas que más se mueven esta semana (y que tienen página)
-  const tendencias = normal(q) || ambito === "papers" ? [] : [...ctas].filter(([, c]) => conPagina(c)).sort((a, b) => b[1].semana - a[1].semana).slice(0, 8).map(([k, c]) => ({ tipo: "tema", t: TEMAS_FINOS[k][0], u: "/temas/" + k, d: c.semana + " esta semana" }));
+  const tendencias = normal(q) || ambito !== "noticias" ? [] : [...ctas].filter(([, c]) => conPagina(c)).sort((a, b) => b[1].semana - a[1].semana).slice(0, 8).map(([k, c]) => ({ tipo: "tema", t: TEMAS_FINOS[k][0], u: "/temas/" + k, d: c.semana + " esta semana" }));
   if (url.searchParams.get("fin") === "1" && normal(q).length >= 3 && quien.id) ctx.waitUntil(env.DB.prepare("INSERT INTO busquedas (t, quien, q, ambito, hora, n) VALUES (?, ?, ?, ?, ?, ?)").bind(Date.now(), quien.id, normal(q).slice(0, 80), ambito, horaMx(), r.resultados.length).run().catch(() => {}));
   return { q, ambito, vacio: !normal(q), flojo: !!r.flojo, sugerencias: sug.length ? sug : tendencias, resultados: r.resultados };
 }
@@ -180,6 +224,6 @@ export async function buscar(env, ctx, quien, url) {
 export async function clicBuscar(env, quien, c) {
   if (!quien.id || typeof c?.id !== "string" || c.id.length > 40) return { ok: false };
   const tema = typeof c.tema === "string" && TEMAS[c.tema] ? c.tema : null, q = normal(c.q).slice(0, 80);
-  await env.DB.prepare("INSERT INTO busquedas (t, quien, q, ambito, hora, n, clic, tema) VALUES (?, ?, ?, ?, ?, 0, ?, ?)").bind(Date.now(), quien.id, q || "", c.ambito === "papers" ? "papers" : "noticias", horaMx(), c.id, tema).run().catch(() => {});
+  await env.DB.prepare("INSERT INTO busquedas (t, quien, q, ambito, hora, n, clic, tema) VALUES (?, ?, ?, ?, ?, 0, ?, ?)").bind(Date.now(), quien.id, q || "", ambitoDe(c.ambito), horaMx(), c.id, tema).run().catch(() => {});
   return { ok: true };
 }

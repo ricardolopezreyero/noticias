@@ -1,4 +1,4 @@
-/* RLR · Ricardo López Reyero · La lupa: buscador predictivo de noticias y papers, igual en la app y en todas las páginas.
+/* RLR · Ricardo López Reyero · La lupa: buscador predictivo de noticias, papers, unicornios e inversionistas, igual en la app y en todas las páginas.
    Antes de teclear propone lo más probable para ti a esta hora; mientras tecleas, responde con la palabra a medias.
    Se abre con la lupa, con la tecla / o con ⌘K / Ctrl+K; se cierra con Esc, con la X o tocando afuera. */
 (() => {
@@ -17,9 +17,9 @@
   const VAR = { a: "aáàä", e: "eéèë", i: "iíìï", o: "oóòö", u: "uúùü", n: "nñ", c: "cç" };
   const patron = (q) => { const toks = q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2); if (!toks.length) return null; return new RegExp("(" + toks.map((t) => [...t].map((c) => VAR[c] ? "[" + VAR[c] + "]" : c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("")).join("|") + ")", "giu"); };
   const resalta = (el, texto, re) => { if (!re) { el.textContent = texto; return el; } let i = 0; texto.replace(re, (m, _g, at) => { el.append(texto.slice(i, at)); el.append(crea("mark", "", m)); i = at + m.length; return m; }); el.append(texto.slice(i)); return el; };
-  const ICON = { tema: "#", medio: "◎", reportero: "✎", lugar: "⌂", autor: "✎", consulta: "↗", reciente: "↺" };
+  const ICON = { tema: "#", medio: "◎", reportero: "✎", lugar: "⌂", autor: "✎", unicornio: "★", inversionista: "$", consulta: "↗", reciente: "↺" };
 
-  let caja, campo, lista, chips, estado, tabs, ambito = lee(AMBITO, "") || (location.pathname.startsWith("/papers") ? "papers" : "noticias");
+  let caja, campo, lista, chips, estado, tabs, ambito = ["noticias", "papers", "unicornios", "inversionistas"].includes(lee(AMBITO, "")) ? lee(AMBITO, "") : (location.pathname.match(/^\/(papers|unicornios)/) || [])[1] || "noticias";
   let pidiendo = null, tFin = 0, tTecla = 0, sel = -1, ultima = null;
   const memoria = new Map();
 
@@ -32,7 +32,7 @@
     const x = crea("button", "lupa-x"); x.type = "button"; x.setAttribute("aria-label", "Cerrar"); x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'; x.onclick = cerrar;
     barra.append(ic, campo, x);
     tabs = crea("div", "lupa-tabs"); tabs.setAttribute("role", "tablist");
-    for (const [a, t] of [["noticias", "Noticias"], ["papers", "Papers"]]) { const b = crea("button", "", t); b.type = "button"; b.dataset.a = a; b.setAttribute("role", "tab"); b.onclick = () => { ambito = a; pon(AMBITO, a); pintarTabs(); pedir(campo.value, false); campo.focus(); }; tabs.append(b); }
+    for (const [a, t] of [["noticias", "Noticias"], ["papers", "Papers"], ["unicornios", "Unicornios"], ["inversionistas", "Inversionistas"]]) { const b = crea("button", "", t); b.type = "button"; b.dataset.a = a; b.setAttribute("role", "tab"); b.onclick = () => { ambito = a; pon(AMBITO, a); pintarTabs(); pedir(campo.value, false); campo.focus(); }; tabs.append(b); }
     estado = crea("p", "lupa-estado"); estado.setAttribute("aria-live", "polite");
     chips = crea("div", "lupa-chips");
     lista = crea("ol", "lupa-lista"); lista.id = "lupa-lista"; lista.setAttribute("role", "listbox");
@@ -49,7 +49,7 @@
     });
     pintarTabs();
   }
-  function pintarTabs() { for (const b of tabs.children) { const on = b.dataset.a === ambito; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); } campo.placeholder = ambito === "papers" ? "Busca papers, autores, universidades…" : "Busca noticias, temas, medios, personas…"; }
+  function pintarTabs() { for (const b of tabs.children) { const on = b.dataset.a === ambito; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); } campo.placeholder = { papers: "Busca papers, autores, universidades…", unicornios: "Busca una empresa, un país o un tema…", inversionistas: "Busca un fondo o un inversionista…" }[ambito] || "Busca noticias, temas, medios, personas…"; }
   function mover(i) { const items = [...lista.querySelectorAll("li")]; items.forEach((li, k) => li.classList.toggle("sel", k === i)); sel = i; if (items[i]) { items[i].scrollIntoView({ block: "nearest" }); campo.setAttribute("aria-activedescendant", items[i].id); } }
 
   async function pedir(q, fin) {
@@ -69,7 +69,7 @@
   function pintar(r, q) {
     ultima = r; sel = -1;
     const re = patron(q), vacio = r.vacio;
-    estado.textContent = vacio ? (ambito === "papers" ? "Los papers más recientes, explicados en español" : saludo() + ": esto es lo que más te puede interesar ahora") : r.resultados.length ? (r.flojo ? "No había coincidencias exactas; esto es lo más parecido" : "") : "No encontré nada con «" + q.trim() + "». Prueba con menos palabras o con otra forma de decirlo.";
+    estado.textContent = vacio ? ({ papers: "Los papers más recientes, explicados en español", unicornios: "Los unicornios más nuevos", inversionistas: "Quienes han invertido en más unicornios" }[ambito] || saludo() + ": esto es lo que más te puede interesar ahora") : r.resultados.length ? (r.flojo ? "No había coincidencias exactas; esto es lo más parecido" : "") : "No encontré nada con «" + q.trim() + "». Prueba con menos palabras o con otra forma de decirlo.";
     // Sugerencias: arriba sus búsquedas recientes (si no ha tecleado), luego temas, medios, personas…
     chips.replaceChildren();
     const sug = [];
@@ -87,7 +87,7 @@
       const li = crea("li"); li.id = "lupa-r" + i; li.setAttribute("role", "option");
       const a = crea("a"); a.href = x.u; if (!x.propia) { a.target = "_blank"; a.rel = "noopener"; }
       const t = resalta(crea("b"), x.t, re);
-      const meta = crea("small", "", band(x.pm) + x.f + " · " + hace(x.p) + (x.propia && ambito !== "papers" ? " · Lo importante" : "") + (x.mx ? " · 🇲🇽 México" : ""));
+      const meta = crea("small", "", band(x.pm) + x.f + (x.p ? " · " + hace(x.p) : "") + (x.propia && ambito === "noticias" ? " · Lo importante" : "") + (x.mx ? " · 🇲🇽 México" : ""));
       a.append(t); if (x.r) a.append(resalta(crea("span"), x.r, re)); a.append(meta);
       a.onclick = (ev) => {
         try { fetch("/api/buscar/clic", { method: "POST", headers: cab(true), body: JSON.stringify({ id: x.id, tema: x.tema || "", q: campo.value, ambito }), keepalive: true }); } catch {}

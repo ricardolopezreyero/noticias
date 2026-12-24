@@ -160,6 +160,7 @@ export async function trabajar(lote, env0) {
     try {
       let ok = false;
       if (b.k === "uni") ok = await (await import("./unicornios_archivo.js")).trabajoUni(env, b.id);
+      else if (b.k === "uninotas") ok = await (await import("./unicornios_notas.js")).buscarNotasDe(env, b.id);
       else if (b.k === "paper") ok = ["listo", "no existe", "se rindió"].includes(await hacerPaper(env, b.c));
       else if (b.k === "nota") { await completar(env, [b.id]); ok = true; }
       else if (b.k === "interpreta") ok = (await interpretar(env, b.id)) !== "a medias";

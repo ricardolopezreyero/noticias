@@ -86,7 +86,7 @@
     const nuevo = fuera.length || mx ? { fuera, mexico: mx } : null;
     if (FAVORITAS) { deFavoritos = nuevo; aplicar(); scrollTo({ top: 0 }); return; }
     yo.filtro = nuevo;
-    yo.cambiado = Date.now(); ponYo(); aplicar(); scrollTo({ top: 0 }); if (LISTA) lista.otra();
+    yo.cambiado = Date.now(); ponYo(); aplicar(); scrollTo({ top: 0 }); if (LISTA) { const s = lista.forma.elements.sector; if (s) s.value = ""; lista.otra(); }   // al tocar un tema del menú, manda el menú
     api(BASE + "/filtro", yo.filtro || { fuera: [], mexico: false });
   }
   if (temas) temas.addEventListener("click", (ev) => {
