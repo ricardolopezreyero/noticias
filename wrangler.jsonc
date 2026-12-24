@@ -18,6 +18,7 @@
   "durable_objects": { "bindings": [{ "name": "BUSCADOR", "class_name": "Buscador" }, { "name": "ALMACEN", "class_name": "Almacen" }, { "name": "ASUNTOS", "class_name": "Asuntos" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buscador"] }, { "tag": "v2", "new_sqlite_classes": ["Almacen"] }, { "tag": "v3", "new_sqlite_classes": ["Asuntos"] }],
   "ai": { "binding": "AI" },
+  "version_metadata": { "binding": "VERSION" },   // al publicar, las copias de las páginas se rehacen (src/index.js)
   "browser": { "binding": "BROWSER" },   // hace los PDF para imprimir (src/hojas.js)
   // Fotos v2: la revisión, la mejora y el encuadre (Images) y las versiones de la casa guardadas (R2)
   // Cuánto deja pedir cada IP a la API abierta, el MCP y el oEmbed (por minuto, en cada lugar de Cloudflare)

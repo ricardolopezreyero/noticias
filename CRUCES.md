@@ -39,6 +39,10 @@ Para saber cómo salió la última revisión, `/api/v1/cruces` dice `revisado` (
 
 Un inversionista nuevo no necesita nada a mano: cuando una ronda o la ficha de un unicornio lo nombra, se le abre su página, se le buscan sus noticias, se investiga su perfil y se avisa a los buscadores.
 
+## Para que aguante
+
+Cada página pública guarda una copia por cinco minutos (`casa.fetch`, en `src/index.js`), así que muchos cruces en una página no pesan aunque un buscador recorra miles seguidas. Si a una página le falló alguna consulta, no se guarda: sale la última copia completa. Al publicar una versión nueva, las copias se rehacen solas.
+
 ## Agregar un puente
 
 1. Agrégalo a `PUENTES` en `src/cruces_mapa.js`: `k` (su nombre), `de`, `a`, `tipo`, `que` (qué significa de ida), `vuelve` (qué significa de regreso), `ida` y `vuelta` (las consultas; `?1` es el id, y devuelven `id` y `n`).

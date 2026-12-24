@@ -968,9 +968,47 @@ async function manifiesto(req, env, url) {
   return new Response(JSON.stringify(m), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 
-const repetidas = new WeakSet();   // las visitas que ya se intentaron dos veces
+// RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
+// recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
+// Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
+const DE_COPIA = /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/((papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+// La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
+function vigilada(env) {
+  const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
+    const con = (k) => (...x) => st[k](...x).catch((e) => { falla.n++; throw e; }), v = { bind: (...x) => de(st.bind(...x)), all: con("all"), first: con("first"), raw: con("raw"), run: (...x) => st.run(...x) }; cruda.set(v, st); return v;
+  };
+  const DB = { prepare: (q) => de(env.DB.prepare(q)), batch: (l) => env.DB.batch(l.map((x) => cruda.get(x) || x)).catch((e) => { falla.n++; throw e; }), exec: (q) => env.DB.exec(q) };
+  return { env: new Proxy(env, { get: (o, k) => k === "DB" ? DB : o[k] }), falla };
+}
 const casa = {
   async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (req.method !== "GET" || /text\/markdown/.test(req.headers.get("accept") || "") || !DE_COPIA.test(url.pathname) || SIN_COPIA.test(url.pathname) || url.search.length > 300) return atender(req, env, ctx);
+    const llave = new Request(url.origin + "/_copia" + (esClaro(req) ? "/claro" : "/oscuro") + url.pathname + url.search), version = env.VERSION?.id || "", ya = await caches.default.match(llave).catch(() => null);
+    const sale = (r) => { const h = new Headers(r.headers); h.set("cache-control", "public, max-age=120"); h.delete("x-hecha"); h.delete("x-version"); h.delete("age"); h.delete("cf-cache-status"); h.set("x-copia", "1"); return new Response(r.body, { status: r.status, headers: h }); };
+    if (ya && ya.headers.get("x-version") === version && Date.now() - Number(ya.headers.get("x-hecha")) < FRESCA) { contarRobot(env, ctx, req); return sale(ya); }
+    const arma = async () => { const v = vigilada(env), r = await atender(req, v.env, ctx).catch((e) => { console.error("noticias", url.pathname, e?.message || e); return null; }); if (v.falla.n) console.warn("página incompleta", url.pathname, v.falla.n); return { r, entera: r && r.status < 500 && !v.falla.n }; };
+    let { r, entera } = await arma();
+    if (!entera) {
+      if (ya) return sale(ya);
+      await new Promise((z) => setTimeout(z, 1500)); const otra = await arma(); if (otra.entera || !r) ({ r, entera } = otra);   // una falla de un instante: se arma otra vez
+      // Si ni así, «vuelve en un rato»: así un buscador no la quita de su lista
+      if (!r || r.status >= 500) return new Response("Se nos atoró un momento. Vuelve a abrirla en unos segundos.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60", "cache-control": "no-store" } });
+    }
+    if (entera && r.status === 200 && /text\/html/.test(r.headers.get("content-type") || "")) {
+      const h = new Headers(r.headers); h.set("cache-control", "public, max-age=86400"); h.delete("vary"); h.set("x-hecha", String(Date.now())); h.set("x-version", version);
+      const [a, b] = r.body.tee(); ctx.waitUntil(caches.default.put(llave, new Response(b, { headers: h })).catch(() => {})); return new Response(a, { status: 200, headers: r.headers });
+    }
+    return r;
+  },
+  // RLR · la fábrica: la fila reparte papers y noticias entre muchos trabajadores a la vez
+  async queue(lote, env) { await trabajar(lote, env); },
+  // El reloj de la casa, cada minuto
+  async scheduled(evento, env, ctx) { return reloj(evento, env, ctx); },
+};
+export default casa;
+
+async function atender(req, env, ctx) {
     const url = new URL(req.url);
     try {
       // Prensa SuperLeads: los temas de educación que más publican los medios (src/angulos.js). Público, solo lectura.
@@ -1073,23 +1111,15 @@ const casa = {
       if (url.pathname === "/manifest.webmanifest") return await manifiesto(req, env, url);
     } catch (e) {
       console.error("noticias", url.pathname, e?.message || e);
-      // Una falla de un instante no se le enseña a nadie: la página se vuelve a armar una vez; si tampoco, 503 («vuelve en un rato»),
-      // para que un buscador no la quite de su lista
-      if (req.method === "GET" && /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor|sitemap)/.test(url.pathname)) {
-        if (!repetidas.has(req)) { repetidas.add(req); await new Promise((z) => setTimeout(z, 400)); return casa.fetch(req, env, ctx); }
-        return new Response("Se nos atoró un momento. Vuelve a abrirla en unos segundos.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60", "cache-control": "no-store" } });
-      }
+      if (req.method === "GET" && DE_COPIA.test(url.pathname) && !SIN_COPIA.test(url.pathname)) throw e;   // quien llama sabe qué hacer: la copia, otro intento o «vuelve en un rato»
       return json({ error: "fallo" }, 500);
     }
     return env.ASSETS.fetch(req);
-  },
+}
 
   // RLR · el reloj de la casa, cada cinco minutos: se revisa a las personas que alguien sigue y se manda el resumen
   // a quien le toca; cada media hora, además, la portada se pone al día sola
-  // RLR · la fábrica: la fila reparte papers y noticias entre muchos trabajadores a la vez
-  async queue(lote, env) { await trabajar(lote, env); },
-
-  async scheduled(evento, env, ctx) {
+async function reloj(evento, env, ctx) {
     ctx.waitUntil((async () => {
       const d = new Date(evento.scheduledTime), m = d.getUTCMinutes();
       // Cada minuto solo se revisa si hay una orden nueva para la fábrica; lo demás sigue cada cinco
@@ -1145,6 +1175,4 @@ const casa = {
       for (const t of tareas) { corren.push(Promise.resolve().then(t).catch((e) => console.error("reloj", e?.message || e))); await new Promise((s) => setTimeout(s, 3500)); }
       await Promise.all(corren);
     })());
-  },
-};
-export default casa;
+}
