@@ -1,6 +1,7 @@
 // RLR · Ricardo López Reyero · Quién pone el dinero:
 // /capital                 el ranking de quienes han invertido en más unicornios, con buscador, y las rondas que traen las noticias
 // /capital/<fondo>         su micrositio: primero sus unicornios, luego todas las noticias que lo nombran
+// /unicornios/monitor      los últimos meses, en src/unicornios_monitor.js
 // /unicornios/reportes     las gráficas: por año, país y tema, qué fue de cada generación y quién ha invertido en más
 import { pagina, esc, cifra, cabeceras, fechaDia, BASE, INDEXAR, NO_INDEXAR, usdM, tonoDe, caraFondo, barrasH, notasDeRondas, fondosDeRondas, tarjetaRonda, fichaFeed, COLUMNAS, FILTRO_JS, FAV_JS, ICONO_RED, SVG_F, TEMAS_NOMBRE, lista3, sinAcentosTx, urlXml, conjunto } from "./sitios.js";
 import { SECTOR_SLUG } from "./capital.js";
@@ -11,7 +12,7 @@ import { cartaUni, COLS, CADA, flag } from "./unicornios_sitio.js";
 const _RLR = "Ricardo López Reyero";
 const filas = (q) => q.all().then((x) => x.results).catch((e) => { console.warn("fondos:", e?.message); return []; });
 const uni = (n) => `${cifra(n)} ${n === 1 ? "unicornio" : "unicornios"}`;
-export const pestanas = (cual) => `<nav class="s-chips u-pest" aria-label="Unicornios">${[["/unicornios", "Empresas"], ["/capital", "Quién invierte"], ["/unicornios/reportes", "Gráficas"]].map(([u, t]) => `<a class="s-chip${u === cual ? " on" : ""}" href="${u}"${u === cual ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+export const pestanas = (cual) => `<nav class="s-chips u-pest" aria-label="Unicornios">${[["/unicornios", "Empresas"], ["/capital", "Quién invierte"], ["/unicornios/monitor", "Monitor"], ["/unicornios/reportes", "Gráficas"]].map(([u, t]) => `<a class="s-chip${u === cual ? " on" : ""}" href="${u}"${u === cual ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
 // Se indexa el micrositio que ya dice algo: dos cosas ligadas o su propia descripción
 const VALE = "(unicornios + rondas + MIN(noticias, 5) >= 2 OR descripcion <> '')";
 
@@ -152,15 +153,15 @@ export const correosDeFondo = (env, id) => filas(env.DB.prepare("SELECT correo, 
 
 export async function mapaCapital(env) {
   const r = await filas(env.DB.prepare(`SELECT id, MAX(COALESCE(investigado, 0), COALESCE((SELECT MAX(t) FROM fondo_noticias n WHERE n.fondo = fondos.id), 0)) AS t FROM fondos WHERE ${VALE} GROUP BY id ORDER BY unicornios DESC, noticias DESC LIMIT 45000`));
-  return new Response(conjunto([urlXml(BASE + "/capital", Date.now()), urlXml(BASE + "/unicornios/reportes", Date.now()), ...r.map((x) => urlXml(BASE + "/capital/" + x.id, x.t || null))].join("\n")), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  return new Response(conjunto([urlXml(BASE + "/capital", Date.now()), urlXml(BASE + "/unicornios/monitor", Date.now()), urlXml(BASE + "/unicornios/reportes", Date.now()), ...r.map((x) => urlXml(BASE + "/capital/" + x.id, x.t || null))].join("\n")), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 
 // ── Las gráficas ── (un solo color para cantidades; cuatro fijos para «qué fue de ella»; al tocar o pasar encima se dice el dato)
-function barrasG(l, max) { return `<div class="g-bar">${l.map((x) => { const a = x.u ? "a" : "div"; return `<${a} class="g-r"${x.u ? ` href="${esc(x.u)}"` : ' tabindex="0"'} data-t="${esc(x.t || "")}"><span class="g-l">${x.n ? `<i>${x.n}</i>` : ""}${x.b ? x.b + " " : ""}${esc(x.l)}</span><span class="g-b"><b style="--v:${Math.max(0.006, x.v / (max || 1)).toFixed(4)}"></b><em>${cifra(x.v)}</em></span></${a}>`; }).join("")}</div>`; }
+export function barrasG(l, max) { return `<div class="g-bar">${l.map((x) => { const a = x.u ? "a" : "div"; return `<${a} class="g-r"${x.u ? ` href="${esc(x.u)}"` : ' tabindex="0"'} data-t="${esc(x.t || "")}"><span class="g-l">${x.n ? `<i>${x.n}</i>` : ""}${x.b ? x.b + " " : ""}${esc(x.l)}</span><span class="g-b"><b style="--v:${Math.max(0.006, x.v / (max || 1)).toFixed(4)}"></b><em>${cifra(x.v)}${x.d ? `<small>${esc(x.d)}</small>` : ""}</em></span></${a}>`; }).join("")}</div>`; }
 function columnas(l, clase = "") { const max = Math.max(1, ...l.map((x) => x.v)), ult = l.length - 1; return `<div class="g-cols${l.length > 14 ? " muchas" : ""}${clase}">${l.map((x, i) => { const a = x.u ? "a" : "div"; return `<${a} class="g-c${x.v === max || i === ult ? " hi" : ""}"${x.u ? ` href="${esc(x.u)}"` : ' tabindex="0"'} data-t="${esc(x.t)}"><span class="g-p"><em>${x.v ? cifra(x.v) : ""}</em><b style="height:${x.v ? Math.max(1, 100 * x.v / max).toFixed(2) : 0}%"></b></span><small>${/^\d{4}$/.test(x.l) ? `<u>${x.l.slice(0, 2)}</u>${x.l.slice(2)}` : esc(x.l)}</small></${a}>`; }).join("")}</div>`; }
 const corrido = (l) => { const m = new Map(l), a = Number(l[0][0]), b = Number(l[l.length - 1][0]); return Array.from({ length: b - a + 1 }, (_, i) => [String(a + i), m.get(String(a + i)) || 0]); };
-const tabla = (cab, fs) => `<details class="g-tabla"><summary>Ver los números</summary><div class="c-tabla-caja"><table class="s-tabla"><thead><tr>${cab.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${fs.map((r) => `<tr>${r.map((x) => `<td>${typeof x === "number" ? cifra(x) : x}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
-const PISTA_JS = `<script>(function(){var d=document,p=d.createElement('div');p.className='g-pista';p.hidden=true;p.setAttribute('role','status');d.body.append(p);function pon(e){var x=e.target.closest&&e.target.closest('[data-t]');if(!x||!x.dataset.t||x.matches('button')){p.hidden=true;return}p.textContent=x.dataset.t;p.hidden=false;var m=x.querySelector('b')||x,r=(m.getBoundingClientRect().height?m:x).getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight,l=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2)),t=r.top-h-8;p.style.left=l+'px';p.style.top=(t<70?r.bottom+8:t)+'px'}
+export const tabla = (cab, fs) => `<details class="g-tabla"><summary>Ver los números</summary><div class="c-tabla-caja"><table class="s-tabla"><thead><tr>${cab.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${fs.map((r) => `<tr>${r.map((x) => `<td>${typeof x === "number" ? cifra(x) : x}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+export const PISTA_JS = `<script>(function(){var d=document,p=d.createElement('div');p.className='g-pista';p.hidden=true;p.setAttribute('role','status');d.body.append(p);function pon(e){var x=e.target.closest&&e.target.closest('[data-t]');if(!x||!x.dataset.t||x.matches('button')){p.hidden=true;return}p.textContent=x.dataset.t;p.hidden=false;var m=x.querySelector('b')||x,r=(m.getBoundingClientRect().height?m:x).getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight,l=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2)),t=r.top-h-8;p.style.left=l+'px';p.style.top=(t<70?r.bottom+8:t)+'px'}
 d.addEventListener('pointerover',pon);d.addEventListener('focusin',pon);d.addEventListener('click',pon);addEventListener('scroll',function(){p.hidden=true},{passive:true})})()</script>`;
 const FUE = [["", "Siguen privadas", "Sigue privada"], ["bolsa", "Salieron a bolsa", "Salió a bolsa"], ["adquirida", "Las compraron", "La compraron"], ["cerro", "Cerraron", "Cerró"]];
 

@@ -149,7 +149,7 @@ ${ATRIBUCION.regla}
 - [Noticias](${BASE}/): la portada
 - [Temas](${BASE}/temas) · [Medios](${BASE}/medios) · [Reporteros](${BASE}/reporteros)
 - [Papers](${BASE}/papers): los 100 papers del día, explicados · [Papers de México](${BASE}/papers/mexico) · [Unicornios](${BASE}/unicornios): todas las empresas que han llegado a valer mil millones de dólares, una ficha por empresa, con búsqueda por año y país
-- [Quién invierte](${BASE}/capital): el ranking de fondos, empresas y personas con más unicornios; cada uno con su página: sus unicornios y sus noticias · [Los unicornios en gráficas](${BASE}/unicornios/reportes): por año, país, tema e inversionista
+- [Quién invierte](${BASE}/capital): el ranking de fondos, empresas y personas con más unicornios; cada uno con su página: sus unicornios y sus noticias · [Monitor de venture capital](${BASE}/unicornios/monitor): unicornios nuevos mes a mes en 24 meses, qué fondos están en más, en qué temas y países, y las rondas del último mes · [Los unicornios en gráficas](${BASE}/unicornios/reportes): por año, país, tema e inversionista
 - [Monitor](${BASE}/monitor): los números del sistema, públicos
 `;
 }

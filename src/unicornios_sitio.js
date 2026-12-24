@@ -5,6 +5,7 @@ import { SECTORES_UNI, llaveUni } from "./unicornios.js";
 import { conMarca, MARCA } from "./marca.js";
 import { NOMBRE_PAIS, bandera } from "./paises.js";
 import { pestanas, reportesUnicornios } from "./fondos_sitio.js";
+import { monitorUnicornios } from "./unicornios_monitor.js";
 
 // Se enseñan las que ya tienen su ficha completa y sus fotos
 const VISIBLES = "estado = 'listo'";
@@ -187,6 +188,7 @@ export async function mapaUnicornios(env) {
 export async function rutaUnicornios(req, env, ctx, url, claro) {
   const p = url.pathname;
   if (p === "/unicornios" || p === "/unicornios/") return directorioUnicornios(env, url, claro);
+  if (p === "/unicornios/monitor" || p === "/unicornios/monitor/") return monitorUnicornios(req, env, ctx, url, claro);
   if (p === "/unicornios/reportes" || p === "/unicornios/reportes/") return reportesUnicornios(req, env, ctx, url, claro);
   if (p === "/unicornios/lista") return listaUnicornios(env, url);
   const por = p.match(/^\/unicornios\/(anio|pais)\/([a-z0-9-]{2,60})\/?$/);
