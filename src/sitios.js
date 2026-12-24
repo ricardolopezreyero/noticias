@@ -523,11 +523,9 @@ pinta(false)})();`;
 // así cada página que Google ve tiene texto propio, no solo un titular.
 const slugDe = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").split("-").slice(0, 10).join("-").slice(0, 80).replace(/-+$/, "") || "noticia";
 export const ligaNoticia = (a) => `/noticia/${slugDe(a.titulo || a.titulo_orig)}-${a.id}`;
-// RLR · la hoja para imprimir (src/hojas.js). En prueba: por ahora solo estas cuatro; con HOJAS_TODAS = 1 la tienen todas
-const HOJAS_TODAS = 0, HOJAS_PRUEBA = new Set(["noticia/73053b8b56b8d210f7", "noticia/aca75263c883d4a9dd", "paper/sdss-v-lvm-el-mapeo-de-temperaturas-del-plasma-en-la-nebulosa-de-la-ebb20", "unicornio/antares-nuclear"]);
-export const conHoja = (tipo, id) => !!HOJAS_TODAS || HOJAS_PRUEBA.has(tipo + "/" + id);
+// RLR · la hoja para imprimir (src/hojas.js): la tienen todas las noticias, papers y unicornios
 export const nombreHoja = (t) => corto(String(t || "Noticias").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim(), 90).replace(/…$/, "").replace(/(\s+(de|del|la|las|los|el|en|y|a|con|por|para|un|una|su|que))+$/i, "").replace(/[\s,;:]+$/, "") + " - CapitalTorreon.pdf";
-export const botonHoja = (tipo, id) => conHoja(tipo, id) ? `<a class="boton s-hoja" href="/pdf/${tipo}/${esc(id)}.pdf" download rel="nofollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/></svg>Descargar PDF</a>` : "";
+export const botonHoja = (tipo, id) => `<a class="boton s-hoja" href="/pdf/${tipo}/${esc(id)}.pdf" download rel="nofollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/></svg>Descargar PDF</a>`;
 // Las ideas centrales (lo que va en negrita) y cómo se pintan en el HTML de la página
 export const clavesDe = (imp) => { try { const o = JSON.parse(imp || "null"); return Array.isArray(o?.claves) ? o.claves.filter((c) => typeof c === "string" && c) : []; } catch { return []; } };
 export function conNegritas(texto, claves) {

@@ -10,7 +10,7 @@ import qrcode from "qrcode-generator";
 import inter500 from "./letras/inter-500.ttf";
 import inter700 from "./letras/inter-700.ttf";
 import grotesk700 from "./letras/grotesk-700.ttf";
-import { BASE, esc, cifra, fecha, fechaDia, jsonDe, nombreMedio, TEMAS_NOMBRE, COLUMNAS, ligaNoticia, conNegritas, clavesDe, puntosDe, negritas, sinMarcas, citaDe, imgPaper, ligaAutor, visibleHasta, conHoja, nombreHoja } from "./sitios.js";
+import { BASE, esc, cifra, fecha, fechaDia, jsonDe, nombreMedio, TEMAS_NOMBRE, COLUMNAS, ligaNoticia, conNegritas, clavesDe, puntosDe, negritas, sinMarcas, citaDe, imgPaper, ligaAutor, visibleHasta, nombreHoja } from "./sitios.js";
 import { LUGAR, lugarSlug, TEMAS_PAPERS } from "./papers.js";
 import { relacionadas } from "./asuntos.js";
 import { pedirJSON } from "./ia.js";
@@ -106,6 +106,10 @@ for(;;){let a=min,b=max;if(cabe(max))break;if(cabe(min)){for(let k=0;k<9;k++){co
 document.documentElement.classList.add("lista-ya")})()`;
 const documento = (titulo, color, suave, estilo, hojas) => `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><title>${esc(titulo)}</title><meta name="author" content="CapitalTorreon"><style>${LETRAS()}:root{--c:${color};--s:${suave}}${ESTILO}${estilo}</style></head><body>${hojas}<script>${AJUSTE}</script></body></html>`;
 
+// Dos titulares que cuentan lo mismo comparten sus palabras de peso
+const raices = (t) => new Set(String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]{4,}/g)?.map((w) => w.slice(0, 6)) || []);
+const mismaNota = (a, b) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n >= 2 && n / Math.max(1, Math.min(a.size, b.size)) >= 0.28; };
+
 // ── 1. La noticia: una página ──
 async function hojaNoticia(env, ctx, id, P) {
   const db = env.DB, x = await db.prepare(`SELECT ${COLUMNAS}, a.importante, a.foto_v, a.foto_info, a.fotos, a.modificado, a.lista FROM articulos a WHERE a.id = ? AND a.titulo IS NOT NULL`).bind(id).first(); if (!x) return null;
@@ -117,16 +121,19 @@ async function hojaNoticia(env, ctx, id, P) {
     x.imagen || propia ? incrusta(env, P.foto("/foto/" + id + (propia ? "?m=1" : otra ? "?n=1" : "")), 1500) : "", incrusta(env, P.icono("/medio/" + x.dominio), 96, true)]);
   // Los otros medios que cuentan lo mismo, y aparte lo que de verdad es otra noticia
   const mismas = rel.get(id)?.ids || [], tambien = mismas.length ? await filas(db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.id IN (SELECT value FROM json_each(?)) ORDER BY a.calidad DESC LIMIT 6`).bind(JSON.stringify(mismas))) : [];
-  const [mas, pap] = await parecidos(env, txNota(x), [{ filas: notas.filter((y) => !mismas.includes(y.id)), texto: txNota, maximo: 0.84, n: 3 }, { filas: papers, texto: txPaper, n: 3 }], P.detalle);
+  const [mas, pap] = await parecidos(env, txNota(x), [{ filas: notas.filter((y) => !mismas.includes(y.id)), texto: txNota, maximo: 0.84, n: puntos.length ? 3 : 6 }, { filas: papers, texto: txPaper, n: 3 }], P.detalle);
   const corta = "/noticia/" + id, cuandoFue = x.escrito || x.publicado;
-  const html = documento(t, "#b85c00", "#fff4e6", `.n{display:grid;grid-template-columns:1.62fr 1fr;gap:0 calc(18pt*var(--z))}.n.sola{grid-template-columns:1fr}.dato{font:700 1.5em/1.2 Grotesk;color:#111318;margin-bottom:.55em}.lado{align-self:stretch;display:flex;flex-direction:column;justify-content:center}.lado h2+p+h2{margin-top:.8em}`,
-    `<section class="hoja" data-min=".9">${cabeza(tema ? TEMAS_NOMBRE[tema] : "Noticia", tema ? "/temas/" + tema : "/temas", esc(fecha(cuandoFue, false)))}<div class="cu">
+  // Nota corta y sin foto: la hoja se completa con otras del mismo tema de esos días
+  const ya = new Set([id, ...mismas, ...mas.map((y) => y.id)]), delTema = !puntos.length && !foto && tema ? (await filas(db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.titulo IS NOT NULL AND a.publicado BETWEEN ? AND ? ORDER BY a.importante IS NOT NULL DESC, a.calidad DESC, a.publicado DESC LIMIT 60`).bind(tema, x.publicado - 3 * 864e5, x.publicado + 3 * 864e5))).filter((y) => !ya.has(y.id)).reduce((l, y) => { const w = raices(y.titulo); return l.length < 6 && !l.some((z) => z.dominio === y.dominio) && ![...l, ...mas, x].some((z) => mismaNota(w, raices(z.titulo))) ? [...l, y] : l; }, []) : [];
+  const html = documento(t, "#b85c00", "#fff4e6", `.breve .foto{max-height:5.4in}.tema{grid-template-columns:1fr 1fr;gap:.9em calc(20pt*var(--z))}.tema p{font-size:.88em;margin-top:.2em}.n{display:grid;grid-template-columns:1.62fr 1fr;gap:0 calc(18pt*var(--z))}.n.sola{grid-template-columns:1fr}.dato{font:700 1.5em/1.2 Grotesk;color:#111318;margin-bottom:.55em}.lado{align-self:stretch;display:flex;flex-direction:column;justify-content:center}.lado h2+p+h2{margin-top:.8em}`,
+    `<section class="hoja${puntos.length ? "" : " breve"}" data-min=".9"${puntos.length ? "" : ' data-max="1.45"'}>${cabeza(tema ? TEMAS_NOMBRE[tema] : "Noticia", tema ? "/temas/" + tema : "/temas", esc(fecha(cuandoFue, false)))}<div class="cu">
     <div><p class="meta">${icono ? `<img src="${icono}" alt="">` : ""}${a("/medios/" + x.dominio, `<b>${esc(medio)}</b>`)}${reps.length ? `<i>·</i><span>Por ${reps.map((r) => a("/reporteros/" + r.id, esc(r.nombre))).join(", ")}</span>` : ""}</p><h1 style="margin-top:.28em">${esc(t)}</h1></div>
     ${foto ? `<figure class="foto"><img src="${foto}" alt="" style="object-position:${otra ? "50% 50%" : esc(String(x.foto_c || "50,50").split(",").map((n) => Number(n) + "%").join(" "))}"><small>${propia ? (x.foto_v >= 4 ? "Ilustración: CapitalTorreon" : "Imagen: " + esc(medio)) : "Imagen: " + esc(medio)}</small></figure>` : ""}
     ${entrada ? `<p class="entra">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<div class="n${imp.porque || imp.dato ? "" : " sola"}"><section><h2>Lo importante</h2><ol class="lista">${puntos.map((p) => `<li>${conNegritas(p, claves)}</li>`).join("")}</ol></section>${imp.porque || imp.dato ? `<section class="caja lado">${imp.dato ? `<h2>El dato</h2><p class="dato">${esc(imp.dato)}</p>` : ""}${imp.porque ? `<h2>Por qué importa</h2><p>${esc(imp.porque)}</p>` : ""}</section>` : ""}</div>` : ""}
     ${mas.length || pap.length ? `<div class="dos${mas.length && pap.length ? "" : " uno"}" data-sobra="2">${mas.length ? `<section><h2>Para seguir leyendo</h2>${listaNotas(mas)}</section>` : ""}${pap.length ? `<section><h2>La ciencia detrás: papers en español</h2>${listaPapers(pap)}</section>` : ""}</div>` : ""}
     ${tambien.length ? `<p data-sobra="4"><b>También la cuentan:</b> ${tambien.map((y) => a(ligaNoticia(y), esc(nombreMedio(y.fuente, y.dominio)))).join(", ")}.</p>` : ""}
+    ${delTema.length > 1 ? `<section data-sobra="3"><h2>Más noticias de ${esc(TEMAS_NOMBRE[tema])}</h2><ul class="lig tema">${delTema.map((y, i) => `<li${i > 1 ? ` data-sobra="${5 + i}"` : ""}>${a(ligaNoticia(y), esc(y.titulo))}${y.resumen ? `<p>${esc(recorta(y.resumen, 150))}</p>` : ""}<small>${esc(nombreMedio(y.fuente, y.dominio))} · ${esc(fecha(y.escrito || y.publicado, false))}</small></li>`).join("")}</ul></section>` : ""}
     ${lector(corta, "Léela en línea", `<p>Nota completa en ${esc(medio)}: ${a(x.url, esc(x.dominio))}</p><p class="nota">Resumen escrito por Noticias CapitalTorreon a partir de lo publicado por ${esc(medio)}.</p>`)}
     </div>${pie(1, 1, t)}</section>`);
   return { html, titulo: t };
@@ -208,15 +215,24 @@ async function hojaUnicornio(env, ctx, id, P) {
 const HACER = { noticia: hojaNoticia, paper: hojaPaper, unicornio: hojaUnicornio };
 export const armarHoja = (env, ctx, tipo, id, P) => HACER[tipo](env, ctx, id, P);
 
+const VIGENTE = {
+  noticia: (db, id) => db.prepare("SELECT modificado c FROM articulos WHERE id = ? AND titulo IS NOT NULL").bind(id),
+  paper: (db, id) => db.prepare(`SELECT 0 c FROM papers WHERE id = ? AND ${LISTOS} AND dia <= ?`).bind(id, visibleHasta()),
+  unicornio: (db, id) => db.prepare("SELECT listo c FROM unicornios WHERE id = ? AND estado = 'listo'").bind(id),
+};
+
 // ── La ruta ──
 export async function rutaHoja(env, ctx, url, P) {
   const m = url.pathname.match(/^\/pdf\/(noticia|paper|unicornio)\/([a-z0-9-]{1,130})\.pdf$/), no = (s, t) => new Response(t, { status: s, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
-  if (!m || !conHoja(m[1], m[2])) return no(404, "Esta hoja no existe.");
+  if (!m) return no(404, "Esta hoja no existe.");
   const llave = `hojas/${VERSION}/${m[1]}/${m[2]}.pdf`, g = await env.FOTOS.get(llave).catch(() => null);
   const sale = (b, titulo) => new Response(b, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="${nombreHoja(titulo).normalize("NFD").replace(/[^\x20-\x7e]/g, "").replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(nombreHoja(titulo))}`, "cache-control": "public, max-age=3600", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" } });
-  if (g && Date.now() - g.uploaded.getTime() < DIAS * 864e5) return sale(g.body, decodeURIComponent(g.customMetadata?.titulo || "Noticias"));
+  // Lo guardado sirve mientras la pieza siga publicada y no haya cambiado después
+  const v = await VIGENTE[m[1]](env.DB, m[2]).first().catch(() => ({ c: 0 })); if (!v) return no(404, "Esta hoja no existe.");
+  if (g && Date.now() - g.uploaded.getTime() < DIAS * 864e5 && g.uploaded.getTime() > (v.c || 0)) return sale(g.body, decodeURIComponent(g.customMetadata?.titulo || "Noticias"));
   const h = await armarHoja(env, ctx, m[1], m[2], P); if (!h) return no(404, "Esta hoja no existe.");
-  const r = await env.BROWSER.quickAction("pdf", { html: h.html, waitForSelector: { selector: "html.lista-ya", timeout: 20000 }, pdfOptions: { preferCSSPageSize: true, printBackground: true, tagged: true } });
+  const pide = () => env.BROWSER.quickAction("pdf", { html: h.html, waitForSelector: { selector: "html.lista-ya", timeout: 20000 }, pdfOptions: { preferCSSPageSize: true, printBackground: true, tagged: true } });
+  let r = await pide(); for (let k = 0; k < 2 && r.status === 429; k++) { await new Promise((ok) => setTimeout(ok, 1500 + Math.random() * 2500)); r = await pide(); }   // muchas a la vez: espera su turno
   const b = r.ok ? await r.arrayBuffer() : null;
   if (!b || new TextDecoder().decode(b.slice(0, 5)) !== "%PDF-") { console.error("hojas: pdf", r.status, b ? "no es pdf" : (await r.text()).slice(0, 300)); return no(503, "No se pudo hacer la hoja. Inténtalo otra vez en un minuto."); }
   ctx.waitUntil(env.FOTOS.put(llave, b, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { titulo: encodeURIComponent(h.titulo).slice(0, 900) } }).catch(() => {}));
