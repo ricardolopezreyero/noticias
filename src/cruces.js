@@ -7,7 +7,7 @@
 import { esc, cifra, fecha, sinAcentosTx, icono, nombreMedio, ligaNoticia, filaPaper, visibleHasta, COLUMNAS, LISTOS, NO_SON_MEDIOS, SVG_IR, TEMAS_NOMBRE } from "./sitios.js";
 import { TEMAS_PAPERS } from "./papers.js";
 import { TEMAS_FINOS, consultaTema } from "./temas-finos.js";
-import { mapaYa, paisDe, bandera } from "./paises.js";
+import { mapaYa, paisDe, bandera, ligaPais } from "./paises.js";
 import { cartaUni, COLS, llano } from "./unicornios_sitio.js";
 
 const _RLR = "Ricardo López Reyero";
@@ -53,10 +53,10 @@ export async function notasDeUni(db, id, n, antes = 0) {
 
 // ── 3 · Un tema en las tres secciones ──
 // p: temas de Papers · s: sectores de Unicornios · pais: los unicornios de ese país · e: la ficha de esa empresa
-const X = {
+export const X = {
   ia: { p: "ia", s: "IA" },
   tecnologia: { p: "computacion chips robotica computo-cuantico nanotecnologia", s: "Software empresarial|Chips y hardware|Ciberseguridad|Robótica y manufactura|Telecomunicaciones" },
-  ciencia: { p: "genetica neurociencia evolucion fisica-cuantica particulas quimica materiales ecologia clima oceanos tierra matematicas" },
+  ciencia: { p: "biologia-celular materiales-cuanticos optica-fotonica catalisis sociedad genetica neurociencia evolucion fisica-cuantica particulas quimica materiales ecologia clima oceanos tierra matematicas" },
   espacio: { p: "espacio astronomia", s: "Espacio y defensa" },
   negocios: { s: "Fintech y pagos|Comercio y consumo|Logística|Inmobiliario y construcción" },
   bitcoin: { s: "Cripto y blockchain" },
@@ -83,7 +83,7 @@ const X = {
   "china-politica": { pais: "China" }, "hong-kong": { pais: "Hong Kong" }, japon: { pais: "Japón" }, corea: { pais: "Corea del Sur" }, india: { pais: "India" }, "singapur-sudeste-asiatico": { pais: "Singapur" }, espana: { pais: "España" }, francia: { pais: "Francia" }, alemania: { pais: "Alemania" }, "reino-unido": { pais: "Reino Unido" },
   "brasil-lula": { pais: "Brasil" }, "argentina-milei": { pais: "Argentina" }, colombia: { pais: "Colombia" }, chile: { pais: "Chile" },
 };
-const deP = (x) => (x?.p ? x.p.split(" ") : []), deS = (x) => (x?.s ? x.s.split("|") : []);
+export const deP = (x) => (x?.p ? x.p.split(" ") : []), deS = (x) => (x?.s ? x.s.split("|") : []);
 const minus = (s) => /^[A-ZÁÉÍÓÚ]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);   // «IA» se queda como está
 export const nombreTemaDe = (k) => TEMAS_FINOS[k]?.[0] || TEMAS_NOMBRE[k] || "";
 export const slugSector = (s) => llano(s);
@@ -92,7 +92,7 @@ const alReves = (sirve) => Object.entries(X).map(([k, x]) => [k, sirve(x)]).filt
 export const temasDePaper = (t) => alReves((x) => deP(x).includes(t) ? deP(x).length : 0);
 export const temasDeSector = (s) => alReves((x) => deS(x).includes(s) ? deS(x).length : 0);
 export const papersDeSector = (s) => [...new Set(temasDeSector(s).filter((k) => deS(X[k]).length === 1).flatMap((k) => deP(X[k])))];
-const sectoresDePaper = (t) => [...new Set(temasDePaper(t).filter((k) => deP(X[k]).length === 1).flatMap((k) => deS(X[k])))];
+export const sectoresDePaper = (t) => [...new Set(temasDePaper(t).filter((k) => deP(X[k]).length === 1).flatMap((k) => deS(X[k])))];
 
 async function papersDe(db, ts) {
   if (!ts.length) return { total: 0, ps: [], por: [] };
@@ -124,7 +124,7 @@ export async function cruceTema(env, k) {
   const x = X[k]; if (!x) return { arriba: "", abajo: "" };
   const db = env.DB, s = deS(x), de = nombreTemaDe(k), [p, u, e] = await Promise.all([papersDe(db, deP(x)), unisDe(db, { s, pais: x.pais }), x.e ? filas(db.prepare("SELECT id, empresa FROM unicornios WHERE id = ? AND estado = 'listo'").bind(x.e)) : []]);
   return {
-    arriba: tapa([...e.map((y) => saltoA("/unicornios/" + y.id, `La ficha de ${y.empresa}`)), ...(p.ps.length ? [saltoA("#x-papers", "Papers", p.total)] : []), ...(u.us.length ? [saltoA("#x-unis", "Unicornios", u.total)] : [])]),
+    arriba: tapa([...e.map((y) => saltoA("/unicornios/" + y.id, `La ficha de ${y.empresa}`)), ...(p.ps.length ? [saltoA("#x-papers", "Papers", p.total)] : []), ...(u.us.length ? [saltoA("#x-unis", "Unicornios", u.total)] : []), ...(ligaPais(x.pais) ? [saltoA(ligaPais(x.pais), `Todo de ${x.pais}`)] : [])]),
     abajo: bloquePapers(p, deP(x).length === 1 ? TEMAS_PAPERS[deP(x)[0]] : de) + bloqueUnis(u, s.length === 1 ? s[0] : de, x.pais),
   };
 }
@@ -140,5 +140,7 @@ export async function crucePaper(env, t) {
 const notasDeTema = async (db, k) => variadas(await (TEMAS_FINOS[k]
   ? filas(db.prepare(`SELECT ${COLUMNAS} FROM articulos_fts f JOIN articulos a ON a.rowid = f.rowid WHERE articulos_fts MATCH ? AND a.importante IS NOT NULL AND a.calidad >= 6 ORDER BY a.publicado DESC LIMIT 60`).bind(consultaTema(k)))
   : filas(db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.importante IS NOT NULL AND a.calidad >= 6 ORDER BY a.publicado DESC LIMIT 60`).bind(k))), 5);
+// Un paper: sus temas, en las noticias y en los unicornios
+export const saltosPaper = (ts) => tapa([...[...new Set(ts.flatMap((t) => temasDePaper(t).slice(0, 1)))].slice(0, 3).map((k) => saltoA("/temas/" + k, `Noticias: ${nombreTemaDe(k)}`)), ...[...new Set(ts.flatMap(sectoresDePaper))].slice(0, 2).map((s) => saltoA("/unicornios/sector/" + slugSector(s), `Unicornios: ${s}`))]);
 // La página de un sector de Unicornios: a dónde seguir
 export const cruceSector = (s) => tapa([...temasDeSector(s).slice(0, 2).map((k) => saltoA("/temas/" + k, `Noticias: ${nombreTemaDe(k)}`)), ...papersDeSector(s).slice(0, 2).map((p) => saltoA("/papers/temas/" + p, `Papers: ${TEMAS_PAPERS[p]}`))]);

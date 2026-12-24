@@ -9,6 +9,9 @@
 
 Un lector de noticias personal: le dices qué te gusta y arma un feed de tarjetas, con foto y una descripción corta, sin publicidad. Cada tarjeta se abre para leer **lo importante** de la nota en medio minuto, con la liga al medio original.
 
+
+**Cómo se une todo** (noticias, papers, unicornios, inversionistas, universidades, países): [CRUCES.md](CRUCES.md) y, en vivo, https://noticias.capitaltorreon.com/cruces
+
 ## Qué hace
 
 - **Mis gustos.** Lo escribes como se lo dirías a un amigo («buenas noticias de tecnología, Bitcoin y ping pong; nada de política»). De ahí salen los temas y las búsquedas.

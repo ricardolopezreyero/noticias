@@ -10,20 +10,22 @@ import { REPARTIDORES } from "./abierto.js";
 const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
 
 const INDEXNOW = ["https://www.bing.com/indexnow", "https://yandex.com/indexnow", "https://search.seznam.cz/indexnow", "https://searchadvisor.naver.com/indexnow", "https://indexnow.yep.com/indexnow", "https://internetarchive.indexnow.org/indexnow", "https://indexnow.amazonbot.amazon/indexnow"];
-const FIJAS_V = 4, FIJAS = ["/", "/papers", "/unicornios", "/unicornios/monitor", "/unicornios/reportes", "/capital", "/temas", "/medios", "/reporteros", "/monitor", "/manifiesto", "/manifiesto/ia", "/agentes", "/agentes/codigo", "/llms.txt", "/llms-full.txt"];
+const FIJAS_V = 5, FIJAS = ["/", "/cruces", "/paises", "/papers", "/unicornios", "/unicornios/monitor", "/unicornios/reportes", "/capital", "/temas", "/medios", "/reporteros", "/monitor", "/manifiesto", "/manifiesto/ia", "/agentes", "/agentes/codigo", "/llms.txt", "/llms-full.txt"];
 async function ultimo(env, que) { return (await env.DB.prepare("SELECT t FROM avisos_buscadores WHERE que = ?").bind(que).first().catch(() => null))?.t || 0; }
 const guardar = (env, que, t) => env.DB.prepare("INSERT INTO avisos_buscadores (que, t) VALUES (?, ?) ON CONFLICT(que) DO UPDATE SET t = excluded.t").bind(que, t);
 
 export async function avisarBuscadores(env) {
   const [tn, tp, tu] = await Promise.all([ultimo(env, "noticias"), ultimo(env, "papers"), ultimo(env, "unicornios")]);
-  const [ns, ps, us] = await Promise.all([
+  const [ns, ps, us, cs] = await Promise.all([
     env.DB.prepare("SELECT id, titulo, titulo_orig, ABS(lista) AS lista FROM articulos WHERE ABS(lista) > ? AND titulo IS NOT NULL AND importante IS NOT NULL ORDER BY ABS(lista) LIMIT ?").bind(tn, TOPE).all().then((x) => x.results),
     env.DB.prepare("SELECT id, listo FROM papers WHERE estado = 'listo' AND listo > ? AND dia <= ? ORDER BY listo LIMIT 200").bind(tp, visibleHasta()).all().then((x) => x.results),
     env.DB.prepare("SELECT id, listo FROM unicornios WHERE estado = 'listo' AND listo > ? ORDER BY listo LIMIT 900").bind(tu).all().then((x) => x.results).catch(() => []),
+    // Todo lo demás que ya merece página (medios, reporteros, temas, universidades, autores, sectores, países, inversionistas): cruces_motor.js las apunta
+    env.DB.prepare("SELECT u FROM cruces_paginas WHERE avisada IS NULL ORDER BY creada LIMIT 700").all().then((x) => x.results.map((y) => y.u)).catch(() => []),
   ]);
   // Las páginas fijas nuevas (manifiestos, agentes): una sola vez por versión
   const fijas = (await ultimo(env, "fijas")) < FIJAS_V ? FIJAS.map((u) => BASE + u) : [];
-  const urls = [...fijas, ...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id), ...(us.length ? [BASE + "/unicornios"] : []), ...us.map((u) => BASE + "/unicornios/" + u.id)];
+  const urls = [...fijas, ...ns.map((a) => BASE + ligaNoticia(a)), ...ps.map((p) => BASE + "/papers/" + p.id), ...(us.length ? [BASE + "/unicornios"] : []), ...us.map((u) => BASE + "/unicornios/" + u.id), ...cs.map((u) => BASE + u)];
   if (!urls.length) return 0;
   // A los lectores de feeds (Feedly, Inoreader, Flipboard…): un aviso y ellos vienen por lo nuevo
   const feeds = [ns.length && "/rss.xml", ps.length && "/papers/rss.xml", ps.length && "/papers/mexico/rss.xml", us.length && "/unicornios/rss.xml"].filter(Boolean);
@@ -46,6 +48,7 @@ export async function avisarBuscadores(env) {
   if (ns.length) sts.push(guardar(env, "noticias", ns[ns.length - 1].lista));
   if (ps.length) sts.push(guardar(env, "papers", ps[ps.length - 1].listo));
   if (us.length) sts.push(guardar(env, "unicornios", us[us.length - 1].listo));
+  if (cs.length) sts.push(env.DB.prepare("UPDATE cruces_paginas SET avisada = ? WHERE u IN (SELECT value FROM json_each(?))").bind(Date.now(), JSON.stringify(cs)));
   if (fijas.length) sts.push(guardar(env, "fijas", FIJAS_V));
   await env.DB.batch(sts);
   return urls.length;

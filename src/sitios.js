@@ -11,13 +11,14 @@ import { COLOR_TEMA } from "./tarjeta.js";
 import { ETIQUETAS } from "./etiquetas.js";
 import { SECTOR_SLUG } from "./capital.js";
 import { LUGARES, LUGAR, lugarSlug, FICHA_LUGAR, autorSlug, TEMAS_PAPERS, AREAS, diaMx, horaMx, HORA_EDICION, AUDIO_PAPERS, llaveImagen, llaveVoz } from "./papers.js";
-import { mapaYa, paisDe, bandera, NOMBRE_PAIS } from "./paises.js";
+import { mapaYa, paisDe, bandera, NOMBRE_PAIS, slugPais } from "./paises.js";
 import { buscar, ambitoDe } from "./buscar.js";
 import { PULSO_JS } from "./pulso.js";
 import { moneda, insigniaDinero, seccionDinero } from "./dinero.js";
-import { otrosMedios, bloqueOtros, unicorniosDe, chipsUni, cruceTema, crucePaper } from "./cruces.js";
+import { saltosPaper, otrosMedios, bloqueOtros, unicorniosDe, chipsUni, cruceTema, crucePaper } from "./cruces.js";
 import { TEMAS_FINOS, consultaTema, temasDeTexto, cuentasDeTemas, conPagina, MINIMO_INDEXAR } from "./temas-finos.js";
 
+const cruces = () => import("./cruces_sitio.js");   // los bloques de lo que une al sitio (se cargan al usarse)
 export const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
 export const NO_SON_MEDIOS = ["news.google.com", "bing.com", "www.bing.com", "msn.com"];
@@ -113,7 +114,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=46">
-<link rel="stylesheet" href="/medios.css?v=50">
+<link rel="stylesheet" href="/medios.css?v=52">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=2" defer></script>
@@ -133,7 +134,7 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>${modo ? `
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
 <script>${MENU_JS}</script>` : ""}
@@ -356,6 +357,7 @@ export async function sitioMedio(req, env, ctx, url, claro) {
     consulta.all().catch(() => ({ results: [] })),
     db.prepare("SELECT tema, COUNT(*) AS n FROM articulos WHERE dominio = ? AND titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema ORDER BY n DESC").bind(d).all().then((x) => x.results).catch(() => []),
   ]);
+  const empresas = q || tema || antes ? "" : await cruces().then((C) => C.empresasDe(db, "medio", d)), pm = m.pais || paisDe(mapaYa(), d);
   ctx.waitUntil(db.prepare("UPDATE medios SET vistas = vistas + 1 WHERE dominio = ?").bind(d).run().catch(() => {}));
   const filas = r.results.slice(0, POR_PAGINA), mas = r.results.length > POR_PAGINA;
   const liga = (extra) => { const p = new URLSearchParams(); if (q) p.set("q", q); if (tema) p.set("tema", tema); for (const [k, v] of Object.entries(extra || {})) v ? p.set(k, v) : p.delete(k); const s = p.toString(); return "/medios/" + d + (s ? "?" + s : ""); };
@@ -366,7 +368,7 @@ export async function sitioMedio(req, env, ctx, url, claro) {
     <div class="s-hero-tx">
       <h1>${esc(nombre)}</h1>
       ${avisame("medio", d, nombre)}
-      <p>${cifra(m.total)} noticias${m.primera ? ` · desde el ${esc(fecha(m.primera, false))}` : ""}${m.ultima ? ` · la más reciente ${esc(hace(m.ultima))}` : ""}</p>
+      <p>${cifra(m.total)} noticias${m.primera ? ` · desde el ${esc(fecha(m.primera, false))}` : ""}${m.ultima ? ` · la más reciente ${esc(hace(m.ultima))}` : ""}${NOMBRE_PAIS[pm] ? ` · <a href="/paises/${slugPais(pm)}">${bandera(pm)} ${esc(NOMBRE_PAIS[pm])}</a>` : ""}</p>
       ${accionesPagina(BASE + "/medios/" + d, nombre + " · sus noticias", "https://" + d)}
     </div>
   </section>
@@ -381,7 +383,7 @@ export async function sitioMedio(req, env, ctx, url, claro) {
     ${q || tema ? `<p class="s-cuenta">${filas.length ? "" : "Nada por aquí todavía. "}<a href="/medios/${esc(d)}">Ver todas</a></p>` : ""}
     <div class="s-lista">${filas.map((a) => noticia(a, false, false, true)).join("")}</div>
     ${mas ? `<a class="boton s-mas" href="${esc(liga({ antes: filas[filas.length - 1].publicado }))}">Ver más antiguas</a>` : antes ? `<p class="s-cuenta">Aquí empiezan sus noticias en Noticias.</p>` : ""}
-  </section>
+  </section>${empresas}
   <div class="s-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: titulo, url: BASE + "/medios/" + d, about: { "@type": "NewsMediaOrganization", name: nombre, url: "https://" + d },
@@ -421,9 +423,10 @@ export async function sitioReportero(req, env, ctx, url, claro) {
   if (!idValido(id)) return null;
   const db = env.DB, rep = await db.prepare("SELECT * FROM reporteros WHERE id = ?").bind(id).first();
   if (!rep || !rep.total) return null;
-  const [r, medios] = await Promise.all([
+  const [r, medios, empresas] = await Promise.all([
     db.prepare(`SELECT ${COLUMNAS} FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ? AND a.titulo IS NOT NULL ORDER BY COALESCE(a.escrito, a.publicado) DESC LIMIT ${TOPE_NOTAS}`).bind(id).all().then((x) => x.results).catch(() => []),
     db.prepare("SELECT n.dominio, MAX(a.fuente) AS fuente, COUNT(*) AS n, MAX(n.perfil) AS perfil FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ? AND a.titulo IS NOT NULL GROUP BY n.dominio ORDER BY n DESC").bind(id).all().then((x) => x.results).catch(() => []),
+    cruces().then((C) => C.empresasDe(db, "reportero", id)),
   ]);
   if (!r.length) return null;
   ctx.waitUntil(db.prepare("UPDATE reporteros SET vistas = vistas + 1 WHERE id = ?").bind(id).run().catch(() => {}));
@@ -481,7 +484,7 @@ export async function sitioReportero(req, env, ctx, url, claro) {
     <p class="s-cuenta s-cuantas" aria-live="polite"></p>
   </div>
   <div class="s-notas" aria-label="Noticias de ${esc(rep.nombre)}">${grupos}</div>
-  ${total >= TOPE_NOTAS ? `<p class="s-cuenta">Aquí están sus ${cifra(TOPE_NOTAS)} noticias más recientes.</p>` : ""}
+  ${total >= TOPE_NOTAS ? `<p class="s-cuenta">Aquí están sus ${cifra(TOPE_NOTAS)} noticias más recientes.</p>` : ""}${empresas}
   <div class="s-aviso" role="status" hidden></div>
   <script>${FILTRO_JS}</script><script>${FAV_JS}</script>`;
   const temasLd = temas.filter(([k]) => k !== "otros").slice(0, 6).map(([k]) => TEMAS_NOMBRE[k]);
@@ -554,13 +557,14 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
   if (url.pathname !== ruta) return Response.redirect(url.origin + ruta + url.search, 301);
   const nombre = nombreMedio(a.fuente, a.dominio), t = a.titulo || a.titulo_orig, cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] ? a.tema : "";
-  const [reps, delMedio, delTema, ctas, inv, otros, unis] = await Promise.all([
+  const [reps, delMedio, delTema, ctas, inv, otros, unis, est] = await Promise.all([
     db.prepare("SELECT r.id, r.nombre, r.foto IS NOT NULL AS foto, r.total FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = ? ORDER BY n.orden").bind(a.id).all().then((x) => x.results).catch(() => []),
     db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
     tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL AND a.publicado BETWEEN ? AND ? ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio, a.publicado - 3 * 864e5, a.publicado + 3 * 864e5).all().then((x) => x.results).catch(() => []) : [],
     cuentasDeTemas(env),
     db.prepare("SELECT f.id, f.nombre FROM fondo_noticias n CROSS JOIN fondos f ON f.id = n.fondo WHERE n.art = ? ORDER BY f.unicornios DESC LIMIT 12").bind(a.id).all().then((x) => x.results).catch(() => []),
     otrosMedios(db, a), unicorniosDe(db, a.id),   // RLR · la misma historia en otros medios y los unicornios de los que habla
+    cruces().then((C) => C.estudioDeNota(db, a.id)),   // el estudio del que habla y las universidades que nombra
   ]);
   const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
@@ -579,11 +583,11 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
     <div class="s-fila-hoja">${tresIconos("noticia", a.id, BASE + ruta, t)}${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
-    ${chipsUni(unis)}
+    ${chipsUni(unis)}${est.chips}
     ${inv.length ? `<nav class="s-chips s-finos" aria-label="Quién invierte en esta noticia">${inv.map((f) => `<a class="s-chip" href="/capital/${esc(f.id)}">${esc(f.nombre)} <small>sus unicornios y noticias</small></a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
   </article>${TRES_JS}
-  ${bloqueOtros(otros)}
+  ${est.bloque}${bloqueOtros(otros)}
   ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2><div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a></section>` : ""}
   ${delTema.length ? `<section class="s-bloque" aria-labelledby="s-dt"><h2 class="s-h2" id="s-dt">Más de ${esc(TEMAS_NOMBRE[tema])}</h2><div class="s-lista">${delTema.map((x) => noticia(x, true)).join("")}</div><a class="boton s-mas" href="/temas/${tema}">Todo ${esc(TEMAS_NOMBRE[tema])}</a></section>` : ""}`;
   const original = { "@type": "NewsArticle", url: a.url, headline: corto(a.titulo_orig || t, 110), datePublished: new Date(cuando).toISOString(),
@@ -593,7 +597,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", image: [foto || `${BASE}/og/noticia/${a.id}.png`],
     datePublished: new Date(cuando).toISOString(), dateModified: new Date(Math.max(Math.abs(a.lista || 0), a.modificado || cuando)).toISOString(),   // cuenta cuando escribimos lo importante
     ...(tema ? { articleSection: TEMAS_NOMBRE[tema] } : {}), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" },
-    isBasedOn: original, ...(unis.length ? { mentions: unis.map((u) => ({ "@type": "Organization", name: u.empresa, url: BASE + "/unicornios/" + u.id })) } : {}), ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
+    isBasedOn: original, ...(unis.length || inv.length || est.lugares.length ? { mentions: [...unis.map((u) => [u.empresa, "/unicornios/" + u.id]), ...inv.map((f) => [f.nombre, "/capital/" + f.id]), ...est.lugares.map((l) => [l.nombre, l.liga])].map(([name, u]) => ({ "@type": "Organization", name, url: BASE + u })) } : {}), ...(est.papers.length ? { citation: est.papers.map((p) => ({ "@type": "ScholarlyArticle", name: p.titulo || p.titulo_orig, url: BASE + "/papers/" + p.id })) } : {}), ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
   const cabeza = `<link rel="alternate" type="application/json+oembed" href="${BASE}/oembed?url=${encodeURIComponent(BASE + ruta)}&amp;format=json" title="${esc(t)}">
 <meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
   return new Response(pagina({ titulo: corto(t, 70) + " · " + nombre, descripcion: entrada || puntos[0] || t, canonica: BASE + ruta, robots: puntos.length ? INDEXAR : NO_INDEXAR, tipo: "article", imagen: foto || `${BASE}/og/noticia/${a.id}.png`, tarjeta: !foto, imagenAlt: t, cabeza,
@@ -656,13 +660,13 @@ export async function sitioTema(req, env, ctx, url, claro) {
   const ctas = await cuentasDeTemas(env);
   const finos = Object.entries(TEMAS_FINOS).filter(([k, v]) => v[1] === tema && conPagina(ctas.get(k))).sort((x, y) => (ctas.get(y[0]).semana - ctas.get(x[0]).semana) || (ctas.get(y[0]).n - ctas.get(x[0]).n));
   const finChips = finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de ${esc(nombre)}">${finos.map(([k, v]) => `<a class="s-chip" href="/temas/${k}">${esc(v[0])} <small>${cifra(ctas.get(k).n)}</small></a>`).join("")}</nav>` : "";
-  const cruce = antes || etq ? { arriba: "", abajo: "" } : await cruceTema(env, tema);   // RLR · lo mismo en Papers y en Unicornios
+  const [cruce, empresas] = antes || etq ? [{ arriba: "", abajo: "" }, ""] : await Promise.all([cruceTema(env, tema), cruces().then((C) => C.empresasDeTema(db, tema))]);   // RLR · lo mismo en Papers y en Unicornios
   const cuerpo = `<section class="s-hero"><h1>${esc(titulo)}</h1>${avisame("tema", tema, nombre)}<p>${cifra(tot?.n)} noticias de ${esc(titulo.toLowerCase())} de ${cifra(tot?.medios)} medios, de la más nueva a la más vieja. Cada una te lleva a su medio.</p></section>${cruce.arriba}
   <nav class="s-chips" aria-label="Temas">${chips}</nav>${etChips}${finChips}
   <section class="s-bloque" aria-label="Noticias de ${esc(nombre)}">
     <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
     ${mas ? `<a class="boton s-mas" href="/temas/${tema}?${etq ? "etiqueta=" + etq + "&" : ""}antes=${filas[filas.length - 1].publicado}">Ver más antiguas</a>` : ""}
-  </section>${cruce.abajo}`;
+  </section>${empresas}${cruce.abajo}`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · Noticias", url: BASE + "/temas/" + tema, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: filas.slice(0, 20).map((a, i) => ({ "@type": "ListItem", position: i + 1, url: a.imp ? BASE + ligaNoticia(a) : a.url, name: corto(a.titulo || a.titulo_orig, 110) })) } };
   return new Response(pagina({ titulo: `${nombre}: noticias de hoy de todos los medios · Noticias CapitalTorreon`, descripcion: `Las noticias de ${nombre.toLowerCase()} de ${cifra(tot?.medios)} medios en un solo lugar, de la más nueva a la más vieja y con su fecha. Toca una y vas directo a su medio.`, canonica: BASE + "/temas/" + tema, robots: antes || etq ? NO_INDEXAR : INDEXAR, migas: [["Temas", BASE + "/temas"], [nombre, BASE + "/temas/" + tema]], claro, cuerpo, ld }), { headers: cabeceras() });
@@ -684,7 +688,7 @@ async function sitioTemaFino(req, env, url, claro, slug) {
   const c = ctas.get(slug), arriba = new Set(top.map((a) => a.id));
   const filas = r.slice(0, POR_PAGINA).filter((a) => !arriba.has(a.id)), mas = r.length > POR_PAGINA, ultima = r[Math.min(r.length, POR_PAGINA) - 1];
   const hermanos = Object.entries(TEMAS_FINOS).filter(([k, v]) => k !== slug && v[1] === padre && conPagina(ctas.get(k))).sort((x, y) => ctas.get(y[0]).semana - ctas.get(x[0]).semana).slice(0, 18);
-  const total = c?.n || r.length, cruce = antes ? { arriba: "", abajo: "" } : await cruceTema(env, slug);
+  const total = c?.n || r.length, [cruce, empresas] = antes ? [{ arriba: "", abajo: "" }, ""] : await Promise.all([cruceTema(env, slug), cruces().then((C) => C.empresasDeTema(db, slug))]);
   const cuerpo = `<section class="s-hero s-hero-fino">
     <h1>${esc(nombre)}</h1>
     <p>${esc(desc)}</p>
@@ -696,7 +700,7 @@ async function sitioTemaFino(req, env, url, claro, slug) {
     <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
     ${mas && ultima ? `<a class="boton s-mas" href="/temas/${slug}?antes=${ultima.publicado}">Ver más antiguas</a>` : ""}
   </section>
-  ${cruce.abajo}
+  ${empresas}${cruce.abajo}
   <nav class="s-chips s-finos" aria-label="Temas parecidos"><a class="s-chip on" href="/temas/${padre}">Todo ${esc(TEMAS_NOMBRE[padre].toLowerCase())}</a>${hermanos.map(([k, v]) => `<a class="s-chip" href="/temas/${k}">${esc(v[0])}</a>`).join("")}</nav>`;
   const lista = [...top, ...filas].slice(0, 20);
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · Noticias", description: desc, url: BASE + "/temas/" + slug, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" }, about: { "@type": "Thing", name: nombre },
@@ -932,7 +936,7 @@ export async function mapaDelSitio(env, url) {
       db.prepare("SELECT MAX(creado) AS t FROM articulos").first().catch(() => null),
     ]);
     const tramos = Math.max(1, Math.ceil((mx?.r || 0) / TRAMO)), t = ult?.t ? new Date(ult.t).toISOString() : "";
-    const mapas = ["/sitemap-paginas.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
+    const mapas = ["/sitemap-paginas.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", "/sitemap-cruces.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
     return xmlResp(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapas.map((m) => `<sitemap><loc>${BASE}${m}</loc>${t ? `<lastmod>${t}</lastmod>` : ""}</sitemap>`).join("\n")}\n</sitemapindex>`);
   }
   if (p === "/sitemap-paginas.xml") {
@@ -1001,7 +1005,7 @@ export function tarjetaRonda(r, fondos, notas, rolPropio, sinFondo) {
   return `<article class="s-nota c-ronda" data-tema="${tema}" data-medio="">
   <div class="c-ronda-tx">
     <p class="s-meta"><time datetime="${esc(r.fecha)}">${esc(fechaDia(r.fecha))}</time><i>·</i><span>${esc(r.sector || "Otro")}</span>${r.etapa && r.etapa !== "Sin decir" ? `<i>·</i><span>${esc(r.etapa)}</span>` : ""}${r.pais ? `<i>·</i><span>${esc(r.pais)}</span>` : ""}${rolPropio != null ? `<i>·</i><b class="c-rol c-rol-${rolPropio}">${ROL[rolPropio]}</b>` : ""}</p>
-    <h2>${esc(r.empresa)}${r.tipo === "fondo" ? " <small>cierra un fondo para invertir</small>" : ""}</h2>
+    <h2>${r.uni ? `<a href="/unicornios/${esc(r.uni)}">${esc(r.empresa)}</a>` : esc(r.empresa)}${r.tipo === "fondo" ? " <small>cierra un fondo para invertir</small>" : ""}</h2>
     <p class="c-monto"><b>${esc(usdM(r.usd))}</b>${r.monto_orig && !/ USD$/.test(r.monto_orig) ? ` <small>(${esc(r.monto_orig)})</small>` : ""}${r.valuacion_usd ? ` <small>· vale ${esc(usdM(r.valuacion_usd))}</small>` : ""}</p>
     ${otros.length ? `<p class="c-quien">${otros.slice(0, 14).map((x) => `<a class="c-f${x.lidera === 1 ? " lid" : ""}" href="/capital/${esc(x.id)}" title="${ROL[x.lidera]}">${esc(x.nombre)}</a>`).join("")}${otros.length > 14 ? `<small>y ${otros.length - 14} más</small>` : ""}</p>` : ""}
   </div>
@@ -1203,6 +1207,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     env.DB.prepare("SELECT slug, nombre, orden FROM papers_autores WHERE paper = ? ORDER BY orden").bind(id).all().then((x) => x.results).catch(() => []),
     env.DB.prepare(`SELECT p.*, COUNT(*) AS juntos FROM papers_autores a JOIN papers_autores b ON b.slug = a.slug AND b.paper <> a.paper JOIN papers p ON p.id = b.paper WHERE a.paper = ? AND p.${LISTOS} AND p.dia <= ? GROUP BY p.id ORDER BY juntos DESC, p.canal = 'top' DESC, p.dia DESC LIMIT 6`).bind(id, visibleHasta()).all().then((x) => x.results).catch(() => []),
   ]);
+  const enNotas = await cruces().then((C) => C.notasDePaper(env.DB, id));   // las noticias que cuentan este mismo estudio
   const nFirmas = await cuentaAutores(env.DB, firmantes.map((a) => a.slug));
   const vistosIds = new Set(), escritas = [];
   for (const c of citas) if (c.nuestro && !vistosIds.has(c.nuestro)) { vistosIds.add(c.nuestro); escritas.push(c.nuestro); }
@@ -1249,7 +1254,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     ${lectura || viejo}
     ${galeria}
     ${d.glosario?.length ? `<section class="p-sec"><h2>Palabras que conviene saber</h2><dl class="p-glosario">${d.glosario.map((g) => `<div><dt>${esc(g.t)}</dt><dd>${esc(g.d)}</dd></div>`).join("")}</dl></section>` : ""}
-    ${temas.length || claves.length ? `<p class="p-etiquetas">${chipsTemas(temas)}${claves.map((c) => `<span class="p-clave">#${esc(c)}</span>`).join("")}</p>` : ""}
+    ${temas.length || claves.length ? `<p class="p-etiquetas">${chipsTemas(temas)}${claves.map((c) => `<span class="p-clave">#${esc(c)}</span>`).join("")}</p>` : ""}${saltosPaper(temas.filter((t) => TEMAS_PAPERS[t]))}
     <section class="p-cita" aria-labelledby="p-cita"><h2 id="p-cita">El original</h2>
       <p class="p-nota">Esto es una reinterpretación en español, hecha con IA${d.completo ? ` a partir del paper completo (leído en ${esc(d.fuente || "su versión abierta")})` : " a partir del resumen del paper"}; no es una traducción. Lo que vale es el original:</p>
       <blockquote class="p-ref" id="p-ref">${esc(citaDe(p, autores))}</blockquote>
@@ -1265,6 +1270,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
     </section>
     ${completo}${trad.length ? `<div class="s-fila-hoja">${tresIconos("papers", p.id, canonica, p.titulo || p.titulo_orig)}${botonHoja("paper", p.id)}</div>` : ""}
   </article>${TRES_JS}
+  ${enNotas}
   ${firmantes.length ? `<section class="s-bloque p-tejido">${tituloSeccion("autores", firmantes.length === 1 ? "Quién lo firma" : "Quiénes lo firman", canonica, (p.titulo || p.titulo_orig) + " · sus autores")}<p class="s-cuenta">${p.n_autores > firmantes.length ? `Los primeros ${cifra(firmantes.length)} de ${cifra(p.n_autores)} autores. ` : ""}Pícale a cada uno para ver sus papers aquí.</p><ul class="p-autores-lista">${firmantes.map((a) => `<li>${chipAutor({ ...a, n: nFirmas.get(a.slug) || 1, extra: a.orden === 0 ? "Primer autor" : "" })}</li>`).join("")}</ul></section>` : ""}
   ${deSusAutores.length ? `<section class="s-bloque p-tejido">${tituloSeccion("de-sus-autores", "Más de sus autores", canonica, (p.titulo || p.titulo_orig) + " · más de sus autores")}<div class="p-lista u-rejilla">${deSusAutores.map((x) => cartaPaper(x, true)).join("")}</div></section>` : ""}
   ${tejido(p, canonica, apoyos, citas, citanlo, videos, jsonDe(p.podcast, null))}
@@ -1316,6 +1322,7 @@ export async function lugaresPapers(req, env, url, claro) {
     db.prepare(`SELECT p.etiquetas FROM papers p, json_each(p.lugares) j WHERE j.value = ? AND p.${LISTOS} AND p.dia <= ?`).bind(l.nombre, tope).all().then((x) => x.results).catch(() => []),
     pag === 1 && !q && !tema ? db.prepare(`SELECT a.slug, MIN(a.nombre) AS nombre, COUNT(*) AS n FROM papers p, json_each(p.lugares) j JOIN papers_autores a ON a.paper = p.id WHERE j.value = ? AND p.${LISTOS} AND p.dia <= ? GROUP BY a.slug HAVING n >= 2 ORDER BY n DESC, nombre LIMIT 16`).bind(l.nombre, tope).all().then((x) => x.results).catch(() => []) : [],
   ]);
+  const enNotas = pag === 1 && !q && !tema ? await cruces().then((C) => C.notasDeLugar(db, s, l.nombre)) : "", ccL = String(l.pais || "").toUpperCase();
   const mas = suyos.length > POR, lista = suyos.slice(0, POR), nTot = total?.n || 0, mx = l.pais === "mx", filtrado = !!(q || tema);
   const base = BASE + "/papers/lugares/" + s, canonica = base + (pag > 1 ? "?p=" + pag : "");
   const art = /^(Universidad|Benem|Sociedad|Academia|U\. )/.test(l.completo) ? "la " : /^(Instituto|Centro|Tecnol)/.test(l.completo) ? "el " : "";
@@ -1329,7 +1336,7 @@ export async function lugaresPapers(req, env, url, claro) {
     ${logoLugar(s, l.completo)}
     <h1>${esc(titulo)}</h1>
     ${avisame("lugar", s, l.nombre)}
-    <p class="p-inst-nombre">${esc(l.completo)}${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ""}</p>
+    <p class="p-inst-nombre">${esc(l.completo)}${l.ciudad ? `<span>${esc(l.ciudad)}</span>` : ""}${NOMBRE_PAIS[ccL] ? `<span><a href="/paises/${slugPais(ccL)}">${bandera(ccL)} ${esc(NOMBRE_PAIS[ccL])}</a></span>` : ""}</p>
     <dl class="s-cifras p-inst-cifras"><div><dt>${nTodos === 1 ? "explicado en español" : "explicados en español"}</dt><dd>${cifra(nTodos)}</dd></div>${enTop.length ? `<div><dt>en el top 100 del día</dt><dd>${cifra(enTop.length)}</dd></div>` : ""}<div><dt>en el archivo</dt><dd>${cifra(n?.n || 0)}</dd></div></dl>
     <p class="p-inst-tx">Su investigación explicada en español, del paper más reciente al más antiguo, cada uno con su cita y la liga al original.${mx ? " Cada paper nuevo que publica aparece aquí." : ""}</p>
     ${accionesPagina(base, titulo + " · en español", web)}
@@ -1348,6 +1355,7 @@ export async function lugaresPapers(req, env, url, claro) {
     ${lista.length ? `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">${filtrado ? "Nada con ese filtro todavía." : "Sus papers se están leyendo; aparecen aquí en cuanto quedan listos."}</p>`}
     <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="${esc(liga({ p: pag > 2 ? pag - 1 : "" }))}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="${esc(liga({ p: pag + 1 }))}">Anteriores →</a>` : ""}</nav>
   </section>
+  ${enNotas}
   ${firman.length ? `<section class="s-bloque">${tituloSeccion("autores", "Quiénes más firman sus papers", base, titulo + " · sus autores")}<p class="s-cuenta">Los que más se repiten en sus papers explicados aquí (pueden ser de otra institución que firmó con ${esc(art + l.nombre)}).</p><ul class="p-autores-lista">${firman.map((a) => `<li>${chipAutor(a)}</li>`).join("")}</ul></section>` : ""}
   ${arch.length ? `<section class="s-bloque">${tituloSeccion("archivo", "También en el archivo", base, titulo + " · el archivo")}<p class="s-cuenta">Papers suyos revisados que no se han reinterpretado (${cifra(n?.n || 0)} en total en el archivo).</p><ul class="p-archivo">${arch.map(filaArchivo).join("")}</ul></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>

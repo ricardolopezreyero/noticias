@@ -7,7 +7,8 @@ import { pagina, esc, cifra, cabeceras, fechaDia, BASE, INDEXAR, NO_INDEXAR, usd
 import { SECTOR_SLUG } from "./capital.js";
 import { COLOR_TEMA } from "./tarjeta.js";
 import { SECTORES_UNI } from "./unicornios.js";
-import { cartaUni, COLS, CADA, flag } from "./unicornios_sitio.js";
+import { cartaUni, COLS, CADA, flag, llano } from "./unicornios_sitio.js";
+import { ligaPais } from "./paises.js";
 
 const _RLR = "Ricardo López Reyero";
 const filas = (q) => q.all().then((x) => x.results).catch((e) => { console.warn("fondos:", e?.message); return []; });
@@ -15,6 +16,9 @@ const uni = (n) => `${cifra(n)} ${n === 1 ? "unicornio" : "unicornios"}`;
 export const pestanas = (cual) => `<nav class="s-chips u-pest" aria-label="Unicornios">${[["/unicornios", "Empresas"], ["/capital", "Quién invierte"], ["/unicornios/monitor", "Monitor"], ["/unicornios/reportes", "Gráficas"]].map(([u, t]) => `<a class="s-chip${u === cual ? " on" : ""}" href="${u}"${u === cual ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
 // Se indexa el micrositio que ya dice algo: dos cosas ligadas o su propia descripción
 const VALE = "(unicornios + rondas + MIN(noticias, 5) >= 2 OR descripcion <> '')";
+
+// Si la empresa de una ronda es un unicornio, su nombre lleva a su ficha
+async function suEmpresa(db, rs) { const m = await (await import("./cruces_sitio.js")).unisDeRondas(db, rs.map((r) => r.id)); for (const r of rs) r.uni = m.get(r.id) || ""; }
 
 // ── /capital ──
 const POR = 100;
@@ -47,6 +51,7 @@ export async function directorioCapital(req, env, url, claro) {
     sector ? [] : filas(db.prepare("SELECT * FROM rondas WHERE tipo = 'fondo' ORDER BY fecha DESC LIMIT 6")),
   ]);
   const ids = [...new Set([...recientes, ...propios].map((r) => r.id))], [fz, nz] = await Promise.all([fondosDeRondas(db, ids), notasDeRondas(db, ids)]);
+  await suEmpresa(db, [...recientes, ...propios]);
   const R = arriba || T, top = R.fs.slice(0, 20), uno = top[0];
   const podio = top.slice(0, 5).map((f) => `<a class="c-pod" href="/capital/${esc(f.id)}"><i>${f.lugar}</i>${caraFondo(f)}<b>${esc(f.nombre)}</b><span><strong>${cifra(f.unicornios)}</strong> unicornios</span></a>`).join("");
   const cuerpo = `<section class="p-cabeza"><div><h1>Quién invierte en los unicornios</h1><p class="p-fecha ancha">${cifra(R.total)} fondos, empresas y personas que le pusieron dinero a una empresa que llegó a valer mil millones de dólares</p></div></section>
@@ -88,6 +93,7 @@ export async function sitioFondo(req, env, ctx, url, claro) {
     f.unicornios > 1 ? db.prepare("SELECT COUNT(*) + 1 AS n FROM fondos WHERE unicornios > ?").bind(f.unicornios).first().catch(() => null) : null,
   ]);
   const idsR = rondas.map((r) => r.id), [fz, nz] = await Promise.all([fondosDeRondas(db, idsR), notasDeRondas(db, idsR)]);
+  await suEmpresa(db, rondas);
   const canonica = BASE + "/capital/" + id, persona = /Persona/.test(f.tipo || ""), n = todos.length, cabeza = todos.filter((u) => u.lidera).length, corto = f.nombre.replace(/ \(.*?\)$/, "");
   const cuenta = (k) => { const m = new Map(); for (const u of todos) { const x = k(u); if (x) m.set(x, (m.get(x) || 0) + 1); } return [...m]; };
   const temas = cuenta((u) => u.sector).sort((a, b) => b[1] - a[1]), paises = cuenta((u) => u.pais).sort((a, b) => b[1] - a[1]), anios = cuenta((u) => u.fecha.slice(0, 4)).sort((a, b) => a[0].localeCompare(b[0]));
@@ -103,7 +109,7 @@ export async function sitioFondo(req, env, ctx, url, claro) {
     ${caraFondo(f, true)}
     <div class="s-autor-tx">
       <h1>${esc(f.nombre)}</h1>
-      ${detalle ? `<p class="s-autor-donde">${esc(detalle)}</p>` : ""}
+      ${detalle ? `<p class="s-autor-donde">${ligaPais(String(f.sede || "").split(", ").pop()) ? esc(detalle).replace(esc(f.sede), `<a href="${ligaPais(f.sede.split(", ").pop())}">${esc(f.sede)}</a>`) : esc(detalle)}</p>` : ""}
       ${f.descripcion ? `<p class="s-bio">${esc(f.descripcion)}</p>` : ""}
       ${f.promotor && !persona ? `<p class="c-promotor">Lo encabeza <b>${esc(f.promotor)}</b>${f.promotor_cargo ? `, ${esc(f.promotor_cargo.charAt(0).toLowerCase() + f.promotor_cargo.slice(1))}` : ""}${web(f.promotor_linkedin) ? ` · <a href="${esc(f.promotor_linkedin)}" target="_blank" rel="noopener nofollow">su LinkedIn</a>` : ""}</p>` : ""}
       <dl class="s-cifras s-cifras-cajas">${cajas.map(([v, t]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
@@ -117,8 +123,8 @@ export async function sitioFondo(req, env, ctx, url, claro) {
   ${n ? `<section class="s-bloque" aria-labelledby="c-uni"><h2 class="s-h2" id="c-uni">${n === 1 ? "El unicornio donde invirtió" : `Los ${cifra(n)} unicornios donde invirtió`}</h2>
     <div class="p-lista u-rejilla" data-base="unicornios">${us.map((u, k) => cartaUni(u, true, k)).join("")}</div>
     ${n > CADA ? `<p class="u-mas" id="c-mas-uni" data-n="${n}" data-cada="${CADA}" data-f="${esc(id)}"><button type="button" class="boton">Ver más unicornios</button></p><details class="c-notas c-todos-uni"><summary>Los ${cifra(n)}, en una lista</summary><p class="c-quien">${todos.map((u) => `<a class="c-f${u.lidera ? " lid" : ""}" href="/unicornios/${esc(u.id)}">${esc(u.empresa)}</a>`).join("")}</p></details>` : ""}</section>` : ""}
-  ${n > 4 ? `<section class="s-bloque g-dos"><div class="g-caja" aria-labelledby="c-t1"><h2 class="s-h2" id="c-t1">En qué invierte</h2>${barrasG(temas.slice(0, 8).map(([l, v]) => ({ l, v, t: `${l}: ${uni(v)}` })), temas[0]?.[1])}</div>
-    <div class="g-caja" aria-labelledby="c-t2"><h2 class="s-h2" id="c-t2">En qué países</h2>${barrasG(paises.slice(0, 8).map(([l, v]) => ({ l, v, t: `${l}: ${uni(v)}`, b: flag(l) })), paises[0]?.[1])}</div></section>
+  ${n > 4 ? `<section class="s-bloque g-dos"><div class="g-caja" aria-labelledby="c-t1"><h2 class="s-h2" id="c-t1">En qué invierte</h2>${barrasG(temas.slice(0, 8).map(([l, v]) => ({ l, v, t: `${l}: ${uni(v)}`, u: l && l !== "Otro" ? "/unicornios/sector/" + llano(l) : "" })), temas[0]?.[1])}</div>
+    <div class="g-caja" aria-labelledby="c-t2"><h2 class="s-h2" id="c-t2">En qué países</h2>${barrasG(paises.slice(0, 8).map(([l, v]) => ({ l, v, t: `${l}: ${uni(v)}`, b: flag(l), u: ligaPais(l) })), paises[0]?.[1])}</div></section>
   ${anios.length > 3 ? `<section class="s-bloque g-caja" aria-labelledby="c-t3"><h2 class="s-h2" id="c-t3">Cuándo llegaron a valer mil millones</h2>${columnas(corrido(anios).map(([a, v]) => ({ l: a, v, t: `${a}: ${uni(v)}` })))}</section>` : ""}` : ""}
   ${socios.length ? `<section class="s-bloque" aria-labelledby="c-con"><h2 class="s-h2" id="c-con">Con quién coincide más</h2><nav class="s-chips">${socios.map((s) => `<a class="s-chip" href="/capital/${esc(s.id)}">${esc(s.nombre)} <small>${uni(s.n)}</small></a>`).join("")}</nav></section>` : ""}
   ${personas.length ? `<section class="s-bloque" aria-labelledby="c-per"><h2 class="s-h2" id="c-per">Quiénes de ${esc(corto)} salen en las noticias</h2><ul class="c-personas">${personas.map((p) => `<li><b>${esc(p.nombre)}</b>${p.cargo ? `<small>${esc(p.cargo)}</small>` : ""}<span>${cifra(p.n)} ${p.n === 1 ? "nota" : "notas"}</span></li>`).join("")}</ul></section>` : ""}

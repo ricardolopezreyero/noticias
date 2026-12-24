@@ -78,17 +78,28 @@ export function nombrados(d, texto, orig = Infinity) {   // orig: donde empieza 
   }
   return ids;
 }
+function textoDeNota(a) {   // todo lo que se sabe de la nota, y dónde empieza su texto original
+  let imp = ""; try { const x = JSON.parse(a.importante || "null"); if (x) imp = [...(x.puntos || []), x.porque || ""].join(" . "); } catch { /* sin lo importante */ }
+  const es = [a.titulo, a.resumen, imp].filter(Boolean).join(" . "); return [[es, a.titulo_orig, a.desc_orig].filter(Boolean).join(" . "), es.length];
+}
 export async function ligarNoticias(env, desde, hasta) {
   const db = env.DB, d = await diccionario(db);
   const r = (await db.prepare("SELECT id, titulo, resumen, titulo_orig, desc_orig, importante, COALESCE(escrito, publicado) AS t FROM articulos WHERE rowid > ? AND rowid <= ? AND titulo IS NOT NULL AND COALESCE(tema, '') <> 'deportes'").bind(desde, hasta).all()).results, q = [], tocados = new Set();
   for (const a of r) {
-    let imp = ""; try { const x = JSON.parse(a.importante || "null"); if (x) imp = [...(x.puntos || []), x.porque || ""].join(" . "); } catch { /* sin lo importante */ }
-    const es = [a.titulo, a.resumen, imp].filter(Boolean).join(" . "), texto = [es, a.titulo_orig, a.desc_orig].filter(Boolean).join(" . ");
-    for (const f of nombrados(d, texto, es.length)) { q.push(db.prepare("INSERT OR IGNORE INTO fondo_noticias (fondo, art, t) VALUES (?, ?, ?)").bind(f, a.id, a.t)); tocados.add(f); }
+    const [texto, orig] = textoDeNota(a);
+    for (const f of nombrados(d, texto, orig)) { q.push(db.prepare("INSERT OR IGNORE INTO fondo_noticias (fondo, art, t) VALUES (?, ?, ?)").bind(f, a.id, a.t)); tocados.add(f); }
   }
   for (let i = 0; i < q.length; i += 90) await db.batch(q.slice(i, i + 90));
   if (tocados.size) await contar(db, [...tocados]);
   return { leidas: r.length, ligas: q.length };
+}
+// Un inversionista recién dado de alta: se busca en todo el almacén con las mismas reglas (cruces_motor.js le da su turno)
+export async function buscarNotasDeFondo(env, id) {
+  const db = env.DB, f = await db.prepare("SELECT id, nombre, nombres FROM fondos WHERE id = ?").bind(id).first(); if (!f) return;
+  const ns = [...new Set([f.nombre.replace(/\(.*?\)/g, "").trim(), ...lista(f.nombres)])].map((n) => palabras(n).map((x) => x[0]).join(" ")).filter((n) => n.replace(/ /g, "").length >= 3); if (!ns.length) return;
+  const d = await diccionario(db), r = (await db.prepare("SELECT a.id, a.titulo, a.resumen, a.titulo_orig, a.desc_orig, a.importante, COALESCE(a.escrito, a.publicado) AS t FROM articulos_fts x JOIN articulos a ON a.rowid = x.rowid WHERE articulos_fts MATCH ? AND a.titulo IS NOT NULL AND COALESCE(a.tema, '') <> 'deportes' LIMIT 4000").bind(`{titulo resumen} : (${ns.map((n) => `"${n}"`).join(" OR ")})`).all()).results;
+  const q = r.filter((a) => { const [t, o] = textoDeNota(a); return nombrados(d, t, o).has(id); }).map((a) => db.prepare("INSERT OR IGNORE INTO fondo_noticias (fondo, art, t) VALUES (?, ?, ?)").bind(id, a.id, a.t));
+  for (let i = 0; i < q.length; i += 90) await db.batch(q.slice(i, i + 90)); if (q.length) await contar(db, [id]);
 }
 // El reloj: lo nuevo desde la última vuelta (con media hora de reposo, para que ya tenga escrito lo importante)
 export async function fondosAlDia(env) {
@@ -136,7 +147,7 @@ export async function investigarFondo(env, d) {
   }
   const viejo = f.descripcion && f.sitio;   // los que se revisaron a mano se quedan como están
   await db.prepare("UPDATE fondos SET tipo = ?, sitio = ?, linkedin = ?, x = ?, sede = ?, fundado = ?, descripcion = ?, promotor = ?, promotor_cargo = ?, fuentes = ?, investigado = ? WHERE id = ?")
-    .bind(f.tipo && viejo ? f.tipo : tipo, f.sitio || sitio, f.linkedin || linkedin, f.x || x, f.sede || (visto ? String(o.sede || "").slice(0, 60) : ""), f.fundado || (visto && o.fundado > 1600 && o.fundado < 2030 ? Math.round(o.fundado) : null), f.descripcion || descripcion, f.promotor || promotor, f.promotor ? f.promotor_cargo : promotor ? String(o.promotor_cargo || "").slice(0, 80) : "", f.fuentes && f.fuentes !== "[]" ? f.fuentes : sitio ? JSON.stringify([sitio]) : "[]", Date.now(), f.id).run();
+    .bind(f.tipo && viejo ? f.tipo : tipo, f.sitio || sitio, f.linkedin || linkedin, f.x || x, f.sede || (visto ? String(o.sede || "").replace(/, (EE\. ?UU\.|USA)$/, ", Estados Unidos").slice(0, 60) : ""), f.fundado || (visto && o.fundado > 1600 && o.fundado < 2030 ? Math.round(o.fundado) : null), f.descripcion || descripcion, f.promotor || promotor, f.promotor ? f.promotor_cargo : promotor ? String(o.promotor_cargo || "").slice(0, 80) : "", f.fuentes && f.fuentes !== "[]" ? f.fuentes : sitio ? JSON.stringify([sitio]) : "[]", Date.now(), f.id).run();
   for (const [c, de] of [...correos].slice(0, 25)) await db.prepare("INSERT OR IGNORE INTO fondo_correos (fondo, correo, de, t) VALUES (?, ?, ?, ?)").bind(f.id, c, de, Date.now()).run();
   return { es: o.es, tipo, sitio, li: !!linkedin, correos: correos.size, mismo: String(o.mismo || "").slice(0, 80) };
 }

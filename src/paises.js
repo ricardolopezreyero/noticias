@@ -13,7 +13,20 @@ export const NOMBRE_PAIS = {
   NG: "Nigeria", KE: "Kenia", IN: "India", PK: "Pakistán", CN: "China", HK: "Hong Kong", TW: "Taiwán", SG: "Singapur", JP: "Japón", KR: "Corea del Sur",
   VN: "Vietnam", TH: "Tailandia", MY: "Malasia", ID: "Indonesia", PH: "Filipinas", AU: "Australia", NZ: "Nueva Zelanda", LV: "Letonia", EE: "Estonia", LT: "Lituania",
   RO: "Rumania", HU: "Hungría", RS: "Serbia", HR: "Croacia", LU: "Luxemburgo", MT: "Malta", IR: "Irán", IQ: "Irak", LB: "Líbano", JO: "Jordania",
+  BG: "Bulgaria", CY: "Chipre", IS: "Islandia", LI: "Liechtenstein", SI: "Eslovenia", SK: "Eslovaquia", BY: "Bielorrusia", AM: "Armenia", GE: "Georgia", AZ: "Azerbaiyán", KZ: "Kazajistán", UZ: "Uzbekistán",
+  BD: "Bangladesh", NP: "Nepal", LK: "Sri Lanka", KH: "Camboya", KW: "Kuwait", OM: "Omán", BH: "Baréin", GH: "Ghana", SN: "Senegal", ET: "Etiopía", TZ: "Tanzania", RW: "Ruanda", MA: "Marruecos", TN: "Túnez", ZW: "Zimbabue",
+  JM: "Jamaica", HT: "Haití", BS: "Bahamas", KY: "Islas Caimán", BM: "Bermudas", SC: "Seychelles",
 };
+// Un país se escribe de varias maneras según la fuente: todas llevan al mismo código y a la misma página (/paises/<slug>)
+const OTRAS_FORMAS = { "Emiratos Árabes Unidos": "AE", "EE. UU.": "US", "EE.UU.": "US", "Estados Unidos de América": "US", "República Checa": "CZ", "Inglaterra": "GB", "Arabia Saudí": "SA", "Taiwan": "TW", "Holanda": "NL", "Bangladés": "BD", "Qatar": "QA", "Bahréin": "BH", "Kazajstán": "KZ" };
+const POR_NOMBRE = new Map([...Object.entries(NOMBRE_PAIS).map(([cc, n]) => [n, cc]), ...Object.entries(OTRAS_FORMAS)]);
+const llanoPais = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const ccDe = (nombre) => POR_NOMBRE.get(String(nombre || "").trim()) || "";
+export const nombresPais = (cc) => [...POR_NOMBRE].filter(([, c]) => c === cc).map(([n]) => n);
+export const slugPais = (cc) => llanoPais(NOMBRE_PAIS[cc]);
+const POR_SLUG = new Map([...POR_NOMBRE].map(([n, cc]) => [llanoPais(n), cc]));
+export const ccDeSlug = (s) => POR_SLUG.get(s) || "";
+export const ligaPais = (nombre) => { const cc = ccDe(nombre); return cc ? "/paises/" + slugPais(cc) : ""; };
 // La bandera es el código del país escrito con letras regionales (🇲🇽, 🇨🇳…)
 export const bandera = (cc) => /^[A-Z]{2}$/.test(cc || "") ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "";
 

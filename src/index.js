@@ -968,6 +968,7 @@ async function manifiesto(req, env, url) {
   return new Response(JSON.stringify(m), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 
+const repetidas = new WeakSet();   // las visitas que ya se intentaron dos veces
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -1002,9 +1003,9 @@ export default {
       if (url.pathname === "/sala" || url.pathname === "/sala/") return await (await import("./sala.js")).paginaSala(env);
       if (url.pathname.startsWith("/api/v1")) return await apiAbierta(req, env, ctx, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
-      if (/^\/(medios|noticia|temas|reporteros|capital|papers|unicornios)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
+      if (/^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|paises)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
-      if (req.method === "GET" && (url.pathname === "/" || /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
+      if (req.method === "GET" && (url.pathname === "/" || /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
       if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
@@ -1029,6 +1030,10 @@ export default {
       if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));
       if (url.pathname === "/medios/asia") return await sitioIndependientes(req, env, url, esClaro(req), "asia");
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
+      // RLR · los cruces: el mapa de lo que une al sitio y todo lo de cada país (src/cruces_sitio.js)
+      if (url.pathname === "/sitemap-cruces.xml") return await (await import("./cruces_sitio.js")).mapaCruces(env);
+      if (url.pathname === "/cruces" || url.pathname === "/cruces/") return await (await import("./cruces_sitio.js")).paginaCruces(env, esClaro(req));
+      if (/^\/paises(\/|$)/.test(url.pathname)) return await (await import("./cruces_sitio.js")).rutaPaises(env, url, esClaro(req));
       if (url.pathname === "/sitemap-capital.xml") return await mapaCapital(env);
       if (url.pathname === "/sitemap-unicornios.xml") return await mapaUnicornios(env);
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
@@ -1068,6 +1073,12 @@ export default {
       if (url.pathname === "/manifest.webmanifest") return await manifiesto(req, env, url);
     } catch (e) {
       console.error("noticias", url.pathname, e?.message || e);
+      // Una falla de un instante no se le enseña a nadie: la página se vuelve a armar una vez; si tampoco, 503 («vuelve en un rato»),
+      // para que un buscador no la quite de su lista
+      if (req.method === "GET" && /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor|sitemap)/.test(url.pathname)) {
+        if (!repetidas.has(req)) { repetidas.add(req); await new Promise((z) => setTimeout(z, 400)); return this.fetch(req, env, ctx); }
+        return new Response("Se nos atoró un momento. Vuelve a abrirla en unos segundos.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60", "cache-control": "no-store" } });
+      }
       return json({ error: "fallo" }, 500);
     }
     return env.ASSETS.fetch(req);
@@ -1093,6 +1104,7 @@ export default {
       ctx.waitUntil(unicorniosAlDia(env).catch((e) => console.error("unicornios", e?.message || e)));   // a las 6:30, los unicornios nuevos
       ctx.waitUntil(import("./unicornios_archivo.js").then((A) => A.soltarArchivo(env)).catch((e) => console.error("archivo de unicornios", e?.message || e)));
       ctx.waitUntil(import("./unicornios_notas.js").then((N) => N.notasDeUnicornios(env, m)).then((r) => r && console.log("noticias de unicornios", JSON.stringify(r))).catch((e) => console.error("noticias de unicornios", e?.message || e)));   // qué noticias hablan de cada unicornio
+      ctx.waitUntil(import("./cruces_motor.js").then((C) => C.crucesAlDia(env, d)).then((r) => r && console.log("cruces", JSON.stringify(r))).catch((e) => console.error("cruces", e?.message || e)));   // lo que une a todo, al día (src/cruces_mapa.js)
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien
       ctx.waitUntil(semanales(env, armarFeed, evento.scheduledTime).catch((e) => console.error("semanal", e?.message || e)));   // los sábados a las 9:33: sus 7 mejores de la semana
