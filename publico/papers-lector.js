@@ -163,6 +163,7 @@
   }
   $$(".p-carta").forEach(pintarFav);
   document.addEventListener("tres-favorito", (e) => { const { tipo, id, on } = e.detail; if (tipo !== BASE) return; yo.favoritas = on ? [id, ...yo.favoritas.filter((x) => x !== id)] : yo.favoritas.filter((x) => x !== id); $$(".p-carta").forEach(pintarFav); });
+  document.addEventListener("filtro-listo", (e) => { galerias(e.detail); $$(".p-carta", e.detail).forEach(pintarFav); });   // las que llegan con el botón «Filtrar»
   if (LISTA) lista.arranca();
   aplicar();
   const dia = feed.dataset.dia;

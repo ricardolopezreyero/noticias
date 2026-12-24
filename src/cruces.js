@@ -5,6 +5,7 @@
 // algo que de verdad le corresponda en otra sección, no lleva nada.
 // ─────────────────────────────────────────────────────────────────────────────
 import { esc, cifra, fecha, sinAcentosTx, icono, nombreMedio, ligaNoticia, filaPaper, visibleHasta, COLUMNAS, LISTOS, NO_SON_MEDIOS, SVG_IR, TEMAS_NOMBRE } from "./sitios.js";
+import { caja } from "./filtros_boton.js";
 import { TEMAS_PAPERS } from "./papers.js";
 import { TEMAS_FINOS, consultaTema } from "./temas-finos.js";
 import { mapaYa, paisDe, bandera, ligaPais } from "./paises.js";
@@ -37,7 +38,7 @@ export async function otrosMedios(db, a) {
   const todos = [...comun.keys()].filter((x) => por.size <= 6 || comun.get(x) > 1).sort((x, y) => comun.get(y) + y.imp - comun.get(x) - x.imp || Math.abs(x.publicado - a.publicado) - Math.abs(y.publicado - a.publicado));
   return { nombre: todos[0]?.historia || "", medios: todos.length, notas: todos.slice(0, 8).sort((x, y) => y.publicado - x.publicado) };
 }
-export const bloqueOtros = (o) => !o.notas.length ? "" : `<section class="s-bloque" aria-labelledby="x-otros"><h2 class="s-h2" id="x-otros">Esta historia en ${o.medios === 1 ? "otro medio" : "otros medios"}</h2><p class="s-cuenta">${esc(o.nombre)} · ${o.medios === 1 ? "1 medio más" : `${cifra(o.medios)} medios más`}${o.medios > o.notas.length ? `; aquí van ${o.notas.length}` : ""}</p>${renglones(o.notas)}</section>`;
+export const bloqueOtros = (o, id) => !o.notas.length ? "" : `<section class="s-bloque" aria-labelledby="x-otros"><h2 class="s-h2" id="x-otros">Esta historia en ${o.medios === 1 ? "otro medio" : "otros medios"}</h2><p class="s-cuenta">${esc(o.nombre)} · ${o.medios === 1 ? "1 medio más" : `${cifra(o.medios)} medios más`}${o.medios > o.notas.length ? `; aquí van ${o.notas.length}` : ""}</p>${caja("historia", id, o.notas.length, renglones(o.notas), { p: "h" })}</section>`;
 
 // ── 2 · Unicornios y sus noticias ──
 export const unicorniosDe = (db, art) => filas(db.prepare("SELECT u.id, u.empresa FROM unicornio_noticias n JOIN unicornios u ON u.id = n.uni AND u.estado = 'listo' WHERE n.art = ? ORDER BY u.usd DESC LIMIT 8").bind(art));
@@ -117,7 +118,7 @@ const chips = (xs) => xs.length > 1 ? `<nav class="s-chips">${xs.map(([u, t, n])
 const tapa = (xs) => xs.length ? `<nav class="s-chips x-salto" aria-label="Este tema en las otras secciones"><span>También en</span>${xs.join("")}</nav>` : "";
 const saltoA = (u, t, n) => `<a class="s-chip" href="${u}">${esc(t)}${n ? ` <small>${cifra(n)}</small>` : ""}</a>`;
 const bloquePapers = (r, de) => !r.ps.length ? "" : `<section class="s-bloque x-bloque" aria-labelledby="x-papers"><h2 class="s-h2" id="x-papers">Papers de ${esc(minus(de))}</h2><ol class="p-filas">${r.ps.map(filaPaper).join("")}</ol>${chips(r.por.map((x) => ["/papers/temas/" + x.tema, TEMAS_PAPERS[x.tema], x.n]))}</section>`;
-const bloqueUnis = (r, de, pais) => !r.us.length ? "" : `<section class="s-bloque x-bloque" aria-labelledby="x-unis"><h2 class="s-h2" id="x-unis">Unicornios de ${esc(pais || minus(de))}</h2><div class="p-lista u-rejilla" data-base="unicornios">${r.us.map((u) => cartaUni(u, true)).join("")}</div>${pais ? chips([["/unicornios/pais/" + llano(pais), pais, r.total]]) : chips(r.por.map((x) => ["/unicornios/sector/" + slugSector(x.sector), x.sector, x.n]))}</section><div class="aviso" id="p-aviso" role="status" hidden></div><script src="/papers-lector.js?v=10" defer></script>`;
+const bloqueUnis = (r, de, pais) => !r.us.length ? "" : `<section class="s-bloque x-bloque" aria-labelledby="x-unis"><h2 class="s-h2" id="x-unis">Unicornios de ${esc(pais || minus(de))}</h2><div class="p-lista u-rejilla" data-base="unicornios">${r.us.map((u) => cartaUni(u, true)).join("")}</div>${pais ? chips([["/unicornios/pais/" + llano(pais), pais, r.total]]) : chips(r.por.map((x) => ["/unicornios/sector/" + slugSector(x.sector), x.sector, x.n]))}</section><div class="aviso" id="p-aviso" role="status" hidden></div><script src="/papers-lector.js?v=11" defer></script>`;
 
 // La página de un tema de Noticias
 export async function cruceTema(env, k) {
@@ -134,7 +135,7 @@ export async function crucePaper(env, t) {
   const [n, u] = await Promise.all([k ? notasDeTema(db, k) : [], unisDe(db, { s })]);
   return {
     arriba: tapa([...(n.length ? [saltoA("#x-notas", "Noticias")] : []), ...(u.us.length ? [saltoA("#x-unis", "Unicornios", u.total)] : [])]),
-    abajo: (n.length ? `<section class="s-bloque x-bloque" aria-labelledby="x-notas"><h2 class="s-h2" id="x-notas">En las noticias</h2>${renglones(n)}<nav class="s-chips">${ks.slice(0, 5).map((y) => `<a class="s-chip" href="/temas/${y}">${esc(nombreTemaDe(y))}</a>`).join("")}</nav></section>` : "") + bloqueUnis(u, s.length === 1 ? s[0] : TEMAS_PAPERS[t]),
+    abajo: (n.length ? `<section class="s-bloque x-bloque" aria-labelledby="x-notas"><h2 class="s-h2" id="x-notas">En las noticias</h2>${caja(TEMAS_FINOS[k] ? "fino_corto" : "tema_corto", k, n.length, renglones(n), { p: "n" })}<nav class="s-chips">${ks.slice(0, 5).map((y) => `<a class="s-chip" href="/temas/${y}">${esc(nombreTemaDe(y))}</a>`).join("")}</nav></section>` : "") + bloqueUnis(u, s.length === 1 ? s[0] : TEMAS_PAPERS[t]),
   };
 }
 const notasDeTema = async (db, k) => variadas(await (TEMAS_FINOS[k]

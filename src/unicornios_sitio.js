@@ -1,6 +1,7 @@
 // RLR · Ricardo López Reyero · Las páginas de Unicornios: /unicornios (del más nuevo al más viejo, con su menú de temas) y
 // /unicornios/<empresa> (qué hace, qué vende, cuánto vale, cuándo llegó y de dónde sale cada dato). Mismas fichas que Noticias.
 import { pagina, esc, cifra, cabeceras, fechaDia, jsonDe, ICONO, noticia, INDEXAR, NO_INDEXAR, BASE, urlXml, conjunto, ACCIONES_JS, botonHoja, tresIconos, TRES_JS, SVG_IR } from "./sitios.js";
+import { caja, MINIMO } from "./filtros_boton.js";
 import { renglones, notasDeUni, cruceSector, slugSector } from "./cruces.js";
 import { SECTORES_UNI, llaveUni } from "./unicornios.js";
 import { conMarca, MARCA } from "./marca.js";
@@ -93,11 +94,10 @@ export async function directorioUnicornios(env, url, claro, fijo = {}) {
   const chip = (attr, texto, on) => `<button type="button" ${attr} aria-pressed="${on ? "true" : "false"}"${on ? ' class="on"' : ""}>${esc(texto)}</button>`;
   const dentro = `<nav class="temas" id="temas" aria-label="Temas">${chip("data-todo", "Todo", true)}${SECTORES_UNI.map((s) => chip(`data-area="${esc(s)}"`, s)).join("")}</nav>`;
   const op = (l, v) => l.map(([x, t]) => `<option value="${esc(x)}"${x === v ? " selected" : ""}>${esc(t)}</option>`).join("");
-  const filtros = favoritas ? "" : `<form class="u-busca" id="u-busca" action="/unicornios" method="get" role="search">
+  const suLista = fijo.anio ? ["unianio", fijo.anio] : fijo.pais ? ["unipais", ccDe(fijo.pais)] : fijo.sector ? ["unisector", slugSector(fijo.sector)] : null, lleva = !!suLista?.[1] && !favoritas && total > MINIMO, conCaja = (x) => lleva ? caja(...suLista, total, x, { p: "f" }) : x;   // el botón «Filtrar», en los micrositios, en lugar de los tres menús; en la portada se quedan los menús
+  const filtros = favoritas ? "" : `<form class="u-busca${lleva ? " sola" : ""}" id="u-busca" action="/unicornios" method="get" role="search">
     <input type="search" name="q" value="${esc(f.q)}" placeholder="Busca una empresa o un país" aria-label="Buscar" autocomplete="off" enterkeyhint="search">
-    <select name="anio" aria-label="Año en que llegó"><option value="">Año</option>${op(R.anios.map((x) => [x.x, `${x.x} (${x.n})`]), f.anio)}</select>
-    <select name="pais" aria-label="País"><option value="">País</option>${op(R.paises.filter((x) => !/ y /.test(x.x)).map((x) => [x.x, `${x.x} (${x.n})`]), f.pais)}</select>
-    <select name="fue" aria-label="Qué fue de ella"><option value="">Hoy</option>${op(Object.entries(FUE), f.fue)}</select>
+    ${lleva ? ["anio", "pais", "fue"].map((k) => f[k] ? `<input type="hidden" name="${k}" value="${esc(f[k])}">` : "").join("") : `<select name="anio" aria-label="Año en que llegó"><option value="">Año</option>${op(R.anios.map((x) => [x.x, `${x.x} (${x.n})`]), f.anio)}</select><select name="pais" aria-label="País"><option value="">País</option>${op(R.paises.filter((x) => !/ y /.test(x.x)).map((x) => [x.x, `${x.x} (${x.n})`]), f.pais)}</select><select name="fue" aria-label="Qué fue de ella"><option value="">Hoy</option>${op(Object.entries(FUE), f.fue)}</select>`}
     ${f.sector ? `<input type="hidden" name="sector" value="${slugSector(f.sector)}">` : ""}<noscript><button class="boton">Buscar</button></noscript></form>
   <p class="s-cuenta u-total" id="u-total" role="status">${dinero(total * 1e6)} ${total === 1 ? "empresa" : "empresas"}</p>`;
   const donde = fijo.anio ? ` de ${fijo.anio}` : fijo.pais ? ` de ${fijo.pais}` : fijo.sector ? ` de ${enFrase(fijo.sector)}` : "", h1 = favoritas ? "Tus unicornios favoritos" : donde ? `Los unicornios${donde}` : "Todos los unicornios del mundo";
@@ -105,16 +105,16 @@ export async function directorioUnicornios(env, url, claro, fijo = {}) {
   const cuerpo = `<section class="p-cabeza"><div><h1>${esc(h1)}</h1>${favoritas ? "" : `<p class="p-fecha">${fijo.anio ? `Las empresas que llegaron a valer mil millones de dólares en ${fijo.anio}` : fijo.pais ? "Las empresas de ahí que llegaron a valer mil millones de dólares" : fijo.sector ? "Las empresas de este tema que llegaron a valer mil millones de dólares, de la más nueva a la más antigua" : "Las empresas que llegaron a valer mil millones de dólares, de la más nueva a la más antigua"}</p>`}</div></section>
   ${favoritas ? "" : pestanas("/unicornios")}${fijo.sector ? cruceSector(fijo.sector) : fijo.pais && ligaPais(fijo.pais) ? `<nav class="s-chips x-salto" aria-label="Este país en las otras secciones"><span>También</span><a class="s-chip" href="${ligaPais(fijo.pais)}">Todo de ${esc(fijo.pais)}: noticias, medios y universidades</a></nav>` : ""}
   ${filtros}
-  <div class="p-lista u-rejilla" id="p-feed" data-base="unicornios" data-dia="${favoritas ? "" : "todos"}"${favoritas ? " data-favoritas" : ` data-total="${total}" data-cada="${CADA}"`}>${favoritas ? '<p class="s-cuenta">Buscando tus favoritos…</p>' : us.map((u, k) => cartaUni(u, false, k)).join("")}</div>
+  ${conCaja(`<div class="p-lista u-rejilla" id="p-feed" data-base="unicornios" data-dia="${favoritas ? "" : "todos"}"${favoritas ? " data-favoritas" : ` data-total="${total}" data-cada="${CADA}"`}>${favoritas ? '<p class="s-cuenta">Buscando tus favoritos…</p>' : us.map((u, k) => cartaUni(u, false, k)).join("")}</div>
   <p class="s-cuenta p-nada" id="p-nada"${favoritas || us.length ? " hidden" : ""}>No hay unicornios con eso. <button type="button" class="boton" data-acc="todas">Ver todos</button></p>
-  ${favoritas ? "" : `<div id="u-mas" class="u-mas"${total > f.p * CADA ? "" : " hidden"}><a class="boton" href="?${esc(new URLSearchParams({ ...Object.fromEntries(url.searchParams), p: f.p + 1 }).toString())}">Ver más</a></div>`}
+  ${favoritas ? "" : `<div id="u-mas" class="u-mas"${total > f.p * CADA ? "" : " hidden"}><a class="boton" href="?${esc(new URLSearchParams({ ...Object.fromEntries(url.searchParams), p: f.p + 1 }).toString())}">Ver más</a></div>`}`)}
   <div class="aviso" id="p-aviso" role="status" hidden></div>
   ${favoritas ? "" : `<nav class="s-bloque u-indice" aria-label="Por tema, por año y por país"><h2 class="s-h2" id="sectores">Por tema</h2><p class="u-ligas">${SECTORES_UNI.filter((s) => s !== "Otro").map((s) => `<a class="s-chip" href="/unicornios/sector/${slugSector(s)}">${esc(s)}</a>`).join("")}</p><h2 class="s-h2" id="anios">Por año</h2><p class="u-ligas">${R.anios.map((x) => `<a class="s-chip" href="/unicornios/anio/${x.x}">${x.x} <small>${x.n}</small></a>`).join("")}</p>
     <h2 class="s-h2">Por país</h2><p class="u-ligas">${R.paises.filter((x) => !/ y /.test(x.x)).map((x) => `<a class="s-chip" href="/unicornios/pais/${llano(x.x)}">${flag(x.x)} ${esc(x.x)} <small>${x.n}</small></a>`).join("")}</p></nav>`}
   ${ponen}
   <section class="s-bloque p-como" aria-labelledby="p-como"><h2 class="s-h2" id="p-como">Cómo se hace</h2>
     <p class="s-cuenta">Un unicornio es una empresa que, siendo privada (sin cotizar en bolsa), llegó a valer mil millones de dólares o más. Aquí está cada una como era cuando llegó, aunque después haya salido a bolsa, la hayan comprado o haya cerrado; en ese caso lleva su etiqueta. Todos los días a las 6:30 de la mañana (hora de México) se revisan los medios para encontrar a las nuevas. Cada ficha se escribe en español con IA a partir del sitio de la empresa, de notas de prensa, de la enciclopedia y de listas públicas de unicornios, y dice de dónde sale cada dato. Las más antiguas a veces solo tienen el mes o el año. No es una recomendación para invertir.</p></section>
-  <script src="/papers-lector.js?v=10" defer></script>`;
+  <script src="/papers-lector.js?v=11" defer></script>`;
   const nombre = donde ? `Unicornios${donde}` : "Todos los unicornios del mundo";
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · las empresas que llegaron a mil millones de dólares", url: canonica, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", numberOfItems: total, itemListElement: us.map((u, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/unicornios/" + u.id, name: u.empresa })) } };
@@ -177,14 +177,14 @@ export async function sitioUnicornio(env, ctx, url, claro) {
       <p class="p-nota">Ficha escrita en español con IA a partir del sitio de la empresa y de estas fuentes. Esta ficha se queda como registro del momento en que llegó a unicornio${d.archivo ? "; se armó en diciembre de 2026, así que algunas fotos y datos pueden ser más recientes" : ": las fotos y los datos son los que había entonces"}. La valuación es la de ${esc(cuando(u.fecha, u.precision))}. Hoy puede ser distinta.${u.respaldo !== "cita" ? " La fecha y la valuación salen de listas públicas de unicornios, no de una nota de prensa." : ""} No es una recomendación para invertir.</p>
       <ul class="u-fuentes">${fuentes.map((f) => `<li><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(legible(f.t))}</a> <small>${esc(f.f)}</small></li>`).join("")}</ul></section>
   </article>
-  ${enNotas.notas.length ? `<section class="s-bloque" aria-labelledby="u-notas"><h2 class="s-h2" id="u-notas">${esc(u.empresa)} en las noticias</h2>${renglones(enNotas.notas)}${enNotas.total > enNotas.notas.length ? `<a class="boton s-mas" href="/unicornios/${esc(u.id)}/noticias">Ver las ${cifra(enNotas.total)} noticias</a>` : ""}</section>` : ""}
+  ${enNotas.notas.length ? `<section class="s-bloque" aria-labelledby="u-notas"><h2 class="s-h2" id="u-notas">${esc(u.empresa)} en las noticias</h2>${caja("empresa_corta", u.id, enNotas.total, `${renglones(enNotas.notas)}${enNotas.total > enNotas.notas.length ? `<a class="boton s-mas" href="/unicornios/${esc(u.id)}/noticias">Ver las ${cifra(enNotas.total)} noticias</a>` : ""}`)}</section>` : ""}
   ${rondas}${parecidas}
   ${u.sector && u.sector !== "Otro" ? cruceSector(u.sector) : ""}
   <section class="s-bloque"><h2 class="s-h2">Más unicornios</h2><p class="u-ligas">${masDe.map(([l, t]) => `<a class="s-chip" href="${l}">${esc(t)}</a>`).join("")}</p></section>
-  ${mas.length ? `<section class="s-bloque"><h2 class="s-h2">Otros unicornios de esos años</h2><div class="p-lista u-rejilla" data-base="unicornios">${mas.map((x) => cartaUni(x, true)).join("")}</div></section>` : ""}
+  ${mas.length ? `<section class="s-bloque"><h2 class="s-h2">Otros unicornios de esos años</h2>${caja("unicos", u.id, mas.length, `<div class="p-lista u-rejilla" data-base="unicornios">${mas.map((x) => cartaUni(x, true)).join("")}</div>`, { p: "u" })}</section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>${TRES_JS}
-  <script src="/papers-lector.js?v=10" defer></script>`;
+  <script src="/papers-lector.js?v=11" defer></script>`;
   const org = { "@type": "Organization", name: u.empresa, description: u.frase, ...(u.sitio ? { url: u.sitio } : {}), ...(u.fundada ? { foundingDate: String(u.fundada) } : {}), ...((d.fundadores || []).length ? { founder: d.fundadores.map((n) => ({ "@type": "Person", name: n })) } : {}), ...(u.pais ? { address: { "@type": "PostalAddress", ...(u.ciudad ? { addressLocality: u.ciudad } : {}), addressCountry: ccDe(u.pais) || u.pais } } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "Article", "@id": canonica, url: canonica, headline: corto(`${u.empresa}, ${nueva ? "nuevo unicornio" : "unicornio desde " + u.fecha.slice(0, 4)}: ${u.frase}`, 110), description: u.resumen, inLanguage: "es-MX", datePublished: new Date(u.listo || u.creado).toISOString(), dateModified: new Date(u.listo || u.creado).toISOString(), image: fotos.map((f) => BASE + img(u, f)), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" }, isPartOf: { "@id": BASE + "/#sitio" }, about: org, citation: fuentes.map((f) => ({ "@type": "NewsArticle", name: f.t, url: f.u })) };
   return new Response(pagina({ titulo: `${u.empresa}: ${nueva ? "qué hace y cuánto vale el nuevo unicornio" : "qué hacía y cuánto valía cuando se volvió unicornio"}${u.pais ? " de " + u.pais : ""} · Unicornios`, descripcion: u.resumen, canonica, robots: INDEXAR, tipo: "article", migas: [["Unicornios", BASE + "/unicornios"], [u.empresa, canonica]], claro, cuerpo, ld, modo: "unicornios", imagen: fotos.length ? BASE + img(u, fotos[0]) : undefined, imagenAlt: `${u.empresa}: ${u.frase}` }), { headers: cabeceras() });
@@ -200,8 +200,8 @@ async function noticiasDeUni(env, url, claro, id) {
   const van = notas.slice(0, POR_VUELTA), base = BASE + "/unicornios/" + id;
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/unicornios">Unicornios</a><i>›</i><a href="/unicornios/${esc(id)}">${esc(u.empresa)}</a><i>›</i><span>Noticias</span></nav>
   <section class="s-hero"><h1>${esc(u.empresa)} en las noticias</h1><p>${cifra(total)} ${total === 1 ? "noticia que habla" : "noticias que hablan"} de esta empresa, de la más nueva a la más vieja.</p></section>
-  <div class="s-lista">${van.map((a) => noticia(a, true)).join("")}</div>
-  ${notas.length > POR_VUELTA ? `<a class="boton s-mas" href="/unicornios/${esc(id)}/noticias?antes=${van[van.length - 1].nt}">Ver más antiguas</a>` : ""}`;
+  ${caja("empresa", id, total, `<div class="s-lista">${van.map((a) => noticia(a, true)).join("")}</div>
+  ${notas.length > POR_VUELTA ? `<a class="boton s-mas" href="/unicornios/${esc(id)}/noticias?antes=${van[van.length - 1].nt}">Ver más antiguas</a>` : ""}`)}`;
   return new Response(pagina({ titulo: `${u.empresa} en las noticias · Unicornios`, descripcion: `Las noticias que hablan de ${u.empresa}, de todos los medios y en español.`, canonica: base + "/noticias", robots: NO_INDEXAR, migas: [["Unicornios", BASE + "/unicornios"], [u.empresa, base], ["Noticias", base + "/noticias"]], claro, cuerpo, modo: "unicornios" }), { headers: cabeceras() });
 }
 

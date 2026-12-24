@@ -12,6 +12,8 @@ Un lector de noticias personal: le dices qué te gusta y arma un feed de tarjeta
 
 **Cómo se une todo** (noticias, papers, unicornios, inversionistas, universidades, países): [CRUCES.md](CRUCES.md) y, en vivo, https://noticias.capitaltorreon.com/cruces
 
+**El botón «Filtrar»** de cada lista (qué pregunta en noticias, papers, unicornios y rondas): [FILTROS.md](FILTROS.md)
+
 ## Qué hace
 
 - **Mis gustos.** Lo escribes como se lo dirías a un amigo («buenas noticias de tecnología, Bitcoin y ping pong; nada de política»). De ahí salen los temas y las búsquedas.

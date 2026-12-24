@@ -5,6 +5,7 @@
 // Se carga con import() desde las páginas: así no se enredan los archivos entre sí.
 // ─────────────────────────────────────────────────────────────────────────────
 import { pagina, esc, cifra, fecha, cabeceras, fechaDia, INDEXAR, NO_INDEXAR, BASE, COLUMNAS, usdM, LISTOS, visibleHasta, filaPaper, urlXml, conjunto, nombreMedio, icono, lista3 } from "./sitios.js";
+import { caja } from "./filtros_boton.js";
 import { renglones, X, nombreTemaDe } from "./cruces.js";
 import { ENTIDADES, PUENTES, TIPOS, RONDA_UNI, caminar, vecinos } from "./cruces_mapa.js";
 import { cartaUni, COLS, llano, flag } from "./unicornios_sitio.js";
@@ -33,11 +34,11 @@ export async function estudioDeNota(db, art) {
     bloque: ps.length ? bloque("x-estudio", ps.length === 1 ? "El estudio, explicado en español" : "Los estudios, explicados en español", `<ol class="p-filas">${ps.map(filaPaper).join("")}</ol>`) : "" };
 }
 const notasDe = (db, tabla, col, id, n) => filas(db.prepare(`SELECT ${COLUMNAS} FROM ${tabla} n JOIN articulos a ON a.id = n.art WHERE n.${col} = ? AND a.titulo IS NOT NULL ORDER BY n.t DESC LIMIT ${n}`).bind(id));
-export const notasDePaper = async (db, id) => { const r = await notasDe(db, "paper_noticias", "paper", id, 10); return r.length ? bloque("x-notas", "Este estudio en las noticias", renglones(r)) : ""; };
+export const notasDePaper = async (db, id) => { const r = await notasDe(db, "paper_noticias", "paper", id, 10); return r.length ? bloque("x-notas", "Este estudio en las noticias", caja("estudio", id, r.length, renglones(r), { p: "n" })) : ""; };
 export async function notasDeLugar(db, id, nombre) {
   const [r, c] = await Promise.all([notasDe(db, "lugar_noticias", "lugar", id, 60), db.prepare("SELECT COUNT(*) AS n FROM lugar_noticias WHERE lugar = ?").bind(id).first().catch(() => null)]); if (!r.length) return "";
   const van = r.slice(0, 8), mas = r.slice(8);
-  return bloque("x-notas", `${esc(nombre)} en las noticias`, renglones(van) + (mas.length ? `<details class="c-mas-rondas x-mas"><summary class="boton">Ver ${cifra(mas.length)} más</summary>${renglones(mas)}</details>` : ""), c?.n > r.length ? `Las ${cifra(r.length)} más recientes de ${cifra(c.n)}` : "");
+  return bloque("x-notas", `${esc(nombre)} en las noticias`, caja("lugar", id, c?.n || r.length, renglones(van) + (mas.length ? `<details class="c-mas-rondas x-mas"><summary class="boton">Ver ${cifra(mas.length)} más</summary>${renglones(mas)}</details>` : ""), { p: "n" }), c?.n > r.length ? `Las ${cifra(r.length)} más recientes de ${cifra(c.n)}` : "");
 }
 // Un unicornio: sus rondas en las noticias y con quién comparte inversionistas
 export async function rondasDeUni(db, id) {
@@ -90,14 +91,14 @@ export async function rutaPaises(env, url, claro) {
   const cajas = [[p.unis, "unicornios", "/unicornios/pais/"], [p.fondos, "inversionistas"], [p.medios, "medios"], [p.lugares, "universidades y centros"]].filter((x) => x[0]), nomUni = us.length ? ns.find((n) => us.some((u) => (" y " + u.pais + " y ").includes(" y " + n + " y "))) || p.nombre : "";
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/paises">Países</a><i>›</i><span>${esc(p.nombre)}</span></nav>
   <section class="s-hero"><h1>${bandera(cc)} ${esc(p.nombre)}</h1><p>Todo lo que hay aquí de ${esc(p.nombre)}, junto y al día.</p><dl class="s-cifras s-cifras-cajas${cajas.length === 4 ? " cuatro" : ""}">${cajas.map(([n, t]) => `<div><dt>${esc(n === 1 ? t.replace("universidades y centros", "universidad o centro").replace(/(unicornio|inversionista|medio)s$/, "$1") : t)}</dt><dd>${cifra(n)}</dd></div>`).join("")}</dl></section>
-  ${van.length ? bloque("x-notas", "En las noticias", renglones(van) + (p.temas.length ? `<nav class="s-chips">${p.temas.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(nombreTemaDe(k))}</a>`).join("")}</nav>` : "")) : ""}
-  ${us.length ? bloque("x-unis", `Sus unicornios`, `<div class="p-lista u-rejilla" data-base="unicornios">${us.map((u) => cartaUni(u, true)).join("")}</div>${p.unis > us.length ? `<a class="boton s-mas" href="/unicornios/pais/${llano(nomUni)}">Ver los ${cifra(p.unis)}</a>` : ""}`) : ""}
+  ${van.length ? bloque("x-notas", "En las noticias", caja("pais", cc, van.length, renglones(van)) + (p.temas.length ? `<nav class="s-chips">${p.temas.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(nombreTemaDe(k))}</a>`).join("")}</nav>` : "")) : ""}
+  ${us.length ? bloque("x-unis", `Sus unicornios`, caja("unipais", cc, p.unis, `<div class="p-lista u-rejilla" data-base="unicornios">${us.map((u) => cartaUni(u, true)).join("")}</div>${p.unis > us.length ? `<a class="boton s-mas" href="/unicornios/pais/${llano(nomUni)}">Ver los ${cifra(p.unis)}</a>` : ""}`, { p: "u" })) : ""}
   ${bloqueChips("x-inv", "Quién invierte más en sus empresas", ponen, "unicornios")}
   ${bloqueChips("x-sede", "Inversionistas con sede ahí", sede, "unicornios")}
-  ${papers.length ? bloque("x-papers", "Lo último de su ciencia", `<ol class="p-filas">${papers.map(filaPaper).join("")}</ol>`) : ""}
+  ${papers.length ? bloque("x-papers", "Lo último de su ciencia", caja("ppais", cc, papers.length, `<ol class="p-filas">${papers.map(filaPaper).join("")}</ol>`, { p: "p" })) : ""}
   ${ls.length ? bloqueChips("x-lug", "Sus universidades y centros", ls.map((l) => ({ nombre: l[1], liga: "/papers/lugares/" + lugarSlug(l[1]) }))) : ""}
   ${bloqueChips("x-med", "Sus medios", medios, "notas", p.medios > medios.length ? `Los ${medios.length} que más publican de ${cifra(p.medios)}` : "")}
-  <div class="aviso" id="p-aviso" role="status" hidden></div>${us.length ? '<script src="/papers-lector.js?v=10" defer></script>' : ""}`;
+  <div class="aviso" id="p-aviso" role="status" hidden></div>${us.length ? '<script src="/papers-lector.js?v=11" defer></script>' : ""}`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base, name: p.nombre, url: base, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" }, about: { "@type": "Country", name: p.nombre, identifier: cc },
     mainEntity: { "@type": "ItemList", itemListElement: [...van.slice(0, 10).map((a) => [BASE + "/noticia/" + a.id, a.titulo]), ...us.map((u) => [BASE + "/unicornios/" + u.id, u.empresa])].map(([url, name], i) => ({ "@type": "ListItem", position: i + 1, url, name })) } };
   return new Response(pagina({ titulo: `${p.nombre}: noticias, unicornios, inversionistas y universidades · Noticias CapitalTorreon`, descripcion: `Lo más reciente de ${p.nombre} en las noticias${hay.length ? ` y ${lista3(hay.slice(0, 3))}` : ""}, en una sola página.`, canonica: base, robots: p.cosas >= 2 && !url.search ? INDEXAR : NO_INDEXAR, migas: [["Países", BASE + "/paises"], [p.nombre, base]], claro, cuerpo, ld }), { headers: cabeceras() });

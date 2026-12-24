@@ -18,6 +18,7 @@ import { moneda, insigniaDinero, seccionDinero } from "./dinero.js";
 import { saltosPaper, otrosMedios, bloqueOtros, unicorniosDe, chipsUni, cruceTema, crucePaper } from "./cruces.js";
 import { TEMAS_FINOS, consultaTema, temasDeTexto, cuentasDeTemas, conPagina, MINIMO_INDEXAR } from "./temas-finos.js";
 
+import { caja, boton } from "./filtros_boton.js";   // el botón «Filtrar» (sus preguntas, en src/filtros.js)
 const cruces = () => import("./cruces_sitio.js");   // los bloques de lo que une al sitio (se cargan al usarse)
 export const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -38,7 +39,7 @@ function hace(t) {
 }
 
 // La búsqueda: cada palabra cuenta (todas deben estar), y basta con el principio de la palabra
-function consultaFts(q) {
+export function consultaFts(q) {
   const palabras = String(q || "").normalize("NFKC").replace(/["*^():]/g, " ").split(/\s+/).filter((w) => w.length >= 2).slice(0, 8);
   return palabras.length ? palabras.map((w) => '"' + w.replace(/"/g, "") + '"*').join(" ") : "";
 }
@@ -118,7 +119,7 @@ ${cabeza || ""}
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=2" defer></script>
-<script src="/avisame.js?v=3" defer></script>
+${cuerpo.includes("data-filtro=") ? `<link rel="stylesheet" href="/filtros.css?v=3">\n<script src="/filtros.js?v=3" defer></script>\n` : ""}<script src="/avisame.js?v=3" defer></script>
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
 </head>
@@ -237,10 +238,10 @@ export function fichaFeed(a) {
 export const FAV_JS = `(function(){var d=document;function eq(){var e='';try{e=JSON.parse(localStorage.getItem('noticias_equipo')||'""')}catch(x){}if(!/^[a-z0-9-]{16,40}$/i.test(e)){e=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).slice(0,36);try{localStorage.setItem('noticias_equipo',JSON.stringify(e))}catch(x){}}return e}
 function cab(){var h={'content-type':'application/json','x-equipo':eq()};try{var p=localStorage.getItem('ct_sesion')||'',c=p&&JSON.parse(atob(p.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(c&&c.exp>Date.now()/1000)h.authorization='Bearer '+p}catch(x){}return h}
 var mias={};try{mias=JSON.parse(localStorage.getItem('noticias_fav_sitio')||'{}')}catch(x){}
-d.querySelectorAll('[data-fav]').forEach(function(b){if(mias[b.dataset.fav]){b.classList.add('on');b.title='En favoritas'}});
+function pinta(r){r.querySelectorAll('[data-fav]').forEach(function(b){if(mias[b.dataset.fav]){b.classList.add('on');b.title='En favoritas'}})}pinta(d);d.addEventListener('filtro-listo',function(e){pinta(e.detail)});
 d.addEventListener('click',function(e){var b=e.target.closest('[data-fav]');if(!b)return;e.preventDefault();var on=!b.classList.contains('on');b.classList.toggle('on',on);b.title=on?'En favoritas':'Favorita';if(on)mias[b.dataset.fav]=1;else delete mias[b.dataset.fav];try{localStorage.setItem('noticias_fav_sitio',JSON.stringify(mias))}catch(x){}
 fetch('/api/voto',{method:'POST',headers:cab(),body:JSON.stringify({id:b.dataset.fav,voto:on?1:0}),keepalive:true}).catch(function(){});var a=d.querySelector('.s-aviso');if(a){a.textContent=on?'En tus favoritas':'Ya no está en tus favoritas';a.hidden=false;clearTimeout(a._t);a._t=setTimeout(function(){a.hidden=true},2000)}});
-d.querySelectorAll('.feed-sitio .ficha').forEach(function(a){a.addEventListener('click',function(e){if(e.target.closest('a,button'))return;var l=a.querySelector('h2 a');if(l)l.click()})})})();`;
+d.addEventListener('click',function(e){var a=e.target.closest('.feed-sitio .ficha');if(!a||e.target.closest('a,button'))return;var l=a.querySelector('h2 a');if(l)l.click()})})();`;
 
 // La foto siempre encuadrada en lo importante (el centro que encontró la revisión de fotos)
 const centro = (c) => /^\d{1,3},\d{1,3}$/.test(c || "") ? ` style="object-position:${c.split(",")[0]}% ${c.split(",")[1]}%"` : "";
@@ -310,7 +311,7 @@ export async function sitioIndependientes(req, env, url, claro, grupo = "indepen
   </section>
   ${bloque("s-ind1", "Periodistas y autores independientes", "Una persona o un equipo muy chico, con su propio blog o boletín.", ind)}
   ${bloque("s-ind2", "Medios chicos que hacen bien las cosas", "Redacciones independientes, locales o especializadas.", med)}
-  ${notas.length ? `<section class="s-bloque" aria-labelledby="s-ind3"><h2 class="s-h2" id="s-ind3">Lo mejor que han publicado</h2><div class="s-lista">${notas.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
+  ${notas.length ? `<section class="s-bloque" aria-labelledby="s-ind3"><h2 class="s-h2" id="s-ind3">Lo mejor que han publicado</h2>${caja("independientes", "independientes", notas.length, `<div class="s-lista">${notas.map((a) => noticia(a, true)).join("")}</div>`)}</section>` : ""}
   <a class="boton s-mas" href="/medios">Todos los medios</a>`;
   return new Response(pagina({ titulo: "Independientes: medios chicos y periodistas que hacen bien las cosas · Noticias CapitalTorreon", descripcion: `${cifra(ms.length)} medios chicos y periodistas independientes de México, Latinoamérica, Estados Unidos y Europa, escogidos por la calidad de lo que publican.`, canonica: BASE + "/medios/independientes", robots: ms.length >= 5 ? INDEXAR : NO_INDEXAR, migas: [["Medios", BASE + "/medios"], ["Independientes", BASE + "/medios/independientes"]], claro, cuerpo }), { headers: cabeceras() });
 }
@@ -328,8 +329,8 @@ function paginaAsia(ms, notas, ficha, claro) {
     <h1>China y Asia</h1>
     <p>Lo que pasa en China, Hong Kong, Taiwán, Singapur y el resto de Asia contado por sus propios medios, sobre todo en tecnología, robots, fábricas automatizadas e inteligencia artificial. Lo traducimos y lo resumimos en español; cada nota liga a su fuente original. La bandera es el país donde se escribió.</p>
   </section>
-  ${primero.length ? `<section class="s-bloque" aria-labelledby="s-as-t"><h2 class="s-h2" id="s-as-t">Tecnología, robots e IA</h2><div class="s-lista">${primero.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
-  ${resto.length ? `<section class="s-bloque" aria-labelledby="s-as-r"><h2 class="s-h2" id="s-as-r">Lo demás que importa</h2><div class="s-lista">${resto.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
+  ${primero.length ? `<section class="s-bloque" aria-labelledby="s-as-t"><h2 class="s-h2" id="s-as-t">Tecnología, robots e IA</h2>${caja("asia_tec", "asia", primero.length, `<div class="s-lista">${primero.map((a) => noticia(a, true)).join("")}</div>`)}</section>` : ""}
+  ${resto.length ? `<section class="s-bloque" aria-labelledby="s-as-r"><h2 class="s-h2" id="s-as-r">Lo demás que importa</h2>${caja("asia_mas", "asia", resto.length, `<div class="s-lista">${resto.map((a) => noticia(a, true)).join("")}</div>`, { p: "m" })}</section>` : ""}
   ${bloques}
   <a class="boton s-mas" href="/medios">Todos los medios</a>`;
   return new Response(pagina({ titulo: "China y Asia en español: tecnología, robots e IA desde sus propios medios · Noticias CapitalTorreon", descripcion: `Noticias de China, Hong Kong, Taiwán y Singapur traducidas y resumidas en español, de ${cifra(ms.length)} medios de la región: tecnología, robots, fábricas automatizadas e inteligencia artificial.`, canonica: BASE + "/medios/asia", robots: ms.length >= 5 && notas.length >= 10 ? INDEXAR : NO_INDEXAR, migas: [["Medios", BASE + "/medios"], ["China y Asia", BASE + "/medios/asia"]], claro, cuerpo }), { headers: cabeceras() });
@@ -381,8 +382,8 @@ export async function sitioMedio(req, env, ctx, url, claro) {
   ${chips ? `<nav class="s-chips" aria-label="Temas de ${esc(nombre)}">${chips}</nav>` : ""}
   <section class="s-bloque" aria-label="Noticias de ${esc(nombre)}">
     ${q || tema ? `<p class="s-cuenta">${filas.length ? "" : "Nada por aquí todavía. "}<a href="/medios/${esc(d)}">Ver todas</a></p>` : ""}
-    <div class="s-lista">${filas.map((a) => noticia(a, false, false, true)).join("")}</div>
-    ${mas ? `<a class="boton s-mas" href="${esc(liga({ antes: filas[filas.length - 1].publicado }))}">Ver más antiguas</a>` : antes ? `<p class="s-cuenta">Aquí empiezan sus noticias en Noticias.</p>` : ""}
+    ${caja("medio", d, m.total, `<div class="s-lista">${filas.map((a) => noticia(a, false, false, true)).join("")}</div>
+    ${mas ? `<a class="boton s-mas" href="${esc(liga({ antes: filas[filas.length - 1].publicado }))}">Ver más antiguas</a>` : antes ? `<p class="s-cuenta">Aquí empiezan sus noticias en Noticias.</p>` : ""}`, { ya: "q tema" })}
   </section>${empresas}
   <div class="s-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>`;
@@ -479,11 +480,12 @@ export async function sitioReportero(req, env, ctx, url, claro) {
     </div>
   </section>
   <div class="s-filtros" role="group" aria-label="Filtrar las noticias de ${esc(rep.nombre)}">
+    ${boton("reportero", id, total, { chips: "tema medio" })}
     <div class="s-chips s-chips-temas"><button type="button" class="s-chip s-todos${fTema || fMedio ? "" : " on"}" aria-pressed="${!fTema && !fMedio}">Todas <small>${cifra(total)}</small></button>${temas.map(chipTema).join("")}</div>
     ${medios.length > 1 ? `<div class="s-chips s-chips-medios">${medios.map(chipMedio).join("")}</div>` : ""}
     <p class="s-cuenta s-cuantas" aria-live="polite"></p>
   </div>
-  <div class="s-notas" aria-label="Noticias de ${esc(rep.nombre)}">${grupos}</div>
+  <div class="f-caja" data-de="reportero"><div class="s-notas" aria-label="Noticias de ${esc(rep.nombre)}">${grupos}</div></div>
   ${total >= TOPE_NOTAS ? `<p class="s-cuenta">Aquí están sus ${cifra(TOPE_NOTAS)} noticias más recientes.</p>` : ""}${empresas}
   <div class="s-aviso" role="status" hidden></div>
   <script>${FILTRO_JS}</script><script>${FAV_JS}</script>`;
@@ -505,6 +507,7 @@ export async function sitioReportero(req, env, ctx, url, claro) {
 // El filtro de la página de autor: tema y medio se combinan; las que no son se desvanecen y las demás se acomodan
 // con movimiento (FLIP), los días que se quedan sin noticias se esconden y la liga guarda el filtro para compartirlo
 export const FILTRO_JS = `(function(){var d=document,T=d.querySelectorAll('.s-tema'),M=d.querySelectorAll('.s-cmedio'),A=[].slice.call(d.querySelectorAll('.s-notas .s-nota,.s-notas .ficha')),S=[].slice.call(d.querySelectorAll('.s-dia')),todos=d.querySelector('.s-todos'),q=new URLSearchParams(location.search),t=q.get('tema')||'',m=q.get('medio')||'',quieto=matchMedia('(prefers-reduced-motion: reduce)').matches,cuantas=d.querySelector('.s-cuantas');
+t=[].some.call(T,function(b){return b.dataset.tema===t})?t:'';m=[].some.call(M,function(b){return b.dataset.medio===m})?m:'';
 function ve(a){return(!t||a.dataset.tema===t)&&(!m||a.dataset.medio===m)}
 function pinta(animar){var antes=new Map();if(animar&&!quieto)A.concat(S).forEach(function(e){if(!e.hidden)antes.set(e,e.getBoundingClientRect().top)});var n=0;
 A.forEach(function(a){var si=ve(a);if(si)n++;if(si===!a.hidden)return;if(!si&&animar&&!quieto){a.hidden=true}else a.hidden=!si});
@@ -513,9 +516,12 @@ T.forEach(function(b){var on=b.dataset.tema===t;b.classList.toggle('on',on);b.se
 todos.classList.toggle('on',!t&&!m);todos.setAttribute('aria-pressed',!t&&!m);
 var U=(cuantas.dataset.u||'noticia|noticias').split('|');cuantas.textContent=t||m?n+' '+(n===1?U[0]:U[1])+' con este filtro':'';
 if(animar&&!quieto)A.concat(S).forEach(function(e){if(e.hidden)return;var y=antes.get(e);if(y===undefined){e.animate([{opacity:0,transform:'translateY(10px) scale(.98)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'})}else{var dy=y-e.getBoundingClientRect().top;if(Math.abs(dy)>1)e.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'})}});
-var u=new URLSearchParams();if(t)u.set('tema',t);if(m)u.set('medio',m);history.replaceState(null,'',location.pathname+(u.toString()?'?'+u:''))}
+if(!animar)return;var u=new URLSearchParams(location.search);t?u.set('tema',t):u.delete('tema');m?u.set('medio',m):u.delete('medio');history.replaceState(null,'',location.pathname+(u.toString()?'?'+u:''))}
+function solo(x,y){T.forEach(function(b){var on=b.dataset.tema===x;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});M.forEach(function(b){var on=b.dataset.medio===y;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});todos.classList.remove('on');todos.setAttribute('aria-pressed',false);cuantas.textContent=''}
+window.__chips=function(x,y,otro){if(otro)solo(x,y);else cambia(function(){t=x;m=y})};
+function pasa(k,v){return window.__filtroToca&&window.__filtroToca(k,v)}
 function cambia(fn){var fuera=A.filter(function(a){return !a.hidden});fn();var van=fuera.filter(function(a){return !ve(a)});if(!van.length||quieto)return pinta(true);van.forEach(function(a){a.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.96)'}],{duration:160,easing:'ease-in',fill:'forwards'})});setTimeout(function(){van.forEach(function(a){a.getAnimations().forEach(function(x){x.cancel()})});pinta(true)},150)}
-T.forEach(function(b){b.onclick=function(){cambia(function(){t=t===b.dataset.tema?'':b.dataset.tema})}});M.forEach(function(b){b.onclick=function(){cambia(function(){m=m===b.dataset.medio?'':b.dataset.medio})}});todos.onclick=function(){cambia(function(){t='';m=''})};
+T.forEach(function(b){b.onclick=function(){pasa('tema',b.dataset.tema)||cambia(function(){t=t===b.dataset.tema?'':b.dataset.tema})}});M.forEach(function(b){b.onclick=function(){pasa('medio',b.dataset.medio)||cambia(function(){m=m===b.dataset.medio?'':b.dataset.medio})}});todos.onclick=function(){pasa()||cambia(function(){t='';m=''})};
 var aviso=d.querySelector('.s-aviso'),at;function avisa(x){aviso.textContent=x;aviso.hidden=false;clearTimeout(at);at=setTimeout(function(){aviso.hidden=true},2200)}
 function copia(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){avisa('Liga copiada');window.__pulso&&window.__pulso('c','mando')},function(){prompt('Copia la liga:',u)})}
 function comparte(u,x){if(navigator.share)navigator.share({title:x,url:u}).then(function(){window.__pulso&&window.__pulso('c','mando')}).catch(function(){});else copia(u)}
@@ -587,9 +593,9 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${inv.length ? `<nav class="s-chips s-finos" aria-label="Quién invierte en esta noticia">${inv.map((f) => `<a class="s-chip" href="/capital/${esc(f.id)}">${esc(f.nombre)} <small>sus unicornios y noticias</small></a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
   </article>${TRES_JS}
-  ${est.bloque}${bloqueOtros(otros)}
-  ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2><div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a></section>` : ""}
-  ${delTema.length ? `<section class="s-bloque" aria-labelledby="s-dt"><h2 class="s-h2" id="s-dt">Más de ${esc(TEMAS_NOMBRE[tema])}</h2><div class="s-lista">${delTema.map((x) => noticia(x, true)).join("")}</div><a class="boton s-mas" href="/temas/${tema}">Todo ${esc(TEMAS_NOMBRE[tema])}</a></section>` : ""}`;
+  ${est.bloque}${bloqueOtros(otros, a.id)}
+  ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2>${caja("medio", a.dominio, delMedio.length, `<div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a>`)}</section>` : ""}
+  ${delTema.length ? `<section class="s-bloque" aria-labelledby="s-dt"><h2 class="s-h2" id="s-dt">Más de ${esc(TEMAS_NOMBRE[tema])}</h2>${caja("tema", tema, delTema.length, `<div class="s-lista">${delTema.map((x) => noticia(x, true)).join("")}</div><a class="boton s-mas" href="/temas/${tema}">Todo ${esc(TEMAS_NOMBRE[tema])}</a>`, { p: "t" })}</section>` : ""}`;
   const original = { "@type": "NewsArticle", url: a.url, headline: corto(a.titulo_orig || t, 110), datePublished: new Date(cuando).toISOString(),
     publisher: { "@type": "NewsMediaOrganization", name: nombre, url: "https://" + a.dominio },
     ...(reps.length ? { author: reps.map((r) => ({ "@type": "Person", name: r.nombre, url: BASE + "/reporteros/" + r.id })) } : {}) };
@@ -664,8 +670,8 @@ export async function sitioTema(req, env, ctx, url, claro) {
   const cuerpo = `<section class="s-hero"><h1>${esc(titulo)}</h1>${avisame("tema", tema, nombre)}<p>${cifra(tot?.n)} noticias de ${esc(titulo.toLowerCase())} de ${cifra(tot?.medios)} medios, de la más nueva a la más vieja. Cada una te lleva a su medio.</p></section>${cruce.arriba}
   <nav class="s-chips" aria-label="Temas">${chips}</nav>${etChips}${finChips}
   <section class="s-bloque" aria-label="Noticias de ${esc(nombre)}">
-    <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
-    ${mas ? `<a class="boton s-mas" href="/temas/${tema}?${etq ? "etiqueta=" + etq + "&" : ""}antes=${filas[filas.length - 1].publicado}">Ver más antiguas</a>` : ""}
+    ${caja(etq ? "etiqueta" : "tema", etq || tema, tot?.n || filas.length, `<div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
+    ${mas ? `<a class="boton s-mas" href="/temas/${tema}?${etq ? "etiqueta=" + etq + "&" : ""}antes=${filas[filas.length - 1].publicado}">Ver más antiguas</a>` : ""}`)}
   </section>${empresas}${cruce.abajo}`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: nombre + " · Noticias", url: BASE + "/temas/" + tema, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: filas.slice(0, 20).map((a, i) => ({ "@type": "ListItem", position: i + 1, url: a.imp ? BASE + ligaNoticia(a) : a.url, name: corto(a.titulo || a.titulo_orig, 110) })) } };
@@ -695,11 +701,11 @@ async function sitioTemaFino(req, env, url, claro, slug) {
     <p class="s-cuenta">${cifra(total)} noticias${medios?.m ? ` de ${cifra(medios.m)} medios` : ""}${r[0] ? ` · la más reciente ${esc(hace(r[0].publicado))}` : ""}. Se actualiza sola en cuanto llega algo nuevo; cada noticia te lleva a su medio.</p>
     ${avisame("fino", slug, nombre)}
   </section>${cruce.arriba}
-  ${top.length ? `<section class="s-bloque" aria-labelledby="s-tf-top"><h2 class="s-h2" id="s-tf-top">Lo más importante de las últimas dos semanas</h2><div class="s-lista">${top.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
+  ${caja("fino", slug, total, `${top.length ? `<section class="s-bloque" aria-labelledby="s-tf-top"><h2 class="s-h2" id="s-tf-top">Lo más importante de las últimas dos semanas</h2><div class="s-lista">${top.map((a) => noticia(a, true)).join("")}</div></section>` : ""}
   <section class="s-bloque" aria-labelledby="s-tf-rec"><h2 class="s-h2" id="s-tf-rec">${antes ? "Más antiguas" : "Lo más reciente"}</h2>
     <div class="s-lista">${filas.map((a) => noticia(a, true)).join("")}</div>
     ${mas && ultima ? `<a class="boton s-mas" href="/temas/${slug}?antes=${ultima.publicado}">Ver más antiguas</a>` : ""}
-  </section>
+  </section>`)}
   ${empresas}${cruce.abajo}
   <nav class="s-chips s-finos" aria-label="Temas parecidos"><a class="s-chip on" href="/temas/${padre}">Todo ${esc(TEMAS_NOMBRE[padre].toLowerCase())}</a>${hermanos.map(([k, v]) => `<a class="s-chip" href="/temas/${k}">${esc(v[0])}</a>`).join("")}</nav>`;
   const lista = [...top, ...filas].slice(0, 20);
@@ -915,7 +921,7 @@ export async function sitioBuscar(req, env, ctx, url, claro) {
     <nav class="s-chips" aria-label="Dónde buscar">${pest("noticias", "Noticias")}${pest("papers", "Papers")}${pest("unicornios", "Unicornios")}${pest("inversionistas", "Inversionistas")}</nav></section>
   ${r.sugerencias.length ? `<nav class="s-chips s-finos" aria-label="Sugerencias">${r.sugerencias.filter((x) => x.u).map((x) => `<a class="s-chip" href="${esc(x.u)}">${esc(x.t)}${x.d ? ` <small>${esc(x.d)}</small>` : ""}</a>`).join("")}</nav>` : ""}
   <section class="s-bloque" aria-label="Resultados"><h2 class="s-h2">${r.vacio ? "Lo más reciente" : r.resultados.length ? "Resultados" : "No encontré nada con eso"}</h2>
-    <ol class="s-res">${r.resultados.map((x) => `<li><a href="${esc(x.u)}"${x.propia ? "" : ' target="_blank" rel="noopener"'}><b>${esc(x.t)}</b>${x.r ? `<span>${esc(x.r)}</span>` : ""}<small>${x.pm ? bandera(x.pm) + " " : ""}${esc(x.f)}${x.p ? " · " + esc(hace(x.p)) : ""}</small></a></li>`).join("")}</ol></section>`;
+    ${caja({ noticias: "busca", papers: "pbusca", unicornios: "ubusca" }[ambito] || "", q, q && ambito !== "inversionistas" ? r.resultados.length : 0, `<ol class="s-res">${r.resultados.map((x) => `<li><a href="${esc(x.u)}"${x.propia ? "" : ' target="_blank" rel="noopener"'}><b>${esc(x.t)}</b>${x.r ? `<span>${esc(x.r)}</span>` : ""}<small>${x.pm ? bandera(x.pm) + " " : ""}${esc(x.f)}${x.p ? " · " + esc(hace(x.p)) : ""}</small></a></li>`).join("")}</ol>`, { p: "f" })}</section>`;
   return new Response(pagina({ titulo: (q ? `«${q}» · ` : "") + "Buscar · Noticias CapitalTorreon", descripcion: "Busca entre todas las noticias, los papers, los unicornios y los inversionistas, en español.", canonica: BASE + "/buscar", robots: NO_INDEXAR, migas: [["Buscar", BASE + "/buscar"]], claro, cuerpo, modo: ambito === "noticias" ? undefined : ambito === "papers" ? "papers" : "unicornios" }), { headers: { ...cabeceras(), "cache-control": "no-store" } });
 }
 
@@ -1078,7 +1084,7 @@ const articuloDe = (n) => /^(UNAM|UAM|UANL|BUAP|UASLP|UAdeC|UJED|UAEM|UAQ|UADY|I
 const papersDe = (n) => { const a = articuloDe(n); return "Papers " + (a === "el " ? "del " : "de " + a) + n; };
 
 // Todas las fichas iguales, con las mismas funciones que las de Noticias: leer completo, favorito, copiar, compartir y la tachita
-function cartaPaper(p, sinQuitar) {
+export function cartaPaper(p, sinQuitar) {
   const d = jsonDe(p.datos, {}), lug = jsonDe(p.lugares, []);
   const foto = p.imagen ? `<div class="p-foto"><img src="${imgPaper(p)}" alt="" loading="lazy" decoding="async">${moneda(p)}</div>` : `<div class="p-foto p-sin" style="--tono:${tonoDe(p.id)}"><span>${p.orden || ""}</span>${moneda(p)}</div>`;
   const ins = [insigniaDinero(p), p.mexico ? '<span class="p-ins mx">México</span>' : "", p.trozos ? `<span class="p-ins si">${p.estado === "listo" ? "Completo en español" : "Completo en camino"}</span>` : ""].join("");
@@ -1141,7 +1147,7 @@ export async function directorioPapers(req, env, url, claro) {
     <p class="s-cuenta">Cada mañana se revisan los papers que publicaron en revistas científicas los 15 lugares que más ciencia de alta calidad producen en el mundo (Nature Index 2026) y los principales centros de México${ed?.revisados ? ` (para esta edición, ${cifra(ed.revisados)})` : ""}. El editor (IA) califica cada uno por su repercusión probable y deja los 100 más altos. Los 10 primeros son los mismos para todos; los otros 90 se acomodan según lo que a ti te interesa. Cada paper se reinterpreta en español: la misma idea, más clara, con las ideas clave en negritas y siempre con la cita del original. Las imágenes las hacemos con IA a partir del paper. Sale todos los días a las 6 de la mañana.</p>
     <nav class="s-chips p-mas" aria-label="Más de Papers"><a class="s-chip s-chip-dinero" href="/papers/monetizables"><span class="p-moneda muy">$</span>Monetizables</a><a class="s-chip" href="/papers/mexico">Ciencia de México</a><a class="s-chip" href="/papers/lugares">Universidades y centros</a><a class="s-chip" href="/papers/temas">Temas</a><a class="s-chip" href="/papers/archivo">Archivo</a></nav>
   </section>
-  <script src="/papers-lector.js?v=10" defer></script>`;
+  <script src="/papers-lector.js?v=11" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Papers · los 100 más importantes del día", url: BASE + "/papers", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: papers.slice(0, 100).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers · los 100 más importantes del día, en español · Noticias CapitalTorreon", descripcion: "Los 100 papers científicos más importantes del día de Harvard, Stanford, Max Planck, Tsinghua, la UNAM y más, reinterpretados en español con las ideas clave en negritas.",
@@ -1176,15 +1182,15 @@ function figuraPaper(p, d) {
 const recortaTxt = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
 // RLR · Lo que teje cada paper con los demás: en qué se apoya (escritos aquí), su bibliografía completa (a nuestra página
 // si ya la tenemos o al original), los nuestros que lo citan y, hasta abajo, hasta 3 videos que de verdad valen la pena
-function tejido(p, base, apoyos, citas, citanlo, videos, podcast) {
+function tejido(p, base, apoyos, citas, citanlo, videos, podcast, escritas) {
   const t = p.titulo || p.titulo_orig, sec = [];
-  if (apoyos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("se-apoya", "En qué se apoya", base, t + " · en qué se apoya")}<p class="s-cuenta">Papers que cita y que ayudan a entenderlo, también explicados en español.</p><div class="p-lista u-rejilla">${apoyos.map((x) => cartaPaper(x, true)).join("")}</div></section>`);
+  if (apoyos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("se-apoya", "En qué se apoya", base, t + " · en qué se apoya")}<p class="s-cuenta">Papers que cita y que ayudan a entenderlo, también explicados en español.</p>${caja("apoya", p.id, escritas, `<div class="p-lista u-rejilla">${apoyos.map((x) => cartaPaper(x, true)).join("")}</div>`, { p: "a" })}</section>`);
   if (citas.length) {
     const fila = (c) => `<li><a href="${c.nuestro ? "/papers/" + esc(c.nuestro) : "https://doi.org/" + esc(c.doi)}"${c.nuestro ? "" : ' target="_blank" rel="noopener"'}><span class="p-bib-n">${c.n}</span><span class="p-bib-tx"><strong>${esc(c.nuestro && c.t_es ? c.t_es : c.titulo || c.doi)}</strong><small>${[c.autores, c.anio, c.revista].filter(Boolean).map(esc).join(" · ")}</small></span>${c.nuestro ? '<em class="p-bib-aqui">En español</em>' : '<em class="p-bib-fuera">Original ↗</em>'}</a></li>`;
     const aqui = citas.filter((c) => c.nuestro).length;
     sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("bibliografia", "Lo que cita", base, t + " · su bibliografía")}<p class="s-cuenta">${cifra(citas.length)} ${citas.length === 1 ? "referencia" : "referencias"}${aqui ? `; ${cifra(aqui)} ${aqui === 1 ? "ya está explicada" : "ya están explicadas"} en español aquí` : ""}. Las demás te llevan al original.</p><ol class="p-bib">${citas.slice(0, 12).map(fila).join("")}</ol>${citas.length > 12 ? `<details class="p-bib-mas"><summary>Ver las ${cifra(citas.length - 12)} restantes</summary><ol class="p-bib" start="13">${citas.slice(12).map(fila).join("")}</ol></details>` : ""}</section>`);
   }
-  if (citanlo.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("lo-citan", "Lo citan aquí", base, t + " · quién lo cita")}<p class="s-cuenta">Papers explicados aquí que se apoyan en este.</p><div class="p-lista u-rejilla">${citanlo.slice(0, 6).map((x) => cartaPaper(x, true)).join("")}</div></section>`);
+  if (citanlo.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("lo-citan", "Lo citan aquí", base, t + " · quién lo cita")}<p class="s-cuenta">Papers explicados aquí que se apoyan en este.</p>${caja("citan", p.id, citanlo.length, `<div class="p-lista u-rejilla">${citanlo.slice(0, 6).map((x) => cartaPaper(x, true)).join("")}</div>`, { p: "c" })}</section>`);
   const IDIOMA = { es: "Español", en: "Inglés", zh: "Chino", de: "Alemán", fr: "Francés", ja: "Japonés", pt: "Portugués", ko: "Coreano", it: "Italiano", ru: "Ruso" };
   if (videos.length) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("videos", videos.length === 1 ? "Un video que vale la pena" : "Videos que valen la pena", base, t + " · videos")}<div class="p-videos">${videos.map((v) => `<figure class="p-video"><button type="button" class="p-video-play" data-v="${esc(v.id)}" data-t="${esc(v.titulo)}" aria-label="Ver el video: ${esc(v.titulo)}"><img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span class="p-video-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button><figcaption><strong>${esc(v.titulo)}</strong><small>${esc(v.canal)} · ${v.min} min${v.idioma ? " · " + esc(IDIOMA[String(v.idioma).slice(0, 2)] || v.idioma) : ""} · <a href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">Verlo en YouTube ↗</a></small>${v.porque ? `<p>${esc(v.porque)}</p>` : ""}</figcaption></figure>`).join("")}</div></section>`);
   if (podcast?.audio) sec.push(`<section class="s-bloque p-tejido">${tituloSeccion("podcast", "Un podcast sobre esto", base, t + " · podcast")}<figure class="p-podcast"><figcaption><small>${esc(podcast.show)}${podcast.fecha ? " · " + esc(fechaDia(podcast.fecha)) : ""}${podcast.min ? ` · ${podcast.min} min` : ""}${podcast.idioma ? " · " + esc(IDIOMA[String(podcast.idioma).slice(0, 2)] || podcast.idioma) : ""}</small><strong>${esc(podcast.titulo)}</strong>${podcast.porque ? `<p>${esc(podcast.porque)}</p>` : ""}</figcaption><audio controls preload="none" src="${esc(podcast.audio)}"></audio>${podcast.url ? `<a class="p-podcast-ir" href="${esc(podcast.url)}" target="_blank" rel="noopener">Ver el episodio en Apple Podcasts ↗</a>` : ""}</figure></section>`);
@@ -1272,12 +1278,12 @@ export async function sitioPaper(req, env, ctx, url, claro) {
   </article>${TRES_JS}
   ${enNotas}
   ${firmantes.length ? `<section class="s-bloque p-tejido">${tituloSeccion("autores", firmantes.length === 1 ? "Quién lo firma" : "Quiénes lo firman", canonica, (p.titulo || p.titulo_orig) + " · sus autores")}<p class="s-cuenta">${p.n_autores > firmantes.length ? `Los primeros ${cifra(firmantes.length)} de ${cifra(p.n_autores)} autores. ` : ""}Pícale a cada uno para ver sus papers aquí.</p><ul class="p-autores-lista">${firmantes.map((a) => `<li>${chipAutor({ ...a, n: nFirmas.get(a.slug) || 1, extra: a.orden === 0 ? "Primer autor" : "" })}</li>`).join("")}</ul></section>` : ""}
-  ${deSusAutores.length ? `<section class="s-bloque p-tejido">${tituloSeccion("de-sus-autores", "Más de sus autores", canonica, (p.titulo || p.titulo_orig) + " · más de sus autores")}<div class="p-lista u-rejilla">${deSusAutores.map((x) => cartaPaper(x, true)).join("")}</div></section>` : ""}
-  ${tejido(p, canonica, apoyos, citas, citanlo, videos, jsonDe(p.podcast, null))}
+  ${deSusAutores.length ? `<section class="s-bloque p-tejido">${tituloSeccion("de-sus-autores", "Más de sus autores", canonica, (p.titulo || p.titulo_orig) + " · más de sus autores")}${caja("firman", p.id, deSusAutores.length, `<div class="p-lista u-rejilla">${deSusAutores.map((x) => cartaPaper(x, true)).join("")}</div>`, { p: "f" })}</section>` : ""}
+  ${tejido(p, canonica, apoyos, citas, citanlo, videos, jsonDe(p.podcast, null), escritas.length)}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
   <script>/* RLR · el video se carga solo cuando lo pican */document.querySelectorAll(".p-video-play").forEach(function(b){b.onclick=function(){var f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+b.dataset.v+"?autoplay=1&rel=0";f.title=b.dataset.t;f.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";f.allowFullscreen=true;f.loading="lazy";b.replaceWith(f)}})</script>
-  ${apoyos.length || citanlo.length || deSusAutores.length ? '<script src="/papers-lector.js?v=10" defer></script>' : ""}
+  ${apoyos.length || citanlo.length || deSusAutores.length ? '<script src="/papers-lector.js?v=11" defer></script>' : ""}
   <script>/* RLR · compartir y copiar la cita */(function(){var a=document.querySelector(".s-aviso");function av(t){a.textContent=t;a.hidden=false;setTimeout(function(){a.hidden=true},1800)}document.querySelectorAll(".p-comp").forEach(function(b){b.onclick=function(){var u=b.dataset.u,t=b.dataset.t;if(navigator.share){navigator.share({title:t,url:u}).catch(function(){});return}navigator.clipboard.writeText(u).then(function(){av("Liga copiada")})}});var c=document.querySelector(".p-copia");if(c)c.onclick=function(){navigator.clipboard.writeText(document.getElementById("p-ref").textContent).then(function(){av("Cita copiada")})}})()</script>`;
   const ld = { "@context": "https://schema.org", "@type": "ScholarlyArticle", "@id": canonica, url: canonica, headline: p.titulo || p.titulo_orig, alternativeHeadline: p.titulo_orig, inLanguage: "es-MX",
     ...(p.fecha ? { datePublished: p.fecha } : {}), ...(original ? { isBasedOn: original } : {}), ...(p.revista ? { publisher: { "@type": "Organization", name: p.revista } } : {}),
@@ -1348,19 +1354,19 @@ export async function lugaresPapers(req, env, url, claro) {
     <button class="boton principal" type="submit">Buscar</button>
   </form>
   ${temasTop.length > 1 ? `<nav class="s-chips p-filtros" aria-label="Sus temas">${temasTop.map(([t, k]) => `<a class="s-chip${t === tema ? " on" : ""}" href="${esc(liga({ tema: t === tema ? "" : t, p: "" }))}">${esc(TEMAS_PAPERS[t])} <small>${cifra(k)}</small></a>`).join("")}</nav>` : ""}
-  ${enTop.length && pag === 1 && !filtrado ? `<section class="s-bloque">${tituloSeccion("top-100", "En el top 100 del día", base, titulo + " · en el top 100 del día")}<div class="p-lista u-rejilla p-feed-lugar">${enTop.slice(0, 6).map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
+  ${caja("universidad", s, nTodos, `${enTop.length && pag === 1 && !filtrado ? `<section class="s-bloque">${tituloSeccion("top-100", "En el top 100 del día", base, titulo + " · en el top 100 del día")}<div class="p-lista u-rejilla p-feed-lugar">${enTop.slice(0, 6).map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
   <section class="s-bloque">
     ${tituloSeccion("papers", filtrado ? `${cifra(nTot)} ${nTot === 1 ? "paper" : "papers"}${tema ? " de " + esc(TEMAS_PAPERS[tema]) : ""}${q ? ` con «${esc(q)}»` : ""}` : pag > 1 ? `Sus papers · página ${pag}` : "Sus papers, explicados en español", base, titulo + " · sus papers")}
     ${filtrado ? `<p class="s-cuenta"><a href="/papers/lugares/${s}">Ver todos</a></p>` : ""}
     ${lista.length ? `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">${filtrado ? "Nada con ese filtro todavía." : "Sus papers se están leyendo; aparecen aquí en cuanto quedan listos."}</p>`}
     <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="${esc(liga({ p: pag > 2 ? pag - 1 : "" }))}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="${esc(liga({ p: pag + 1 }))}">Anteriores →</a>` : ""}</nav>
-  </section>
+  </section>`, { ya: "q tema" })}
   ${enNotas}
   ${firman.length ? `<section class="s-bloque">${tituloSeccion("autores", "Quiénes más firman sus papers", base, titulo + " · sus autores")}<p class="s-cuenta">Los que más se repiten en sus papers explicados aquí (pueden ser de otra institución que firmó con ${esc(art + l.nombre)}).</p><ul class="p-autores-lista">${firman.map((a) => `<li>${chipAutor(a)}</li>`).join("")}</ul></section>` : ""}
-  ${arch.length ? `<section class="s-bloque">${tituloSeccion("archivo", "También en el archivo", base, titulo + " · el archivo")}<p class="s-cuenta">Papers suyos revisados que no se han reinterpretado (${cifra(n?.n || 0)} en total en el archivo).</p><ul class="p-archivo">${arch.map(filaArchivo).join("")}</ul></section>` : ""}
+  ${arch.length ? `<section class="s-bloque">${tituloSeccion("archivo", "También en el archivo", base, titulo + " · el archivo")}<p class="s-cuenta">Papers suyos revisados que no se han reinterpretado (${cifra(n?.n || 0)} en total en el archivo).</p>${caja("archivo_lugar", s, arch.length, `<ul class="p-archivo">${arch.map(filaArchivo).join("")}</ul>`, { p: "a" })}</section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=10" defer></script>`;
+  <script src="/papers-lector.js?v=11" defer></script>`;
   const org = { "@type": mx ? "CollegeOrUniversity" : "ResearchOrganization", "@id": base + "#institucion", name: l.completo, alternateName: l.nombre, logo: BASE + "/papers/logo/" + s + ".webp", ...(web ? { url: web } : {}), ...(wd ? { sameAs: ["https://www.wikidata.org/wiki/" + wd] } : {}), ...(l.ciudad ? { address: { "@type": "PostalAddress", addressLocality: l.ciudad, ...(mx ? { addressCountry: "MX" } : {}) } } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": canonica, url: canonica, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, about: org,
     mainEntity: { "@type": "ItemList", numberOfItems: nTot, itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
@@ -1426,13 +1432,13 @@ export async function autoresPapers(req, env, url, claro) {
     <p class="p-inst-tx">Sus papers que han pasado nuestro filtro, explicados en español, con la cita y la liga al original.</p>
     ${accionesPagina(base, titulo + " · en español")}
   </section>
-  <section class="s-bloque">${tituloSeccion("papers", n === 1 ? "Su paper" : "Sus papers", base, titulo)}<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${suyos.map((p) => cartaPaper(p, true)).join("")}</div></section>
+  <section class="s-bloque">${tituloSeccion("papers", n === 1 ? "Su paper" : "Sus papers", base, titulo)}${caja("autor", s, suyos.length, `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${suyos.map((p) => cartaPaper(p, true)).join("")}</div>`)}</section>
   ${coautores.length ? `<section class="s-bloque">${tituloSeccion("coautores", "Con quién firma", base, titulo + " · con quién firma")}<ul class="p-autores-lista">${coautores.map((a) => `<li>${chipAutor({ ...a, n: nCo.get(a.slug) || 1, extra: a.n > 1 ? cifra(a.n) + " papers juntos" : "" })}</li>`).join("")}</ul></section>` : ""}
   ${susLugares.length ? `<section class="s-bloque">${tituloSeccion("instituciones", "Instituciones en sus papers", base, titulo + " · instituciones en sus papers")}<p class="s-cuenta">Las universidades y centros que firman sus papers; no siempre son donde trabaja.</p>${""}<ul class="p-lugares-lista">${susLugares.filter((l) => LUGAR.has(lugarSlug(l))).map((l) => { const k = lugarSlug(l); return `<li class="p-lugar"><a href="/papers/lugares/${k}">${logoLugar(k, l, true)}<span><strong>${esc(l)}</strong><small>${cifra(lugares[l])} ${lugares[l] === 1 ? "paper" : "papers"} con su firma</small></span></a></li>`; }).join("")}</ul></section>` : ""}
-  ${relacionados.length ? `<section class="s-bloque">${tituloSeccion("relacionados", "Papers relacionados", base, titulo + " · relacionados")}<p class="s-cuenta">De sus mismos temas: ${temas.map((t) => `<a href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join(", ")}.</p><div class="p-lista u-rejilla p-feed-lugar">${relacionados.map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
+  ${relacionados.length ? `<section class="s-bloque">${tituloSeccion("relacionados", "Papers relacionados", base, titulo + " · relacionados")}<p class="s-cuenta">De sus mismos temas: ${temas.map((t) => `<a href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join(", ")}.</p>${caja("ptemas", temas.join(","), relacionados.length, `<div class="p-lista u-rejilla p-feed-lugar">${relacionados.map((p) => cartaPaper(p, true)).join("")}</div>`, { p: "r" })}</section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=10" defer></script>`;
+  <script src="/papers-lector.js?v=11" defer></script>`;
   const persona = { "@type": "Person", "@id": base + "#autor", name: nombre };   // sin afiliación: los lugares son del paper, no necesariamente suyos
   const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base, url: base, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, mainEntity: persona,
     hasPart: suyos.slice(0, 50).map((p) => ({ "@type": "ScholarlyArticle", url: BASE + "/papers/" + p.id, headline: p.titulo || p.titulo_orig, author: { "@id": base + "#autor" } })) };
@@ -1457,11 +1463,11 @@ export async function mexicoPapers(req, env, url, claro) {
   <p>Lo que publican las universidades y centros de investigación de México en revistas científicas, explicado en español: ${cifra(tot?.n || 0)} papers, del más reciente al más antiguo. Cada universidad tiene su página con todos sus papers.</p>${accionesPagina(base, "Ciencia de México, explicada en español")}</section>
   ${pag === 1 ? `${tituloSeccion("centros", "Universidades y centros", base, "Universidades y centros de México · sus papers")}<ul class="p-lugares-lista">${centros.map(([, nombre, , , , completo, ciudad]) => `<li class="p-lugar"><a href="/papers/lugares/${lugarSlug(nombre)}">${logoLugar(lugarSlug(nombre), nombre, true)}<span><strong>${esc(nombre)}</strong><small>${esc(completo !== nombre ? completo : ciudad)} · ${cifra(n.get(nombre) || 0)} papers</small></span></a></li>`).join("")}</ul>` : ""}
   ${tituloSeccion("recientes", "Lo más reciente", base, "Lo más reciente de la ciencia de México")}
-  ${lista.length ? `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">Se están leyendo; aparecen aquí en cuanto quedan listos.</p>`}
-  <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="/papers/mexico${pag > 2 ? "?p=" + (pag - 1) : ""}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="/papers/mexico?p=${pag + 1}">Anteriores →</a>` : ""}</nav>
+  ${caja("mexico", "mx", tot?.n || lista.length, `${lista.length ? `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${lista.map((p) => cartaPaper(p, true)).join("")}</div>` : `<p class="s-cuenta">Se están leyendo; aparecen aquí en cuanto quedan listos.</p>`}
+  <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="/papers/mexico${pag > 2 ? "?p=" + (pag - 1) : ""}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="/papers/mexico?p=${pag + 1}">Anteriores →</a>` : ""}</nav>`)}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=10" defer></script>`;
+  <script src="/papers-lector.js?v=11" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": canonica, url: canonica, inLanguage: "es-MX", name: "Ciencia de México: papers de sus universidades explicados en español", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: `Ciencia de México: papers de la UNAM, el IPN, el Tec y más, en español${pag > 1 ? " · página " + pag : ""}`, descripcion: "Los papers científicos que publican la UNAM, el IPN, el Cinvestav, el Tec de Monterrey, la UANL, la UdeG y más centros de México, explicados en español con la cita del original.",
@@ -1480,18 +1486,18 @@ export async function monetizablesPapers(req, env, url, claro) {
   const cuerpo = `<section class="s-hero"><h1><span class="p-moneda muy grande">$</span> Papers monetizables</h1>
   <p>Ciencia con la que alguien podría cobrar en los próximos 12 meses, no en 10 años. De ${cifra(tot?.n || 0)} papers revisados, solo 6 de cada 1,000 llevan la marca: 3 <b>muy monetizables</b> (moneda llena) y 3 <b>monetizables</b> (moneda de contorno). Cada uno trae qué se vende, quién paga, cómo se cobra y qué hacer en los primeros 12 meses.</p>
   <p class="s-cuenta">Es la lectura del editor (IA) para quien quiera emprender; puede equivocarse. No es asesoría de inversión.</p></section>
-  ${bloque("muy", "Muy monetizables", "Lo más cercano a venderse: producto claro y comprador con el problema hoy.", muy)}
-  ${bloque("monetizables", "Monetizables", "Vale la pena verlos: se puede cobrar en un año con un equipo chico.", si)}
+  ${caja("dinero", "si", ps.length, `${bloque("muy", "Muy monetizables", "Lo más cercano a venderse: producto claro y comprador con el problema hoy.", muy)}
+  ${bloque("monetizables", "Monetizables", "Vale la pena verlos: se puede cobrar en un año con un equipo chico.", si)}`)}
   ${ps.length ? "" : `<p class="s-cuenta">Se están revisando los papers; aparecen aquí en cuanto quedan.</p>`}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=10" defer></script>`;
+  <script src="/papers-lector.js?v=11" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base, url: base, inLanguage: "es-MX", name: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses",
     mainEntity: { "@type": "ItemList", itemListElement: ps.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses", descripcion: "Los papers científicos más cercanos a un negocio: qué se vende, quién paga, cómo se cobra y los primeros 12 meses. Solo 6 de cada 1,000 papers.",
     canonica: base, robots: INDEXAR, migas: [["Papers", BASE + "/papers"], ["Monetizables", base]], claro, cuerpo, ld, modo: "papers", imagen: ps[0]?.imagen ? BASE + imgPaper(ps[0]) : undefined }), { headers: cabeceras() });
 }
-function filaArchivo(a) {
+export function filaArchivo(a) {
   const lug = jsonDe(a.lugares, []), aut = jsonDe(a.autores, []);
   const liga = a.paper ? `/papers/${esc(a.paper)}` : esc(a.doi ? "https://doi.org/" + a.doi : a.landing || "#");
   return `<li><a href="${liga}"${a.paper ? "" : ' target="_blank" rel="noopener"'}><strong>${esc(a.titulo)}</strong><small>${esc(aut.slice(0, 3).join(", "))}${a.n_autores > 3 ? " et al." : ""}${a.fecha ? " (" + esc(a.fecha.slice(0, 4)) + ")" : ""} · ${esc(a.revista || "")}${lug.length ? " · " + esc(lug.join(", ")) : ""}${a.paper ? ' · <em class="p-top">En el top</em>' : ""}</small></a></li>`;
@@ -1512,7 +1518,7 @@ export async function temasPapers(req, env, url, claro) {
   const cruce = await crucePaper(env, s);
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/papers">Papers</a><i>›</i><a href="/papers/temas">Temas</a><i>›</i><span>${esc(TEMAS_PAPERS[s])}</span></nav>
   <section class="s-hero"><h1>${esc(TEMAS_PAPERS[s])}</h1>${avisame("ptema", s, TEMAS_PAPERS[s])}<p>${cifra(ps.length)} ${ps.length === 1 ? "paper reinterpretado" : "papers reinterpretados"}, de lo más nuevo a lo más viejo.</p></section>${cruce.arriba}
-  ${ps.length ? `<ol class="p-filas">${ps.map(filaPaper).join("")}</ol>` : `<p class="s-cuenta">Todavía no hay papers de este tema.</p>`}
+  ${ps.length ? caja("ptema", s, ps.length, `<ol class="p-filas">${ps.map(filaPaper).join("")}</ol>`) : `<p class="s-cuenta">Todavía no hay papers de este tema.</p>`}
   ${cruce.abajo}`;
   return new Response(pagina({ titulo: `${TEMAS_PAPERS[s]} · Papers en español`, descripcion: `Los papers más importantes de ${TEMAS_PAPERS[s].toLowerCase()}, reinterpretados en español.`, canonica: BASE + "/papers/temas/" + s, migas: [["Papers", BASE + "/papers"], ["Temas", BASE + "/papers/temas"], [TEMAS_PAPERS[s], BASE + "/papers/temas/" + s]], claro, cuerpo, modo: "papers" }), { headers: cabeceras() });
 }
@@ -1530,7 +1536,7 @@ export async function archivoPapers(req, env, url, claro) {
   const cuerpo = `<section class="s-hero"><h1>Archivo de papers</h1><p>Todo lo que se ha revisado para escoger los 100 del día: ${cifra(tot?.n || 0)} papers de ${cifra(tot?.rev || 0)} revistas, ${cifra(tot?.top || 0)} de ellos reinterpretados. Cada uno con su cita y la liga al original.</p></section>
   ${navPapers("archivo")}
   <form class="p-busca" action="/papers/archivo" role="search"><input type="search" name="q" value="${esc(q)}" placeholder="Busca por título o revista (en inglés)" aria-label="Buscar en el archivo"><button class="boton" type="submit">Buscar</button></form>
-  ${lista.length ? `<ul class="p-archivo">${lista.map(filaArchivo).join("")}</ul>` : `<p class="s-cuenta">${q ? "No hay papers con esa búsqueda." : "El archivo se llena cada mañana."}</p>`}
-  <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="${liga(pag - 1)}">← Anteriores</a>` : ""}${mas ? `<a class="s-chip" href="${liga(pag + 1)}">Siguientes →</a>` : ""}</nav>`;
+  ${caja("archivo", "todo", tot?.n || lista.length, `${lista.length ? `<ul class="p-archivo">${lista.map(filaArchivo).join("")}</ul>` : `<p class="s-cuenta">${q ? "No hay papers con esa búsqueda." : "El archivo se llena cada mañana."}</p>`}
+  <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="${liga(pag - 1)}">← Anteriores</a>` : ""}${mas ? `<a class="s-chip" href="${liga(pag + 1)}">Siguientes →</a>` : ""}</nav>`, { ya: "q" })}`;
   return new Response(pagina({ titulo: "Archivo de papers · todo lo revisado, citado · Noticias CapitalTorreon", descripcion: "El archivo de todos los papers científicos revisados para escoger los 100 del día, cada uno con su cita y la liga al original.", canonica: BASE + "/papers/archivo", robots: q || pag > 1 ? NO_INDEXAR : INDEXAR, migas: [["Papers", BASE + "/papers"], ["Archivo", BASE + "/papers/archivo"]], claro, cuerpo, modo: "papers" }), { headers: cabeceras() });
 }

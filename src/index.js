@@ -971,7 +971,7 @@ async function manifiesto(req, env, url) {
 // RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
 // recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
 // Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
-const DE_COPIA = /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/((papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+const DE_COPIA = /^\/(filtro|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/((papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
 // La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
 function vigilada(env) {
   const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
@@ -995,7 +995,7 @@ const casa = {
       // Si ni así, «vuelve en un rato»: así un buscador no la quita de su lista
       if (!r || r.status >= 500) return new Response("Se nos atoró un momento. Vuelve a abrirla en unos segundos.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60", "cache-control": "no-store" } });
     }
-    if (entera && r.status === 200 && /text\/html/.test(r.headers.get("content-type") || "")) {
+    if (entera && r.status === 200 && (url.pathname === "/filtro" ? /json/ : /text\/html/).test(r.headers.get("content-type") || "")) {
       const h = new Headers(r.headers); h.set("cache-control", "public, max-age=86400"); h.delete("vary"); h.set("x-hecha", String(Date.now())); h.set("x-version", version);
       const [a, b] = r.body.tee(); ctx.waitUntil(caches.default.put(llave, new Response(b, { headers: h })).catch(() => {})); return new Response(a, { status: 200, headers: r.headers });
     }
@@ -1068,6 +1068,8 @@ async function atender(req, env, ctx) {
       if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));
       if (url.pathname === "/medios/asia") return await sitioIndependientes(req, env, url, esClaro(req), "asia");
       if (url.pathname.startsWith("/medios/")) return (await sitioMedio(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/medios", 302);
+      // RLR · los filtros de todas las listas: qué se puede escoger, cuántas quedan y las fichas (src/filtros.js)
+      if (url.pathname === "/filtro") return await (await import("./filtros.js")).rutaFiltro(env, url);
       // RLR · los cruces: el mapa de lo que une al sitio y todo lo de cada país (src/cruces_sitio.js)
       if (url.pathname === "/sitemap-cruces.xml") return await (await import("./cruces_sitio.js")).mapaCruces(env);
       if (url.pathname === "/cruces" || url.pathname === "/cruces/") return await (await import("./cruces_sitio.js")).paginaCruces(env, esClaro(req));

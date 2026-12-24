@@ -1,0 +1,51 @@
+/* RLR · Ricardo López Reyero · El botón «Filtrar», lo elegido junto a él y la ventana (abajo en el teléfono, al centro en lo demás) */
+.f-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;min-height:36px}
+.f-boton{display:inline-flex;align-items:center;gap:7px;flex:none;height:36px;padding:0 15px 0 11px;border-radius:999px;border:1px solid var(--borde2);background:var(--carta);color:var(--tx);font:600 14px/1 var(--cuerpo);cursor:pointer;transition:background .2s,border-color .2s,transform .15s}
+.f-boton:hover{background:var(--carta2);border-color:var(--te)}.f-boton:active{transform:scale(.96)}
+.f-boton svg,.f-puesto svg,.f-op svg,.f-palabra svg,.f-cierra svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.f-barra.on .f-boton{background:var(--tx);border-color:var(--tx);color:var(--bg)}
+.f-puestos{display:contents}
+body:has(.f-barra.on) #u-total{display:none}.u-busca.sola{grid-template-columns:minmax(0,1fr)}
+.f-cuantas{font:600 14px/36px var(--cuerpo);color:var(--tx);padding:0 4px;font-variant-numeric:tabular-nums}
+.f-puesto{display:inline-flex;align-items:center;gap:6px;height:36px;max-width:100%;padding:0 9px 0 13px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ac) 55%,transparent);background:color-mix(in srgb,var(--ac) 13%,transparent);color:var(--tx);font:600 14px/1.2 var(--cuerpo);cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.f-puesto svg{width:14px;height:14px;opacity:.7}.f-puesto:hover svg{opacity:1}
+.f-limpia{border:0;background:none;padding:0 6px;height:36px;color:var(--su);font:600 14px/1 var(--cuerpo);cursor:pointer;text-decoration:underline;text-underline-offset:3px}.f-limpia:hover{color:var(--tx)}
+.f-espera{opacity:.45;transition:opacity .15s}
+.f-caja[hidden]{display:none}.f-mas{display:flex;margin:22px auto 0}.f-sale>.s-cuenta{margin:18px 0}
+:is(.f-boton,.f-puesto,.f-limpia,.f-op,.f-cierra):focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.s-filtros .f-barra{margin-bottom:10px}
+.f-abierta{overflow:hidden}
+.f-hoja{width:min(600px,calc(100vw - 32px));max-height:min(780px,calc(100dvh - 48px));margin:auto;border:1px solid var(--borde);border-radius:24px;background:var(--carta);color:var(--tx);box-shadow:0 30px 90px rgba(0,0,0,.45);overflow:hidden}
+.f-hoja[open]{display:flex;animation:fEntra .26s cubic-bezier(.2,.8,.2,1) both}.f-hoja::backdrop{animation:fVelo .22s both}
+.f-hoja.sale{animation:fSale .19s ease-in both}.f-hoja.sale::backdrop{opacity:0;transition:opacity .19s}
+@keyframes fEntra{from{opacity:0;transform:translateY(14px) scale(.98)}}@keyframes fSale{to{opacity:0;transform:translateY(10px) scale(.985)}}@keyframes fVelo{from{opacity:0}}
+.f-hoja form{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+.f-hoja header{display:flex;align-items:center;justify-content:space-between;padding:18px 18px 12px 24px}
+.f-hoja h2{margin:0;font:700 24px/1.1 var(--titulos);letter-spacing:-.02em}
+.f-hoja h2:focus{outline:none}
+.f-cierra{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--carta2);color:var(--su);cursor:pointer}.f-cierra:hover{color:var(--tx);background:var(--borde)}
+.f-dentro{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 24px 10px;display:flex;flex-direction:column;gap:22px}
+.f-dentro>*{flex:none}
+.f-palabra{display:flex;align-items:center;gap:10px;height:46px;padding:0 15px;border:1px solid var(--borde2);border-radius:14px;background:var(--bg)}.f-palabra svg{color:var(--te)}
+.f-palabra:focus-within{border-color:var(--ac)}
+.f-palabra input,.f-cual{flex:1;min-width:0;border:0;background:none;color:var(--tx);font:16px/1.3 var(--cuerpo);outline:none}.f-palabra input::placeholder,.f-cual::placeholder{color:var(--te);opacity:1}
+.f-cual{display:block;width:100%;height:42px;margin:0 0 12px;padding:0 15px;border:1px solid var(--borde2);border-radius:12px;background:var(--bg)}.f-cual:focus{border-color:var(--ac)}
+.f-grupo h3{margin:0 0 10px;font:600 15px/1.2 var(--cuerpo);color:var(--su)}
+.f-ops{display:flex;flex-wrap:wrap;gap:8px}
+.f-op{display:inline-flex;align-items:center;gap:7px;min-height:38px;max-width:100%;padding:5px 14px;border-radius:999px;border:1px solid var(--borde2);background:none;color:var(--tx);font:500 15px/1.25 var(--cuerpo);text-align:left;cursor:pointer;transition:background .16s,border-color .16s,color .16s,transform .12s}
+@media (hover:hover){.f-op:not(.on):hover{background:var(--carta2);border-color:var(--te)}}.f-op:active{transform:scale(.96)}
+.f-op small{color:var(--te);font-size:13px;font-variant-numeric:tabular-nums}.f-op i{width:9px;height:9px;border-radius:50%;flex:none}
+.f-op.on:hover{filter:brightness(1.05)}.f-op.on{background:var(--ac);border-color:var(--ac);color:var(--ac-tx);font-weight:600}.f-op.on small{color:inherit;opacity:.72}.f-op.on i{box-shadow:0 0 0 2px var(--ac-tx)}
+.f-op:disabled{opacity:.36;cursor:default;background:none;border-color:var(--borde)}
+.f-op svg{width:20px;height:20px;margin-left:-4px}.f-buena:not(.on) svg{color:var(--buena)}.f-neutra:not(.on) svg{color:var(--neutra)}.f-mala:not(.on) svg{color:var(--mala)}
+.f-todas{border-style:dashed;color:var(--su)}
+.f-hoja footer{display:flex;gap:10px;padding:14px 24px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--borde)}
+.f-hoja footer .boton{height:48px;font-size:16px}.f-ver{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.f-hueso{height:46px;border-radius:14px;background:linear-gradient(90deg,var(--hueso1),var(--hueso2),var(--hueso1));background-size:200% 100%;animation:fBrilla 1.2s linear infinite}.f-hueso.b{height:120px}@keyframes fBrilla{to{background-position:-200% 0}}
+@media (max-width:699px){
+  .f-hoja{width:100vw;max-width:100vw;max-height:88dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:24px 24px 0 0}
+  .f-hoja[open]{animation:fSube .34s cubic-bezier(.16,1,.3,1) both}.f-hoja.sale{animation:fBaja .19s ease-in both}@keyframes fSube{from{transform:translateY(100%)}}@keyframes fBaja{to{transform:translateY(100%)}}
+  .f-hoja header{padding:16px 14px 10px 18px}.f-dentro{padding:2px 18px 10px}.f-hoja footer{padding:12px 18px calc(14px + env(safe-area-inset-bottom))}
+  .f-boton,.f-puesto,.f-limpia{height:40px}.f-cuantas{line-height:40px}.f-op{min-height:42px}
+}
+@media (prefers-reduced-motion:reduce){.f-hoja,.f-hoja::backdrop,.f-hueso{animation:none!important}}
