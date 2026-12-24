@@ -734,3 +734,4 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .x-bloque .s-chip,.x-salto .s-chip{max-width:100%;height:auto;min-height:36px;white-space:normal}
 .s-cifras.s-cifras-cajas.cuatro{grid-template-columns:repeat(4,minmax(0,150px))}
 @media (max-width:620px){.s-cifras.s-cifras-cajas.cuatro{grid-template-columns:repeat(2,1fr)}}
+.s-autor-donde a,.s-lugar-de a,.x-rondas a{color:inherit}.s-autor-donde a{text-underline-offset:3px;text-decoration-color:var(--te)}

@@ -126,7 +126,7 @@ function dibujo() {
 }
 export async function datosCruces(env) {
   const S = await estado(env.DB), v = (k) => S.get(k)?.v ?? null;
-  return { entidades: Object.entries(ENTIDADES).map(([k, e]) => ({ id: k, nombre: e.varios, que_es: e.que, cuantas: v("entidad:" + k), pagina: BASE + e.dir })), puentes: PUENTES.map((p) => ({ id: p.k, de: p.de, a: p.a, tipo: TIPOS[p.tipo], ...(p.por ? { pasando_por: p.por } : {}), ida: p.que, ...(p.vuelve ? { vuelta: p.vuelve } : {}), ...(v("puente:" + p.k) != null ? { ligas: v("puente:" + p.k) } : {}) })), revisado: S.get("revision") ? new Date(S.get("revision").t).toISOString() : null };
+  return { entidades: Object.entries(ENTIDADES).map(([k, e]) => ({ id: k, nombre: e.varios, que_es: e.que, cuantas: v("entidad:" + k), pagina: BASE + e.dir })), puentes: PUENTES.map((p) => ({ id: p.k, de: p.de, a: p.a, tipo: TIPOS[p.tipo], ...(p.por ? { pasando_por: p.por } : {}), ida: p.que, ...(p.vuelve ? { vuelta: p.vuelve } : {}), ...(v("puente:" + p.k) != null ? { ligas: v("puente:" + p.k) } : {}) })), revisado: S.get("revision") ? new Date(S.get("revision").t).toISOString() : null, en_orden: S.get("revision") ? !S.get("revision").v : null };
 }
 // /api/v1/cruces: el mapa completo; con ?de=unicornio&id=openai, todo lo que toca a esa cosa
 export async function apiCruces(env, q) {

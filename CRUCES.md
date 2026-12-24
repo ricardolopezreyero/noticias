@@ -35,6 +35,8 @@ Todo lo que hay en el sitio (noticias, medios, reporteros, temas, papers, univer
 
 Si en una revisión salen demasiadas ligas rotas de golpe (más de 3 % y más de 300), **no se borra nada**: queda apuntado, porque eso es señal de otra falla.
 
+Para saber cómo salió la última revisión, `/api/v1/cruces` dice `revisado` (cuándo) y `en_orden` (si no quedó nada atorado); el detalle está en `cruces_estado`, llave `revision`.
+
 Un inversionista nuevo no necesita nada a mano: cuando una ronda o la ficha de un unicornio lo nombra, se le abre su página, se le buscan sus noticias, se investiga su perfil y se avisa a los buscadores.
 
 ## Agregar un puente

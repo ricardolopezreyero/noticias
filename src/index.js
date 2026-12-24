@@ -969,7 +969,7 @@ async function manifiesto(req, env, url) {
 }
 
 const repetidas = new WeakSet();   // las visitas que ya se intentaron dos veces
-export default {
+const casa = {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
@@ -1076,7 +1076,7 @@ export default {
       // Una falla de un instante no se le enseña a nadie: la página se vuelve a armar una vez; si tampoco, 503 («vuelve en un rato»),
       // para que un buscador no la quite de su lista
       if (req.method === "GET" && /^\/(medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor|sitemap)/.test(url.pathname)) {
-        if (!repetidas.has(req)) { repetidas.add(req); await new Promise((z) => setTimeout(z, 400)); return this.fetch(req, env, ctx); }
+        if (!repetidas.has(req)) { repetidas.add(req); await new Promise((z) => setTimeout(z, 400)); return casa.fetch(req, env, ctx); }
         return new Response("Se nos atoró un momento. Vuelve a abrirla en unos segundos.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60", "cache-control": "no-store" } });
       }
       return json({ error: "fallo" }, 500);
@@ -1147,3 +1147,4 @@ export default {
     })());
   },
 };
+export default casa;
