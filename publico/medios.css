@@ -686,3 +686,8 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 /* RLR · el botón de la hoja para imprimir */
 .s-hoja{display:inline-flex;align-items:center;gap:7px}.s-hoja svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .s-fila-hoja{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 18px}.s-fila-hoja .boton{margin:0;display:inline-flex;align-items:center}
+.s-arriba{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 16px}.s-arriba .avisame,.s-ficha .s-arriba .avisame{margin:0}.s-fila-hoja,.s-acciones{align-items:center}
+/* La ruta de arriba va a la misma orilla que lo que se lee */
+.s-main:has(>.s-ficha)>.s-migas{max-width:720px;margin-left:auto;margin-right:auto}.s-main:has(>.p-lectura)>.s-migas{max-width:740px;margin-left:auto;margin-right:auto}
+.s-arriba .tres{order:-1}
+@media (max-width:699px){body:has(#secciones)>.s-aviso,body:has(#secciones) .s-aviso{bottom:calc(84px + env(safe-area-inset-bottom))}}

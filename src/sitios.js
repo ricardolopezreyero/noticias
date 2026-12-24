@@ -111,8 +111,8 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=43">
-<link rel="stylesheet" href="/medios.css?v=45">
+<link rel="stylesheet" href="/app.css?v=46">
+<link rel="stylesheet" href="/medios.css?v=48">
 <link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=1" defer></script>
@@ -233,10 +233,11 @@ export function fichaFeed(a) {
 }
 // El corazón de las fichas fuera de la app: se guarda con el mismo equipo de la app (sus favoritas son las mismas)
 export const FAV_JS = `(function(){var d=document;function eq(){var e='';try{e=JSON.parse(localStorage.getItem('noticias_equipo')||'""')}catch(x){}if(!/^[a-z0-9-]{16,40}$/i.test(e)){e=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).slice(0,36);try{localStorage.setItem('noticias_equipo',JSON.stringify(e))}catch(x){}}return e}
+function cab(){var h={'content-type':'application/json','x-equipo':eq()};try{var p=localStorage.getItem('ct_sesion')||'',c=p&&JSON.parse(atob(p.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(c&&c.exp>Date.now()/1000)h.authorization='Bearer '+p}catch(x){}return h}
 var mias={};try{mias=JSON.parse(localStorage.getItem('noticias_fav_sitio')||'{}')}catch(x){}
 d.querySelectorAll('[data-fav]').forEach(function(b){if(mias[b.dataset.fav]){b.classList.add('on');b.title='En favoritas'}});
 d.addEventListener('click',function(e){var b=e.target.closest('[data-fav]');if(!b)return;e.preventDefault();var on=!b.classList.contains('on');b.classList.toggle('on',on);b.title=on?'En favoritas':'Favorita';if(on)mias[b.dataset.fav]=1;else delete mias[b.dataset.fav];try{localStorage.setItem('noticias_fav_sitio',JSON.stringify(mias))}catch(x){}
-fetch('/api/voto',{method:'POST',headers:{'content-type':'application/json','x-equipo':eq()},body:JSON.stringify({id:b.dataset.fav,voto:on?1:0}),keepalive:true}).catch(function(){});var a=d.querySelector('.s-aviso');if(a){a.textContent=on?'En tus favoritas':'Ya no está en tus favoritas';a.hidden=false;clearTimeout(a._t);a._t=setTimeout(function(){a.hidden=true},2000)}});
+fetch('/api/voto',{method:'POST',headers:cab(),body:JSON.stringify({id:b.dataset.fav,voto:on?1:0}),keepalive:true}).catch(function(){});var a=d.querySelector('.s-aviso');if(a){a.textContent=on?'En tus favoritas':'Ya no está en tus favoritas';a.hidden=false;clearTimeout(a._t);a._t=setTimeout(function(){a.hidden=true},2000)}});
 d.querySelectorAll('.feed-sitio .ficha').forEach(function(a){a.addEventListener('click',function(e){if(e.target.closest('a,button'))return;var l=a.querySelector('h2 a');if(l)l.click()})})})();`;
 
 // La foto siempre encuadrada en lo importante (el centro que encontró la revisión de fotos)
@@ -525,6 +526,9 @@ const slugDe = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/
 export const ligaNoticia = (a) => `/noticia/${slugDe(a.titulo || a.titulo_orig)}-${a.id}`;
 // RLR · la hoja para imprimir (src/hojas.js): la tienen todas las noticias, papers y unicornios
 export const nombreHoja = (t) => corto(String(t || "Noticias").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim(), 90).replace(/…$/, "").replace(/(\s+(de|del|la|las|los|el|en|y|a|con|por|para|un|una|su|que))+$/i, "").replace(/[\s,;:]+$/, "") + " - CapitalTorreon.pdf";
+// RLR · favorito, copiar la liga y compartir: siempre a la mano, arriba y abajo de lo que se lee (los mueve /tres.js)
+export const tresIconos = (tipo, id, u, t) => `<div class="tres" role="group" aria-label="Favorito, copiar y compartir" data-tipo="${tipo}" data-id="${esc(id)}" data-u="${esc(u)}" data-t="${esc(t)}"><button type="button" class="icono gusta" data-tres="fav" title="Guardar en favoritos" aria-label="Favorito" aria-pressed="false">${SVG_F.corazon}</button><button type="button" class="icono" data-tres="copiar" title="Copiar la liga" aria-label="Copiar la liga">${SVG_F.liga}</button><button type="button" class="icono" data-tres="compartir" title="Compartir" aria-label="Compartir">${SVG_F.compartir}</button></div>`;
+export const TRES_JS = '<script src="/tres.js?v=1" defer></script>';
 export const botonHoja = (tipo, id) => `<a class="boton s-hoja" href="/pdf/${tipo}/${esc(id)}.pdf" download rel="nofollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/></svg>Descargar PDF</a>`;
 // Las ideas centrales (lo que va en negrita) y cómo se pintan en el HTML de la página
 export const clavesDe = (imp) => { try { const o = JSON.parse(imp || "null"); return Array.isArray(o?.claves) ? o.claves.filter((c) => typeof c === "string" && c) : []; } catch { return []; } };
@@ -566,16 +570,16 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     <p class="s-meta">${icono(a.dominio, nombre)}<b>${esc(nombre)}</b><i>·</i><time datetime="${new Date(cuando).toISOString()}">${esc(fecha(cuando))}</time>${tema ? `<i>·</i><a href="/temas/${tema}">${esc(TEMAS_NOMBRE[tema])}</a>` : ""}</p>
     <h1>${esc(t)}</h1>
     ${firmas ? `<p class="s-pies">${firmas}</p>` : ""}
-    ${avisameVarios([...finos.map((k) => ({ tipo: "fino", clave: k, nombre: TEMAS_FINOS[k][0] })), ...(tema ? [{ tipo: "tema", clave: tema, nombre: TEMAS_NOMBRE[tema] }] : []), { tipo: "medio", clave: a.dominio, nombre }, ...reps.map((r) => ({ tipo: "reportero", clave: r.id, nombre: r.nombre }))])}
+    <div class="s-arriba">${avisameVarios([...finos.map((k) => ({ tipo: "fino", clave: k, nombre: TEMAS_FINOS[k][0] })), ...(tema ? [{ tipo: "tema", clave: tema, nombre: TEMAS_NOMBRE[tema] }] : []), { tipo: "medio", clave: a.dominio, nombre }, ...reps.map((r) => ({ tipo: "reportero", clave: r.id, nombre: r.nombre }))])}${tresIconos("noticia", a.id, BASE + ruta, t)}</div>
     ${foto ? `<figure class="s-foto-grande"><img src="/foto/${esc(a.id)}" alt="${esc(t)}" decoding="async" fetchpriority="high"${centro(a.foto_c)} onerror="this.parentNode.remove()"></figure>` : ""}
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
-    <div class="s-fila-hoja">${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
+    <div class="s-fila-hoja">${tresIconos("noticia", a.id, BASE + ruta, t)}${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
     ${inv.length ? `<nav class="s-chips s-finos" aria-label="Quién invierte en esta noticia">${inv.map((f) => `<a class="s-chip" href="/capital/${esc(f.id)}">${esc(f.nombre)} <small>sus unicornios y noticias</small></a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.</p>
-  </article>
+  </article>${TRES_JS}
   ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2><div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a></section>` : ""}
   ${delTema.length ? `<section class="s-bloque" aria-labelledby="s-dt"><h2 class="s-h2" id="s-dt">Más de ${esc(TEMAS_NOMBRE[tema])}</h2><div class="s-lista">${delTema.map((x) => noticia(x, true)).join("")}</div><a class="boton s-mas" href="/temas/${tema}">Todo ${esc(TEMAS_NOMBRE[tema])}</a></section>` : ""}`;
   const original = { "@type": "NewsArticle", url: a.url, headline: corto(a.titulo_orig || t, 110), datePublished: new Date(cuando).toISOString(),
@@ -1048,8 +1052,8 @@ export const ICONO_RED = {
 };
 const SVG_COMP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 const SVG_LIGA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
-const SVG_SALE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>';
-export const accionesPagina = (u, t, sitio) => `<div class="s-acciones"><button type="button" class="boton principal s-comp-autor" data-u="${esc(u)}" data-t="${esc(t)}">${SVG_COMP}Compartir</button><button type="button" class="boton s-copiar" data-u="${esc(u)}">${SVG_LIGA}Copiar liga</button>${sitio ? `<a class="boton" href="${esc(sitio)}" target="_blank" rel="noopener">Ir a ${esc(sitio.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, ""))} ${SVG_SALE}</a>` : ""}</div>`;
+export const SVG_IR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>';
+export const accionesPagina = (u, t, sitio) => `<div class="s-acciones"><button type="button" class="boton principal s-comp-autor" data-u="${esc(u)}" data-t="${esc(t)}">${SVG_COMP}Compartir</button><button type="button" class="boton s-copiar" data-u="${esc(u)}">${SVG_LIGA}Copiar liga</button>${sitio ? `<a class="boton" href="${esc(sitio)}" target="_blank" rel="noopener">Ir a ${esc(sitio.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, ""))} ${SVG_IR}</a>` : ""}</div>`;
 // El título de una sección con sus dos botoncitos: compartir y copiar la liga directa a esa sección
 export const tituloSeccion = (id, texto, base, t) => `<h2 class="s-h2 s-h2-acc" id="${id}"><a class="s-ancla" href="#${id}">${texto}</a><span class="s-h2-bot"><button type="button" class="icono s-comp" data-u="${esc(base)}#${id}" data-t="${esc(t)}" title="Compartir esta sección" aria-label="Compartir esta sección">${SVG_COMP}</button><button type="button" class="icono s-copiar" data-u="${esc(base)}#${id}" title="Copiar la liga de esta sección" aria-label="Copiar la liga de esta sección">${SVG_LIGA}</button></span></h2>`;
 // RLR · «Insertar»: copia el código del iframe para pegar la tarjeta en cualquier sitio (con su liga de regreso)
@@ -1127,7 +1131,7 @@ export async function directorioPapers(req, env, url, claro) {
     <p class="s-cuenta">Cada mañana se revisan los papers que publicaron en revistas científicas los 15 lugares que más ciencia de alta calidad producen en el mundo (Nature Index 2026) y los principales centros de México${ed?.revisados ? ` (para esta edición, ${cifra(ed.revisados)})` : ""}. El editor (IA) califica cada uno por su repercusión probable y deja los 100 más altos. Los 10 primeros son los mismos para todos; los otros 90 se acomodan según lo que a ti te interesa. Cada paper se reinterpreta en español: la misma idea, más clara, con las ideas clave en negritas y siempre con la cita del original. Las imágenes las hacemos con IA a partir del paper. Sale todos los días a las 6 de la mañana.</p>
     <nav class="s-chips p-mas" aria-label="Más de Papers"><a class="s-chip s-chip-dinero" href="/papers/monetizables"><span class="p-moneda muy">$</span>Monetizables</a><a class="s-chip" href="/papers/mexico">Ciencia de México</a><a class="s-chip" href="/papers/lugares">Universidades y centros</a><a class="s-chip" href="/papers/temas">Temas</a><a class="s-chip" href="/papers/archivo">Archivo</a></nav>
   </section>
-  <script src="/papers-lector.js?v=8" defer></script>`;
+  <script src="/papers-lector.js?v=9" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Papers · los 100 más importantes del día", url: BASE + "/papers", inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: papers.slice(0, 100).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers · los 100 más importantes del día, en español · Noticias CapitalTorreon", descripcion: "Los 100 papers científicos más importantes del día de Harvard, Stanford, Max Planck, Tsinghua, la UNAM y más, reinterpretados en español con las ideas clave en negritas.",
@@ -1225,7 +1229,7 @@ export async function sitioPaper(req, env, ctx, url, claro) {
       <p class="s-meta"><span>${esc(p.revista || "")}</span>${p.fecha ? `<i>·</i><time datetime="${esc(p.fecha)}">${esc(fechaDia(p.fecha))}</time>` : ""}${p.area ? `<i>·</i><span>${esc(p.area)}</span>` : ""}<i>·</i><span>${d.minutos || 5} min de lectura</span></p>
       <h1>${esc(p.titulo || p.titulo_orig)}</h1>
       ${p.dinero_nivel > 0 ? `<p class="p-dinero-marca"><a href="#p-dinero">${insigniaDinero(p)}</a></p>` : ""}
-      ${avisameVarios([...firmantes.slice(0, 3).map((a) => ({ tipo: "autor", clave: a.slug, nombre: a.nombre })), ...lug.filter((l) => LUGAR.has(lugarSlug(l))).slice(0, 2).map((l) => ({ tipo: "lugar", clave: lugarSlug(l), nombre: l })), ...temas.filter((t) => TEMAS_PAPERS[t]).slice(0, 2).map((t) => ({ tipo: "ptema", clave: t, nombre: TEMAS_PAPERS[t] }))])}
+      <div class="s-arriba">${avisameVarios([...firmantes.slice(0, 3).map((a) => ({ tipo: "autor", clave: a.slug, nombre: a.nombre })), ...lug.filter((l) => LUGAR.has(lugarSlug(l))).slice(0, 2).map((l) => ({ tipo: "lugar", clave: lugarSlug(l), nombre: l })), ...temas.filter((t) => TEMAS_PAPERS[t]).slice(0, 2).map((t) => ({ tipo: "ptema", clave: t, nombre: TEMAS_PAPERS[t] }))])}${tresIconos("papers", p.id, canonica, p.titulo || p.titulo_orig)}</div>
       <p class="p-orig" lang="en">${esc(p.titulo_orig)}</p>
       ${firmas ? `<p class="p-firmas">${firmas}</p>` : ""}
       ${lug.length ? `<p class="p-lugares">${chipsLugares(lug)}${p.otros ? `<small>y ${cifra(p.otros)} ${p.otros === 1 ? "institución más" : "instituciones más"}</small>` : ""}</p>` : ""}
@@ -1244,24 +1248,24 @@ export async function sitioPaper(req, env, ctx, url, claro) {
       <p class="p-nota">Esto es una reinterpretación en español, hecha con IA${d.completo ? ` a partir del paper completo (leído en ${esc(d.fuente || "su versión abierta")})` : " a partir del resumen del paper"}; no es una traducción. Lo que vale es el original:</p>
       <blockquote class="p-ref" id="p-ref">${esc(citaDe(p, autores))}</blockquote>
       <div class="s-acciones p-acciones">
+        ${tresIconos("papers", p.id, canonica, p.titulo || p.titulo_orig)}
         ${original ? `<a class="boton principal" href="${esc(original)}" target="_blank" rel="noopener">Leer el original</a>` : ""}
         ${p.pdf ? `<a class="boton" href="${esc(p.pdf)}" target="_blank" rel="noopener">PDF abierto</a>` : ""}
         ${botonHoja("paper", p.id)}
         <button type="button" class="boton p-copia">Copiar la cita</button>
-        <button type="button" class="boton p-comp" data-u="${canonica}" data-t="${esc(p.titulo || p.titulo_orig)}">Compartir</button>
         <button type="button" class="boton s-insertar" data-u="${BASE}/insertar/paper/${esc(p.id)}" data-t="${esc(p.titulo || p.titulo_orig)}">Insertar</button>
         ${AUDIO_PAPERS ? `<audio class="p-audio" controls preload="none" src="/papers/voz/${p.id}.mp3"></audio>` : ""}
       </div>
     </section>
-    ${completo}
-  </article>
+    ${completo}${trad.length ? `<div class="s-fila-hoja">${tresIconos("papers", p.id, canonica, p.titulo || p.titulo_orig)}${botonHoja("paper", p.id)}</div>` : ""}
+  </article>${TRES_JS}
   ${firmantes.length ? `<section class="s-bloque p-tejido">${tituloSeccion("autores", firmantes.length === 1 ? "Quién lo firma" : "Quiénes lo firman", canonica, (p.titulo || p.titulo_orig) + " · sus autores")}<p class="s-cuenta">${p.n_autores > firmantes.length ? `Los primeros ${cifra(firmantes.length)} de ${cifra(p.n_autores)} autores. ` : ""}Pícale a cada uno para ver sus papers aquí.</p><ul class="p-autores-lista">${firmantes.map((a) => `<li>${chipAutor({ ...a, n: nFirmas.get(a.slug) || 1, extra: a.orden === 0 ? "Primer autor" : "" })}</li>`).join("")}</ul></section>` : ""}
   ${deSusAutores.length ? `<section class="s-bloque p-tejido">${tituloSeccion("de-sus-autores", "Más de sus autores", canonica, (p.titulo || p.titulo_orig) + " · más de sus autores")}<div class="p-lista u-rejilla">${deSusAutores.map((x) => cartaPaper(x, true)).join("")}</div></section>` : ""}
   ${tejido(p, canonica, apoyos, citas, citanlo, videos, jsonDe(p.podcast, null))}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
   <script>/* RLR · el video se carga solo cuando lo pican */document.querySelectorAll(".p-video-play").forEach(function(b){b.onclick=function(){var f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+b.dataset.v+"?autoplay=1&rel=0";f.title=b.dataset.t;f.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";f.allowFullscreen=true;f.loading="lazy";b.replaceWith(f)}})</script>
-  ${apoyos.length || citanlo.length || deSusAutores.length ? '<script src="/papers-lector.js?v=8" defer></script>' : ""}
+  ${apoyos.length || citanlo.length || deSusAutores.length ? '<script src="/papers-lector.js?v=9" defer></script>' : ""}
   <script>/* RLR · compartir y copiar la cita */(function(){var a=document.querySelector(".s-aviso");function av(t){a.textContent=t;a.hidden=false;setTimeout(function(){a.hidden=true},1800)}document.querySelectorAll(".p-comp").forEach(function(b){b.onclick=function(){var u=b.dataset.u,t=b.dataset.t;if(navigator.share){navigator.share({title:t,url:u}).catch(function(){});return}navigator.clipboard.writeText(u).then(function(){av("Liga copiada")})}});var c=document.querySelector(".p-copia");if(c)c.onclick=function(){navigator.clipboard.writeText(document.getElementById("p-ref").textContent).then(function(){av("Cita copiada")})}})()</script>`;
   const ld = { "@context": "https://schema.org", "@type": "ScholarlyArticle", "@id": canonica, url: canonica, headline: p.titulo || p.titulo_orig, alternativeHeadline: p.titulo_orig, inLanguage: "es-MX",
     ...(p.fecha ? { datePublished: p.fecha } : {}), ...(original ? { isBasedOn: original } : {}), ...(p.revista ? { publisher: { "@type": "Organization", name: p.revista } } : {}),
@@ -1342,7 +1346,7 @@ export async function lugaresPapers(req, env, url, claro) {
   ${arch.length ? `<section class="s-bloque">${tituloSeccion("archivo", "También en el archivo", base, titulo + " · el archivo")}<p class="s-cuenta">Papers suyos revisados que no se han reinterpretado (${cifra(n?.n || 0)} en total en el archivo).</p><ul class="p-archivo">${arch.map(filaArchivo).join("")}</ul></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=8" defer></script>`;
+  <script src="/papers-lector.js?v=9" defer></script>`;
   const org = { "@type": mx ? "CollegeOrUniversity" : "ResearchOrganization", "@id": base + "#institucion", name: l.completo, alternateName: l.nombre, logo: BASE + "/papers/logo/" + s + ".webp", ...(web ? { url: web } : {}), ...(wd ? { sameAs: ["https://www.wikidata.org/wiki/" + wd] } : {}), ...(l.ciudad ? { address: { "@type": "PostalAddress", addressLocality: l.ciudad, ...(mx ? { addressCountry: "MX" } : {}) } } : {}) };
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": canonica, url: canonica, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, about: org,
     mainEntity: { "@type": "ItemList", numberOfItems: nTot, itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
@@ -1414,7 +1418,7 @@ export async function autoresPapers(req, env, url, claro) {
   ${relacionados.length ? `<section class="s-bloque">${tituloSeccion("relacionados", "Papers relacionados", base, titulo + " · relacionados")}<p class="s-cuenta">De sus mismos temas: ${temas.map((t) => `<a href="/papers/temas/${t}">${esc(TEMAS_PAPERS[t])}</a>`).join(", ")}.</p><div class="p-lista u-rejilla p-feed-lugar">${relacionados.map((p) => cartaPaper(p, true)).join("")}</div></section>` : ""}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=8" defer></script>`;
+  <script src="/papers-lector.js?v=9" defer></script>`;
   const persona = { "@type": "Person", "@id": base + "#autor", name: nombre };   // sin afiliación: los lugares son del paper, no necesariamente suyos
   const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base, url: base, inLanguage: "es-MX", name: `${titulo}: sus papers científicos explicados en español`, isPartOf: { "@id": BASE + "/#sitio" }, mainEntity: persona,
     hasPart: suyos.slice(0, 50).map((p) => ({ "@type": "ScholarlyArticle", url: BASE + "/papers/" + p.id, headline: p.titulo || p.titulo_orig, author: { "@id": base + "#autor" } })) };
@@ -1443,7 +1447,7 @@ export async function mexicoPapers(req, env, url, claro) {
   <nav class="s-chips p-paginas">${pag > 1 ? `<a class="s-chip" href="/papers/mexico${pag > 2 ? "?p=" + (pag - 1) : ""}">← Más recientes</a>` : ""}${mas ? `<a class="s-chip" href="/papers/mexico?p=${pag + 1}">Anteriores →</a>` : ""}</nav>
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=8" defer></script>`;
+  <script src="/papers-lector.js?v=9" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": canonica, url: canonica, inLanguage: "es-MX", name: "Ciencia de México: papers de sus universidades explicados en español", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": "ItemList", itemListElement: lista.map((p, i) => ({ "@type": "ListItem", position: (pag - 1) * POR + i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: `Ciencia de México: papers de la UNAM, el IPN, el Tec y más, en español${pag > 1 ? " · página " + pag : ""}`, descripcion: "Los papers científicos que publican la UNAM, el IPN, el Cinvestav, el Tec de Monterrey, la UANL, la UdeG y más centros de México, explicados en español con la cita del original.",
@@ -1467,7 +1471,7 @@ export async function monetizablesPapers(req, env, url, claro) {
   ${ps.length ? "" : `<p class="s-cuenta">Se están revisando los papers; aparecen aquí en cuanto quedan.</p>`}
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   <script>${ACCIONES_JS}</script>
-  <script src="/papers-lector.js?v=8" defer></script>`;
+  <script src="/papers-lector.js?v=9" defer></script>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base, url: base, inLanguage: "es-MX", name: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses",
     mainEntity: { "@type": "ItemList", itemListElement: ps.map((p, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/papers/" + p.id, name: p.titulo || p.titulo_orig })) } };
   return new Response(pagina({ titulo: "Papers monetizables: ciencia con la que se puede cobrar en 12 meses", descripcion: "Los papers científicos más cercanos a un negocio: qué se vende, quién paga, cómo se cobra y los primeros 12 meses. Solo 6 de cada 1,000 papers.",

@@ -519,6 +519,13 @@ async function api(req, env, ctx, url) {
   if (ruta.startsWith("unicornios/")) { const r = await apiUnicornios(ruta, metodo, url, cuerpo, quien, env, json); if (r) return r; }
   if (ruta.startsWith("papers/")) { const r = await apiPapers(ruta, metodo, url, cuerpo, quien, env, json); if (r) return r; }
 
+  // RLR · ¿esto está en sus favoritos? (los tres iconos de cada página)
+  if (ruta === "favorito" && metodo === "GET") {
+    const tipo = url.searchParams.get("tipo"), id = String(url.searchParams.get("id") || "").slice(0, 130);
+    const q = !quien.id ? null : tipo === "noticia" ? db.prepare("SELECT 1 FROM afinidad WHERE quien = ? AND art = ? AND voto = 1") : tipo === "papers" ? db.prepare("SELECT 1 FROM papers_senales WHERE quien = ? AND id = ? AND tipo = 'favorita'") : tipo === "unicornios" ? db.prepare("SELECT 1 FROM unicornios_senales WHERE quien = ? AND id = ? AND tipo = 'favorita'") : null;
+    return json({ on: q ? !!(await q.bind(quien.id, id).first()) : false });
+  }
+
   if (ruta === "yo" && metodo === "GET") {
     // Los nombres que le dejaron listos se le ponen al entrar con su cuenta, y se sale a buscarlos de una vez
     const recien = await sembrarSeguidas(env, quien).catch(() => []);

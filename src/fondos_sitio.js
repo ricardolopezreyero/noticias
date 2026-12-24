@@ -130,7 +130,7 @@ export async function sitioFondo(req, env, ctx, url, claro) {
   <p class="s-cuenta c-nota-pie">Sus unicornios salen de notas de prensa y listas públicas; puede faltar alguno. ${rondas.length ? "«Vale» y los montos son de la ronda completa, no de lo que puso cada quien. " : ""}${ligas.length ? "Los datos de contacto son los que publica en su propio sitio. " : ""}No es una recomendación para invertir.</p>
   <div class="s-aviso" role="status" hidden></div><div class="aviso" id="p-aviso" role="status" hidden></div>
   ${notas.length ? `<script>${FILTRO_JS}</script><script>${FAV_JS}</script>` : `<script>${COPIA_JS}</script>`}
-  <script src="/papers-lector.js?v=8" defer></script>${PISTA_JS}`;
+  <script src="/papers-lector.js?v=9" defer></script>${PISTA_JS}`;
   const ld = { "@context": "https://schema.org", "@type": "ProfilePage", "@id": canonica, url: canonica, name: f.nombre, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" },
     mainEntity: { "@type": persona ? "Person" : "Organization", "@id": canonica + "#fondo", name: corto, url: web(f.sitio) || canonica, ...(f.descripcion ? { description: f.descripcion } : {}), ...(ligas.length ? { sameAs: ligas.map((x) => x[0]) } : {}), ...(f.fundado && !persona ? { foundingDate: String(f.fundado) } : {}) },
     ...(n ? { hasPart: { "@type": "ItemList", numberOfItems: n, itemListElement: todos.slice(0, 50).map((u, i) => ({ "@type": "ListItem", position: i + 1, url: BASE + "/unicornios/" + u.id, name: u.empresa })) } } : {}) };

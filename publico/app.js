@@ -727,7 +727,7 @@
 
   // RLR · el lector: lo importante de una noticia
   const lector = $("#lector");
-  function pintarVotoLector(f) { const b = $("#l-gusta"); b.classList.toggle("on", f.voto > 0); b.querySelector("span").textContent = f.voto > 0 ? "En favoritas" : "Favorita"; }
+  function pintarVotoLector(f) { const b = $("#l-gusta"); const c = $('[data-l="gusta"]'); for (const x of [b, c]) { x.classList.toggle("on", f.voto > 0); x.setAttribute("aria-pressed", f.voto > 0 ? "true" : "false"); x.title = f.voto > 0 ? "En favoritas" : "Favorita"; } }
   // RLR · abrir y cerrar con calma. Al abrir se anota en qué punto de la página estabas; al cerrar, la hoja baja
   // (o se desvanece, en computadora), el velo se aclara y quedas exactamente en ese punto.
   const sinMovimiento = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("ct-quieto"); } catch { return false; } };
@@ -798,6 +798,9 @@
   $("#l-sig").onclick = () => vecina(1);
   $("#l-gusta").onclick = () => { const f = E.porId.get(E.abierta); if (f) votar(f, f.voto > 0 ? 0 : 1); };
   $("#l-menos").onclick = () => { const f = E.porId.get(E.abierta); if (f) votar(f, -1); };
+  $("#l-copiar").onclick = () => { const f = E.porId.get(E.abierta); if (f) copiarLiga(f, $("#l-copiar")); };
+  // Los mismos tres, también arriba
+  $("#l-tres").onclick = (ev) => { const b = ev.target.closest("button"), f = b && E.porId.get(E.abierta); if (!f) return; if (b.dataset.l === "gusta") votar(f, f.voto > 0 ? 0 : 1); else if (b.dataset.l === "copiar") copiarLiga(f, b); else compartir(f); };
   $("#l-compartir").onclick = () => { const f = E.porId.get(E.abierta); if (f) compartir(f); };
 
   // ───────────────────────────────────────────────────────────────────────────

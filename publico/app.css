@@ -210,7 +210,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 .l-porque span{font-size:16px}
 .l-pie{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
 .l-pie .principal{flex:1 1 100%;height:48px;font-size:15.5px}
-.l-pie .boton{flex:1}
+.l-pie .boton{flex:1}.l-pie .boton.principal{flex:1 1 100%}
 .l-pie .boton.on{color:#ff5d7a;border-color:color-mix(in srgb,#ff5d7a 40%,var(--borde))}.l-pie .boton.on svg{fill:#ff5d7a}
 .siguiente{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:14px;height:46px;border-radius:14px;border:1px dashed var(--borde2);background:none;color:var(--su);font-weight:600}
 .siguiente:hover{color:var(--tx);border-color:var(--te)}
@@ -931,3 +931,10 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 .mazo-hoja{flex:0 0 100%;min-width:0;display:flex;scroll-snap-align:start;scroll-snap-stop:always}
 .mazo-hoja>.ficha{flex:1;min-width:0}
 .mazo .ficha:hover{transform:none;box-shadow:none}
+/* RLR · favorito, copiar y compartir: los tres iconos, arriba y abajo de lo que se lee */
+.tres{display:inline-flex;gap:8px;flex:none}
+.tres .icono{width:44px;height:44px;border:1px solid var(--borde);background:var(--carta);color:var(--tx);cursor:pointer;padding:0;margin:0}
+.tres .icono:hover{border-color:var(--borde2);background:var(--carta2)}
+.tres .icono svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tres .icono.on{color:#ff5d7a;border-color:color-mix(in srgb,#ff5d7a 45%,var(--borde))}.tres .icono.on svg{fill:#ff5d7a}
+.l-tres{margin:14px 0 4px}

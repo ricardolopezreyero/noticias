@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=43">
+<link rel="stylesheet" href="/app.css?v=46">
 <link rel="stylesheet" href="/buscar.css?v=6">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
@@ -117,6 +117,7 @@
       <div class="meta" id="l-meta"></div>
       <h1 id="l-titulo"></h1>
       <div id="l-firma"></div>
+      <div class="tres l-tres" id="l-tres" role="group" aria-label="Favorita, copiar y compartir"><button class="icono" type="button" data-l="gusta" title="Favorita" aria-label="Favorita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button><button class="icono" type="button" data-l="copiar" title="Copiar la liga" aria-label="Copiar la liga"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button><button class="icono" type="button" data-l="compartir" title="Compartir" aria-label="Compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg></button></div>
       <button class="l-oir" type="button" id="l-oir" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span>Escuchar la noticia</span></button>
       <p class="l-resumen" id="l-resumen"></p>
       <div class="l-dato" id="l-dato" hidden></div>
@@ -126,6 +127,7 @@
       <div class="l-pie">
         <a class="boton principal" id="l-liga" target="_blank" rel="noopener noreferrer">Leer la nota completa<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
         <button class="boton" type="button" id="l-gusta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Favorita</span></button>
+        <button class="boton" type="button" id="l-copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>Copiar</span></button>
         <button class="boton" type="button" id="l-menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Quitar</span></button>
         <button class="boton" type="button" id="l-compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg><span>Compartir</span></button>
       </div>
@@ -450,7 +452,7 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=44" defer></script>
+<script src="/app.js?v=45" defer></script>
 <script src="/buscar.js?v=1" defer></script>
 <script src="/avisame.js?v=1" defer></script>
 <!-- RLR · Ricardo López Reyero -->

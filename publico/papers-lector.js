@@ -162,6 +162,7 @@
     feed.append(fr);
   }
   $$(".p-carta").forEach(pintarFav);
+  document.addEventListener("tres-favorito", (e) => { const { tipo, id, on } = e.detail; if (tipo !== BASE) return; yo.favoritas = on ? [id, ...yo.favoritas.filter((x) => x !== id)] : yo.favoritas.filter((x) => x !== id); $$(".p-carta").forEach(pintarFav); });
   if (LISTA) lista.arranca();
   aplicar();
   const dia = feed.dataset.dia;
