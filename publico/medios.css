@@ -605,7 +605,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .g-c:hover,.g-c:focus-visible{background:var(--carta2)}
 .g-p{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-top:18px;border-bottom:1px solid var(--borde2)}
 .g-p em{flex:none;margin-bottom:3px;color:var(--su);font-style:normal;font-size:12px;line-height:14px;font-variant-numeric:tabular-nums}
-.g-p b{flex:none;display:block;width:min(24px,72%);min-height:1px;max-height:calc(100% - 17px);border-radius:4px 4px 0 0;background:var(--dato)}
+.g-p b{flex:none;display:block;width:min(24px,72%);height:calc((100% - 17px)*var(--v));border-radius:4px 4px 0 0;background:var(--dato)}
 .g-c small{color:var(--te);font-size:12px;line-height:14px;white-space:nowrap}.g-c u{text-decoration:none}
 .g-eje{margin:8px 0 0;color:var(--te);font-size:12.5px;text-align:center}
 .g-ley{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 12px;color:var(--su);font-size:13.5px}
