@@ -82,7 +82,7 @@ export async function apiLinea(env, ctx, url) {
   const m = url.pathname.match(/^\/api\/linea\/(mapa|([amd])\/(\d{4}(?:-\d{2}){0,2}))$/); if (!m || (m[2] && m[3].length !== LARGO[m[2]]) || (m[3] && Number.isNaN(Date.parse((m[3] + "-01-01").slice(0, 10))))) return json({ error: "no existe" }, 60);
   if (m[1] === "mapa") return guardado(url, "mapa?v=5", 3600, ctx, () => mapa(env));
   const reciente = hoy().startsWith(m[3]) || (Date.now() - Date.parse((m[3] + "-01-01").slice(0, 10))) < 3 * 864e5;
-  return guardado(url, `${m[2]}/${m[3]}?v=7`, reciente ? 600 : 21600, ctx, async () => ({ l: await tramo(env, m[2], m[3]) }));
+  return guardado(url, `${m[2]}/${m[3]}?v=8`, reciente ? 600 : 21600, ctx, async () => ({ l: await tramo(env, m[2], m[3]) }));
 }
 
 // ── La misma historia para leerla de arriba abajo: /linea-del-tiempo/lista (este año) y /linea-del-tiempo/<año> ──
