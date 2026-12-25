@@ -13,9 +13,9 @@ const raiz = fileURLToPath(new URL("..", import.meta.url)), tmp = mkdtempSync(jo
 const que = (ok, t) => { if (!ok) mal.push(t); if (ver) console.log((ok ? "  bien · " : "  MAL  · ") + t); };
 const entrada = join(tmp, "e.js"), salida = join(tmp, "s.mjs"), cw = join(tmp, "cw.js");
 writeFileSync(cw, "export class DurableObject{};export class WorkerEntrypoint{};export class WorkflowEntrypoint{};export const env={};");
-writeFileSync(entrada, `import "${raiz}src/sitios.js";import W from "${raiz}src/index.js";export {W};export * as L from "${raiz}src/lectura.js";export * as P from "${raiz}src/puntaje.js";export {claridad} from "${raiz}src/claridad.js";export {tablero} from "${raiz}src/uso.js";export {modeloDe} from "${raiz}src/aprendizaje.js";`);
+writeFileSync(entrada, `import "${raiz}src/sitios.js";import W from "${raiz}src/index.js";export {W};export * as L from "${raiz}src/lectura.js";export * as P from "${raiz}src/puntaje.js";export {claridad} from "${raiz}src/claridad.js";export {tablero} from "${raiz}src/uso.js";export {modeloDe} from "${raiz}src/aprendizaje.js";export {importancia, sinRepetir, apiLienzo} from "${raiz}src/lienzo.js";`);
 await build({ entryPoints: [entrada], bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: salida, logLevel: "error", loader: { ".ttf": "empty", ".wasm": "empty", ".html": "text", ".txt": "text" }, alias: { "cloudflare:workers": cw }, external: ["node:*"] });
-const { W, L, P, claridad, tablero, modeloDe } = await import(salida);
+const { W, L, P, claridad, tablero, modeloDe, importancia, sinRepetir, apiLienzo } = await import(salida);
 
 const db0 = new DatabaseSync(":memory:"); db0.exec("PRAGMA foreign_keys = OFF");
 for (const f of readdirSync(raiz + "migraciones").filter((x) => x.endsWith(".sql")).sort()) db0.exec(readFileSync(raiz + "migraciones/" + f, "utf8"));
@@ -133,6 +133,20 @@ que(db0.prepare("SELECT COUNT(*) AS n FROM senales WHERE tipo = 1").get().n === 
   const t = await claridad(env, 7), g = await tablero(env, 7);
   if (ver) console.log("  claridad:", JSON.stringify({ n: t.total.n, mejores: t.mejores.length, temas: t.temas.length, canales: t.canales.map((x) => x.k), orden: t.orden, baja: t.baja.length, atoros: t.atoros, puntos: t.puntos.length, pasos: t.pasos.length }));
   que(t.total.n > 20 && t.mejores.length && t.temas.length > 5 && t.canales.some((x) => x.k === "google") && t.orden.length && t.baja.length && t.atoros.some((x) => x.tipo === "furia") && t.puntos.length && t.pasos.length, "el tablero sabe qué se lee, de dónde llegan, dónde se atoran y cómo va el orden"); que(g.total.visitas > 0 && (await tablero(env, 7, "", true)).total.visitas > g.total.visitas, "sin robots cuenta menos que con ellos");
+}
+
+// ── El lienzo: importancia y favoritas ───────────────────────────────────────
+{
+  const de = { calidad: 7, medios: 1, gusto: 50, sabe: 0, cerca: 0, edad: 1 }, i = (x) => importancia({ ...de, ...x });
+  que(i({ medios: 30 }) > i({}) && i({ calidad: 9 }) > i({ calidad: 6 }) && i({ gusto: 90 }) > i({ gusto: 20 }) && i({ sabe: 15 }) > i({ sabe: -15 }), "importancia: más medios, mejor nota y más de lo suyo suben");
+  que(i({ medios: 30, calidad: 9, edad: 20 }) > i({ medios: 1, calidad: 6, edad: 0 }), "importancia: algo grande de hace 20 días va antes que algo chico de hoy");
+  const hoy = Date.now(), nota = (k, v, t, d = 0) => ({ k, i: v, c: P.clavesDe(t), s: 0, t: hoy - d * 864e5 });
+  const r = sinRepetir([nota("a", 1000, "SpaceX recupera por primera vez ambas etapas de Starship"), nota("b", 990, "SpaceX atrapa la nave Starship y su propulsor"), nota("c", 900, "México alcanza un récord histórico en exportaciones de autos"), nota("d", 980, "SpaceX prueba los motores de Starship en Texas", 30)]);
+  que(r.get("a") === 1000 && r.get("c") === 900 && r.get("b") < r.get("c") && r.get("d") === 980, "importancia: la misma historia contada otra vez baja; otra de hace un mes no");
+  const alta = db0.prepare("INSERT INTO articulos (id, url, titulo_orig, titulo, tema, calidad, publicado, creado) VALUES (?, ?, ?, ?, 'ia', ?, ?, ?)"), fav = db0.prepare("INSERT OR REPLACE INTO afinidad (quien, art, puntaje, creado, visto, voto) VALUES ('lienzo-prueba', ?, 60, ?, 1, ?)");
+  ["f1", "f2", "f3"].forEach((k, n) => { alta.run("lz" + k, "https://x.mx/" + k, k, "Favorita " + k, 3, hoy - 9e10, hoy); fav.run("lz" + k, hoy + n, k === "f3" ? 0 : 1); });
+  const b = await (await apiLienzo(env, { id: "lienzo-prueba" }, new URL("http://x/api/lienzo?solo=favoritas"), [])).arrayBuffer(), d = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, new DataView(b).getUint32(0))));
+  que(d.f.map((x) => x[0]).join() === "lzf2,lzf1" && d.total === 2 && !d.hay, "favoritas: llegan todas, también las viejas y sin foto, la última guardada primero");
 }
 console.warn = calla; console.error = callaE; for (const e of new Set(errores)) mal.push("avisó: " + e);
 rmSync(tmp, { recursive: true, force: true });

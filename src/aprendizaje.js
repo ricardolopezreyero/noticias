@@ -25,7 +25,7 @@ export async function senal(env, quien, art, tipo, si = true) {
 
 // RLR · la lectura también es señal, y vale por lo que de verdad leyó (src/lectura.js le pone el peso). De un paper o un unicornio se aprende
 // su tema y de qué habla; no tienen medio
-const DE_AREA = { "Computación e IA": "ia", "Astronomía y espacio": "espacio", "Medicina y salud": "salud", "Energía": "energia", "Ciencias sociales": "educacion", "Ingeniería y materiales": "tecnologia" };
+export const DE_AREA = { "Computación e IA": "ia", "Astronomía y espacio": "espacio", "Medicina y salud": "salud", "Energía": "energia", "Ciencias sociales": "educacion", "Ingeniería y materiales": "tecnologia" };
 export async function senalDeLectura(env, quien, tipo, id, peso, compartio) {
   if (!quien || quien === PORTADA) return;
   const db = env.DB, ahora = Date.now(), cola = "ON CONFLICT (quien, art, tipo) DO UPDATE SET creado = excluded.creado, peso = excluded.peso";

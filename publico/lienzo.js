@@ -91,7 +91,19 @@
   function acomodo() {
     const n = fichas.length, pos = new Int32Array(n); bandas = [];
     if (orden === "ti") { for (let i = 0; i < n; i++) pos[i] = i; }
-    else if (orden === "color") {
+    else if (orden === "importancia") {
+      // De la más importante para esta persona a la menos (el número lo saca el servidor: lo que pesa en el mundo más lo que le importa a ella)
+      const l = Array.from(fichas.keys()).sort((a, b) => fichas[b].i - fichas[a].i || a - b);
+      franjas(pos, [["Lo más importante para ti", l.slice(0, 100)], ["Lo que sigue en importancia", l.slice(100, 500)], ["Lo demás", l.slice(500)]]);
+    } else if (orden === "favoritas") {
+      // Las que guardó, la última primero; luego las que más se les parecen y al final lo demás, también por parecido
+      const l = Array.from(fichas.keys()), mias = l.filter((i) => favs.has(fichas[i].k)).sort((a, b) => favs.get(fichas[b].k) - favs.get(fichas[a].k)), [p, de] = parecido(mias);
+      const resto = l.filter((i) => !favs.has(fichas[i].k)).sort((a, b) => p[b] - p[a] || a - b); let n = 0; while (n < 500 && n < resto.length && p[resto[n]] >= 0.16) n++;
+      // Por turnos: primero la más parecida a cada favorita, luego la segunda de cada una… así no se llena de un solo asunto
+      const van = new Map(), turno = new Map(), cerca = resto.slice(0, n); for (const i of cerca) { const t = van.get(de[i]) || 0; van.set(de[i], t + 1); turno.set(i, t); }
+      cerca.sort((a, b) => turno.get(a) - turno.get(b) || p[b] - p[a]);
+      franjas(pos, [["Tus favoritas", mias], ["Parecidas a tus favoritas", cerca], ["Lo demás", resto.slice(n)]]);
+    } else if (orden === "color") {
       // De los colores vivos en arcoíris a los grises, cada franja de claro a oscuro
       const k = fichas.map((f) => { const [h, s, l] = f.m || (f.m = matiz(f.c)); return s < 0.13 || l < 0.07 || l > 0.94 ? 1e6 - l * 1e4 : Math.floor(((h + 15) % 360) / 12) * 1e4 + (1 - l) * 9e3; });
       Array.from(k.keys()).sort((a, b) => k[a] - k[b]).forEach((i, j) => { pos[i] = j; });
@@ -103,6 +115,22 @@
     }
     lugares = []; filas = 0; for (let i = 0; i < n; i++) { lugares[pos[i]] = i; filas = Math.max(filas, Math.floor(pos[i] / COLS) + 1); }
     return pos;
+  }
+  // Franjas con su letrero en un renglón propio, para que no tape ninguna ficha
+  function franjas(pos, gs) {
+    const cab = PY * ancha() >= 14 ? 1 : 2; let fila = 0;
+    for (const [t, l] of gs) { if (!l.length) continue; l.forEach((i, j) => { pos[i] = (fila + cab) * COLS + j; }); const alto = cab + Math.ceil(l.length / COLS); bandas.push({ t, fila, alto, cab, n: l.length }); fila += alto; }
+  }
+  // Qué tanto se parece cada ficha a la favorita más cercana: comparten palabras (las raras valen más) y, un poco, su tema
+  const favs = new Map(), COMUNES = new Set("para como esta este estos estas desde hasta entre sobre tras ante pero porque cuando donde quien tiene tienen puede pueden nuevo nueva nuevos nuevas mas millones primer primera anuncia vuelve unicornio".split(" "));
+  const raices = (f) => f.w || (f.w = [...new Set(plano(f.t).split(/[^a-z0-9ñ]+/).filter((w) => w.length > 3 && !COMUNES.has(w)).map((w) => w.slice(0, 7)))]);
+  function parecido(mias) {
+    const en = new Map(), out = new Float32Array(fichas.length), de = new Int32Array(fichas.length), temas = new Map(), donde = new Map();
+    for (const f of fichas) for (const w of raices(f)) en.set(w, (en.get(w) || 0) + 1);
+    const vale = (w) => Math.log(1 + fichas.length / en.get(w)), largo = (f) => Math.sqrt(raices(f).reduce((s, w) => s + vale(w) ** 2, 0)) || 1;
+    mias.forEach((i, m) => { const f = fichas[i], g = largo(f); temas.set(f.tema, (temas.get(f.tema) || 0) + 1 / mias.length); for (const w of raices(f)) { if (!donde.has(w)) donde.set(w, []); donde.get(w).push([m, vale(w) / g]); } });
+    fichas.forEach((f, i) => { const s = new Map(), g = largo(f); let M = 0; for (const w of raices(f)) for (const [m, x] of donde.get(w) || []) { const y = (s.get(m) || 0) + (x * vale(w)) / g; s.set(m, y); if (y > M) { M = y; de[i] = m; } } out[i] = M + 0.12 * (temas.get(f.tema) || 0); });
+    return [out, de];
   }
   function acomoda(ms) {
     const ya = avance(), pos = acomodo();
@@ -120,7 +148,7 @@
 
   // ── Traerlas: de 500 en 500, datos y miniaturas en un solo paquete ──
   let version = 0, total = 0, sigue = 0, hay = true, trayendo = false, meta = INICIO, ronda = 0;
-  const hayMas = () => hay && fichas.length > 0, cuenta = $("cuenta"), mas = $("mas");
+  const tengo = new Set(), hayMas = () => hay && fichas.length > 0, cuenta = $("cuenta"), mas = $("mas");
   function dice() { cuenta.querySelector("b").textContent = cifra(fichas.length); cuenta.style.setProperty("--va", Math.min(1, fichas.length / Math.max(1, Math.min(meta, total || meta)))); cuenta.querySelector("i").hidden = !trayendo; cuenta.firstElementChild.lastChild.textContent = " fichas"; }
   cuenta.firstElementChild.append(" fichas");
   async function trae(nuevo) {
@@ -128,12 +156,14 @@
     const b = await r.arrayBuffer(), largo = new DataView(b).getUint32(0), d = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, largo))); return { d, b, o: 4 + largo };
   }
   async function pon({ d, b, o }, esta) {
-    if (!d.f.length) return; const bl = bloqueNuevo(d.f.length), ahora = performance.now(), p = bl.p; p.imageSmoothingQuality = "high";
-    const fotos = d.f.map((f, j) => {
+    // Una favorita que se trajo aparte puede volver a venir en su lugar: no se repite
+    const lista = []; for (const f of d.f) { if (!tengo.has(f[0])) { tengo.add(f[0]); lista.push([f, o]); } o += f[6]; }
+    if (!lista.length) return; const bl = bloqueNuevo(lista.length), ahora = performance.now(), p = bl.p; p.imageSmoothingQuality = "high";
+    const fotos = lista.map(([f, s], j) => {
       const n = f[6], x = (j % LADO), y = Math.floor(j / LADO), c = f[5], g = p.createLinearGradient(0, y * CEL[1], 0, (y + 1) * CEL[1]), de = c || (claro ? 0xcfd4de : 0x232733);
       g.addColorStop(0, "#" + de.toString(16).padStart(6, "0")); g.addColorStop(1, claro ? "#b9bfcc" : "#14161c"); p.fillStyle = g; p.fillRect(x * CEL[0], y * CEL[1], ...CEL);
       const tipo = f[0][1] === ":" ? f[0][0] : "n", q = j * POR; bl.datos[q + 4] = x; bl.datos[q + 5] = y; bl.datos[q + 6] = tipo === "p" ? 1 : tipo === "u" ? 2 : 0; bl.datos[q + 8] = QUIETO ? -1e4 : ahora + (j % COLS) * 9 + Math.floor(j / COLS) * 34; bl.datos[q + 9] = 1;
-      const s = o; o += n; return { k: f[0], t: f[1], f: f[2], tema: f[3], s: f[4], c, tipo, busca: null, x: null, y: null, b: bl, j, foto: n ? [s, n] : null };
+      return { k: f[0], t: f[1], f: f[2], tema: f[3], s: f[4], i: f[7] || 0, c, tipo, busca: null, x: null, y: null, b: bl, j, foto: n ? [s, n] : null };
     });
     fichas.push(...fotos); subeTex(bl); acomoda(orden === "ti" ? 0 : 700); if (filtro) filtra(filtro);
     // Las fotos se van abriendo de 60 en 60, sin trabar la pantalla
@@ -142,6 +172,17 @@
       if (esta !== ronda) return; if (i % 180 === 120 || i + 60 >= fotos.length) { subeTex(bl); despierta(); }
     }
     bl.lona.width = 1; bl.p = null; bl.lona = null;   // ya vive en la gráfica: se suelta la memoria
+  }
+  // Sus favoritas, todas: las que no estén en el lienzo (por viejas) se agregan
+  let favsT = 0;
+  async function traeFavs() {
+    if (Date.now() - favsT < 30e3) return; const esta = ronda, l = [], ps = [];
+    for (let desde = 0, hay2 = true; hay2; ) {
+      const r = await fetch("/api/lienzo?solo=favoritas&desde=" + desde, { headers: cab() }); if (!r.ok) throw new Error("estado " + r.status);
+      const b = await r.arrayBuffer(), largo = new DataView(b).getUint32(0), d = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, largo))); if (esta !== ronda) return;
+      l.push(...d.f.map((f) => f[0])); ps.push({ d, b, o: 4 + largo }); desde = d.sigue; hay2 = d.hay && d.sigue > 0;
+    }
+    favs.clear(); l.forEach((k, i) => favs.set(k, l.length - i)); favsT = Date.now(); for (const x of ps) pon(x, esta).catch(() => {}); dice();
   }
   async function carga(nuevo) {
     if (trayendo) return; trayendo = true; mas.disabled = true; mas.textContent = "Cargando…"; dice(); const esta = ronda;
@@ -157,7 +198,7 @@
     } catch (e) { console.warn("lienzo", e); if (!fichas.length) nada("No se pudo abrir tu lienzo", "Revisa tu conexión y vuelve a intentar.", true); else avisa("No llegaron las que siguen. Intenta otra vez."); }
     finally { if (esta === ronda) { trayendo = false; mas.disabled = false; mas.textContent = "Cargar 500 más"; dice(); limita(); despierta(); } }
   }
-  function rehaz() { ronda++; trayendo = false; for (const b of bloques) { gl.deleteTexture(b.tex); gl.deleteBuffer(b.buf); gl.deleteVertexArray(b.va); } bloques.length = 0; fichas = []; lugares = []; bandas = []; grandes.clear(); version = 0; sigue = 0; hay = true; meta = INICIO; cierra(); carga(true); }
+  function rehaz() { ronda++; trayendo = false; for (const b of bloques) { gl.deleteTexture(b.tex); gl.deleteBuffer(b.buf); gl.deleteVertexArray(b.va); } bloques.length = 0; tengo.clear(); fichas = []; lugares = []; bandas = []; grandes.clear(); favsT = 0; version = 0; sigue = 0; hay = true; meta = INICIO; cierra(); carga(true); }
   function entrada() { cam.z = ancha() * 1.35; cam.x = anchoM / 2; cam.y = 0; limita(); vuela(anchoM / 2, 0, ancha(), 1300); }
   function nada(t, x, otra) { document.querySelector(".nada")?.remove(); const d = document.createElement("div"); d.className = "nada"; d.innerHTML = "<h1></h1><p></p>"; d.querySelector("h1").textContent = t; d.querySelector("p").textContent = x; if (otra) { const b = document.createElement("button"); b.className = "boton principal"; b.textContent = "Intentar otra vez"; b.onclick = () => { d.remove(); carga(); }; d.append(b); } document.body.append(d); }
 
@@ -201,6 +242,12 @@
     if (!bandas.length || cambio.t < 1) return; const st = getComputedStyle(document.documentElement);
     for (const b of bandas) {
       const [x, y] = aPantalla(0, b.fila * PY), h = b.alto * PY * cam.z; if (y + h < 60 || y > vh - 40 || (h < 15 && b.alto < 3)) continue;
+      if (b.cab) {   // con renglón propio: solo el texto, pegado a sus fichas; al bajar se queda arriba, con fondo para que se lea
+        const hueco = b.cab * PY * cam.z - HUECO * cam.z, fs = Math.max(10.5, Math.min(vw > 820 ? 20 : 16, hueco * 0.7)), alto = fs * 1.75, cy = y + hueco - Math.min(hueco / 2, fs * 1.1), tope = (vw > 820 ? 72 : 66) + alto / 2, fijo = cy < tope;
+        const py = fijo ? Math.min(tope, y + h - alto / 2) : cy, px = Math.max(fijo ? 10 + fs * 0.65 : 10, x); pluma.font = `600 ${fs}px "Space Grotesk",system-ui,sans-serif`; const tx = pluma.measureText(b.t + " ").width, num = cifra(b.n);
+        if (fijo) { pluma.fillStyle = claro ? "rgba(255,255,255,.94)" : "rgba(11,12,16,.88)"; pluma.beginPath(); pluma.roundRect(px - fs * 0.65, py - alto / 2, tx + pluma.measureText(num).width + fs * 1.3, alto, alto / 2); pluma.fill(); }
+        pluma.textBaseline = "middle"; pluma.fillStyle = st.getPropertyValue("--tx"); pluma.fillText(b.t, px, py + 0.5); pluma.fillStyle = st.getPropertyValue("--te"); pluma.fillText(num, px + tx, py + 0.5); continue;
+      }
       const fs = Math.max(11, Math.min(17, h * 0.5)), t = `${b.t} · ${cifra(b.n)}`; pluma.font = `600 ${fs}px "Space Grotesk",system-ui,sans-serif`; const w = pluma.measureText(t).width + fs * 1.3, alto = fs * 1.75, px = Math.max(10, x), py = Math.min(Math.max(y + 2, vw > 820 ? 72 : 66), y + h - alto); if (py < y - 2) continue;
       pluma.fillStyle = claro ? "rgba(255,255,255,.92)" : "rgba(11,12,16,.86)"; pluma.beginPath(); pluma.roundRect(px, py, w, alto, alto / 2); pluma.fill(); pluma.fillStyle = st.getPropertyValue("--tx"); pluma.textBaseline = "middle"; pluma.fillText(t, px + fs * 0.65, py + alto / 2 + 0.5);
     }
@@ -267,7 +314,17 @@
   $("mas-z").onclick = () => vuela(cam.x, cam.y, cam.z * 1.9, 340); $("menos").onclick = () => vuela(cam.x, cam.y, cam.z / 1.9, 340); $("todo").onclick = todo;
   mas.onclick = () => { meta = fichas.length + TROZO; carga(); };
   $("nuevo").onclick = () => { avisa("Armando tu lienzo con lo último…"); rehaz(); };
-  document.querySelectorAll("[data-orden]").forEach((b) => { b.onclick = () => { if (orden === b.dataset.orden) return; orden = b.dataset.orden; document.querySelectorAll("[data-orden]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); cierra(); acomoda(1500); vuela(anchoM / 2, 0, ancha(), 1100); }; });
+  const botones = [...document.querySelectorAll("[data-orden]")];
+  botones.forEach((b) => { b.onclick = async () => {
+    if (orden === b.dataset.orden) return; const antes = orden; orden = b.dataset.orden; const pedida = orden;
+    const marcado = (o) => botones.forEach((x) => x.setAttribute("aria-pressed", x.dataset.orden === o ? "true" : "false")); marcado(orden); cierra();
+    b.scrollIntoView({ block: "nearest", inline: "center", behavior: QUIETO ? "auto" : "smooth" });
+    if (orden === "favoritas") {
+      try { await traeFavs(); } catch { if (orden === pedida && !favs.size) { orden = antes; marcado(orden); return avisa("No llegaron tus favoritas. Intenta otra vez."); } }
+      if (orden !== pedida) return; if (!favs.size) { orden = antes; marcado(orden); return avisa("Aún no tienes favoritas. Toca una ficha y guárdala con el corazón."); }
+    }
+    acomoda(1500); vuela(anchoM / 2, 0, ancha(), 1100);
+  }; });
 
   // ── Buscar: las demás se apagan ──
   let filtro = "", espera = 0;
@@ -285,7 +342,16 @@
   function cierra() { if (!elegida) return; marca(elegida, 0); elegida = null; caja.hidden = true; caja.textContent = ""; despierta(); }
   async function abre(f) {
     marca(elegida, 0); elegida = f; marca(f, 1); despierta();
-    caja.style.setProperty("--c", `var(--${f.tipo})`); caja.innerHTML = '<button class="cierra redondo" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><figure><img alt=""></figure><div><small><b></b> <span></span></small><h2></h2><p></p><a class="boton principal" target="_blank" rel="noopener">Leer</a></div>';
+    caja.style.setProperty("--c", `var(--${f.tipo})`); caja.innerHTML = '<button class="cierra redondo" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><figure><img alt=""></figure><div><small><b></b> <span></span></small><h2></h2><p></p><nav><a class="boton principal" target="_blank" rel="noopener">Leer</a><button class="cora redondo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.400-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.600-7 10-7 10z"/></svg></button></nav></div>';
+    const cora = caja.querySelector(".cora"), pintaCora = () => { const on = favs.has(f.k); cora.setAttribute("aria-pressed", on ? "true" : "false"); cora.title = on ? "Quitar de favoritas" : "Guardar en favoritas"; cora.setAttribute("aria-label", cora.title); }; pintaCora();
+    if (!favsT) { const de = { n: "noticia", p: "papers", u: "unicornios" }[f.tipo]; fetch(`/api/favorito?tipo=${de}&id=${encodeURIComponent(f.tipo === "n" ? f.k : f.k.slice(2))}`, { headers: cab() }).then((r) => r.json()).then((r) => { if (r.on && !favs.has(f.k) && !cora.dataset.ya) { favs.set(f.k, 0); if (elegida === f) pintaCora(); } }).catch(() => {}); }
+    cora.onclick = async () => {
+      cora.dataset.ya = "1"; const on = !favs.has(f.k), va = favs.get(f.k); if (on) favs.set(f.k, Date.now()); else favs.delete(f.k); pintaCora();
+      const [ruta, x] = f.tipo === "n" ? ["voto", { id: f.k, voto: on ? 1 : 0 }] : [(f.tipo === "p" ? "papers" : "unicornios") + "/senal", { id: f.k.slice(2), tipo: "favorita", on }];
+      const r = await fetch("/api/" + ruta, { method: "POST", headers: { ...cab(), "content-type": "application/json" }, body: JSON.stringify(x), keepalive: true }).then((r) => r.ok).catch(() => false);
+      if (!r) { if (on) favs.delete(f.k); else favs.set(f.k, va); if (elegida === f) pintaCora(); return avisa("No se guardó. Intenta otra vez."); }
+      avisa(on ? "En tus favoritas" : "Ya no está en tus favoritas"); if (orden === "favoritas" && favs.size) acomoda(900);
+    };
     caja.querySelector(".cierra").onclick = cierra; caja.querySelector("b").textContent = TIPO[f.tipo][0]; caja.querySelector("span").textContent = `· ${f.f} · ${HACE.format(new Date(f.s * 1000))}`; caja.querySelector("h2").textContent = f.t;
     const im = caja.querySelector("img"), a = caja.querySelector("a"); im.onerror = () => { if (/\?m=1$/.test(im.src)) im.src = ligaFoto(f); else im.parentNode.remove(); }; im.src = ligaFoto(f); a.href = f.tipo === "n" ? "/noticia/" + f.k : f.tipo === "p" ? "/papers/" + f.k.slice(2) : "/unicornios/" + f.k.slice(2); caja.hidden = false;
     // Que la ficha elegida no quede tapada

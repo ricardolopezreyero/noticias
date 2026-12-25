@@ -136,7 +136,9 @@ Quién escribió cada nota importa tanto como el medio. Cada noticia guarda la f
 **El lienzo** (https://noticias.capitaltorreon.com/lienzo): 5,000 fichas del mismo tamaño, 50 de ancho por 100 de alto, en el orden de cada persona. Abajo, «Cargar 500 más».
 
 - Se acerca, se aleja y se mueve con los dedos, el ratón, el trackpad o el teclado. De lejos se ven las fotos; de cerca, solo el título con un puntito que dice qué es (naranja, noticia; azul, paper; morado, unicornio). La fuente y la fecha salen al tocar una, en su ficha.
-- Se acomoda para ti, por tema, por fecha o por color. El buscador apaga las demás.
+- Se acomoda para ti, por importancia, por favoritas, por tema, por fecha o por color. El buscador apaga las demás.
+- **Importancia** va de lo más importante para esa persona a lo menos: lo que pesa en el mundo (calidad de la nota y cuántos medios la cuentan; los puntos de un paper; el valor de un unicornio) más lo que a ella le importa. De cada historia queda arriba la mejor versión y las repetidas bajan (`importancia` y `sinRepetir`, `src/lienzo.js`).
+- **Favoritas** pone arriba todas las que guardó, la última primero (también las viejas, que se piden aparte con `?solo=favoritas`); luego las que más se les parecen, por turnos, y al final lo demás. Se guarda y se quita con el corazón de la ficha.
 - Cada bloque de 500 llega en un solo paquete (datos y miniaturas, unos 800 KB) y es un solo dibujo de la tarjeta gráfica (`publico/lienzo.js`).
 - El orden se congela seis horas (tabla `lienzos`). Quien todavía no tiene historial comparte el de todos.
 - Las miniaturas (96×64, como 1.4 KB) viven en la tabla `minis` y se hacen solas (`src/minis.js`).

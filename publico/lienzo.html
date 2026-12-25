@@ -36,8 +36,9 @@
 #gl.toca{cursor:pointer}
 .abajo{position:fixed;z-index:20;left:0;right:0;bottom:0;display:flex;align-items:flex-end;gap:10px;padding:0 calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));pointer-events:none}
 .abajo>*{pointer-events:auto}
-.acomoda{display:flex;height:48px;padding:4px;gap:2px}
-.acomoda button{border:0;background:none;border-radius:999px;padding:0 15px;font-size:14px;font-weight:500;color:var(--su);white-space:nowrap}
+.acomoda{display:flex;height:48px;padding:4px;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.acomoda::-webkit-scrollbar{display:none}
+.acomoda button{flex:none;border:0;background:none;border-radius:999px;padding:0 15px;font-size:14px;font-weight:500;color:var(--su);white-space:nowrap}
 .acomoda button[aria-pressed=true]{background:var(--tx);color:var(--bg)}
 .zoom{display:flex;height:48px;padding:2px}
 .zoom button{border:0;background:none;width:44px;height:42px}
@@ -68,7 +69,11 @@
 .ficha small b{color:var(--c);font-weight:600}
 .ficha small b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:7px;vertical-align:1px}
 .ficha .cierra{position:absolute;right:12px;top:12px;background:rgba(0,0,0,.55);color:#fff;border:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.ficha .boton{width:100%}
+.ficha nav{display:flex;gap:10px;align-items:center}
+.ficha .boton{flex:1}
+.cora{flex:none;border:1px solid var(--borde);background:none;color:var(--su)}
+.cora[aria-pressed=true]{color:#ff4d6d;border-color:currentColor}
+.cora[aria-pressed=true] svg{fill:currentColor}
 @media (min-width:821px){.ficha{right:18px;top:calc(74px + env(safe-area-inset-top));width:360px;max-height:calc(100vh - 160px)}}
 @media (max-width:820px){.ficha{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));max-height:78vh}.ficha figure{aspect-ratio:16/9}#chico.ve{display:none}.busca{width:44px;padding:0;justify-content:center}.busca input{width:0;padding:0}.busca small{display:none}.busca:focus-within,.busca.llena{position:absolute;left:10px;right:10px;width:auto;padding:0 14px;justify-content:flex-start;background:var(--carta);z-index:3}.busca:focus-within input,.busca.llena input{width:100%}.busca:focus-within small,.busca.llena small{display:block;padding:0}
   .cuenta{height:34px;font-size:12.5px;padding:0 12px;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom))}.cuenta i{width:44px}.abajo .esp{display:none}.acomoda{flex:1;justify-content:space-between}.acomoda button{padding:0 11px;font-size:13.5px}.abajo{padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right));padding-bottom:calc(12px + env(safe-area-inset-bottom));gap:7px}.zoom .solo-pc{display:none}.busca{flex:none}}
@@ -91,7 +96,7 @@
   <button class="redondo vidrio" id="nuevo" type="button" title="Armarlo de nuevo con lo último" aria-label="Armarlo de nuevo con lo último"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.900"/><path d="M19.500 4v4h-4"/></svg></button>
 </header>
 <div class="abajo">
-  <div class="acomoda vidrio" role="group" aria-label="Cómo se acomodan las fichas"><button type="button" data-orden="ti" aria-pressed="true">Para ti</button><button type="button" data-orden="tema" aria-pressed="false">Tema</button><button type="button" data-orden="fecha" aria-pressed="false">Fecha</button><button type="button" data-orden="color" aria-pressed="false">Color</button></div>
+  <div class="acomoda vidrio" role="group" aria-label="Cómo se acomodan las fichas"><button type="button" data-orden="ti" aria-pressed="true">Para ti</button><button type="button" data-orden="importancia" aria-pressed="false">Importancia</button><button type="button" data-orden="favoritas" aria-pressed="false">Favoritas</button><button type="button" data-orden="tema" aria-pressed="false">Tema</button><button type="button" data-orden="fecha" aria-pressed="false">Fecha</button><button type="button" data-orden="color" aria-pressed="false">Color</button></div>
   <p class="cuenta vidrio" id="cuenta" role="status" style="margin:0"><span><b>0</b></span><i></i></p>
   <span class="esp"></span>
   <button class="vidrio" id="chico" type="button" aria-label="Mapa de tu lienzo: toca para ir a esa parte"><canvas width="50" height="100"></canvas><span></span></button>
@@ -99,7 +104,7 @@
 </div>
 <aside class="ficha" id="ficha" hidden aria-live="polite"></aside>
 <noscript><div class="nada"><h1>El lienzo necesita JavaScript</h1><p>Las mismas noticias están en <a href="/historias">Historias</a> y <a href="/temas">Temas</a>.</p></div></noscript>
-<script src="/lienzo.js?v=4" defer></script>
+<script src="/lienzo.js?v=5" defer></script>
 <script src="/lectura.js?v=1" defer></script>
 </body>
 </html>
