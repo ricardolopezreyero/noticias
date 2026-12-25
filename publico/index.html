@@ -42,12 +42,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=47">
+<link rel="stylesheet" href="/app.css?v=49">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
 <body data-author="RLR" data-k="eye" data-rev="181218">
-<noscript><nav aria-label="Secciones"><a href="/historias">Historias</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/temas">Temas</a> · <a href="/medios">Medios</a> · <a href="/reporteros">Reporteros</a> · <a href="/papers">Papers</a> · <a href="/unicornios">Unicornios</a></nav></noscript>
+<noscript><nav aria-label="Secciones"><a href="/historias">Historias</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/temas">Temas</a> · <a href="/medios">Medios</a> · <a href="/reporteros">Reporteros</a> · <a href="/papers">Papers</a> · <a href="/unicornios">Unicornios</a> · <a href="/linea-del-tiempo/lista">Línea del tiempo</a></nav></noscript>
 
 <header class="cabeza" id="cabeza">
   <div class="barra">
@@ -60,6 +60,8 @@
       <button type="button" data-ajustes class="solo-movil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg><span>Ajustes</span></button>
     </nav>
     <span class="esp"></span>
+    <a class="lupa-boton solo-escritorio" href="/lienzo" aria-label="Lienzo" title="Lienzo: miles de noticias en una vista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"/></svg></a>
+    <a class="lupa-boton solo-escritorio" href="/linea-del-tiempo" aria-label="Línea del tiempo" title="Línea del tiempo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12h19"/><path d="M6.500 12V7M12 12v5M17.500 12V7"/><circle cx="6.500" cy="5.200" r="1.800"/><circle cx="12" cy="18.800" r="1.800"/><circle cx="17.500" cy="5.200" r="1.800"/></svg></a>
     <a class="lupa-boton s-campana" href="/notificaciones" data-campana aria-label="Notificaciones" title="Notificaciones"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><b hidden></b></a>
     <button class="lupa-boton" type="button" data-buscar aria-label="Buscar (tecla /)" title="Buscar (tecla /)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
     <button class="boton solo-escritorio" id="abrir-ajustes" type="button" title="Ajustes (G)" data-ajustes>
@@ -140,6 +142,7 @@
   <div class="a-caja">
     <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <h2 id="a-titulo">Ajustes</h2>
+    <nav class="a-vistas" aria-label="Otras vistas"><a class="boton" href="/lienzo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"/></svg><span>Lienzo</span></a><a class="boton" href="/linea-del-tiempo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12h19"/><path d="M6.500 12V7M12 12v5M17.500 12V7"/><circle cx="6.500" cy="5.200" r="1.800"/><circle cx="12" cy="18.800" r="1.800"/><circle cx="17.500" cy="5.200" r="1.800"/></svg><span>Línea del tiempo</span></a></nav>
     <div class="a-pestanas" role="tablist" aria-label="Ajustes">
       <button type="button" role="tab" data-p="gustos">Gustos</button>
       <button type="button" role="tab" data-p="ritmo">Tu ritmo</button>

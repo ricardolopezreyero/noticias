@@ -121,7 +121,7 @@ export async function alimentarTanda(env, despertar = true) {
   // RLR · toda noticia buena del día (calidad 6 o más) se termina: cuando ya no hay tandas, entran las que falten
   if (!r.results.length) {
     const n = await db.prepare(`INSERT OR IGNORE INTO tandas (art, nombre, orden) SELECT id, 'del día', 50000 + ROW_NUMBER() OVER (ORDER BY calidad DESC, publicado DESC) FROM articulos
-      WHERE calidad >= 6 AND titulo IS NOT NULL AND lista IS NULL AND creado > ? AND id NOT IN (SELECT art FROM tandas) AND id NOT IN (SELECT art FROM por_completar) ORDER BY calidad DESC LIMIT 300`).bind(Date.now() - 5 * 864e5).run().catch(() => null);
+      WHERE calidad >= 6 AND titulo IS NOT NULL AND lista IS NULL AND creado > ? AND COALESCE(origen, '') NOT LIKE 'archivo:%' AND id NOT IN (SELECT art FROM tandas) AND id NOT IN (SELECT art FROM por_completar) ORDER BY calidad DESC LIMIT 300`).bind(Date.now() - 5 * 864e5).run().catch(() => null);
     if (!n?.meta?.changes) return 0;
     r.results = (await db.prepare("SELECT art, orden FROM tandas WHERE puesta IS NULL ORDER BY orden LIMIT ?").bind(TANDA_A_LA_VEZ).all()).results;
   }

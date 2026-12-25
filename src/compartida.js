@@ -33,7 +33,7 @@ function medidasDe(b, f) {
   return null;
 }
 const base64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-async function aPixeles(env, b) {
+export async function aPixeles(env, b) {
   await arranca(); let f = formato(b), m = medidasDe(b, f);
   if (f === "otro" || !m || m[0] * m[1] > 9e6) {   // AVIF, GIF o una foto gigante: Images la entrega ya chica
     const r = await (await env.IMAGES.input(flujo(b)).transform({ width: 1600, height: 1600, fit: "scale-down" }).output({ format: "image/jpeg", quality: 90 })).response();
@@ -45,7 +45,7 @@ async function aPixeles(env, b) {
   return pixeles(`<svg xmlns="http://www.w3.org/2000/svg" width="${m[0]}" height="${m[1]}"><rect width="100%" height="100%" fill="#ffffff"/><image href="data:image/png;base64,${base64(b)}" width="${m[0]}" height="${m[1]}"/></svg>`, m[0]);
 }
 // Llena w×h sin deformar; (cx, cy) es el punto que no se debe cortar, en porcentaje. Promedia al achicar: sin dientes ni ruido
-function recorta({ data, width: a, height: l }, w, h, cx = 50, cy = 40) {
+export function recorta({ data, width: a, height: l }, w, h, cx = 50, cy = 40) {
   const e = Math.min(a / w, l / h), aw = w * e, ah = h * e, x0 = (a - aw) * cx / 100, y0 = (l - ah) * cy / 100, out = new Uint8ClampedArray(w * h * 4);
   if (e <= 1.05) {   // casi del tamaño, o hay que crecerla: suave entre vecinos
     for (let y = 0; y < h; y++) { const sy = Math.min(l - 1, Math.max(0, y0 + (y + 0.5) * e - 0.5)), y1 = sy | 0, y2 = Math.min(l - 1, y1 + 1), fy = sy - y1;
@@ -61,6 +61,7 @@ function recorta({ data, width: a, height: l }, w, h, cx = 50, cy = 40) {
 }
 // Que no pase de 280 KB: WhatsApp no enseña las pesadas
 async function aJpg(p, q = 82) { await arranca(); let b = new Uint8Array(await encode(p, { quality: q })); if (b.length > 28e4) b = new Uint8Array(await encode(p, { quality: 66 })); if (b.length > 28e4) b = new Uint8Array(await encode(p, { quality: 50 })); return b; }
+export const aJpgChico = async (p, q) => { await arranca(); return new Uint8Array(await encode(p, { quality: q })); };
 const enData = async (p) => "data:image/jpeg;base64," + base64(new Uint8Array(await encode(p, { quality: 90 })));
 const dibuja = async (svg) => aJpg(await pixeles(svg, W), 86);
 

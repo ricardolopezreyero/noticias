@@ -947,3 +947,9 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 .tres .icono svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tres .icono.on{color:#ff5d7a;border-color:color-mix(in srgb,#ff5d7a 45%,var(--borde))}.tres .icono.on svg{fill:#ff5d7a}
 .l-tres{margin:14px 0 4px}
+
+/* RLR · las otras dos vistas: el lienzo y la línea del tiempo (en el teléfono se abren desde Ajustes) */
+.a-vistas{display:none;gap:8px;margin:0 0 14px}
+.a-vistas .boton span{position:static;display:inline;width:auto;height:auto;clip-path:none;overflow:visible}
+.a-vistas .boton{flex:1;justify-content:center;text-decoration:none;min-height:44px}
+@media (max-width:899px){.a-vistas{display:flex}}

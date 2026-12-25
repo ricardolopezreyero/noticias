@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- RLR · Noticias · CapitalTorreon · El lienzo · Idea y dirección: Ing. Ricardo López Reyero -->
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=overlays-content">
+<meta name="author" content="Ricardo López Reyero">
+<meta name="theme-color" content="#0b0c10">
+<title>Tu lienzo: miles de noticias en una sola vista · Noticias CapitalTorreon</title>
+<meta name="description" content="Miles de noticias, papers y unicornios en una cuadrícula ordenada para ti. Acércate, aléjate y muévete para ver todo lo relevante de un vistazo.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://noticias.capitaltorreon.com/lienzo">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CapitalTorreon">
+<meta property="og:locale" content="es_MX">
+<meta property="og:title" content="Tu lienzo: miles de noticias en una sola vista">
+<meta property="og:description" content="Acércate, aléjate y muévete: todo lo relevante, ordenado para ti.">
+<meta property="og:url" content="https://noticias.capitaltorreon.com/lienzo">
+<meta property="og:image" content="https://noticias.capitaltorreon.com/og-lienzo.jpg?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/marca.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/icono-180.png?v=3">
+<link rel="manifest" href="/manifest.webmanifest?v=3">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script>try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro"){document.documentElement.setAttribute("data-tema","claro");document.querySelector("meta[name=theme-color]").content="#eceef2"}}catch(e){}</script>
+<link rel="stylesheet" href="/mundo.css?v=2">
+<style>
+#gl,#txt{position:fixed;inset:0;width:100%;height:100%;display:block}
+#txt{pointer-events:none}
+#gl{touch-action:none;cursor:grab;outline:none}
+#gl.mueve{cursor:grabbing}
+#gl.toca{cursor:pointer}
+.abajo{position:fixed;z-index:20;left:0;right:0;bottom:0;display:flex;align-items:flex-end;gap:10px;padding:0 calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));pointer-events:none}
+.abajo>*{pointer-events:auto}
+.acomoda{display:flex;height:48px;padding:4px;gap:2px}
+.acomoda button{border:0;background:none;border-radius:999px;padding:0 15px;font-size:14px;font-weight:500;color:var(--su);white-space:nowrap}
+.acomoda button[aria-pressed=true]{background:var(--tx);color:var(--bg)}
+.zoom{display:flex;height:48px;padding:2px}
+.zoom button{border:0;background:none;width:44px;height:42px}
+.cuenta{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;font-size:14px;color:var(--su);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cuenta b{color:var(--tx);font-weight:600}
+.cuenta i{width:64px;height:4px;border-radius:9px;background:var(--borde);overflow:hidden;display:block}
+.cuenta i::after{content:"";display:block;height:100%;width:calc(var(--va,0)*100%);background:var(--ac);border-radius:9px;transition:width .4s}
+.busca{display:flex;align-items:center;height:44px;padding:0 4px 0 14px;gap:8px;color:var(--su)}
+.busca svg{width:18px;height:18px;flex:none}
+.busca input{border:0;background:none;outline:none;width:168px;height:42px;font-size:16px;color:var(--tx);transition:width .25s}
+.busca input::placeholder{color:var(--te)}
+.busca input:focus{width:220px}
+.busca:focus-within{border-color:var(--ac)}
+.busca small{font-size:13px;padding-right:10px;color:var(--te);font-variant-numeric:tabular-nums}
+#mas{position:fixed;z-index:10;left:0;top:0;will-change:transform}
+#chico{display:none;position:relative;width:104px;border-radius:12px;overflow:hidden;padding:0;cursor:pointer;touch-action:none}
+#chico.ve{display:block;animation:entra .25s}
+#chico canvas{display:block;width:100%;height:auto;max-height:34vh;filter:saturate(1.25)}
+#chico span{position:absolute;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);border-radius:3px;pointer-events:none}
+.ficha{position:fixed;z-index:25;background:var(--carta);border:1px solid var(--borde);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.45);animation:entra .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes entra{from{opacity:0;transform:translateY(18px)}}
+.ficha figure{margin:0;aspect-ratio:3/2;background:var(--carta2);flex:none}
+.ficha img{width:100%;height:100%;object-fit:cover;display:block}
+.ficha div{padding:16px 20px 20px;overflow:auto}
+.ficha h2{font:600 21px/1.22 var(--titulos);margin:6px 0 8px;text-wrap:pretty}
+.ficha p{margin:0 0 16px;color:var(--su)}
+.ficha small{color:var(--te);font-size:13px}
+.ficha small b{color:var(--c);font-weight:600}
+.ficha .cierra{position:absolute;right:12px;top:12px;background:rgba(0,0,0,.55);color:#fff;border:0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.ficha .boton{width:100%}
+@media (min-width:821px){.ficha{right:18px;top:calc(74px + env(safe-area-inset-top));width:360px;max-height:calc(100vh - 160px)}}
+@media (max-width:820px){.ficha{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));max-height:78vh}.ficha figure{aspect-ratio:16/9}#chico.ve{display:none}.busca{width:44px;padding:0;justify-content:center}.busca input{width:0;padding:0}.busca small{display:none}.busca:focus-within,.busca.llena{position:absolute;left:10px;right:10px;width:auto;padding:0 14px;justify-content:flex-start;background:var(--carta);z-index:3}.busca:focus-within input,.busca.llena input{width:100%}.busca:focus-within small,.busca.llena small{display:block;padding:0}
+  .cuenta{height:34px;font-size:12.5px;padding:0 12px;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom))}.cuenta i{width:44px}.abajo .esp{display:none}.acomoda{flex:1;justify-content:space-between}.acomoda button{padding:0 11px;font-size:13.5px}.abajo{padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right));padding-bottom:calc(12px + env(safe-area-inset-bottom));gap:7px}.zoom .solo-pc{display:none}.busca{flex:none}}
+@media (min-width:821px){.cuenta{position:static}}
+.nada{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:14px;padding:30px;z-index:5}
+.nada h1{font:600 24px/1.2 var(--titulos);margin:0}
+.nada p{margin:0;color:var(--su);max-width:34ch}
+@media (prefers-reduced-motion:reduce){.ficha{animation:none}}
+</style>
+</head>
+<body data-author="RLR" data-k="eye" data-rev="181218">
+<canvas id="gl" tabindex="0" role="application" aria-label="Tu lienzo de noticias. Muévete con las flechas, acércate con más, aléjate con menos y abre la del centro con Enter."></canvas>
+<canvas id="txt" aria-hidden="true"></canvas>
+<button id="mas" class="boton principal" type="button" hidden>Cargar 500 más</button>
+<header class="barra">
+  <a class="marca vidrio" href="/" aria-label="Noticias, inicio"><img src="/marca.svg" alt="" width="26" height="26"><b>Noticias</b></a>
+  <nav class="vistas vidrio" aria-label="Vistas"><a class="on" aria-current="page" href="/lienzo">Lienzo</a><a href="/linea-del-tiempo">Línea del tiempo</a></nav>
+  <span class="esp"></span>
+  <label class="busca vidrio con-svg" id="busca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input type="search" id="q" placeholder="Buscar en tu lienzo" aria-label="Buscar en tu lienzo" autocomplete="off" enterkeyhint="search"><small id="hallo" role="status"></small></label>
+  <button class="redondo vidrio" id="nuevo" type="button" title="Armarlo de nuevo con lo último" aria-label="Armarlo de nuevo con lo último"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.900"/><path d="M19.500 4v4h-4"/></svg></button>
+</header>
+<div class="abajo">
+  <div class="acomoda vidrio" role="group" aria-label="Cómo se acomodan las fichas"><button type="button" data-orden="ti" aria-pressed="true">Para ti</button><button type="button" data-orden="tema" aria-pressed="false">Tema</button><button type="button" data-orden="fecha" aria-pressed="false">Fecha</button><button type="button" data-orden="color" aria-pressed="false">Color</button></div>
+  <p class="cuenta vidrio" id="cuenta" role="status" style="margin:0"><span><b>0</b></span><i></i></p>
+  <span class="esp"></span>
+  <button class="vidrio" id="chico" type="button" aria-label="Mapa de tu lienzo: toca para ir a esa parte"><canvas width="50" height="100"></canvas><span></span></button>
+  <div class="zoom vidrio"><button class="redondo solo-pc" type="button" id="menos" title="Alejar" aria-label="Alejar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="redondo solo-pc" type="button" id="mas-z" title="Acercar" aria-label="Acercar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="redondo" type="button" id="todo" title="Ver todo" aria-label="Ver todo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+</div>
+<aside class="ficha" id="ficha" hidden aria-live="polite"></aside>
+<noscript><div class="nada"><h1>El lienzo necesita JavaScript</h1><p>Las mismas noticias están en <a href="/historias">Historias</a> y <a href="/temas">Temas</a>.</p></div></noscript>
+<script src="/lienzo.js?v=3" defer></script>
+<script src="/lectura.js?v=1" defer></script>
+</body>
+</html>

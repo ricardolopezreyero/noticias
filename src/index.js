@@ -553,6 +553,10 @@ async function api(req, env, ctx, url) {
   if (ruta.startsWith("unicornios/")) { const r = await apiUnicornios(ruta, metodo, url, cuerpo, quien, env, json); if (r) return r; }
   if (ruta.startsWith("papers/")) { const r = await apiPapers(ruta, metodo, url, cuerpo, quien, env, json); if (r) return r; }
 
+  // RLR · el lienzo de cada quien: sus fichas de 500 en 500 y lo que dice cada una (src/lienzo.js)
+  if (ruta === "lienzo" && metodo === "GET") { if (!(await aguanta(env, req, 2))) return demasiado(); return await (await import("./lienzo.js")).apiLienzo(env, quien, url, perfilGuardado(await personaDe(env, quien.id))?.temas); }
+  if (ruta === "lienzo/ficha" && metodo === "GET") return json((await (await import("./lienzo.js")).fichaLienzo(env, url)) || { error: "no existe" });
+
   // RLR · ¿esto está en sus favoritos? (los tres iconos de cada página)
   if (ruta === "favorito" && metodo === "GET") {
     const tipo = url.searchParams.get("tipo"), id = String(url.searchParams.get("id") || "").slice(0, 130);
@@ -1099,6 +1103,8 @@ async function atender(req, env, ctx) {
       // RLR · la sala de los agentes: solo lectura para personas, sin índice y sin anunciarse (src/sala.js)
       if (url.pathname === "/sala" || url.pathname === "/sala/") return await (await import("./sala.js")).paginaSala(env);
       if (url.pathname.startsWith("/api/v1")) return await apiAbierta(req, env, ctx, url);
+      // RLR · la línea del tiempo es la misma para todos: se guarda por tramo (src/linea.js)
+      if (url.pathname.startsWith("/api/linea/")) return await (await import("./linea.js")).apiLinea(env, ctx, url);
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(historias?|medios|noticia|temas|reporteros|capital|papers|unicornios|paises)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
@@ -1125,6 +1131,9 @@ async function atender(req, env, ctx) {
       // RLR · los sitios de los medios (/medios y /medios/<dominio>) y su mapa para los buscadores
       // RLR · las historias: lo que cuentan muchos medios, en una sola página (src/historias.js)
       if (/^\/historias?(\/|$)/.test(url.pathname)) { const H = await import("./historias.js"); return (url.pathname.startsWith("/historia/") ? await H.sitioHistoria(env, url, esClaro(req)) : await H.directorioHistorias(env, url, esClaro(req))) || Response.redirect(url.origin + "/historias", 302); }
+      // RLR · la línea del tiempo (publico/linea-del-tiempo.html) y su lista por año; el lienzo es publico/lienzo.html
+      if (/^\/(linea|linea-de-tiempo|l%C3%ADnea-del-tiempo|timeline)\/?$/i.test(url.pathname)) return Response.redirect(url.origin + "/linea-del-tiempo", 301);
+      if (/^\/linea-del-tiempo\/./.test(url.pathname)) return (await (await import("./linea.js")).sitioLinea(env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/linea-del-tiempo", 302);
       if (/^\/agenda\/?$/.test(url.pathname)) return await (await import("./agenda_sitio.js")).paginaAgenda(env, url, esClaro(req));
       if (/^\/semana(\/|$)/.test(url.pathname)) return (await (await import("./semana.js")).sitioSemana(env, url, esClaro(req))) || Response.redirect(url.origin + "/", 302);
       if (/^\/datos\/?$/.test(url.pathname)) return await (await import("./datos.js")).paginaDatos(env, url, esClaro(req));
@@ -1208,6 +1217,9 @@ async function reloj(evento, env, ctx) {
       ctx.waitUntil(import("./cruces_motor.js").then((C) => C.crucesAlDia(env, d)).then((r) => r && console.log("cruces", JSON.stringify(r))).catch((e) => console.error("cruces", e?.message || e)));   // lo que une a todo, al día (src/cruces_mapa.js)
       if (m % 15 === 13) ctx.waitUntil(import("./semana.js").then((W) => W.semanasAlDia(env)).then((l) => l && console.log("semana", l)).catch((e) => console.error("semana", e?.message || e)));   // el reporte de la semana que acabó
       if (m % 5 !== 0 && m % 5 !== 2) ctx.waitUntil(import("./historias.js").then((H) => H.historiasSitio(env)).then((r) => r && console.log("historias", JSON.stringify(r))).catch((e) => console.error("historias", e?.message || e)));   // la página de cada historia grande
+      ctx.waitUntil(import("./archivo.js").then((A) => A.surtirArchivo(env)).then((r) => r && console.log("archivo", JSON.stringify(r))).catch((e) => console.error("archivo", e?.message || e)));   // lo relevante de cada día desde 2004
+      ctx.waitUntil(import("./ia.js").then((I) => I.titulosEnEspanol(env)).then((n) => n && console.log("títulos en español", n)).catch((e) => console.error("títulos", e?.message || e)));
+      ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien
       ctx.waitUntil(semanales(env, armarFeed, evento.scheduledTime).catch((e) => console.error("semanal", e?.message || e)));   // los sábados a las 9:33: sus 7 mejores de la semana

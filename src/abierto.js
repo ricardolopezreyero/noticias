@@ -151,6 +151,7 @@ ${ATRIBUCION.regla}
 ## Secciones
 - [Noticias](${BASE}/): la portada
 - [Temas](${BASE}/temas) · [Medios](${BASE}/medios) · [Reporteros](${BASE}/reporteros)
+- [Línea del tiempo](${BASE}/linea-del-tiempo/lista): lo más relevante de cada año, mes por mes: noticias, papers y unicornios. En datos: ${BASE}/api/linea/a/2020 (año), /api/linea/m/2020-03 (mes), /api/linea/d/2020-03-11 (día)
 - [Papers](${BASE}/papers): los 100 papers del día, explicados · [Papers de México](${BASE}/papers/mexico) · [Unicornios](${BASE}/unicornios): todas las empresas que han llegado a valer mil millones de dólares, una ficha por empresa, con búsqueda por año y país
 - [Quién invierte](${BASE}/capital): el ranking de fondos, empresas y personas con más unicornios; cada uno con su página: sus unicornios y sus noticias · [Monitor de venture capital](${BASE}/unicornios/monitor): unicornios nuevos mes a mes en 24 meses, qué fondos están en más, en qué temas y países, y las rondas del último mes · [Los unicornios en gráficas](${BASE}/unicornios/reportes): por año, país, tema e inversionista
 - [Cruces](${BASE}/cruces): cómo se une todo; en JSON, ${BASE}/api/v1/cruces, y con ?de=unicornio&id=openai todo lo que toca a una sola cosa · [Países](${BASE}/paises): las noticias, los unicornios, los inversionistas, los medios y las universidades de cada país

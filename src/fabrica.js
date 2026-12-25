@@ -94,7 +94,7 @@ async function surtirPapers(env0, n) {
 async function surtirNotas(env, n) {
   const db = env.DB;
   const r = await db.prepare(`SELECT id FROM (SELECT id, calidad, creado, ROW_NUMBER() OVER (PARTITION BY dominio ORDER BY calidad DESC, creado DESC) AS k
-    FROM articulos WHERE titulo IS NOT NULL AND importante IS NULL AND lista IS NULL AND calidad >= 6) WHERE k <= 1000 ORDER BY calidad DESC, creado DESC LIMIT ?`).bind(n).all();
+    FROM articulos WHERE titulo IS NOT NULL AND importante IS NULL AND lista IS NULL AND calidad >= 6 AND COALESCE(origen, '') NOT LIKE 'archivo:%') WHERE k <= 1000 ORDER BY calidad DESC, creado DESC LIMIT ?`).bind(n).all();
   const ids = r.results.map((x) => x.id);
   // Entran a la fila del almacén con hora vieja (así lo que alguien está viendo en vivo sigue yendo primero)
   for (const g of trozos(ids, 90)) await db.batch(g.map((id, i) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(id, 1000 + i)));
@@ -162,6 +162,8 @@ export async function trabajar(lote, env0) {
       if (b.k === "uni") ok = await (await import("./unicornios_archivo.js")).trabajoUni(env, b.id);
       else if (b.k === "uninotas") ok = await (await import("./unicornios_notas.js")).buscarNotasDe(env, b.id);
       else if (b.k === "cruce") ok = await (await import("./cruces_motor.js")).trabajoCruce(env, b.e, b.ids);
+      else if (b.k === "archivo") ok = await (await import("./archivo.js")).trabajoArchivo(env, b.ev);
+      else if (b.k === "mini") ok = await (await import("./minis.js")).trabajoMinis(env, b.ids, !!b.busca);
       else if (b.k === "paper") ok = ["listo", "no existe", "se rindió"].includes(await hacerPaper(env, b.c));
       else if (b.k === "nota") { await completar(env, [b.id]); ok = true; }
       else if (b.k === "interpreta") ok = (await interpretar(env, b.id)) !== "a medias";

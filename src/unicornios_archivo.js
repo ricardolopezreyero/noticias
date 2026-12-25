@@ -13,7 +13,7 @@ import { investigarFondo, ligarNoticias, ligarUnicornio } from "./fondos.js";
 
 const _RLR = "Ricardo López Reyero";
 const POR_MINUTO = { texto: 260, ficha: 350, sitio: 200, destino: 300, coteja: 400, inv: 420, fondo: 300, fnot: 60, fotos: 90 }, ATORADA = 15 * 60_000;
-const LEER_NO = /(^|\.)(techcrunch\.com|wsj\.com|bloomberg\.com|ft\.com|cbinsights\.com|crunchbase\.com|web\.archive\.org|archive\.(is|ph|today)|wikipedia\.org)$/;   // no permiten lectores automáticos o son de paga: solo se ligan
+export const LEER_NO = /(^|\.)(techcrunch\.com|wsj\.com|bloomberg\.com|ft\.com|cbinsights\.com|crunchbase\.com|web\.archive\.org|archive\.(is|ph|today)|wikipedia\.org)$/;   // no permiten lectores automáticos o son de paga: solo se ligan
 const lista = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 const esDia = (x) => /^(19|20)\d{2}(-\d{2}){0,2}$/.test(x || "");
 

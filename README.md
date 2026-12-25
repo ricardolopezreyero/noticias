@@ -124,6 +124,25 @@ Quién escribió cada nota importa tanto como el medio. Cada noticia guarda la f
 | **`/reporteros`** | Todos los reporteros, de más a menos notas, con un filtro por nombre. |
 | **`/reporteros/<id>`** | Su foto, bio, medios donde escribe (filtran la lista), sus perfiles y todas sus notas de la más nueva a la más vieja, 40 por página. Datos estructurados `ProfilePage` + `Person`. Entran al `/sitemap.xml`. |
 
+## La línea del tiempo y el lienzo
+
+**La línea del tiempo** (https://noticias.capitaltorreon.com/linea-del-tiempo): noticias (naranja), papers (azul) y unicornios (morado), una ficha tras otra en el orden en que pasaron, desde 1938 hasta hoy.
+
+- Tres distancias: años, meses y días. En cada tramo sale lo que más pesó, sin repetir la misma historia (los topes están en `TOPES`, `src/linea.js`).
+- Abajo está toda la historia en una barra por año: se arrastra para brincar a cualquier fecha. El botón ▶ viaja solo.
+- La liga guarda la fecha y la distancia: `/linea-del-tiempo#2020-03-11,d`.
+- La misma historia en lista: `/linea-del-tiempo/lista` y `/linea-del-tiempo/<año>`. En datos: `/api/linea/mapa` y `/api/linea/<a|m|d>/<periodo>`.
+
+**El lienzo** (https://noticias.capitaltorreon.com/lienzo): 5,000 fichas del mismo tamaño, 50 de ancho por 100 de alto, en el orden de cada persona. Abajo, «Cargar 500 más».
+
+- Se acerca, se aleja y se mueve con los dedos, el ratón, el trackpad o el teclado. De lejos se ven las fotos; de cerca, los titulares; al tocar una, su ficha.
+- Se acomoda para ti, por tema, por fecha o por color. El buscador apaga las demás.
+- Cada bloque de 500 llega en un solo paquete (datos y miniaturas, unos 800 KB) y es un solo dibujo de la tarjeta gráfica (`publico/lienzo.js`).
+- El orden se congela seis horas (tabla `lienzos`). Quien todavía no tiene historial comparte el de todos.
+- Las miniaturas (96×64, como 1.4 KB) viven en la tabla `minis` y se hacen solas (`src/minis.js`).
+
+**El archivo** (`src/archivo.js`): lo relevante de cada día desde marzo de 2004, tomado del registro diario de sucesos de Wikipedia (CC BY-SA 4.0), con la liga al medio que lo contó. Cada nota dice de dónde salió. Titular, resumen, tema, tono y calidad los hace el editor de 30 en 30, solo en las horas baratas. No se completan ni entran a los buscadores mientras no tengan lo suyo. Para detenerlo: `INSERT OR REPLACE INTO marcas VALUES ('archivo_orden', 'alto')`; para seguir, borrar esa fila.
+
 ## Para Google (SEO)
 
 Cada página pública se arma en el servidor, ya llena, para que Google la lea sin JavaScript.
