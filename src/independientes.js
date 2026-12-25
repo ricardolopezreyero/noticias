@@ -114,7 +114,7 @@ async function enEspanol(env, fichas) {
 // Las que ya estaban guardadas en otro idioma (20 por vuelta, fuera de horas caras)
 export async function retraducir(env) {
   const db = env.DB;
-  const r = (await db.prepare("SELECT id, titulo, resumen FROM articulos WHERE titulo GLOB '*[一-鿿]*' OR resumen GLOB '*[一-鿿]*' OR titulo GLOB '*[ぁ-ヿ]*' OR titulo GLOB '*[가-힯]*' LIMIT 20").all().catch(() => ({ results: [] }))).results;
+  const r = (await db.prepare("SELECT id, titulo, resumen FROM articulos WHERE publicado > ? AND (titulo GLOB '*[一-鿿]*' OR resumen GLOB '*[一-鿿]*' OR titulo GLOB '*[ぁ-ヿ]*' OR titulo GLOB '*[가-힯]*') LIMIT 20").bind(Date.now() - 12 * 864e5).all().catch(() => ({ results: [] }))).results;
   if (!r.length) return 0;
   const fichas = r.map((x) => ({ titulo: x.titulo, resumen: x.resumen }));
   await enEspanol(env, fichas);

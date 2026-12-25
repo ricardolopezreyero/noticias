@@ -15,9 +15,14 @@ export const ligaFicha = (id, v) => `/foto/m/${id}~${typeof v === "string" ? v :
 export const hayLibre = (a = "a") => `EXISTS (SELECT 1 FROM fotos_libres l WHERE l.art = ${a}.id)`;
 const entrega = (b, seg = 31536000) => new Response(b, { headers: { "content-type": "image/jpeg", "cache-control": `public, max-age=${seg}${seg > 1e7 ? ", immutable" : ""}`, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
 
-// De dos en dos: abrir muchas fotos grandes al mismo tiempo no cabe en la memoria
-let libres = 2; const espera = [];
-async function turno(fn) { if (libres > 0) libres--; else await new Promise((ok) => espera.push(ok)); try { return await fn(); } finally { const s = espera.shift(); if (s) s(); else libres++; } }
+// De tres en tres: abrir muchas fotos grandes al mismo tiempo no cabe en la memoria. Cada petición revisa por su cuenta si hay lugar
+// (Cloudflare cancela la que se queda esperando el aviso de otra) y un lugar que nadie devolvió se libera solo a los 15 segundos
+const lugares = new Set(), duerme = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function turno(fn) {
+  const fin = Date.now() + 9000, libre = () => { for (const l of lugares) if (l.t < Date.now() - 15000) lugares.delete(l); return lugares.size < 3; };
+  while (!libre() && Date.now() < fin) await duerme(50 + Math.random() * 70);
+  const yo = { t: Date.now() }; lugares.add(yo); try { return await fn(); } finally { lugares.delete(yo); }
+}
 
 // La primera vez Commons prepara la foto y a veces pide esperar: se le insiste una vez
 async function deCommons(f, van = 0) {
@@ -45,16 +50,14 @@ export async function fotoFicha(env, ctx, url) {
   const llave = new Request(`${url.origin}/foto/m/${m[1]}~${m[2]}.jpg`), ya = await caches.default.match(llave); if (ya) return ya;
   const listo = (b, seg) => { const r = entrega(b, seg); ctx.waitUntil(caches.default.put(llave, r.clone())); return r; };
   const guardada = `c/${m[1]}~${m[2]}.jpg`, o = await env.FOTOS.get(guardada); if (o) return listo(await o.arrayBuffer());
-  const b = await turno(async () => {
-    for await (const x of origenes(env, m[1], m[2])) {
-      if (!x) continue;
-      try {
-        const p = await aPixeles(env, new Uint8Array(x)); if (p.width < 90 || p.height < 60) continue;
-        const e = Math.min(1, LADO / Math.max(p.width, p.height)); return await aJpgChico(e < 1 ? recorta(p, Math.round(p.width * e), Math.round(p.height * e), 50, 50) : p, 76);
-      } catch (e) { console.warn("ficha", m[1], String(e?.message || e).slice(0, 140)); }
-    }
-    return null;
-  });
+  let b = null;
+  for await (const x of origenes(env, m[1], m[2])) {
+    if (x) b = await turno(async () => {
+      const p = await aPixeles(env, new Uint8Array(x)); if (p.width < 90 || p.height < 60) return null;
+      const e = Math.min(1, LADO / Math.max(p.width, p.height)); return aJpgChico(e < 1 ? recorta(p, Math.round(p.width * e), Math.round(p.height * e), 50, 50) : p, 76);
+    }).catch((e) => { console.warn("ficha", m[1], String(e?.message || e).slice(0, 140)); return null; });
+    if (b) break;
+  }
   if (b) { ctx.waitUntil(env.FOTOS.put(guardada, b, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } }).catch(() => null)); return listo(b); }
   // Ya no se puede abrir en ningún lado: queda su miniatura, si alguna vez la tuvo
   const mini = (await env.DB.prepare("SELECT b FROM minis WHERE k = ? AND b IS NOT NULL").bind(m[1]).first().catch(() => null))?.b;

@@ -58,16 +58,17 @@ async function extraer(env, a) {
   return true;
 }
 
-// RLR · cada vuelta del reloj: las noticias de capital que aún no se leen (las nuevas primero), hasta ~4 minutos
+// RLR · cada vuelta del reloj: las noticias de capital que aún no se leen (las nuevas primero), hasta ~4 minutos.
+// Solo las de estos días: recorrer también el archivo tomaba 7 segundos y mientras tanto nadie más podía leer la base
 export async function leerRondas(env0, cuantas = 480, aLaVez = 24) {
   const gasto = { llamadas: 0, entrada: 0, cache: 0, salida: 0, suplente: 0, usd: 0 }, env = Object.assign(Object.create(env0), { gasto });
   const fin = Date.now() + 230_000;
   let hechas = 0;
   while (hechas < cuantas && Date.now() < fin) {
     const r = await env.DB.prepare(`SELECT a.id, a.url, a.titulo, a.titulo_orig, a.desc_orig, a.resumen, a.importante, a.fuente, a.dominio, a.publicado, a.escrito FROM articulos a
-      WHERE a.titulo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rondas_notas x WHERE x.art = a.id AND (x.version >= ${VERSION} OR x.tipo NOT IN ('ronda', 'fondo')))
+      WHERE a.publicado > ? AND +a.creado > ? AND a.titulo IS NOT NULL AND COALESCE(a.origen, '') NOT LIKE 'archivo:%' AND NOT EXISTS (SELECT 1 FROM rondas_notas x WHERE x.art = a.id AND (x.version >= ${VERSION} OR x.tipo NOT IN ('ronda', 'fondo')))
         AND (EXISTS (SELECT 1 FROM etiquetas e WHERE e.art = a.id AND e.etiqueta = 'levantamiento-capital') OR ${COINCIDE})
-      ORDER BY a.creado DESC LIMIT ?`).bind(aLaVez).all();
+      ORDER BY +a.creado DESC LIMIT ?`).bind(Date.now() - 12 * 864e5, Date.now() - 3 * 864e5, aLaVez).all();
     if (!r.results.length) break;
     const n = (await Promise.all(r.results.map((a) => extraer(env, a).catch(() => false)))).filter(Boolean).length;
     if (!n) break;
