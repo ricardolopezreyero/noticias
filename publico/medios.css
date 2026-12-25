@@ -103,6 +103,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-ficha .s-pies{margin:0 0 14px}
 .s-foto-grande{margin:0 0 16px;border-radius:16px;overflow:hidden;aspect-ratio:16/9;background:rgba(127,127,127,.12)}
 .s-foto-grande img{width:100%;height:100%;object-fit:cover;display:block}
+.s-foto-grande.de-archivo{aspect-ratio:auto}.de-archivo img{aspect-ratio:16/9;height:auto;object-position:50% 25%}.de-archivo figcaption{font-size:12.5px;line-height:1.4;color:var(--te);padding:8px 12px}.de-archivo a{color:inherit}
 .s-entrada{font-size:18px;line-height:1.55;margin:0 0 18px}
 .s-importante{border:1px solid rgba(127,127,127,.22);border-radius:16px;padding:14px 18px 6px;margin:0 0 18px}
 .s-importante h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}

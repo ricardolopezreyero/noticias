@@ -28,12 +28,13 @@
 
   // ── Las medidas y dónde empieza cada tramo ──
   function mide() {
-    vw = innerWidth; vh = innerHeight; const pie = document.querySelector(".abajo").offsetHeight + 12, techo = vw > 820 ? 108 : 98, util = vh - pie - techo, eje = techo + util / 2;
+    vw = innerWidth; vh = innerHeight; const pie = document.querySelector(".abajo").offsetHeight + 12, techo = vh < 480 ? 66 : vw > 820 ? 108 : 98, util = vh - pie - techo, eje = techo + util / 2;
     // Un renglón por lado se ve grande; con dos y tres caben más noticias en la misma pantalla. En un teléfono acostado solo caben los que se leen
-    const lado = util / 2 - 32; caben = Math.max(1, Math.min(3, Math.floor((lado + 8) / 66))); const antes_ = F; F = Math.min(filas, caben); if (F !== antes_) tirar();
-    ch = F === 1 ? Math.max(96, Math.min(520, lado)) : Math.floor((lado - (F - 1) * 8) / F);
-    cw = Math.round(F === 1 ? Math.max(190, Math.min(vw > 2200 ? 420 : 300, ch * 1.12, vw * 0.74)) : Math.max(vw > 820 ? 204 : 172, Math.min(vw > 2200 ? 420 : 300, ch * 1.45))); paso = (cw + (F === 1 ? 16 : 10)) / 2; cab = nivel === "a" ? 100 : nivel === "m" ? 176 : 224;
-    pista.dataset.f = F; pista.style.setProperty("--cw", cw + "px"); pista.style.setProperty("--ch", ch + "px"); pista.style.setProperty("--eje", eje + "px"); pista.style.setProperty("--ft", Math.max(13, Math.min(20, ch / 8.6)).toFixed(1) + "px"); pista.style.setProperty("--lc", Math.max(2, Math.floor((ch - (ch < 104 ? 20 : 38)) / (Math.max(13, Math.min(20, ch / 8.6)) * 1.22)))); pista.classList.toggle("bajita", ch < 104);
+    const hueco = vh < 480 ? 13 : 26, lado = util / 2 - hueco - 6; caben = Math.max(1, Math.min(3, Math.floor((lado + 8) / 66))); const antes_ = F; F = Math.min(filas, caben); if (F !== antes_) tirar();
+    ch = F === 1 ? Math.max(62, Math.min(520, lado)) : Math.floor((lado - (F - 1) * 8) / F);
+    // Una ficha bajita (teléfono acostado o chico): la foto la llena y el título va encima, como en dos y tres renglones
+    const alta = F === 1 && ch >= 190; cw = Math.round(alta ? Math.max(190, Math.min(vw > 2200 ? 420 : 300, ch * 1.12, vw * 0.74)) : Math.max(vw > 820 ? 204 : 172, Math.min(vw > 2200 ? 420 : 300, ch * 1.45))); paso = (cw + (F === 1 ? 16 : 10)) / 2; cab = nivel === "a" ? 100 : nivel === "m" ? 176 : 224;
+    pista.dataset.f = alta ? 1 : F === 1 ? 0 : F; pista.style.setProperty("--cw", cw + "px"); pista.style.setProperty("--ch", ch + "px"); pista.style.setProperty("--eje", eje + "px"); pista.style.setProperty("--ft", Math.max(13, Math.min(20, ch / 8.6)).toFixed(1) + "px"); pista.style.setProperty("--lc", ch < 104 ? 2 : Math.max(2, Math.floor((ch - 44) / (Math.max(13, Math.min(20, ch / 8.6)) * 1.22)))); pista.style.setProperty("--hueco", hueco + "px"); pista.classList.toggle("bajita", ch < 104); pista.classList.toggle("mini", ch < 70);
     document.querySelectorAll("[data-zoom]").forEach((b) => { b.disabled = b.dataset.zoom === "1" ? F <= 1 : F >= caben; });
     const r = hist.getBoundingClientRect(), q = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * q), h = Math.round(r.height * q); if (lona.width !== w || lona.height !== h) { lona.width = w; lona.height = h; }
   }
@@ -60,13 +61,15 @@
 
   // ── Pintar solo lo que se ve ──
   const nodo = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  // Con qué nombre se guarda su corazón: la noticia son las 18 letras del final de su liga
+  const C = M_.corazones, llaveDe = (f) => (f.k === "n" ? f.u.slice(-18) : f.k + ":" + decodeURIComponent(f.u.split("/").pop()));
   const lugar = (e, i, w) => { const s = Math.floor(i / F), r = i % F; e.style.left = cab + s * paso + (w ? cw / 2 + (r - (F - 1) / 2) * 16 : 0) + "px"; if (r && !w) e.style.setProperty("--r", r); return s % 2 ? "ab" : "ar"; }, cargadas = new Set();
   function ficha(f, i) {
-    const a = nodo("a"); a.className = `f ${f.k} ${lugar(a, i)}`; a.href = f.u; a.draggable = false; if (F > 1) a.title = f.t; const d = nodo("div"), s = nodo("small"), b = nodo("b", "", TIPO[f.k]);
+    const a = nodo("div"), liga = nodo("a", "liga"); a.className = `f ${f.k} ${lugar(a, i)}`; a.dataset.u = liga.href = f.u; liga.draggable = false; liga.setAttribute("aria-label", f.t); if (F > 1) liga.title = f.t; const d = nodo("div", "texto"), s = nodo("small"), b = nodo("b", "", TIPO[f.k]);
     s.append(b, ` · ${+f.d.slice(8)} ${COR[+f.d.slice(5, 7) - 1]}${f.$ ? " · " + usd(f.$) : f.f ? " · " + f.f : ""}`); d.append(s, nodo("strong", "", f.t));
-    if (f.i) { const g = nodo("figure"), im = new Image(); im.alt = ""; im.decoding = "async"; im.draggable = false; if (/^\d{1,3},\d{1,3}$/.test(f.c)) im.style.objectPosition = f.c.replace(",", "% ") + "%"; im.onload = () => { im.classList.add("ya"); cargadas.add(f.i); }; im.onerror = () => { g.remove(); a.classList.add("lisa"); };
+    if (f.i) { const g = nodo("figure"), im = new Image(); im.alt = ""; im.decoding = "async"; im.draggable = false; if (/^\d{1,3},\d{1,3}$/.test(f.c)) im.style.objectPosition = f.c.replace(",", "% ") + "%"; im.onload = () => { im.classList.add("ya"); cargadas.add(f.i); }; im.onerror = () => { const n = (im.van = (im.van || 0) + 1); if (n > 3) { g.remove(); a.classList.add("lisa"); } else setTimeout(() => { if (im.isConnected) im.src = f.i + "?r=" + n; }, 700 * n * n); };
       if (cargadas.has(f.i)) { im.className = "ya"; im.src = f.i; } else im.dataset.s = f.i; g.append(im); a.append(g); } else a.classList.add("lisa");
-    a.append(d); const p = nodo("span"); p.className = `pal ${f.k} ${lugar(p, i, true)}`; return [a, p];
+    a.append(d, liga, C.boton("cora", llaveDe(f))); const p = nodo("span"); p.className = `pal ${f.k} ${lugar(p, i, true)}`; return [a, p];
   }
   function tramo(t) {
     const s = nodo("section", "tramo"), l = lista(t), h = nodo("h2"), b = nodo("button", "", rotulo(t.k)); s.style.cssText = `left:${t.x}px;width:${t.w}px`; b.type = "button"; b.title = nivel === "d" ? "" : "Ver de cerca"; b.onclick = () => { if (nivel !== "d") cambia(nivel === "a" ? "m" : "d", t.de); }; h.append(b); s.append(h);
@@ -87,7 +90,7 @@
   function pide(a, b) {
     const c = enX(x + vw / 2), l = []; for (let i = Math.max(0, a); i <= Math.min(tramos.length - 1, b + 1); i++) if (tramos[i].n && !datos.has(nivel + tramos[i].k)) l.push(i); l.sort((p, q) => Math.abs(p - c) - Math.abs(q - c));
     for (const i of l) { if (volando >= 4) return; const t = tramos[i], n = nivel, k = n + t.k; if (pedidos.has(k)) continue; pedidos.add(k); volando++;
-      fetch(`/api/linea/${n}/${t.k}`).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => { datos.set(k, d.l || []); if (n === nivel) { sinBrinco(acomoda); if (buscada === "fin") { x = total; limita(); } else if (buscada && buscada.slice(0, LARGO[n]) === t.k) irA(buscada); } }).catch(() => setTimeout(() => pedidos.delete(k), 4000)).finally(() => { volando--; despierta(); }); }
+      fetch(`/api/linea/${n}/${t.k}`).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => { datos.set(k, d.l || []); if (n === nivel) { sinBrinco(acomoda); if (buscada === "fin") { x = total; limita(); } else if (buscada && buscada.slice(0, LARGO[n]) === t.k) irA(buscada); } }).catch(() => setTimeout(() => { pedidos.delete(k); despierta(); }, 1500)).finally(() => { volando--; despierta(); }); }
   }
 
   // ── El cuadro ──
@@ -130,10 +133,10 @@
 
   // ── Moverse ──
   const dedos = new Map(); let toque = null;
-  pista.addEventListener("pointerdown", (e) => { if (e.button) return; mov = null; v = 0; buscada = ""; paraViaje(); dedos.set(e.pointerId, e.clientX); toque = dedos.size === 1 ? { x: e.clientX, y: e.clientY, l: [[e.clientX, e.timeStamp]], movio: false } : { movio: true, l: [], pinza: Math.abs([...dedos.values()][0] - [...dedos.values()][1]) }; despierta(); });
+  pista.addEventListener("pointerdown", (e) => { if (e.button) return; mov = null; v = 0; buscada = ""; if (!e.target.closest(".cora")) paraViaje(); dedos.set(e.pointerId, e.clientX); toque = dedos.size === 1 ? { x: e.clientX, y: e.clientY, l: [[e.clientX, e.timeStamp]], movio: false } : { movio: true, l: [], pinza: Math.abs([...dedos.values()][0] - [...dedos.values()][1]) }; despierta(); });
   addEventListener("pointermove", (e) => {
     if (!dedos.has(e.pointerId)) return; const a = dedos.get(e.pointerId); dedos.set(e.pointerId, e.clientX);
-    if (dedos.size === 1 && toque) { if (!toque.movio && Math.abs(e.clientX - toque.x) > 6) { toque.movio = true; pista.setPointerCapture(e.pointerId); pista.classList.add("mueve"); } if (toque.movio) { x -= e.clientX - a; toque.l.push([e.clientX, e.timeStamp]); if (toque.l.length > 6) toque.l.shift(); despierta(); } }
+    if (dedos.size === 1 && toque) { if (!toque.movio && Math.abs(e.clientX - toque.x) > 6) { toque.movio = true; paraViaje(); pista.setPointerCapture(e.pointerId); pista.classList.add("mueve"); } if (toque.movio) { x -= e.clientX - a; toque.l.push([e.clientX, e.timeStamp]); if (toque.l.length > 6) toque.l.shift(); despierta(); } }
     else if (dedos.size === 2 && toque?.pinza) { const [p, q] = [...dedos.values()], r = Math.abs(p - q) / Math.max(30, toque.pinza); if (r > 1.45 || r < 0.69) { toque.pinza = 0; renglones(r > 1 ? 1 : -1); } }
   });
   const suelta = (e) => { if (!dedos.delete(e.pointerId)) return; pista.classList.remove("mueve"); if (!dedos.size && toque?.movio && toque.l.length > 1 && e.type === "pointerup" && !QUIETO) { const a = toque.l[0], b = toque.l[toque.l.length - 1], dt = b[1] - a[1]; if (e.timeStamp - b[1] < 60 && dt > 8) v = (b[0] - a[0]) / dt; } despierta(); };
@@ -150,7 +153,7 @@
     if (d) { e.preventDefault(); paraViaje(); mov = { de: x, a: x + d * paso * 2, t: performance.now(), ms: QUIETO ? 1 : 260 }; despierta(); } else if (e.key === "Home") irA(dias[0][0]); else if (e.key === "End") fin(); else if (e.key === "+" || e.key === "=") renglones(1); else if (e.key === "-") renglones(-1);
   });
   // Con el teclado también se llega a cada ficha: se trae a la vista la que tiene el foco
-  mundo.addEventListener("focusin", (e) => { const f = e.target.closest(".f"); if (!f || !f.matches(":focus-visible")) return; pista.scrollLeft = 0; const r = f.getBoundingClientRect(); if (r.left < 40 || r.right > vw - 40) { x += r.left - vw / 2 + cw / 2; limita(); despierta(); } });
+  mundo.addEventListener("focusin", (e) => { const f = e.target.closest(".f"); if (!f || !e.target.matches(":focus-visible")) return; pista.scrollLeft = 0; const r = f.getBoundingClientRect(); if (r.left < 40 || r.right > vw - 40) { x += r.left - vw / 2 + cw / 2; limita(); despierta(); } });
 
   // ── Los botones ──
   const marca = () => { document.querySelectorAll("[data-nivel]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.nivel === nivel))); document.querySelectorAll("[data-tipo]").forEach((b) => b.setAttribute("aria-pressed", String(ver[b.dataset.tipo]))); document.querySelectorAll("[data-cara]").forEach((b) => b.setAttribute("aria-pressed", String(cara[b.dataset.cara]))); $("caritas").classList.toggle("quietas", !ver.n); };
@@ -158,9 +161,9 @@
   function cambia(n, d) { if (n === nivel && !d) return; const c = d ? { d } : fija(); nivel = n; M_.recuerda("linea", { nivel }); marca(); limpia(); mide(); arma(); historia(); vuelve(c); mundo.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: QUIETO ? 1 : 260 }); despierta(); }
   // Cada ficha viaja de donde estaba a su nuevo lugar; las que llegan, aparecen
   function mueve(hacer) {
-    const antes_ = new Map(), c = fija(); if (!QUIETO) for (const e of mundo.querySelectorAll("a.f")) { const r = e.getBoundingClientRect(); if (r.right > -200 && r.left < vw + 200) antes_.set(e.getAttribute("href"), r); }
+    const antes_ = new Map(), c = fija(); if (!QUIETO) for (const e of mundo.querySelectorAll(".f[data-u]")) { const r = e.getBoundingClientRect(); if (r.right > -200 && r.left < vw + 200) antes_.set(e.dataset.u, r); }
     hacer(); limpia(); mide(); arma(); historia(); vuelve(c); mundo.style.transform = `translate3d(${-x}px,0,0)`; pon(); if (QUIETO) return despierta();
-    for (const e of mundo.querySelectorAll("a.f")) { const r = e.getBoundingClientRect(); if (r.right < 0 || r.left > vw) continue; const a = antes_.get(e.getAttribute("href")); e.animate(a ? [{ transformOrigin: "0 0", transform: `translate(${a.left - r.left}px,${a.top - r.top}px) scale(${a.width / r.width},${a.height / r.height})` }, { transformOrigin: "0 0", transform: "none" }] : [{ opacity: 0, transform: "scale(.88)" }, { opacity: 1, transform: "none" }], { duration: a ? 460 : 380, easing: "cubic-bezier(.22,.9,.28,1)" }); }
+    for (const e of mundo.querySelectorAll(".f[data-u]")) { const r = e.getBoundingClientRect(); if (r.right < 0 || r.left > vw) continue; const a = antes_.get(e.dataset.u); e.animate(a ? [{ transformOrigin: "0 0", transform: `translate(${a.left - r.left}px,${a.top - r.top}px) scale(${a.width / r.width},${a.height / r.height})` }, { transformOrigin: "0 0", transform: "none" }] : [{ opacity: 0, transform: "scale(.88)" }, { opacity: 1, transform: "none" }], { duration: a ? 460 : 380, easing: "cubic-bezier(.22,.9,.28,1)" }); }
     despierta();
   }
   // Acercar deja un renglón de fotos por lado; alejar pone dos y luego tres
@@ -182,6 +185,7 @@
     dias = m.dias; topes = m.topes; porTono = m.porTono; const h = location.hash.match(/^#(\d{4}-\d{2}-\d{2})(?:,([ad]))?$/); let de = ""; try { de = sessionStorage.getItem("linea_donde") || ""; } catch {}
     if (h) nivel = h[2] || "m"; marca(); mide(); arma(); historia(); if (h) irA(h[1]); else if (de) irA(de); else fin();
   }).catch(() => { donde.textContent = "No se pudo abrir. Revisa tu conexión y vuelve a cargar."; });
+  C.enciende(mundo);
   // Sus gustos llegaron de otro equipo: se ponen sin recargar
   M_.cuenta({ gustos: () => { const p = M_.vista("linea"); if (!dias.length) return; mueve(() => { if (LARGO[p.nivel]) nivel = p.nivel; if ([1, 2, 3].includes(p.filas)) filas = p.filas; if (/^[npu]{1,3}$/.test(p.tipos || "")) ver = si("npu", p.tipos); cara = si("bnm", M_.caras()); tirar(); marca(); }); } });
   window.__linea = { get x() { return x; }, get total() { return total; }, get tramos() { return tramos; }, irA, cambia, get estado() { return { nivel, filas, F, ver, cara, viaja }; }, lista };

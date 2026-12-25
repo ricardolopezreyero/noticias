@@ -19,6 +19,7 @@
   document.querySelectorAll("[data-tipo]").forEach((b) => { b.onclick = () => { const k = b.dataset.tipo; if (ver.has(k)) { if (ver.size > 1) ver.delete(k); } else ver.add(k); guarda(); }; });
   document.querySelectorAll("[data-cara]").forEach((b) => { b.onclick = () => { const k = b.dataset.cara; if (!ver.has("n")) { ver.add("n"); cara.add(k); } else if (cara.has(k)) { if (cara.size > 1) cara.delete(k); } else cara.add(k); guarda(); }; });
   lee(); aplica(); $("lt-filtros").hidden = false; Mundo.cuenta({ gustos: () => { lee(); aplica(); } });
+  Mundo.corazones.enciende(cuerpo);
   const alto = () => { const c = document.querySelector(".s-cabeza"); if (c) caja.style.setProperty("--cab", c.offsetHeight + "px"); }; alto(); addEventListener("resize", alto);
 
   // ── Los años: el que se está leyendo queda marcado y a la vista ──
@@ -33,7 +34,7 @@
     if (va || !sigue.isConnected) return; va = true; const a = sigue.getAttribute("href").slice(-4), antes = sigue.textContent; sigue.textContent = `Cargando ${a}…`;
     try {
       const r = await fetch(sigue.href); if (!r.ok) throw 0; const d = new DOMParser().parseFromString(await r.text(), "text/html"), h = document.createElement("h2"), otra = d.getElementById("lt-sigue"); h.className = "lt-ano"; h.textContent = h.dataset.a = a;
-      cuerpo.append(h, ...d.querySelectorAll("#lt-cuerpo .lt-mes")); aplica(); if (otra) { sigue.href = otra.getAttribute("href"); sigue.textContent = otra.textContent; } else sigue.remove(); va = false;
+      cuerpo.append(h, ...d.querySelectorAll("#lt-cuerpo .lt-mes")); aplica(); cuerpo.querySelectorAll("[data-cora]").forEach(Mundo.corazones.pinta); if (otra) { sigue.href = otra.getAttribute("href"); sigue.textContent = otra.textContent; } else sigue.remove(); va = false;
     } catch { sigue.textContent = antes; setTimeout(() => { va = false; }, 4000); }
   }
   if (sigue) { sigue.addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); va = false; trae(); }); new IntersectionObserver((l) => { if (l[0].isIntersecting) trae(); }, { rootMargin: "700px" }).observe(sigue); }

@@ -122,7 +122,7 @@
     for (const [t, l] of gs) { if (!l.length) continue; l.forEach((i, j) => { pos[i] = (fila + cab) * COLS + j; }); const alto = cab + Math.ceil(l.length / COLS); bandas.push({ t, fila, alto, cab, n: l.length }); fila += alto; }
   }
   // Qué tanto se parece cada ficha a la favorita más cercana: comparten palabras (las raras valen más) y, un poco, su tema
-  const favs = new Map(), COMUNES = new Set("para como esta este estos estas desde hasta entre sobre tras ante pero porque cuando donde quien tiene tienen puede pueden nuevo nueva nuevos nuevas mas millones primer primera anuncia vuelve unicornio".split(" "));
+  const C = Mundo.corazones, favs = C.mapa, porK = new Map(), COMUNES = new Set("para como esta este estos estas desde hasta entre sobre tras ante pero porque cuando donde quien tiene tienen puede pueden nuevo nueva nuevos nuevas mas millones primer primera anuncia vuelve unicornio".split(" "));
   const raices = (f) => f.w || (f.w = [...new Set(plano(f.t).split(/[^a-z0-9ñ]+/).filter((w) => w.length > 3 && !COMUNES.has(w)).map((w) => w.slice(0, 7)))]);
   function parecido(mias) {
     const en = new Map(), out = new Float32Array(fichas.length), de = new Int32Array(fichas.length), temas = new Map(), donde = new Map();
@@ -165,7 +165,7 @@
       const tipo = f[0][1] === ":" ? f[0][0] : "n", q = j * POR; bl.datos[q + 4] = x; bl.datos[q + 5] = y; bl.datos[q + 6] = tipo === "p" ? 1 : tipo === "u" ? 2 : 0; bl.datos[q + 8] = QUIETO ? -1e4 : ahora + (j % COLS) * 9 + Math.floor(j / COLS) * 34; bl.datos[q + 9] = 1;
       return { k: f[0], t: f[1], f: f[2], tema: f[3], s: f[4], i: f[7] || 0, c, tipo, busca: null, x: null, y: null, b: bl, j, foto: n ? [s, n] : null };
     });
-    fichas.push(...fotos); subeTex(bl); acomoda(orden === "ti" ? 0 : 700); if (filtro) filtra(filtro);
+    fichas.push(...fotos); for (const f of fotos) porK.set(f.k, f); subeTex(bl); acomoda(orden === "ti" ? 0 : 700); if (filtro) filtra(filtro);
     // Las fotos se van abriendo de 60 en 60, sin trabar la pantalla
     for (let i = 0; i < fotos.length; i += 60) {
       await Promise.all(fotos.slice(i, i + 60).map(async (f) => { if (!f.foto) return; const im = await createImageBitmap(new Blob([new Uint8Array(b, ...f.foto)], { type: "image/jpeg" })).catch(() => null); if (im) { p.drawImage(im, (f.j % LADO) * CEL[0], Math.floor(f.j / LADO) * CEL[1], ...CEL); im.close(); } }));
@@ -198,7 +198,7 @@
     } catch (e) { console.warn("lienzo", e); if (!fichas.length) nada("No se pudo abrir tu lienzo", "Revisa tu conexión y vuelve a intentar.", true); else avisa("No llegaron las que siguen. Intenta otra vez."); }
     finally { if (esta === ronda) { trayendo = false; mas.disabled = false; mas.textContent = "Cargar 500 más"; dice(); limita(); despierta(); } }
   }
-  function rehaz() { ronda++; trayendo = false; for (const b of bloques) { gl.deleteTexture(b.tex); gl.deleteBuffer(b.buf); gl.deleteVertexArray(b.va); } bloques.length = 0; tengo.clear(); fichas = []; lugares = []; bandas = []; grandes.clear(); favsT = 0; version = 0; sigue = 0; hay = true; meta = INICIO; cierra(); carga(true); }
+  function rehaz() { ronda++; trayendo = false; for (const b of bloques) { gl.deleteTexture(b.tex); gl.deleteBuffer(b.buf); gl.deleteVertexArray(b.va); } bloques.length = 0; tengo.clear(); porK.clear(); fichas = []; lugares = []; bandas = []; grandes.clear(); favsT = 0; version = 0; sigue = 0; hay = true; meta = INICIO; cierra(); carga(true); }
   function entrada() { cam.z = ancha() * 1.35; cam.x = anchoM / 2; cam.y = 0; limita(); vuela(anchoM / 2, 0, ancha(), 1300); }
   function nada(t, x, otra) { document.querySelector(".nada")?.remove(); const d = document.createElement("div"); d.className = "nada"; d.innerHTML = "<h1></h1><p></p>"; d.querySelector("h1").textContent = t; d.querySelector("p").textContent = x; if (otra) { const b = document.createElement("button"); b.className = "boton principal"; b.textContent = "Intentar otra vez"; b.onclick = () => { d.remove(); carga(); }; d.append(b); } document.body.append(d); }
 
@@ -238,6 +238,20 @@
     }
     return viva || bajando > 0;
   }
+  // El corazón de las que guardó, arriba a la derecha. De lejos se queda de un tamaño que se alcance a ver y va al centro de su ficha
+  const CORA = new Path2D("M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"); let quietas = 0;
+  function corazones(ahora) {
+    if (cambio.t < 1) { quietas = 0; return false; } const cw = W * cam.z, ch = H * cam.z, lejos = cw < 44;
+    if (!favs.size || (lejos && orden === "favoritas")) return false; if (!quietas) quietas = ahora;   // en «Favoritas» ya están juntas, bajo su letrero
+    const q = QUIETO ? 1 : Math.min(1, (ahora - quietas) / 260), s = lejos ? Math.max(9, cw * 0.5) : Math.max(14, Math.min(30, cw * 0.13)), e = s / 15;
+    for (const k of favs.keys()) {
+      const f = porK.get(k); if (!f || f.x == null || (filtro && !f.va)) continue; const [x, y] = aPantalla(f.x, f.y); if (x + cw < -s || y + ch < -s || x > vw + s || y > vh + s) continue;
+      const cx = lejos ? x + cw / 2 : x + cw - s * 0.95, cy = lejos ? y + ch / 2 : y + s * 0.95; pluma.save(); pluma.globalAlpha = q; pluma.translate(cx, cy);
+      if (!lejos) { pluma.fillStyle = "rgba(8,9,13,.62)"; pluma.beginPath(); pluma.arc(0, 0, s * 0.78, 0, 7); pluma.fill(); }
+      pluma.scale(e, e); pluma.translate(-12, -13); if (lejos) { pluma.lineWidth = 5; pluma.lineJoin = "round"; pluma.strokeStyle = "rgba(8,9,13,.85)"; pluma.stroke(CORA); } pluma.fillStyle = "#ff4d6d"; pluma.fill(CORA); pluma.restore();
+    }
+    return q < 1;
+  }
   function rotulos() {
     if (!bandas.length || cambio.t < 1) return; const st = getComputedStyle(document.documentElement);
     for (const b of bandas) {
@@ -264,7 +278,7 @@
     gl.viewport(0, 0, gl_.width, gl_.height); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(prog);
     gl.uniform2f(U.cam, cam.x, cam.y); gl.uniform2f(U.vista, gl_.width, gl_.height); gl.uniform1f(U.z, cam.z * dpr); gl.uniform1f(U.px, dpr); gl.uniform1f(U.t, cambio.t); gl.uniform1f(U.ahora, ahora);
     for (const b of bloques) { gl.bindVertexArray(b.va); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.n); }
-    pluma.setTransform(dpr, 0, 0, dpr, 0, 0); pluma.clearRect(0, 0, vw, vh); if (cerca(ahora)) sig = true; rotulos(); marco();
+    pluma.setTransform(dpr, 0, 0, dpr, 0, 0); pluma.clearRect(0, 0, vw, vh); if (cerca(ahora)) sig = true; if (corazones(ahora)) sig = true; rotulos(); marco();
     if (hayMas() && !trayendo || (trayendo && fichas.length >= INICIO)) { const [x, y] = aPantalla(anchoM / 2, altoM()); mas.hidden = false; const w = mas.offsetWidth; mas.style.transform = `translate(${Math.round(Math.max(10, Math.min(vw - w - 10, x - w / 2)))}px,${Math.round(y + 16)}px)`; mas.style.visibility = y < vh ? "visible" : "hidden"; } else mas.hidden = true;
     if (sig || sucio) { sucio = false; if (sig) pinta = requestAnimationFrame(cuadro); }
   }
@@ -345,15 +359,8 @@
   async function abre(f) {
     marca(elegida, 0); elegida = f; marca(f, 1); despierta();
     caja.style.setProperty("--c", `var(--${f.tipo})`); caja.innerHTML = '<button class="cierra redondo" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><figure><img alt=""></figure><div><small><b></b> <span></span></small><h2></h2><p></p><nav><a class="boton principal" target="_blank" rel="noopener">Leer</a><button class="cora redondo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.400-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.600-7 10-7 10z"/></svg></button></nav></div>';
-    const cora = caja.querySelector(".cora"), pintaCora = () => { const on = favs.has(f.k); cora.setAttribute("aria-pressed", on ? "true" : "false"); cora.title = on ? "Quitar de favoritas" : "Guardar en favoritas"; cora.setAttribute("aria-label", cora.title); }; pintaCora();
-    if (!favsT) { const de = { n: "noticia", p: "papers", u: "unicornios" }[f.tipo]; fetch(`/api/favorito?tipo=${de}&id=${encodeURIComponent(f.tipo === "n" ? f.k : f.k.slice(2))}`, { headers: cab() }).then((r) => r.json()).then((r) => { if (r.on && !favs.has(f.k) && !cora.dataset.ya) { favs.set(f.k, 0); if (elegida === f) pintaCora(); } }).catch(() => {}); }
-    cora.onclick = async () => {
-      cora.dataset.ya = "1"; const on = !favs.has(f.k), va = favs.get(f.k); if (on) favs.set(f.k, Date.now()); else favs.delete(f.k); pintaCora();
-      const [ruta, x] = f.tipo === "n" ? ["voto", { id: f.k, voto: on ? 1 : 0 }] : [(f.tipo === "p" ? "papers" : "unicornios") + "/senal", { id: f.k.slice(2), tipo: "favorita", on }];
-      const r = await fetch("/api/" + ruta, { method: "POST", headers: { ...cab(), "content-type": "application/json" }, body: JSON.stringify(x), keepalive: true }).then((r) => r.ok).catch(() => false);
-      if (!r) { if (on) favs.delete(f.k); else favs.set(f.k, va); if (elegida === f) pintaCora(); return avisa("No se guardó. Intenta otra vez."); }
-      avisa(on ? "En tus favoritas" : "Ya no está en tus favoritas"); if (orden === "favoritas" && favs.size) acomoda(900);
-    };
+    const cora = caja.querySelector(".cora"); cora.dataset.cora = f.k; C.pinta(cora);
+    cora.onclick = async () => { const on = await C.cambia(f.k); if (elegida === f) C.pinta(cora); if (on != null && orden === "favoritas" && favs.size) acomoda(900); };
     caja.querySelector(".cierra").onclick = cierra; caja.querySelector("b").textContent = TIPO[f.tipo][0]; caja.querySelector("span").textContent = `· ${f.f} · ${HACE.format(new Date(f.s * 1000))}`; caja.querySelector("h2").textContent = f.t;
     const im = caja.querySelector("img"), a = caja.querySelector("a"); im.onerror = () => { if (/\?m=1$/.test(im.src)) im.src = ligaFoto(f); else im.parentNode.remove(); }; im.src = ligaFoto(f); a.href = f.tipo === "n" ? "/noticia/" + f.k : f.tipo === "p" ? "/papers/" + f.k.slice(2) : "/unicornios/" + f.k.slice(2); caja.hidden = false;
     // Que la ficha elegida no quede tapada
@@ -361,13 +368,13 @@
     const d = await fetch("/api/lienzo/ficha?k=" + encodeURIComponent(f.k)).then((r) => r.json()).catch(() => null); if (elegida !== f || !d || d.error) return;
     caja.querySelector("p").textContent = d.r || ""; if (d.u) a.href = d.u; if (d.i && f.tipo !== "p") im.src = d.i; if (f.tipo === "u") caja.querySelector("h2").textContent = f.t;
   }
-  let caja2 = null, reloj = 0; function avisa(x) { if (!caja2) { caja2 = document.createElement("div"); caja2.className = "aviso vidrio"; caja2.setAttribute("role", "status"); document.body.append(caja2); } caja2.textContent = x; caja2.hidden = false; clearTimeout(reloj); reloj = setTimeout(() => { caja2.hidden = true; }, 2600); }
+  const avisa = Mundo.aviso;
 
   addEventListener("resize", () => { const a = cam.z <= ancha() * 1.02 || (mov && Math.abs(mov.z / ancha() - 1) < 0.02); mide(); mov = null; if (a) { cam.z = ancha(); limita(); despierta(); } });
   if (claro) document.querySelector(".marca img").src = "/marca-claro.svg";
   // Las favoritas se traen aparte, así que ese acomodo entra en cuanto llegan; los demás, desde la primera ficha
   { const o = dejado(); if (o !== "favoritas") { orden = o; marcado(o); } }
-  mide(); const primeras = carga(/[?&]nuevo/.test(location.search)); if (dejado() === "favoritas") primeras.then(() => { if (orden === "ti") ordena("favoritas", true); });
+  C.al(() => { despierta(); const c = elegida && caja.querySelector(".cora"); if (c) C.pinta(c); }); C.trae(); mide(); const primeras = carga(/[?&]nuevo/.test(location.search)); if (dejado() === "favoritas") primeras.then(() => { if (orden === "ti") ordena("favoritas", true); });
   Mundo.cuenta({ gustos: () => ordena(dejado(), true), entro: () => rehaz() });
   window.__lienzo = { cam, get n() { return fichas.length; }, get orden() { return orden; }, fichas: () => fichas };
 })();

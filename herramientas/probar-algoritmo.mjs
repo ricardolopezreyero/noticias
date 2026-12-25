@@ -157,7 +157,7 @@ que(db0.prepare("SELECT COUNT(*) AS n FROM senales WHERE tipo = 1").get().n === 
   ["buena", "mala", "", "buena"].forEach((tono, n) => alta.run("li" + n, "https://x.mx/li" + n, "o", `Suceso${n} ocurre${n * 3} lugar${n * 5}`, n === 3 ? 4 : 8, tono, t0 + n * 864e5, t0));
   for (const [nivel, k] of [["a", "2011"], ["m", "2011-05"], ["d", "2011-05-03"]]) { const x = await tramo(env, nivel, k); que(x.length === (nivel === "d" ? 1 : 3) && x[0].e === "b" && x.every((f) => f.k !== "n" || Number.isInteger(f.o)) && (nivel === "d" || x.map((f) => f.e).join("") === "bmn"), `línea ${nivel}: cada noticia trae su carita y su lugar, y no entran las de poca calidad (${JSON.stringify(x.map((f) => f.e))})`); }
   const h = mesesLista([{ k: "n", o: 1, e: "m", d: "2011-05-02", t: "Dos <b>", i: "/foto/b", u: "/n/b" }, { k: "n", o: 0, e: "b", d: "2011-05-01", t: "Uno", i: "/foto/a", u: "/n/a" }, { k: "p", d: "2011-06-01", t: "Tres", u: "/papers/c" }], "2011");
-  que(h.indexOf("Junio") < h.indexOf("Mayo") && /grande" href="\/n\/a"/.test(h) && !h.includes("Dos <b>"), "lista: del último mes al primero, la que más pesó en grande y sin código suelto");
+  que(h.indexOf("Junio") < h.indexOf("Mayo") && /lt-f n grande[^>]*>(?:(?!lt-f ).)*href="\/n\/a"/s.test(h) && /data-cora=/.test(h) && !h.includes("Dos <b>"), "lista: del último mes al primero, la que más pesó en grande y sin código suelto");
 }
 console.warn = calla; console.error = callaE; for (const e of new Set(errores)) mal.push("avisó: " + e);
 rmSync(tmp, { recursive: true, force: true });

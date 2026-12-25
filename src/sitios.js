@@ -128,7 +128,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=49">
-<link rel="stylesheet" href="/medios.css?v=62">
+<link rel="stylesheet" href="/medios.css?v=63">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=2" defer></script>
@@ -582,7 +582,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
   if (url.pathname !== ruta) return Response.redirect(url.origin + ruta + url.search, 301);
   const nombre = nombreMedio(a.fuente, a.dominio), t = a.titulo || a.titulo_orig, cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] ? a.tema : "";
-  const [reps, delMedio, delTema, ctas, inv, otros, unis, est, hist, entra] = await Promise.all([
+  const [reps, delMedio, delTema, ctas, inv, otros, unis, est, hist, entra, libre] = await Promise.all([
     db.prepare("SELECT r.id, r.nombre, r.foto IS NOT NULL AS foto, r.total FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = ? ORDER BY n.orden").bind(a.id).all().then((x) => x.results).catch(() => []),
     db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
     tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL AND a.publicado BETWEEN ? AND ? ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio, a.publicado - 3 * 864e5, a.publicado + 3 * 864e5).all().then((x) => x.results).catch(() => []) : [],
@@ -592,6 +592,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     cruces().then((C) => C.estudioDeNota(db, a.id)),   // el estudio del que habla y las universidades que nombra
     historiaDe(db, a.id),   // la historia completa a la que pertenece
     seIndexa(db, a.id),   // si sale en los buscadores: la misma regla que el sitemap (src/indexa.js)
+    a.imagen ? null : db.prepare("SELECT f, de FROM fotos_libres WHERE art = ?").bind(a.id).first().catch(() => null),   // una foto de archivo, de Wikimedia Commons
   ]);
   const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
@@ -604,7 +605,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     <h1>${esc(t)}</h1>
     ${firmas ? `<p class="s-pies">${firmas}</p>` : ""}
     <div class="s-arriba">${avisameVarios([...finos.map((k) => ({ tipo: "fino", clave: k, nombre: TEMAS_FINOS[k][0] })), ...(tema ? [{ tipo: "tema", clave: tema, nombre: TEMAS_NOMBRE[tema] }] : []), { tipo: "medio", clave: a.dominio, nombre }, ...reps.map((r) => ({ tipo: "reportero", clave: r.id, nombre: r.nombre }))])}${tresIconos("noticia", a.id, BASE + ruta, t)}</div>
-    ${foto ? `<figure class="s-foto-grande"><img src="/foto/${esc(a.id)}" alt="${esc(t)}" decoding="async" fetchpriority="high"${centro(a.foto_c)} onerror="this.parentNode.remove()"></figure>` : ""}
+    ${foto ? `<figure class="s-foto-grande"><img src="/foto/${esc(a.id)}" alt="${esc(t)}" decoding="async" fetchpriority="high"${centro(a.foto_c)} onerror="this.parentNode.remove()"></figure>` : libre ? `<figure class="s-foto-grande de-archivo"><img src="/foto/m/${esc(a.id)}~0.jpg" alt="${esc(libre.de)}" decoding="async" fetchpriority="high" onerror="this.parentNode.remove()"><figcaption>Foto de archivo: ${esc(libre.de)}. <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(libre.f)}" target="_blank" rel="noopener">Autor y licencia en Wikimedia Commons</a></figcaption></figure>` : ""}
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     ${bloqueHistoria(hist)}

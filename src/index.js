@@ -557,6 +557,8 @@ async function api(req, env, ctx, url) {
   if (ruta === "lienzo" && metodo === "GET") { if (!(await aguanta(env, req, 2))) return demasiado(); return await (await import("./lienzo.js")).apiLienzo(env, quien, url, perfilGuardado(await personaDe(env, quien.id))?.temas); }
   if (ruta === "lienzo/ficha" && metodo === "GET") return json((await (await import("./lienzo.js")).fichaLienzo(env, url)) || { error: "no existe" });
 
+  // RLR · las llaves de todo lo que guardó, para pintar sus corazones en la línea del tiempo y el lienzo
+  if (ruta === "corazones" && metodo === "GET") return json({ l: await (await import("./lienzo.js")).favoritasDe(env, quien.id) });
   // RLR · ¿esto está en sus favoritos? (los tres iconos de cada página)
   if (ruta === "favorito" && metodo === "GET") {
     const tipo = url.searchParams.get("tipo"), id = String(url.searchParams.get("id") || "").slice(0, 130);
@@ -1111,6 +1113,7 @@ async function atender(req, env, ctx) {
       if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
       if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
+      if (url.pathname.startsWith("/foto/m/")) return await (await import("./fichas.js")).fotoFicha(env, ctx, url);
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
       // RLR · el código QR de una noticia (para la imagen que se comparte): lleva a su página, con el código de quien invita
       if (url.pathname.startsWith("/qr/")) {

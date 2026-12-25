@@ -90,7 +90,7 @@ export function sinRepetir(l, cuantas = 4000) {
 }
 
 // Todo lo que guardó con el corazón (noticias, papers y unicornios), lo último que guardó primero
-async function favoritasDe(env, quien) {
+export async function favoritasDe(env, quien) {
   if (!quien) return []; const db = env.DB, de = (t, p) => filas(db.prepare(`SELECT '${p}' || s.id AS k, s.creado AS t FROM ${t}_senales s JOIN ${t} x ON x.id = s.id AND x.estado = 'listo' WHERE s.quien = ? AND s.tipo = 'favorita'`).bind(quien)).catch(() => []);
   const l = await Promise.all([filas(db.prepare("SELECT f.art AS k, f.creado AS t FROM afinidad f JOIN articulos a ON a.id = f.art WHERE f.quien = ? AND f.voto = 1 AND COALESCE(a.titulo, a.titulo_orig) IS NOT NULL").bind(quien)), de("papers", "p:"), de("unicornios", "u:")]);
   return l.flat().sort((a, b) => b.t - a.t).map((x) => x.k);
