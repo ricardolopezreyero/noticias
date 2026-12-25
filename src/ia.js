@@ -127,8 +127,13 @@ Compáralas entre sí para desempatar y no repitas el mismo número en más de t
 // RLR · a veces el editor contesta en el idioma de la noticia: aquí se nota y se pasa a español (si ni así, se queda para la siguiente vuelta)
 export const AJENO = /[\u0400-\u04ff\u0590-\u06ff\u0900-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 export async function aEspanol(env, pares) {
-  const o = await pedirJSON(env, 'Traduces titulares de noticias al español de México. La entrada viene en chino, japonés, coreano, ruso u otro idioma; tu respuesta va SIEMPRE en español, sin dejar una sola letra que no sea latina: naturales, claros, sin exagerar y sin agregar nada. Los nombres propios van en letras latinas. Devuelve SOLO un objeto JSON: {"n":[{"i":0,"t":"titular de hasta 110 letras","r":"resumen de hasta 190 letras"}]}, uno por cada noticia.', "NOTICIAS:\n" + pares.map((p, i) => `${i}. ${recorta(p.t, 200)} — ${recorta(p.r, 260)}`).join("\n"), { tokens: 200 + pares.length * 130 }).catch(() => null);
-  const por = new Map((Array.isArray(o?.n) ? o.n : []).map((x) => [x?.i, x])); return pares.map((_, i) => { const x = por.get(i); return x?.t && !AJENO.test(x.t + (x.r || "")) ? { t: String(x.t), r: String(x.r || "") } : null; });
+  const o = await pedirJSON(env, `Eres traductor al español de México. Recibes titulares en chino, japonés, coreano, ruso u otro idioma y escribes su traducción al español: natural, clara, sin exagerar y sin agregar nada. Copiar el original está mal: cada palabra va en español y los nombres propios en letras latinas (黄仁勋 es Jensen Huang, 英伟达 es Nvidia, 京东 es JD.com).
+Devuelve SOLO un objeto JSON: {"n":[{"i":0,"titular_en_espanol":"","resumen_en_espanol":""}]}, uno por cada noticia.
+Ejemplo. Entrada: 0. 台积电宣布在德国建厂 — 投资额达100亿欧元。
+Salida: {"n":[{"i":0,"titular_en_espanol":"TSMC anuncia que construirá una fábrica en Alemania","resumen_en_espanol":"La inversión será de 10 mil millones de euros."}]}`, "Traduce al español:\n" + pares.map((p, i) => `${i}. ${recorta(p.t, 200)} — ${recorta(p.r, 260)}`).join("\n") + "\n\nEscribe todo en español.", { tokens: 200 + pares.length * 150 }).catch(() => null);
+  const por = new Map((Array.isArray(o?.n) ? o.n : []).map((x) => [x?.i, x])); // El nombre original entre paréntesis o entre comillas al lado del nombre en español sobra
+  const limpio = (t) => String(t || "").replace(/\s*[（(【「『][^（()）】」』]*[）)】」』]/g, (m) => (AJENO.test(m) ? "" : m)).trim();
+  return pares.map((_, i) => { const x = por.get(i) || por.get(String(i)), t = limpio(x?.titular_en_espanol), r = limpio(x?.resumen_en_espanol); if (t && !AJENO.test(t)) return { t, r: AJENO.test(r) ? "" : r }; if (x) console.warn("títulos: no quedó en español", String(x.titular_en_espanol).slice(0, 90)); return null; });
 }
 
 // RLR · noticias nuevas: titular, descripción, tema, tono, afinidad y calidad
@@ -313,10 +318,10 @@ Usa solo lo que dice el texto, sin inventar ni opinar. El dinero va con su moned
   return t.length > 8 ? { t, b } : null;
 }
 
-// RLR · los titulares que ya estaban guardados en otro idioma: la lista vive en marcas ('titulos_es') y se vacía de 12 en 12
+// RLR · los titulares que ya estaban guardados en otro idioma: la lista vive en marcas ('titulos_es') y se vacía de 20 en 20
 export async function titulosEnEspanol(env) {
   const db = env.DB, m = await db.prepare("SELECT v FROM marcas WHERE k = 'titulos_es'").first(); if (!m) return 0;
-  const ids = JSON.parse(m.v || "[]"), van = ids.slice(0, 12), quedan = ids.slice(12);
+  const ids = JSON.parse(m.v || "[]"), van = ids.slice(0, 20), quedan = ids.slice(20);
   await (quedan.length ? db.prepare("UPDATE marcas SET v = ? WHERE k = 'titulos_es'").bind(JSON.stringify(quedan)) : db.prepare("DELETE FROM marcas WHERE k = 'titulos_es'")).run(); if (!van.length) return 0;
   const l = (await db.prepare("SELECT id, titulo, resumen FROM articulos WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(van)).all()).results, r = await aEspanol(env, l.map((a) => ({ t: a.titulo, r: a.resumen || "" })));
   const st = l.map((a, i) => r[i] && db.prepare("UPDATE articulos SET titulo = ?, resumen = ? WHERE id = ?").bind(recorta(r[i].t, 120), recorta(r[i].r, 200), a.id)).filter(Boolean); if (st.length) await db.batch(st); if (st.length < l.length) console.warn("títulos sin traducir", l.length - st.length); return st.length;
