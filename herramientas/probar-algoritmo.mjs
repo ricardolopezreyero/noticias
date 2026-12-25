@@ -13,9 +13,9 @@ const raiz = fileURLToPath(new URL("..", import.meta.url)), tmp = mkdtempSync(jo
 const que = (ok, t) => { if (!ok) mal.push(t); if (ver) console.log((ok ? "  bien · " : "  MAL  · ") + t); };
 const entrada = join(tmp, "e.js"), salida = join(tmp, "s.mjs"), cw = join(tmp, "cw.js");
 writeFileSync(cw, "export class DurableObject{};export class WorkerEntrypoint{};export class WorkflowEntrypoint{};export const env={};");
-writeFileSync(entrada, `import "${raiz}src/sitios.js";import W from "${raiz}src/index.js";export {W};export * as L from "${raiz}src/lectura.js";export * as P from "${raiz}src/puntaje.js";export {claridad} from "${raiz}src/claridad.js";export {tablero} from "${raiz}src/uso.js";export {modeloDe} from "${raiz}src/aprendizaje.js";export {importancia, sinRepetir, apiLienzo} from "${raiz}src/lienzo.js";`);
+writeFileSync(entrada, `import "${raiz}src/sitios.js";import W from "${raiz}src/index.js";export {W};export * as L from "${raiz}src/lectura.js";export * as P from "${raiz}src/puntaje.js";export {tramo,escoger,mesesLista,TOPES,POR_TONO} from "${raiz}src/linea.js";export {claridad} from "${raiz}src/claridad.js";export {tablero} from "${raiz}src/uso.js";export {modeloDe} from "${raiz}src/aprendizaje.js";export {importancia, sinRepetir, apiLienzo} from "${raiz}src/lienzo.js";`);
 await build({ entryPoints: [entrada], bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], outfile: salida, logLevel: "error", loader: { ".ttf": "empty", ".wasm": "empty", ".html": "text", ".txt": "text" }, alias: { "cloudflare:workers": cw }, external: ["node:*"] });
-const { W, L, P, claridad, tablero, modeloDe, importancia, sinRepetir, apiLienzo } = await import(salida);
+const { W, L, P, claridad, tablero, modeloDe, importancia, sinRepetir, apiLienzo, tramo, escoger, mesesLista, POR_TONO } = await import(salida);
 
 const db0 = new DatabaseSync(":memory:"); db0.exec("PRAGMA foreign_keys = OFF");
 for (const f of readdirSync(raiz + "migraciones").filter((x) => x.endsWith(".sql")).sort()) db0.exec(readFileSync(raiz + "migraciones/" + f, "utf8"));
@@ -147,6 +147,17 @@ que(db0.prepare("SELECT COUNT(*) AS n FROM senales WHERE tipo = 1").get().n === 
   ["f1", "f2", "f3"].forEach((k, n) => { alta.run("lz" + k, "https://x.mx/" + k, k, "Favorita " + k, 3, hoy - 9e10, hoy); fav.run("lz" + k, hoy + n, k === "f3" ? 0 : 1); });
   const b = await (await apiLienzo(env, { id: "lienzo-prueba" }, new URL("http://x/api/lienzo?solo=favoritas"), [])).arrayBuffer(), d = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, new DataView(b).getUint32(0))));
   que(d.f.map((x) => x[0]).join() === "lzf2,lzf1" && d.total === 2 && !d.hay, "favoritas: llegan todas, también las viejas y sin foto, la última guardada primero");
+}
+// ── La línea del tiempo: las caritas y la lista ──────────────────────────────
+{
+  const letras = (n) => { let t = ""; for (let v = (n * 7919 + 104729) % 308915776, i = 0; i < 6; i++, v = Math.floor(v / 26) + n * 31) t += String.fromCharCode(97 + (v % 26)); return t; };
+  const l = Array.from({ length: 90 }, (_, n) => ({ titulo: [1, 2, 3, 4].map((k) => letras(n * 4 + k)).join(" "), tono: ["mala", "mala", "buena"][n % 3], d: "2024-03-0" + (1 + (n % 9)) })), r = escoger(l, 20, 0);
+  que(r.filter((x) => x.tono === "buena").length === 20 && r.filter((x) => x.tono === "mala").length === 20, "caritas: aunque haya más malas, las buenas tienen su lugar completo");
+  const alta = db0.prepare("INSERT INTO articulos (id, url, titulo_orig, titulo, tema, calidad, tono, publicado, creado) VALUES (?, ?, ?, ?, 'ia', ?, ?, ?, ?)"), t0 = Date.UTC(2011, 4, 3, 18);
+  ["buena", "mala", "", "buena"].forEach((tono, n) => alta.run("li" + n, "https://x.mx/li" + n, "o", `Suceso${n} ocurre${n * 3} lugar${n * 5}`, n === 3 ? 4 : 8, tono, t0 + n * 864e5, t0));
+  for (const [nivel, k] of [["a", "2011"], ["m", "2011-05"], ["d", "2011-05-03"]]) { const x = await tramo(env, nivel, k); que(x.length === (nivel === "d" ? 1 : 3) && x[0].e === "b" && x.every((f) => f.k !== "n" || Number.isInteger(f.o)) && (nivel === "d" || x.map((f) => f.e).join("") === "bmn"), `línea ${nivel}: cada noticia trae su carita y su lugar, y no entran las de poca calidad (${JSON.stringify(x.map((f) => f.e))})`); }
+  const h = mesesLista([{ k: "n", o: 1, e: "m", d: "2011-05-02", t: "Dos <b>", i: "/foto/b", u: "/n/b" }, { k: "n", o: 0, e: "b", d: "2011-05-01", t: "Uno", i: "/foto/a", u: "/n/a" }, { k: "p", d: "2011-06-01", t: "Tres", u: "/papers/c" }], "2011");
+  que(h.indexOf("Junio") < h.indexOf("Mayo") && /grande" href="\/n\/a"/.test(h) && !h.includes("Dos <b>"), "lista: del último mes al primero, la que más pesó en grande y sin código suelto");
 }
 console.warn = calla; console.error = callaE; for (const e of new Set(errores)) mal.push("avisó: " + e);
 rmSync(tmp, { recursive: true, force: true });

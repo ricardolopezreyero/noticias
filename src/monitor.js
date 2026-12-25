@@ -553,7 +553,7 @@ export function documentoMonitor(f) {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>html,body{margin:0;background:#00081f;font-family:"Plus Jakarta Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}body{padding:20px 24px 32px}.mon-marco{max-width:2400px;margin:0 auto}@media (max-width:760px){body{padding:8px 6px 20px}}</style>
-</head><body data-author="RLR">${paginaMonitor(f)}<script>${PULSO_JS}</script></body></html>`;
+</head><body data-author="RLR">${paginaMonitor(f)}<script>/* RLR · la foto de quien entró, arriba a la derecha */try{if(localStorage.getItem("ct_sesion")){var y=document.createElement("div");y.setAttribute("data-login-ct","");document.querySelector(".mon-cab-der").append(y);var s=document.createElement("script");s.src="https://login.capitaltorreon.com/login.js";document.head.append(s)}}catch(e){}</script><script>${PULSO_JS}</script></body></html>`;
 }
 
 // ---------- En el navegador: el periodo, las cifras, las gráficas (hover con los números) y las listas ----------

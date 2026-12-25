@@ -315,16 +315,18 @@
   mas.onclick = () => { meta = fichas.length + TROZO; carga(); };
   $("nuevo").onclick = () => { avisa("Armando tu lienzo con lo último…"); rehaz(); };
   const botones = [...document.querySelectorAll("[data-orden]")];
-  botones.forEach((b) => { b.onclick = async () => {
-    if (orden === b.dataset.orden) return; const antes = orden; orden = b.dataset.orden; const pedida = orden;
-    const marcado = (o) => botones.forEach((x) => x.setAttribute("aria-pressed", x.dataset.orden === o ? "true" : "false")); marcado(orden); cierra();
-    b.scrollIntoView({ block: "nearest", inline: "center", behavior: QUIETO ? "auto" : "smooth" });
-    if (orden === "favoritas") {
+  const marcado = (o) => botones.forEach((x) => { const si = x.dataset.orden === o; x.setAttribute("aria-pressed", si ? "true" : "false"); if (si) x.scrollIntoView({ block: "nearest", inline: "center", behavior: QUIETO ? "auto" : "smooth" }); });
+  // Se queda como lo dejó: el acomodo se recuerda en su equipo y, si entró, en su cuenta
+  async function ordena(o, solo) {
+    if (orden === o) return; const antes = orden, pedida = (orden = o); marcado(o); cierra();
+    if (o === "favoritas") {
       try { await traeFavs(); } catch { if (orden === pedida && !favs.size) { orden = antes; marcado(orden); return avisa("No llegaron tus favoritas. Intenta otra vez."); } }
-      if (orden !== pedida) return; if (!favs.size) { orden = antes; marcado(orden); return avisa("Aún no tienes favoritas. Toca una ficha y guárdala con el corazón."); }
+      if (orden !== pedida) return; if (!favs.size) { orden = antes; marcado(orden); return solo ? null : avisa("Aún no tienes favoritas. Toca una ficha y guárdala con el corazón."); }
     }
-    acomoda(1500); vuela(anchoM / 2, 0, ancha(), 1100);
-  }; });
+    if (!solo) Mundo.recuerda("lienzo", { orden: o }); acomoda(1500); vuela(anchoM / 2, 0, ancha(), 1100);
+  }
+  botones.forEach((b) => { b.onclick = () => ordena(b.dataset.orden); });
+  const dejado = () => { const o = Mundo.vista("lienzo").orden; return botones.some((b) => b.dataset.orden === o) ? o : "ti"; };
 
   // ── Buscar: las demás se apagan ──
   let filtro = "", espera = 0;
@@ -363,6 +365,9 @@
 
   addEventListener("resize", () => { const a = cam.z <= ancha() * 1.02 || (mov && Math.abs(mov.z / ancha() - 1) < 0.02); mide(); mov = null; if (a) { cam.z = ancha(); limita(); despierta(); } });
   if (claro) document.querySelector(".marca img").src = "/marca-claro.svg";
-  mide(); carga(/[?&]nuevo/.test(location.search));
+  // Las favoritas se traen aparte, así que ese acomodo entra en cuanto llegan; los demás, desde la primera ficha
+  { const o = dejado(); if (o !== "favoritas") { orden = o; marcado(o); } }
+  mide(); const primeras = carga(/[?&]nuevo/.test(location.search)); if (dejado() === "favoritas") primeras.then(() => { if (orden === "ti") ordena("favoritas", true); });
+  Mundo.cuenta({ gustos: () => ordena(dejado(), true), entro: () => rehaz() });
   window.__lienzo = { cam, get n() { return fichas.length; }, get orden() { return orden; }, fichas: () => fichas };
 })();

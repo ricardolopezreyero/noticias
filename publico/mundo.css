@@ -1,9 +1,10 @@
 /* RLR · Ricardo López Reyero · Noticias CapitalTorreon · lo que comparten el lienzo y la línea del tiempo: pantalla completa, barra y mandos */
 :root{--bg:#0b0c10;--carta:#14161c;--carta2:#1b1e26;--borde:#2a2e38;--tx:#f2f3f5;--su:#b3b8c4;--te:#8d93a0;--ac:#f7931a;--sobre:#17110a;--velo:rgba(11,12,16,.78);
   --n:#f7931a;--p:#4c8dff;--u:#b072ff;--nf:#2a1d0d;--pf:#101f3d;--uf:#251538;--nt:#ffc37a;--pt:#a9c8ff;--ut:#dcc0ff;
+  --buena:#3fb27f;--neutra:#9aa3b5;--mala:#ef5a5f;
   --titulos:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;--cuerpo:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
 [data-tema=claro]{--bg:#eceef2;--carta:#fff;--carta2:#f4f5f7;--borde:#d9dce3;--tx:#15171c;--su:#474d59;--te:#646a76;--ac:#c96a00;--sobre:#fff;--velo:rgba(255,255,255,.84);
-  --n:#d97400;--p:#2f6fe0;--u:#8a45e0;--nf:#fff0dc;--pf:#e3edff;--uf:#f1e6ff;--nt:#8a4a00;--pt:#1c4fae;--ut:#6326b0;color-scheme:light}
+  --n:#d97400;--p:#2f6fe0;--u:#8a45e0;--nf:#fff0dc;--pf:#e3edff;--uf:#f1e6ff;--nt:#8a4a00;--pt:#1c4fae;--ut:#6326b0;--buena:#1f8a5b;--neutra:#5b6474;--mala:#c9353b;color-scheme:light}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--tx);font:15px/1.45 var(--cuerpo);-webkit-tap-highlight-color:transparent}
@@ -21,6 +22,17 @@ a{color:inherit}
 .vistas a,.vistas button{display:flex;align-items:center;gap:7px;border:0;background:none;border-radius:999px;padding:0 14px;text-decoration:none;font-weight:500;font-size:14px;color:var(--su);white-space:nowrap}
 .vistas .on{background:var(--tx);color:var(--bg)}
 .vistas a:hover:not(.on),.vistas button:hover:not(.on){color:var(--tx)}
+/* La marca que se desliza hasta lo que se toca (mundo.js) */
+.desliza{position:relative}
+.desliza>:not(.pildora){position:relative;z-index:1}
+.desliza .pildora{position:absolute;left:0;top:0;border-radius:999px;background:var(--tx);transition:transform .34s cubic-bezier(.3,1.15,.4,1),width .34s cubic-bezier(.3,1.15,.4,1)}
+.desliza.desliza .on,.desliza.desliza [aria-pressed=true]{background:none;color:var(--bg)}
+.desliza a,.desliza button{transition:color .25s}
+@view-transition{navigation:auto}
+.mi-foto{flex:none;display:flex;align-items:center;min-height:44px}
+.mi-foto.login-ct .foto{width:40px;height:40px;margin:0 2px}
+.mi-foto.login-ct .lg{height:44px;border-radius:999px;border:1px solid var(--borde);background:var(--velo);color:var(--tx);box-shadow:none;font:600 14px/1 var(--cuerpo)}
+@media (prefers-reduced-motion:reduce){.desliza .pildora{transition:none}@view-transition{navigation:none}}
 .esp{flex:1;pointer-events:none!important}
 .redondo{display:grid;place-items:center;width:44px;height:44px;padding:0;flex:none;border-radius:50%}
 .redondo svg,.con-svg svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -28,5 +40,5 @@ a{color:inherit}
 .boton{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--borde);background:var(--carta2);text-decoration:none;font-weight:600;white-space:nowrap}
 .boton.principal{background:var(--ac);border-color:var(--ac);color:var(--sobre)}
 .aviso{position:fixed;z-index:30;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:10px 18px;font-size:14px;font-weight:500;text-align:center;max-width:calc(100vw - 32px)}
-@media (max-width:820px){.marca b{display:none}.marca{padding:0 9px}.barra{gap:7px;padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right))}.vistas a{padding:0 11px;font-size:13px}.marca{flex:none}}
+@media (max-width:820px){.marca b{display:none}.marca{padding:0 9px}.barra{gap:7px;padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right))}.vistas a{padding:0 11px;font-size:13px}.marca{flex:none}.mi-foto:has(.lg){display:none}.mi-foto.login-ct .foto{width:36px;height:36px}}
 @media (max-width:360px){.vistas a{padding:0 8px;font-size:12px}}

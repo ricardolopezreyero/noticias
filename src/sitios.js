@@ -76,7 +76,10 @@ const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); retur
 // RLR · al terminar una nota: las que más probablemente quiere leer esa persona. Las pide y las pinta /lectura.js (la página es igual para todos)
 export const SIGUE_CON = `<section class="s-bloque s-sigue" data-sigue-con hidden aria-labelledby="s-sig"><h2 class="s-h2" id="s-sig">Sigue con estas</h2></section>`;
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
-export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tipo, migas, cabeza, modo, menu }) {
+// RLR · la foto de quien entró, arriba a la derecha en todas las páginas. La página se guarda igual para todos: la foto la pone aquí el
+// login de la casa, y solo si en este equipo hay una sesión (quien no ha entrado no carga nada de más)
+export const yo = (gustos) => `<div class="cuenta" data-login-ct></div><script>try{if(localStorage.getItem("ct_sesion")){document.currentScript.parentNode.classList.add("con-yo");var s=document.createElement("script");s.src="https://login.capitaltorreon.com/login.js";${gustos ? `s.dataset.prefs="${gustos}";` : ""}document.head.append(s)}}catch(e){}</script>`;
+export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tipo, migas, cabeza, modo, menu, gustos }) {
   descripcion = corto(descripcion, 158);
   const grafo = [CASA, SITIO, ...(migas?.length ? [{ "@type": "BreadcrumbList", itemListElement: [["Noticias", BASE + "/"], ...migas].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) }] : [])];
   // RLR · la imagen de la liga: la propia de esa noticia, paper o empresa; en lo demás, la que se arma con lo que trae la página (src/compartida.js)
@@ -125,7 +128,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=49">
-<link rel="stylesheet" href="/medios.css?v=61">
+<link rel="stylesheet" href="/medios.css?v=62">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=2" defer></script>
@@ -142,13 +145,14 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
   <a class="s-lupa s-campana" href="/notificaciones" aria-label="Notificaciones" title="Notificaciones" data-campana><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><b hidden></b></a>
   <a class="s-lupa" href="/buscar" data-buscar aria-label="Buscar (tecla /)" title="Buscar (tecla /)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></a>
   <a class="boton principal" href="/">Mis noticias</a>
+  ${yo(gustos)}
 </header>`}
 <main class="s-main">
 ${cuerpo}
 </main>
 <footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>${modo ? `
-<script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
+<script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
 <script>${MENU_JS}</script>` : ""}
 <script>/* RLR · quien llega por la liga de alguien: se anota su código para cuando abra sus noticias */try{var c=(new URLSearchParams(location.search).get("ref")||"").toUpperCase();if(/^[A-Z0-9]{5,12}$/.test(c)&&!localStorage.getItem("noticias_ref")&&!localStorage.getItem("noticias_yo"))localStorage.setItem("noticias_ref",JSON.stringify({c:c,t:Date.now()}))}catch(e){}</script>
 </body>

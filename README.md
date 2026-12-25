@@ -124,14 +124,22 @@ Quién escribió cada nota importa tanto como el medio. Cada noticia guarda la f
 | **`/reporteros`** | Todos los reporteros, de más a menos notas, con un filtro por nombre. |
 | **`/reporteros/<id>`** | Su foto, bio, medios donde escribe (filtran la lista), sus perfiles y todas sus notas de la más nueva a la más vieja, 40 por página. Datos estructurados `ProfilePage` + `Person`. Entran al `/sitemap.xml`. |
 
+## La foto de quien entró
+
+Arriba a la derecha en todas las páginas sale la foto de Google de la persona. Las páginas se guardan iguales para todos: la foto la pone el login de la casa en el equipo de cada quien (`yo()`, `src/sitios.js`), y quien no ha entrado no carga nada de más.
+
 ## La línea del tiempo y el lienzo
 
 **La línea del tiempo** (https://noticias.capitaltorreon.com/linea-del-tiempo): noticias (naranja), papers (azul) y unicornios (morado), una ficha tras otra en el orden en que pasaron, desde 1938 hasta hoy.
 
+- **Caben más o menos noticias** con − y +: una foto arriba y una abajo, dos y dos, o tres y tres (en un teléfono acostado, las que se alcancen a leer). Con los dedos o Ctrl + rueda es lo mismo.
+- **Caritas**: buenas, neutrales y malas. Salen prendidas las que cada persona tiene en sus noticias; si nunca ha entrado, las tres. De cada carita viajan suficientes para que la línea siga llena con una sola (`POR_TONO`, `src/linea.js`).
+- **Se queda como se dejó**: la distancia, los renglones, qué se ve y las caritas; y en el lienzo, el acomodo. Se guarda en el equipo (`noticias_vistas`, `publico/mundo.js`) y, si la persona entró, en su cuenta: sale igual en sus otros equipos. Dentro de la misma visita también se recuerda la fecha.
 - Tres distancias: años, meses y días. En cada tramo sale lo que más pesó, sin repetir la misma historia (los topes están en `TOPES`, `src/linea.js`).
-- Abajo está toda la historia en una barra por año: se arrastra para brincar a cualquier fecha. El botón ▶ viaja solo.
+- Abajo está toda la historia, y cambia con lo que se ve y lo que se filtra: en años, una barra por año; en meses y días, cada año se abre en sus doce meses. Se arrastra para brincar a cualquier fecha.
+- El botón ▶ viaja solo: un toque, despacio; dos, más rápido; tres, pausa.
 - La liga guarda la fecha y la distancia: `/linea-del-tiempo#2020-03-11,d`.
-- La misma historia en lista: `/linea-del-tiempo/lista` y `/linea-del-tiempo/<año>`. En datos: `/api/linea/mapa` y `/api/linea/<a|m|d>/<periodo>`.
+- La misma historia para leerla de arriba abajo: `/linea-del-tiempo/lista` y `/linea-del-tiempo/<año>`. Con foto, la más importante de cada mes en grande, los mismos filtros y caritas, y al acabar un año sigue el anterior (`publico/linea-lista.js`). En datos: `/api/linea/mapa` y `/api/linea/<a|m|d>/<periodo>`.
 
 **El lienzo** (https://noticias.capitaltorreon.com/lienzo): 5,000 fichas del mismo tamaño, 50 de ancho por 100 de alto, en el orden de cada persona. Abajo, «Cargar 500 más».
 

@@ -9,8 +9,12 @@ import { pagina, ligaNoticia, nombreMedio, esc, visibleHasta } from "./sitios.js
 const VISIBLES = "estado = 'listo'";
 
 const _RLR = "Ricardo López Reyero", BASE = "https://noticias.capitaltorreon.com";
-// Cuántas fichas caben, por año, por mes y por día: [noticias, papers, unicornios]
+// Cuántas fichas caben, por año, por mes y por día: [noticias, papers, unicornios]. La página enseña esas noticias por cada renglón de fotos
 export const TOPES = { a: [36, 12, 14], m: [30, 10, 12], d: [40, 12, 10] };
+// Y cuántas noticias viajan de cada carita (buena, neutral, mala): así, con una sola prendida, la línea sigue llena
+export const POR_TONO = { a: 72, m: 45, d: 40 };
+export const TONOS = { buena: "b", neutra: "n", mala: "m" };
+const TONO = "COALESCE(NULLIF(a.tono, ''), 'neutra')";
 const LARGO = { a: 4, m: 7, d: 10 }, CALIDAD = 5;
 const DIA_MX = (c) => `date(${c} / 1000, 'unixepoch', '-6 hours')`;
 const filas = (q) => q.all().then((r) => r.results);
@@ -22,44 +26,47 @@ async function guardado(url, clave, seg, ctx, hacer) {
   const r = json(await hacer(), seg); ctx.waitUntil(caches.default.put(k, r.clone())); return r;
 }
 
-// Los días que tienen algo y cuánto: { "2024-09-14": [noticias, papers, unicornios] }
+// Los días que tienen algo y cuánto: ["2024-09-14", noticias, papers, unicornios, buenas, neutrales, malas]
 async function mapa(env) {
   const db = env.DB, [n, p, u] = await Promise.all([
-    filas(db.prepare(`SELECT ${DIA_MX("publicado")} AS d, COUNT(*) AS n FROM articulos WHERE titulo IS NOT NULL AND calidad >= ${CALIDAD} AND publicado < ? GROUP BY 1`).bind(Date.now() + 36e5)),
+    filas(db.prepare(`SELECT ${DIA_MX("a.publicado")} AS d, COUNT(*) AS n, SUM(${TONO} = 'buena') AS b, SUM(${TONO} = 'mala') AS m FROM articulos a WHERE titulo IS NOT NULL AND calidad >= ${CALIDAD} AND publicado < ? GROUP BY 1`).bind(Date.now() + 36e5)),
     filas(db.prepare(`SELECT fecha AS d, COUNT(*) AS n FROM papers WHERE ${VISIBLES} AND dia <= ? AND length(fecha) = 10 AND fecha <= ? GROUP BY 1`).bind(visibleHasta(), hoy())),
     filas(db.prepare("SELECT fecha AS d, COUNT(*) AS n FROM unicornios WHERE estado = 'listo' AND fecha IS NOT NULL AND fecha <= ? GROUP BY 1").bind(hoy()))]);
-  const por = {}; [n, p, u].forEach((l, i) => l.forEach((x) => { if (!/^\d{4}/.test(x.d || "")) return; const d = (x.d + "-01-01").slice(0, 10); (por[d] ||= [0, 0, 0])[i] += x.n; }));
-  return { dias: Object.entries(por).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, c]) => [d, ...c]), topes: TOPES };
+  const por = {}; [n, p, u].forEach((l, i) => l.forEach((x) => { if (!/^\d{4}/.test(x.d || "")) return; const d = (x.d + "-01-01").slice(0, 10); const c = (por[d] ||= [0, 0, 0, 0, 0, 0]); c[i] += x.n; if (!i) { c[3] += x.b; c[4] += x.n - x.b - x.m; c[5] += x.m; } }));
+  return { dias: Object.entries(por).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, c]) => [d, ...c]), topes: TOPES, porTono: POR_TONO };
 }
 
-// Lo que más pesó, sin repetir la misma historia y sin que un solo mes se lleve todo el año
-function escoger(l, n, porTrozo) {
-  const van = [], ks = [], cta = {};
+// Lo que más pesó, sin repetir la misma historia, con lugar para cada carita y sin que un solo mes se lleve todo el año
+export function escoger(l, n, porTrozo) {
+  const van = [], ks = [], cta = {}, tope = porTrozo ? Math.ceil(n / 12) + 1 : n;
   for (const x of l) {
-    if (van.length >= n) break; const k = clavesDe(x.titulo), t = porTrozo ? x.d.slice(0, porTrozo) : "";
-    if (porTrozo && (cta[t] || 0) >= Math.ceil(n / 12) + 1) continue;
-    if (ks.some((y) => parecidas(k, y))) continue;
-    ks.push(k); van.push(x); cta[t] = (cta[t] || 0) + 1;
+    const t = x.tono + (porTrozo ? x.d.slice(0, porTrozo) : ""); if ((cta[x.tono] || 0) >= n || (porTrozo && (cta[t] || 0) >= tope)) continue;
+    const k = clavesDe(x.titulo); if (ks.some((y) => parecidas(k, y))) continue;
+    ks.push(k); van.push(x); cta[x.tono] = (cta[x.tono] || 0) + 1; if (porTrozo) cta[t] = (cta[t] || 0) + 1;
   }
   return van;
 }
 
 export async function tramo(env, nivel, p) {
-  const db = env.DB, [tn, tp, tu] = TOPES[nivel], de = (p + "-01-01").slice(0, 10), fin = nivel === "a" ? `${+p + 1}-01-01` : nivel === "m" ? new Date(Date.UTC(+p.slice(0, 4), +p.slice(5, 7), 1)).toISOString().slice(0, 10) : new Date(Date.parse(p) + 864e5).toISOString().slice(0, 10);
+  const db = env.DB, [, tp, tu] = TOPES[nivel], tn = POR_TONO[nivel], de = (p + "-01-01").slice(0, 10), fin = nivel === "a" ? `${+p + 1}-01-01` : nivel === "m" ? new Date(Date.UTC(+p.slice(0, 4), +p.slice(5, 7), 1)).toISOString().slice(0, 10) : new Date(Date.parse(p) + 864e5).toISOString().slice(0, 10);
   const t0 = Date.parse(de + "T06:00:00Z"), t1 = Math.min(Date.parse(fin + "T06:00:00Z"), Date.now() + 36e5), hasta = fin > hoy() ? new Date(Date.parse(hoy()) + 864e5).toISOString().slice(0, 10) : fin;
-  const N = `SELECT a.id, a.titulo, a.titulo_orig, a.fuente, a.dominio, a.tema, a.calidad, a.publicado, a.foto_c AS fc, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto, ${DIA_MX("a.publicado")} AS d FROM articulos a WHERE a.titulo IS NOT NULL AND a.calidad >= ${CALIDAD} AND a.publicado >= ?`;
+  const N = `SELECT a.id, a.titulo, a.titulo_orig, a.fuente, a.dominio, a.tema, a.calidad, a.publicado, a.foto_c AS fc, ${TONO} AS tono, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto, ${DIA_MX("a.publicado")} AS d FROM articulos a INDEXED BY articulos_por_asunto WHERE a.titulo IS NOT NULL AND a.calidad >= 4 AND a.publicado >= ?`;
   // Un año se arma con lo mejor de cada mes: así ninguno se queda sin contar
   const cortes = nivel === "a" ? Array.from({ length: 12 }, (_, i) => [Date.UTC(+p, i, 1, 6), Date.UTC(+p, i + 1, 1, 6)]).filter(([a]) => a < Date.now()) : [[t0, t1]];
-  const porDia = `SELECT id, titulo, titulo_orig, fuente, dominio, tema, calidad, publicado, fc, foto, d, r FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY d ORDER BY calidad DESC, foto DESC, id) AS r FROM (${N} AND a.publicado < ?) x) WHERE r <= 6`;
+  // Las mejores de cada carita: por día en un mes, por mes en un año
+  // Desde diciembre de 2026 entran decenas de miles al mes: de esos meses solo se revisan las de más peso, para no leer la base entera
+  const piso = (desde) => (nivel !== "d" && desde >= Date.UTC(2026, 11, 1) ? 7 : CALIDAD);
+  const mejores = (cada, cuantas, desde) => `SELECT id, titulo, titulo_orig, fuente, dominio, tema, calidad, publicado, fc, foto, tono, d, r FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY ${cada} ORDER BY calidad DESC, foto DESC, id) AS r FROM (${N} AND a.publicado < ? AND a.calidad >= ${piso(desde)}) x) WHERE r <= ${cuantas}`;
   const [ns, ps, us] = await Promise.all([
-    nivel === "m" ? filas(db.prepare(porDia).bind(t0, t1)) : db.batch(cortes.map(([a, b]) => db.prepare(N + " AND a.publicado < ? ORDER BY a.calidad DESC, foto DESC, a.importante IS NOT NULL DESC, a.id LIMIT ?").bind(a, Math.min(b, t1), nivel === "a" ? 12 : tn * 4))).then((r) => r.flatMap((x) => x.results)),
-    filas(db.prepare(`SELECT id, titulo, titulo_orig, revista AS fuente, area AS tema, fecha AS d, (imagen IS NOT NULL) AS foto FROM papers WHERE ${VISIBLES} AND dia <= ? AND length(fecha) = 10 AND fecha >= ? AND fecha < ? ORDER BY imagen IS NOT NULL DESC, COALESCE(puntos, 0) DESC LIMIT ?`).bind(visibleHasta(), de, hasta, tp)),
+    nivel === "m" ? filas(db.prepare(mejores("d, tono", 4, t0)).bind(t0, t1)) : db.batch(cortes.map(([a, b]) => db.prepare(mejores("tono", nivel === "a" ? 14 : tn * 2, a)).bind(a, Math.min(b, t1)))).then((r) => r.flatMap((x) => x.results)),
+    // En un año, a lo más dos papers por mes: si no, los de estas semanas se quedan con todos los lugares
+    filas(db.prepare(`SELECT id, titulo, titulo_orig, fuente, tema, d, foto FROM (SELECT id, titulo, titulo_orig, revista AS fuente, area AS tema, fecha AS d, (imagen IS NOT NULL) AS foto, COALESCE(puntos, 0) AS puntos, ROW_NUMBER() OVER (PARTITION BY substr(fecha, 1, 7) ORDER BY imagen IS NOT NULL DESC, COALESCE(puntos, 0) DESC, id) AS r FROM papers WHERE ${VISIBLES} AND dia <= ? AND length(fecha) = 10 AND fecha >= ? AND fecha < ?) WHERE r <= ${nivel === "a" ? 2 : 99} ORDER BY foto DESC, puntos DESC LIMIT ?`).bind(visibleHasta(), de, hasta, tp)),
     filas(db.prepare("SELECT id, empresa, frase, sector, pais, usd, fecha AS d, fotos FROM unicornios WHERE estado = 'listo' AND substr(fecha || '-01-01', 1, 10) >= ? AND substr(fecha || '-01-01', 1, 10) < ? ORDER BY COALESCE(usd, 0) DESC LIMIT ?").bind(de, hasta, tu))]);
   // En un mes, primero una de cada día y luego las mejores que queden
   ns.sort((a, b) => (nivel === "m" ? (b.r === 1) - (a.r === 1) : 0) || b.calidad - a.calidad || b.foto - a.foto || (a.id < b.id ? -1 : 1));
   const f0 = (s) => { try { return JSON.parse(s || "[]")[0]; } catch { return null; } };
   const out = [
-    ...escoger(ns, tn, nivel === "a" ? 7 : 0).map((x) => ({ k: "n", d: x.d, h: x.publicado, t: x.titulo, f: nombreMedio(x.fuente, x.dominio), m: x.tema, i: x.foto ? "/foto/" + x.id : "", c: x.fc || "", u: ligaNoticia(x) })),
+    ...escoger(ns, tn, nivel === "a" ? 7 : 0).map((x, o) => ({ k: "n", o, e: TONOS[x.tono] || "n", d: x.d, h: x.publicado, t: x.titulo, f: nombreMedio(x.fuente, x.dominio), m: x.tema, i: x.foto ? "/foto/" + x.id : "", c: x.fc || "", u: ligaNoticia(x) })),
     ...ps.map((x) => ({ k: "p", d: x.d, h: Date.parse(x.d + "T18:00:00Z"), t: x.titulo || x.titulo_orig, f: x.fuente || "", m: x.tema || "", i: x.foto ? "/papers/img/" + x.id : "", c: "", u: "/papers/" + x.id })),
     ...us.map((x) => { const f = f0(x.fotos), d = (x.d + "-01-01").slice(0, 10); return { k: "u", d, h: Date.parse(d + "T18:00:00Z"), t: `${x.empresa} se vuelve unicornio`, r: x.frase || "", f: [x.sector, x.pais].filter(Boolean).join(" · "), $: Math.round((x.usd || 0) / 1e6), i: f ? `/unicornios/img/${x.id}-${f.k || 0}.jpg?v=${f.v || 1}` : "", c: f?.c || "", u: "/unicornios/" + x.id }; }),
   ];
@@ -69,28 +76,49 @@ export async function tramo(env, nivel, p) {
 // /api/linea/mapa · /api/linea/<a|m|d>/<periodo>
 export async function apiLinea(env, ctx, url) {
   const m = url.pathname.match(/^\/api\/linea\/(mapa|([amd])\/(\d{4}(?:-\d{2}){0,2}))$/); if (!m || (m[2] && m[3].length !== LARGO[m[2]]) || (m[3] && Number.isNaN(Date.parse((m[3] + "-01-01").slice(0, 10))))) return json({ error: "no existe" }, 60);
-  if (m[1] === "mapa") return guardado(url, "mapa?v=4", 1200, ctx, () => mapa(env));
+  if (m[1] === "mapa") return guardado(url, "mapa?v=5", 3600, ctx, () => mapa(env));
   const reciente = hoy().startsWith(m[3]) || (Date.now() - Date.parse((m[3] + "-01-01").slice(0, 10))) < 3 * 864e5;
-  return guardado(url, `${m[2]}/${m[3]}?v=4`, reciente ? 600 : 21600, ctx, async () => ({ l: await tramo(env, m[2], m[3]) }));
+  return guardado(url, `${m[2]}/${m[3]}?v=5`, reciente ? 600 : 21600, ctx, async () => ({ l: await tramo(env, m[2], m[3]) }));
 }
 
-// ── La misma historia en una lista: /linea-del-tiempo/lista y /linea-del-tiempo/<año> ──
+// ── La misma historia para leerla de arriba abajo: /linea-del-tiempo/lista (este año) y /linea-del-tiempo/<año> ──
 const NOMBRE = { n: "Noticia", p: "Paper", u: "Unicornio" }, MES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ");
+const cifra = (n) => n.toLocaleString("es-MX"), Mayus = (t) => t[0].toUpperCase() + t.slice(1);
+const usd = (n) => (n >= 1e5 ? cifra(Math.round(n / 1000)) + " mil MDD" : cifra(n) + " MDD");
+const CARA = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9.8v.4M15 9.8v.4"/><path d="${d}"/></svg>`;
+const FILTROS = `<div class="lt-filtros" id="lt-filtros" hidden><div class="lt-chips" role="group" aria-label="Qué se ve">${[["n", "Noticias"], ["p", "Papers"], ["u", "Unicornios"]].map(([k, t]) => `<button type="button" data-tipo="${k}" aria-pressed="true">${t}</button>`).join("")}</div><div class="lt-caras" id="caritas" role="group" aria-label="Noticias buenas, neutrales o malas">${[["b", "Buenas", "M8 14.2c1 1.5 2.4 2.2 4 2.2s3-.7 4-2.2"], ["n", "Neutrales", "M8.5 15.2h7"], ["m", "Malas", "M8 16.4c1-1.5 2.4-2.2 4-2.2s3 .7 4 2.2"]].map(([k, t, d]) => `<button type="button" data-cara="${k}" aria-pressed="true" title="${t}" aria-label="${t}">${CARA(d)}</button>`).join("")}</div></div>`;
+// Antes de que se pinte nada ya se sabe qué tiene prendido la persona (mundo.js): así no brinca
+const ANTES_JS = `<script src="/mundo.js?v=1"></script><script>try{var v=Mundo.vista("linea"),t=/^[npu]{1,3}$/.test(v.tipos||"")?v.tipos:"npu",c=Mundo.caras();document.documentElement.dataset.sin=["n","p","u"].filter(function(k){return t.indexOf(k)<0}).map(function(k){return "t"+k}).concat(["b","n","m"].filter(function(k){return c.indexOf(k)<0}).map(function(k){return "c"+k})).join(" ")}catch(e){}</script>`;
+// Una ficha: la que más pesó del mes va grande
+function renglon(x, grande) {
+  const centro = /^\d{1,3},\d{1,3}$/.test(x.c || "") ? ` style="object-position:${x.c.replace(",", "% ")}%"` : "";
+  return `<a class="lt-f ${x.k}${grande ? " grande" : ""}${x.i ? "" : " lisa"}" href="${esc(x.u)}" data-k="${x.k}"${x.e ? ` data-e="${x.e}"` : ""} data-o="${x.o ?? 99}">${x.i ? `<span class="lt-foto"><img src="${esc(x.i)}" alt="" loading="lazy" decoding="async"${centro} onerror="this.closest('.lt-f').classList.add('lisa');this.parentNode.remove()"></span>` : ""}<span class="lt-tx"><small><b>${NOMBRE[x.k]}</b> · ${+x.d.slice(8)} de ${MES[+x.d.slice(5, 7) - 1]}${x.f ? " · " + esc(x.f) : ""}</small><strong>${esc(x.t)}</strong>${x.r ? `<em>${esc(x.r)}</em>` : ""}${x.$ ? `<span class="lt-usd">Vale ${usd(x.$)}</span>` : ""}</span></a>`;
+}
+// Los meses de un año, del último al primero
+export function mesesLista(l, a) {
+  return [...new Set(l.map((x) => x.d.slice(0, 7)))].sort().reverse().map((k) => {
+    const suyas = l.filter((x) => x.d.startsWith(k)).reverse(), jefa = suyas.filter((x) => x.i && x.k === "n").sort((p, q) => p.o - q.o)[0] || suyas.find((x) => x.i), m = Mayus(MES[+k.slice(5) - 1]);
+    return `<section class="lt-mes" id="m${k}"><h2><b>${m}</b> <span>${a}</span></h2><div class="lt-l">${jefa ? renglon(jefa, true) : ""}${suyas.filter((x) => x !== jefa).map((x) => renglon(x)).join("")}</div></section>`;
+  }).join("");
+}
 export async function sitioLinea(env, ctx, url, claro) {
   const m = url.pathname.match(/^\/linea-del-tiempo\/(lista|\d{4})\/?$/); if (!m) return null;
   const dias = (await apiLinea(env, ctx, new URL(url.origin + "/api/linea/mapa")).then((r) => r.json())).dias, cta = {}; for (const [d, n, p, u] of dias) { const c = (cta[d.slice(0, 4)] ||= [0, 0, 0]); c[0] += n; c[1] += p; c[2] += u; }
-  const anios = Object.keys(cta).sort().reverse(), cifra = (n) => n.toLocaleString("es-MX"); let cuerpo, titulo, descripcion, canonica;
-  const nav = (este) => `<nav class="s-chips" aria-label="Años">${anios.map((a) => `<a class="s-chip${a === este ? " on" : ""}" href="/linea-del-tiempo/${a}"${a === este ? ' aria-current="page"' : ""}>${a}</a>`).join("")}</nav>`;
-  if (m[1] === "lista") {
-    titulo = "Línea del tiempo, año por año"; canonica = BASE + "/linea-del-tiempo/lista"; descripcion = "Lo más relevante que ha pasado en el mundo, año por año: noticias, estudios científicos y empresas que se volvieron unicornio.";
-    cuerpo = `<h1>${titulo}</h1><p class="s-entrada">${descripcion}</p><p><a class="boton principal" href="/linea-del-tiempo">Verla como línea</a></p><ul class="s-lista-anios">${anios.map((a) => `<li><a href="/linea-del-tiempo/${a}"><b>${a}</b> · ${[[cta[a][0], "noticias"], [cta[a][1], "papers"], [cta[a][2], "unicornios"]].filter(([n]) => n).map(([n, x]) => cifra(n) + " " + x).join(" · ")}</a></li>`).join("")}</ul>`;
-  } else {
-    const a = m[1]; if (!cta[a]) return null;
-    const l = (await apiLinea(env, ctx, new URL(`${url.origin}/api/linea/a/${a}`)).then((r) => r.json())).l || []; titulo = `${a}: lo que pasó en el año`; canonica = `${BASE}/linea-del-tiempo/${a}`; descripcion = `Lo más relevante de ${a}, mes por mes: noticias del mundo, estudios científicos y empresas que se volvieron unicornio.`;
-    const meses = [...new Set(l.map((x) => x.d.slice(0, 7)))];
-    cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/linea-del-tiempo">Línea del tiempo</a><i>›</i><a href="/linea-del-tiempo/lista">Años</a><i>›</i><span>${a}</span></nav><h1>${esc(titulo)}</h1><p class="s-entrada">${esc(descripcion)}</p><p><a class="boton principal" href="/linea-del-tiempo#${a}-01-01">Verlo en la línea del tiempo</a></p>${meses.map((k) => `<section class="s-bloque"><h2 class="s-h2">${MES[+k.slice(5) - 1][0].toUpperCase() + MES[+k.slice(5) - 1].slice(1)} de ${a}</h2><ul>${l.filter((x) => x.d.startsWith(k)).map((x) => `<li><a href="${esc(x.u)}">${esc(x.t)}</a> <small>${NOMBRE[x.k]}${x.f ? " · " + esc(x.f) : ""} · ${+x.d.slice(8)} de ${MES[+x.d.slice(5, 7) - 1]}</small></li>`).join("")}</ul></section>`).join("")}${nav(a)}`;
-  }
-  return new Response(pagina({ titulo: titulo + " · Noticias", descripcion, canonica, claro, cuerpo, migas: [["Línea del tiempo", BASE + "/linea-del-tiempo"]] }), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=1800" } });
+  const anios = Object.keys(cta).sort().reverse(), lista = m[1] === "lista", a = lista ? anios[0] : m[1]; if (!cta[a]) return null;
+  const l = (await apiLinea(env, ctx, new URL(`${url.origin}/api/linea/a/${a}`)).then((r) => r.json())).l || [], sigue = anios[anios.indexOf(a) + 1];
+  const titulo = lista ? "Línea del tiempo, para leerla" : `${a}: lo que pasó en el año`, canonica = `${BASE}/linea-del-tiempo/${m[1]}`;
+  const descripcion = lista ? "Lo más relevante que ha pasado en el mundo, de hoy hacia atrás: noticias, estudios científicos y empresas que se volvieron unicornio." : `Lo más relevante de ${a}, mes por mes: noticias del mundo, estudios científicos y empresas que se volvieron unicornio.`;
+  // Cada año, su barrita: qué tanto hay y de qué (la altura crece despacio, para que también se vean los que tienen poco)
+  const R = (n) => Math.pow(n, 0.36), tope = Math.max(...anios.map((x) => cta[x].reduce((s, n) => s + R(n), 0)));
+  const nav = `<nav class="lt-anios" id="lt-anios" aria-label="Años">${[...anios].reverse().map((x) => `<a href="/linea-del-tiempo/${x}" data-a="${x}"${x === a ? ' class="on" aria-current="page"' : ""} title="${[[cta[x][0], "noticias"], [cta[x][1], "papers"], [cta[x][2], "unicornios"]].filter(([n]) => n).map(([n, t]) => cifra(n) + " " + t).join(" · ")}"><i>${["u", "p", "n"].map((k, i) => { const n = cta[x][2 - i]; return n ? `<u class="${k}" style="height:${Math.max(3, (R(n) / tope) * 46).toFixed(1)}px"></u>` : ""; }).join("")}</i>${x}</a>`).join("")}</nav>`;
+  const cuerpo = `${ANTES_JS}<div class="lt" id="lt" data-anio="${a}">
+  <header class="lt-cab"><div><h1>${lista ? "Línea del tiempo" : a}</h1><p>${lista ? "Lo más relevante que ha pasado, de hoy hacia atrás." : "Lo más relevante del año, mes por mes."}</p></div><a class="boton principal" href="/linea-del-tiempo${lista ? "" : `#${a}-01-01`}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 12V6M12 12v6M17 12V6"/></svg>Verla en movimiento</a></header>
+  ${nav}${FILTROS}
+  <div class="lt-cuerpo" id="lt-cuerpo">${mesesLista(l, a)}</div>
+  <p class="lt-nada" id="lt-nada" hidden>Con esos filtros no hay nada en ${a}.</p>
+  ${sigue ? `<a class="lt-sigue" id="lt-sigue" href="/linea-del-tiempo/${sigue}">Sigue ${sigue}</a>` : ""}
+</div><script src="/linea-lista.js?v=1" defer></script>`;
+  return new Response(pagina({ titulo: titulo + " · Noticias", descripcion, canonica, claro, cuerpo, gustos: "noticias_ajustes,noticias_vistas", cabeza: '<link rel="stylesheet" href="/linea-lista.css?v=1">', migas: lista ? [["Línea del tiempo", BASE + "/linea-del-tiempo"]] : [["Línea del tiempo", BASE + "/linea-del-tiempo"], [a, canonica]] }), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=1800" } });
 }
 // Los años que tienen con qué llenar su página (para el mapa del sitio)
 export const aniosLinea = (env) => mapa(env).then((m) => { const c = {}; for (const [d, n, p, u] of m.dias) c[d.slice(0, 4)] = (c[d.slice(0, 4)] || 0) + n + p + u; return Object.keys(c).filter((a) => c[a] >= 12).sort().reverse(); }).catch(() => []);
