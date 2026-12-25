@@ -135,7 +135,7 @@ Quién escribió cada nota importa tanto como el medio. Cada noticia guarda la f
 
 **El lienzo** (https://noticias.capitaltorreon.com/lienzo): 5,000 fichas del mismo tamaño, 50 de ancho por 100 de alto, en el orden de cada persona. Abajo, «Cargar 500 más».
 
-- Se acerca, se aleja y se mueve con los dedos, el ratón, el trackpad o el teclado. De lejos se ven las fotos; de cerca, los titulares; al tocar una, su ficha.
+- Se acerca, se aleja y se mueve con los dedos, el ratón, el trackpad o el teclado. De lejos se ven las fotos; de cerca, solo el título con un puntito que dice qué es (naranja, noticia; azul, paper; morado, unicornio). La fuente y la fecha salen al tocar una, en su ficha.
 - Se acomoda para ti, por tema, por fecha o por color. El buscador apaga las demás.
 - Cada bloque de 500 llega en un solo paquete (datos y miniaturas, unos 800 KB) y es un solo dibujo de la tarjeta gráfica (`publico/lienzo.js`).
 - El orden se congela seis horas (tabla `lienzos`). Quien todavía no tiene historial comparte el de todos.

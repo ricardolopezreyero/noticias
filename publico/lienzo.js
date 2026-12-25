@@ -35,19 +35,20 @@
     tipo = inf.z; luz = n * vida.y; sel = inf.w;
   }`;
   const FS = `#version 300 es
-  precision highp float; in vec2 q; in vec2 uv; flat in float tipo; flat in float luz; flat in float sel; uniform sampler2D foto; uniform float z; uniform vec3 fondo; out vec4 col;
+  precision highp float; in vec2 q; in vec2 uv; flat in float tipo; flat in float luz; flat in float sel; uniform sampler2D foto; uniform float z, px; uniform vec3 fondo; out vec4 col;
   void main(){
-    vec2 m = vec2(${W}., ${H}.) * z * .5; float r = min(9. * z, 26.); vec2 d = abs(q) - m + r; float s = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r;
-    float a = clamp(.5 - s, 0., 1.); if (a <= 0.) discard;
+    vec2 m = vec2(${W}., ${H}.) * z * .5; float r = min(9. * z, 26. * px); vec2 d = abs(q) - m + r; float s = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r;
+    float lejos = 1. - clamp((m.x * 2. / px - 150.) / 30., 0., 1.);
+    float a = clamp(.5 - s - (1. - lejos) * px, 0., 1.); if (a <= 0.) discard;
     vec3 c = texture(foto, uv).rgb;
-    float b = clamp(m.x * .035, 1., 5.);
-    if (tipo > .5) { vec3 k = tipo < 1.5 ? vec3(.30, .55, 1.) : vec3(.69, .45, 1.); c = mix(c, k, clamp(s + b + .5, 0., 1.)); }
+    float b = clamp(m.x * .035, 1., 5. * px);
+    if (tipo > .5) { vec3 k = tipo < 1.5 ? vec3(.30, .55, 1.) : vec3(.69, .45, 1.); c = mix(c, k, clamp(s + b + .5, 0., 1.) * lejos); }
     if (sel > .5) c = mix(c, vec3(1., .58, .10), clamp(s + b * 1.4 + .5, 0., 1.));
     col = vec4(mix(fondo, c, a * luz), 1.);
   }`;
   const arma = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x)); return x; };
   const prog = gl.createProgram(); gl.attachShader(prog, arma(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, arma(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-  const U = Object.fromEntries(["cam", "vista", "z", "t", "ahora", "fondo"].map((k) => [k, gl.getUniformLocation(prog, k)]));
+  const U = Object.fromEntries(["cam", "vista", "z", "px", "t", "ahora", "fondo"].map((k) => [k, gl.getUniformLocation(prog, k)]));
   const FONDO = claro ? [236, 238, 242] : [11, 12, 16]; gl.uniform3f(U.fondo, ...FONDO.map((x) => x / 255)); gl.clearColor(...FONDO.map((x) => x / 255), 1);
   const esquinas = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, esquinas); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   gl_.addEventListener("webglcontextlost", (e) => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
@@ -160,7 +161,7 @@
   function entrada() { cam.z = ancha() * 1.35; cam.x = anchoM / 2; cam.y = 0; limita(); vuela(anchoM / 2, 0, ancha(), 1300); }
   function nada(t, x, otra) { document.querySelector(".nada")?.remove(); const d = document.createElement("div"); d.className = "nada"; d.innerHTML = "<h1></h1><p></p>"; d.querySelector("h1").textContent = t; d.querySelector("p").textContent = x; if (otra) { const b = document.createElement("button"); b.className = "boton principal"; b.textContent = "Intentar otra vez"; b.onclick = () => { d.remove(); carga(); }; d.append(b); } document.body.append(d); }
 
-  // ── De cerca: el titular encima y la foto grande ──
+  // ── De cerca: la foto grande y abajo solo el título, con un puntito que dice qué es (noticia, paper o unicornio). Fuente y fecha, al tocarla ──
   const grandes = new Map(); let bajando = 0; const TOPE = CEL[0] < 96 ? 60 : 140;
   const ligaFoto = (f) => (f.tipo === "p" ? "/papers/img/" + encodeURIComponent(f.k.slice(2)) : f.tipo === "u" ? "/unicornios/img/" + encodeURIComponent(f.k.slice(2)) + "-0.jpg" : "/foto/" + f.k);
   function grande(f) {
@@ -169,15 +170,15 @@
     im.decode().then(() => { g.im = im; g.t = performance.now(); }, () => { g.mal = 1; }).finally(() => { bajando--; despierta(); });
     if (grandes.size > TOPE) for (const k of grandes.keys()) { if (grandes.size <= TOPE) break; if (k !== f.k) grandes.delete(k); } return g;
   }
-  const LETRA = 0.064, medidor = document.createElement("canvas").getContext("2d"); let letras = false;
+  const LETRA = 0.064, SANGRIA = 0.095, medidor = document.createElement("canvas").getContext("2d"); let letras = false;
   function renglones(f) {
-    if (f.r && f.rl === letras) return f.r; medidor.font = '600 100px "Space Grotesk",system-ui,sans-serif'; const max = (0.88 / LETRA) * 100, out = []; let l = "";
+    if (f.r && f.rl === letras) return f.r; medidor.font = '600 100px "Space Grotesk",system-ui,sans-serif'; const max = ((0.95 - SANGRIA) / LETRA) * 100, out = []; let l = "";
     for (const p of f.t.split(/\s+/)) { const x = l ? l + " " + p : p; if (medidor.measureText(x).width > max && l) { out.push(l); l = p; if (out.length === 4) break; } else l = x; }
     if (out.length < 4) out.push(l); else { let u = out[3]; while (u && medidor.measureText(u + "…").width > max) u = u.replace(/\s*\S*$/, ""); out[3] = (u || out[3]) + "…"; }
     f.r = out; f.rl = letras; return out;
   }
   document.fonts?.load('600 20px "Space Grotesk"').then(() => { letras = true; despierta(); }).catch(() => {});
-  const HACE = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Mexico_City" });
+  const HACE = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Mexico_City" });
   function cerca(ahora) {
     const cw = W * cam.z, ch = H * cam.z; if (cw < 120 || cambio.t < 1) return false;
     const [x0, y0] = aMundo(0, 0), [x1, y1] = aMundo(vw, vh), a = Math.min(1, (cw - 150) / 30), sube = Math.min(1, (cw - 120) / 25); let viva = false;
@@ -186,14 +187,13 @@
       const g = grande(f); pluma.save(); pluma.beginPath(); pluma.roundRect(x, y, cw, ch, rr); pluma.clip();
       if (g?.im) { const q = QUIETO ? 1 : Math.min(1, (ahora - g.t) / 260); if (q < 1) viva = true; pluma.globalAlpha = q * sube; const e = Math.max(cw / g.im.naturalWidth, ch / g.im.naturalHeight), w = g.im.naturalWidth * e, h = g.im.naturalHeight * e; pluma.drawImage(g.im, x + (cw - w) / 2, y + (ch - h) * 0.35, w, h); pluma.globalAlpha = 1; }
       if (a > 0) {
-        const fs = cw * LETRA, ls = renglones(f), alto = fs * (ls.length * 1.16 + 1.75), gr = pluma.createLinearGradient(0, y + ch - alto - fs * 2.2, 0, y + ch);
-        gr.addColorStop(0, "rgba(6,7,10,0)"); gr.addColorStop(0.42, "rgba(6,7,10,.72)"); gr.addColorStop(1, "rgba(6,7,10,.93)"); pluma.globalAlpha = a; pluma.fillStyle = gr; pluma.fillRect(x, y, cw, ch);
-        pluma.fillStyle = "#fff"; pluma.textBaseline = "alphabetic"; pluma.font = `600 ${fs}px "Space Grotesk",system-ui,sans-serif`; ls.forEach((t, i) => pluma.fillText(t, x + cw * 0.06, y + ch - alto + fs * (0.95 + i * 1.16)));
-        const fm = Math.max(9.5, fs * 0.68), m = y + ch - fs * 0.72; let tx = x + cw * 0.06; if (f.tipo !== "n") { pluma.fillStyle = TIPO[f.tipo][1]; pluma.font = `600 ${fm}px Inter,system-ui,sans-serif`; pluma.fillText(TIPO[f.tipo][0], tx, m); tx += pluma.measureText(TIPO[f.tipo][0] + "  ").width; }
-        pluma.fillStyle = "rgba(255,255,255,.74)"; pluma.font = `500 ${fm}px Inter,system-ui,sans-serif`; const pie = `${f.f} · ${HACE.format(new Date(f.s * 1000)).replace(/\./g, "")}`; pluma.save(); pluma.beginPath(); pluma.rect(x, y, cw * 0.95, ch); pluma.clip(); pluma.fillText(pie, tx, m); pluma.restore();
+        const fs = cw * LETRA, ls = renglones(f), base = y + ch - cw * 0.062, alza = base - (ls.length - 1) * fs * 1.16, gr = pluma.createLinearGradient(0, alza - fs * 3, 0, y + ch);
+        gr.addColorStop(0, "rgba(6,7,10,0)"); gr.addColorStop(0.45, "rgba(6,7,10,.7)"); gr.addColorStop(1, "rgba(6,7,10,.92)"); pluma.globalAlpha = a; pluma.fillStyle = gr; pluma.fillRect(x, y, cw, ch);
+        pluma.fillStyle = "#fff"; pluma.textBaseline = "alphabetic"; pluma.font = `600 ${fs}px "Space Grotesk",system-ui,sans-serif`; ls.forEach((t, i) => pluma.fillText(t, x + cw * SANGRIA, alza + fs * i * 1.16));
+        pluma.fillStyle = TIPO[f.tipo][1]; pluma.beginPath(); pluma.arc(x + cw * 0.055, alza - fs * 0.34, fs * 0.24, 0, 7); pluma.fill(); pluma.globalAlpha = 1;
       }
       pluma.restore();
-      if (f.tipo !== "n" || f === elegida) { const b = Math.max(1, Math.min(5, cw * 0.0175)); pluma.strokeStyle = f === elegida ? "#ff941a" : TIPO[f.tipo][1]; pluma.lineWidth = f === elegida ? b * 1.6 : b; pluma.beginPath(); pluma.roundRect(x + b / 2, y + b / 2, cw - b, ch - b, Math.max(0, rr - b / 2)); pluma.stroke(); }
+      if (f === elegida || (f.tipo !== "n" && a < 1)) { pluma.globalAlpha = f === elegida ? 1 : 1 - Math.max(0, a); const b = Math.max(1, Math.min(5, cw * 0.0175)); pluma.strokeStyle = f === elegida ? "#ff941a" : TIPO[f.tipo][1]; pluma.lineWidth = f === elegida ? b * 1.6 : b; pluma.beginPath(); pluma.roundRect(x + b / 2, y + b / 2, cw - b, ch - b, Math.max(0, rr - b / 2)); pluma.stroke(); pluma.globalAlpha = 1; }
     }
     return viva || bajando > 0;
   }
@@ -215,7 +215,7 @@
     if (cambio.t < 1) { cambio.t = avance(); sig = true; }
     const nace = fichas.length ? bloques[bloques.length - 1].datos[8] + 1400 > ahora : false; if (nace) sig = true;
     gl.viewport(0, 0, gl_.width, gl_.height); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(prog);
-    gl.uniform2f(U.cam, cam.x, cam.y); gl.uniform2f(U.vista, gl_.width, gl_.height); gl.uniform1f(U.z, cam.z * dpr); gl.uniform1f(U.t, cambio.t); gl.uniform1f(U.ahora, ahora);
+    gl.uniform2f(U.cam, cam.x, cam.y); gl.uniform2f(U.vista, gl_.width, gl_.height); gl.uniform1f(U.z, cam.z * dpr); gl.uniform1f(U.px, dpr); gl.uniform1f(U.t, cambio.t); gl.uniform1f(U.ahora, ahora);
     for (const b of bloques) { gl.bindVertexArray(b.va); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.n); }
     pluma.setTransform(dpr, 0, 0, dpr, 0, 0); pluma.clearRect(0, 0, vw, vh); if (cerca(ahora)) sig = true; rotulos(); marco();
     if (hayMas() && !trayendo || (trayendo && fichas.length >= INICIO)) { const [x, y] = aPantalla(anchoM / 2, altoM()); mas.hidden = false; const w = mas.offsetWidth; mas.style.transform = `translate(${Math.round(Math.max(10, Math.min(vw - w - 10, x - w / 2)))}px,${Math.round(y + 16)}px)`; mas.style.visibility = y < vh ? "visible" : "hidden"; } else mas.hidden = true;
@@ -286,7 +286,7 @@
   async function abre(f) {
     marca(elegida, 0); elegida = f; marca(f, 1); despierta();
     caja.style.setProperty("--c", `var(--${f.tipo})`); caja.innerHTML = '<button class="cierra redondo" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><figure><img alt=""></figure><div><small><b></b> <span></span></small><h2></h2><p></p><a class="boton principal" target="_blank" rel="noopener">Leer</a></div>';
-    caja.querySelector(".cierra").onclick = cierra; caja.querySelector("b").textContent = TIPO[f.tipo][0]; caja.querySelector("span").textContent = `· ${f.f} · ${HACE.format(new Date(f.s * 1000)).replace(/\./g, "")}`; caja.querySelector("h2").textContent = f.t;
+    caja.querySelector(".cierra").onclick = cierra; caja.querySelector("b").textContent = TIPO[f.tipo][0]; caja.querySelector("span").textContent = `· ${f.f} · ${HACE.format(new Date(f.s * 1000))}`; caja.querySelector("h2").textContent = f.t;
     const im = caja.querySelector("img"), a = caja.querySelector("a"); im.onerror = () => { if (/\?m=1$/.test(im.src)) im.src = ligaFoto(f); else im.parentNode.remove(); }; im.src = ligaFoto(f); a.href = f.tipo === "n" ? "/noticia/" + f.k : f.tipo === "p" ? "/papers/" + f.k.slice(2) : "/unicornios/" + f.k.slice(2); caja.hidden = false;
     // Que la ficha elegida no quede tapada
     const [x, y] = aPantalla(f.x + W / 2, f.y + H / 2), q = vw > 820 ? [(vw - 380) / 2, vh / 2] : [vw / 2, vh * 0.17]; if (vw > 820 ? x > vw - 400 - (W * cam.z) / 2 : y > vh * 0.3) vuela(cam.x + (x - q[0]) / cam.z, cam.y + (y - q[1]) / cam.z, cam.z, 420);
