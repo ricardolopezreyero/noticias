@@ -9,7 +9,7 @@
   const mayus = (t) => t[0].toUpperCase() + t.slice(1), usd = (n) => (n >= 1e5 ? cifra(Math.round(n / 1000)) + " mil MDD" : cifra(Math.round(n)) + " MDD");
   if (document.documentElement.dataset.tema === "claro") document.querySelector(".marca img").src = "/marca-claro.svg";
   let dias = [], topes = {}, nivel = "m", ver = { n: true, p: true, u: true }, tramos = [], x = 0, v = 0, mov = null, viaja = 0, vw = 0, vh = 0, cw = 286, ch = 250, paso = 150, cab = 200, total = 0, pinta = 0, antes = 0;
-  const datos = new Map(), puestos = new Map(), pedidos = new Set(); let volando = 0;
+  const datos = new Map(), puestos = new Map(), pedidos = new Set(); let volando = 0, buscada = "";
 
   const rotulo = (k, corto) => (k.length === 4 ? k : k.length === 7 ? `${corto ? mayus(COR[+k.slice(5) - 1]) : mayus(MES[+k.slice(5) - 1])} ${k.slice(0, 4)}` : `${+k.slice(8)} ${corto ? COR[+k.slice(5, 7) - 1] : "de " + MES[+k.slice(5, 7) - 1] + " de"} ${k.slice(0, 4)}`);
   const lista = (t) => { const l = datos.get(nivel + t.k); return l ? l.filter((f) => ver[f.k]) : null; };
@@ -34,7 +34,7 @@
   function centro() { const p = x + vw / 2, t = tramos[enX(p)]; if (!t) return null; const l = lista(t), i = Math.floor((p - t.x - cab) / paso); return { d: (l && l[Math.max(0, Math.min(l.length - 1, i))]?.d) || t.de, t }; }
   function irA(d, suave) {
     const k = d.slice(0, LARGO[nivel]); let i = tramos.findIndex((t) => t.k >= k && t.n); if (i < 0) i = tramos.length - 1; const t = tramos[i]; if (!t) return;
-    const l = lista(t), j = l ? Math.max(0, l.findIndex((f) => f.d >= d)) : Math.round(t.n * (t.k.length === 4 && t.k === k ? (+d.slice(5, 7) - 1) / 12 : t.k.length === 7 && t.k === k ? (+d.slice(8) - 1) / 31 : 0)), meta = t.x + (j > 1 ? cab + j * paso - vw / 2 + cw / 2 : -Math.min(60, vw * 0.05));
+    const l = lista(t); buscada = l ? "" : d; const j = l ? Math.max(0, l.findIndex((f) => f.d >= d)) : Math.round(t.n * (t.k.length === 4 && t.k === k ? (+d.slice(5, 7) - 1) / 12 : t.k.length === 7 && t.k === k ? (+d.slice(8) - 1) / 31 : 0)), meta = t.x + (j > 1 ? cab + j * paso - vw / 2 + cw / 2 : -Math.min(60, vw * 0.05));
     v = 0; if (suave && !QUIETO && Math.abs(meta - x) < vw * 60) mov = { de: x, a: meta, t: performance.now(), ms: 700 }; else { x = meta; mov = null; } limita(); despierta();
   }
   // Algo cambió de tamaño antes de lo que se ve: se recorre la cámara para que nada brinque
@@ -67,7 +67,7 @@
   function pide(a, b) {
     const c = enX(x + vw / 2), l = []; for (let i = Math.max(0, a); i <= Math.min(tramos.length - 1, b + 1); i++) if (tramos[i].n && !datos.has(nivel + tramos[i].k)) l.push(i); l.sort((p, q) => Math.abs(p - c) - Math.abs(q - c));
     for (const i of l) { if (volando >= 4) return; const t = tramos[i], n = nivel, k = n + t.k; if (pedidos.has(k)) continue; pedidos.add(k); volando++;
-      fetch(`/api/linea/${n}/${t.k}`).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => { datos.set(k, d.l || []); if (n === nivel) sinBrinco(acomoda); }).catch(() => setTimeout(() => pedidos.delete(k), 4000)).finally(() => { volando--; despierta(); }); }
+      fetch(`/api/linea/${n}/${t.k}`).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => { datos.set(k, d.l || []); if (n === nivel) { sinBrinco(acomoda); if (buscada && buscada.slice(0, LARGO[n]) === t.k) irA(buscada); } }).catch(() => setTimeout(() => pedidos.delete(k), 4000)).finally(() => { volando--; despierta(); }); }
   }
 
   // ── El cuadro ──
@@ -78,7 +78,7 @@
     else if (viaja && !dedos.size) { x += dt * viaja; sig = true; const y = x; limita(); if (x < y) paraViaje(); }
     else if (!dedos.size && Math.abs(v) > 0.02) { x -= v * dt; v *= Math.pow(0.9955, dt); sig = true; } else if (!dedos.size) v = 0;
     limita(); mundo.style.transform = `translate3d(${-x}px,0,0)`; pon();
-    const c = centro(); if (c) { const r = rotulo(nivel === "a" ? c.d.slice(0, 7) : nivel === "m" ? c.t.k : c.t.k, false); if (r !== dicho) donde.textContent = dicho = r; ubica(c.d); clearTimeout(guardada); guardada = setTimeout(() => { try { history.replaceState(null, "", `#${c.d}${nivel === "m" ? "" : "," + nivel}`); } catch {} }, 350); }
+    const c = centro(); if (c && buscada && lista(c.t) == null) c.d = buscada; if (c) { const r = rotulo(nivel === "a" ? c.d.slice(0, 7) : nivel === "m" ? c.t.k : c.t.k, false); if (r !== dicho) donde.textContent = dicho = r; ubica(c.d); clearTimeout(guardada); guardada = setTimeout(() => { try { history.replaceState(null, "", `#${c.d}${nivel === "m" ? "" : "," + nivel}`); } catch {} }, 350); }
     if (sig) despierta();
   }
 
@@ -99,7 +99,7 @@
 
   // ── Moverse ──
   const dedos = new Map(); let toque = null;
-  pista.addEventListener("pointerdown", (e) => { if (e.button) return; mov = null; v = 0; paraViaje(); dedos.set(e.pointerId, e.clientX); toque = dedos.size === 1 ? { x: e.clientX, y: e.clientY, l: [[e.clientX, e.timeStamp]], movio: false } : { movio: true, l: [], pinza: Math.abs([...dedos.values()][0] - [...dedos.values()][1]) }; despierta(); });
+  pista.addEventListener("pointerdown", (e) => { if (e.button) return; mov = null; v = 0; buscada = ""; paraViaje(); dedos.set(e.pointerId, e.clientX); toque = dedos.size === 1 ? { x: e.clientX, y: e.clientY, l: [[e.clientX, e.timeStamp]], movio: false } : { movio: true, l: [], pinza: Math.abs([...dedos.values()][0] - [...dedos.values()][1]) }; despierta(); });
   addEventListener("pointermove", (e) => {
     if (!dedos.has(e.pointerId)) return; const a = dedos.get(e.pointerId); dedos.set(e.pointerId, e.clientX);
     if (dedos.size === 1 && toque) { if (!toque.movio && Math.abs(e.clientX - toque.x) > 6) { toque.movio = true; pista.setPointerCapture(e.pointerId); pista.classList.add("mueve"); } if (toque.movio) { x -= e.clientX - a; toque.l.push([e.clientX, e.timeStamp]); if (toque.l.length > 6) toque.l.shift(); despierta(); } }
@@ -110,7 +110,7 @@
   pista.addEventListener("click", (e) => { if (toque?.movio) { e.preventDefault(); e.stopPropagation(); } }, true); pista.addEventListener("dragstart", (e) => e.preventDefault());
   let rueda = 0, freno = 0;
   pista.addEventListener("wheel", (e) => {
-    e.preventDefault(); mov = null; v = 0; paraViaje(); const q = e.deltaMode === 1 ? 18 : 1, d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    e.preventDefault(); mov = null; v = 0; buscada = ""; paraViaje(); const q = e.deltaMode === 1 ? 18 : 1, d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (e.ctrlKey || e.metaKey) { rueda += e.deltaY; if (Math.abs(rueda) > 40 && e.timeStamp - freno > 700) { freno = e.timeStamp; acerca(rueda < 0 ? 1 : -1); rueda = 0; } } else { x += d * q * 1.4; despierta(); }
   }, { passive: false });
   for (const g of ["gesturestart", "gesturechange"]) document.addEventListener(g, (e) => e.preventDefault());
