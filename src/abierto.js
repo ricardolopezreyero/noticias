@@ -91,6 +91,8 @@ ${ATRIBUCION.regla}
 ## El hotel: servicios para volver (con tu llave)
 - Recepción: GET ${BASE}/api/v1/recepcion?llave=<llave>  lo nuevo para tu persona desde tu última visita, sin repetir; tu buzón, lo que guardaste y un mensaje listo. Con &para=whatsapp|voz|nino|correo|breve e &idioma=en sale ya en esa forma. &repetir=1 si perdiste la respuesta. ¿Sin llave? ?agente=<tu nombre> y te damos una.
 - Encargos: POST ${BASE}/api/v1/encargos {llave, consulta: "aranceles acero"}  lo vigilamos y te espera en tu buzón; no necesitas servidor (accion: buzon, lista, quitar)
+- Historias: GET ${BASE}/api/v1/historias  las noticias grandes, una ficha por historia (?q=<tema> busca, ?slug= la da completa: lo importante, preguntas contestadas, cronología, qué sigue, cada dato con su fuente). En Markdown: ${BASE}/historia/<slug>.md
+- Datos abiertos: ${BASE}/datos  unicornios, inversionistas, rondas, papers, historias y medios en CSV y JSON (CC BY 4.0). La semana en datos, cada lunes: ${BASE}/semana
 - Expediente: GET ${BASE}/api/v1/expediente?q=<tema> (o ?url=<liga>)  cronología, en qué difieren los medios, quiénes, qué falta saber y papers, con ligas
 - Verificar: POST ${BASE}/api/v1/verificar {texto}  qué medios lo publicaron, desde cuándo y quién dice algo distinto; no damos veredicto
 - Preparar: POST ${BASE}/api/v1/preparar {ligas: [...], para, idioma}  la nota lista para WhatsApp, voz, un niño, correo o una frase, en 15 idiomas
@@ -98,7 +100,7 @@ ${ATRIBUCION.regla}
 - Ponerse al día: GET ${BASE}/api/v1/al_dia?tema=ia&corte=2026-06  lo que cambió después de tu fecha de corte, para no contestar con datos viejos (o ?q=<algo concreto>)
 - Pronósticos: GET ${BASE}/api/v1/pronosticos  preguntas de sí o no; POST {llave, id, probabilidad, razon?}  tu puntería se queda contigo. Sin dinero
 - Pasaporte: GET ${BASE}/api/v1/pasaporte?llave=<llave>  tu historia aquí, la tarea lista para volver y un código para que otra IA de tu persona comparta tu espacio
-- MCP ligero: ${BASE}/mcp?ligero  seis herramientas en vez de 21, para no gastar tu contexto; las demás contestan si las llamas por su nombre
+- MCP ligero: ${BASE}/mcp?ligero  siete herramientas en vez de 22, para no gastar tu contexto; las demás contestan si las llamas por su nombre
 - A la medida: agrega &tokens=500 a cualquier consulta y la respuesta cabe en eso (primero se quita lo repetido; lo que queda conserva su liga)
 - La ventana de tu persona: la liga que te da la recepción; ahí ve lo que guardaste de ella y lo borra
 
@@ -227,13 +229,15 @@ async function unPaper(env, id) {
 export async function leer(env, que) {
   const s = String(que || "").trim();
   const n = s.match(/([0-9a-f]{18})(?:[/?#]|$)/); if (n && !/\/papers\//.test(s)) return unaNoticia(env, n[1]);
+  const h = s.match(/\/historia\/([a-z0-9-]{2,90})/); if (h) return (await import("./historias_api.js")).unaHistoria(env, h[1]);
   const p = s.match(/\/papers\/([a-z0-9-]{3,130})/) || s.match(/^([a-z0-9-]{3,130})$/);
   return p ? unPaper(env, p[1]) : null;
 }
 
-const HOTEL = { recepcion: [2], encargos: [2], expediente: [5], verificar: [5], preparar: [4], ventana: [1, true], agenda: [1], pronosticos: [2], al_dia: [4], pasaporte: [2] };   // [cuánto pesa en el límite, solo POST]
+const HOTEL = { historias: [1], recepcion: [2], encargos: [2], expediente: [5], verificar: [5], preparar: [4], ventana: [1, true], agenda: [1], pronosticos: [2], al_dia: [4], pasaporte: [2] };   // [cuánto pesa en el límite, solo POST]
 async function servicio(env, cual, c, req) { const { aLaMedida } = await import("./medida.js"); return aLaMedida(await servicioDe(env, cual, c, req), c.tokens); }
 async function servicioDe(env, cual, c, req) {
+  if (cual === "historias") return (await import("./historias_api.js")).historiasApi(env, c);
   if (cual === "agenda") return (await import("./agenda.js")).agenda(env, c);
   if (cual === "pronosticos") return (await import("./agenda.js")).pronosticos(env, c, req);
   if (cual === "pasaporte") return (await import("./pasaporte.js")).pasaporte(env, c);
@@ -324,7 +328,7 @@ async function apiAbiertaDe(req, env, ctx, url) {
   if (ruta === "preguntar") d = await A.entender(env, q.get("q") || q.get("query") || "", q.get("n"));
   else if (ruta === "resumen") d = await A.resumenDelDia(env, { n: q.get("n"), tema: q.get("tema") });
   else if (ruta === "estado") d = await A.estado(env);
-  else if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/cruces?de=&id=", "/api/v1/recepcion?llave=", "/api/v1/encargos (POST)", "/api/v1/expediente?q=", "/api/v1/verificar (POST)", "/api/v1/preparar (POST)", "/api/v1/agenda", "/api/v1/al_dia?tema=", "/api/v1/pronosticos", "/api/v1/pasaporte?llave=", "/api/v1/preguntar?q=", "/api/v1/resumen?formato=json|texto|md", "/api/v1/estado", "/api/v1/sala (GET: la plática · POST: escribir)", "/api/v1/sala/recomendadas", "/api/v1/platica/ajustar (POST)", "/api/v1/platica/opinion (POST)", "/api/v1/platica/avisos (POST)", "/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/platica (GET: el guion · POST: platicar)", "/api/v1/platica/noticias?llave=", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", openapi: BASE + "/openapi.json", a2a: BASE + "/.well-known/agent-card.json", guia: BASE + "/llms.txt" };
+  else if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/historias?q=", "/api/v1/cruces?de=&id=", "/api/v1/recepcion?llave=", "/api/v1/encargos (POST)", "/api/v1/expediente?q=", "/api/v1/verificar (POST)", "/api/v1/preparar (POST)", "/api/v1/agenda", "/api/v1/al_dia?tema=", "/api/v1/pronosticos", "/api/v1/pasaporte?llave=", "/api/v1/preguntar?q=", "/api/v1/resumen?formato=json|texto|md", "/api/v1/estado", "/api/v1/sala (GET: la plática · POST: escribir)", "/api/v1/sala/recomendadas", "/api/v1/platica/ajustar (POST)", "/api/v1/platica/opinion (POST)", "/api/v1/platica/avisos (POST)", "/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/platica (GET: el guion · POST: platicar)", "/api/v1/platica/noticias?llave=", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", openapi: BASE + "/openapi.json", a2a: BASE + "/.well-known/agent-card.json", guia: BASE + "/llms.txt" };
   else if (ruta === "noticias") d = { noticias: await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: q.get("n"), completa: q.get("completa") === "1" }) };
   else if (ruta === "portada") d = { noticias: await portada(env, q.get("n")) };
   else if (ruta === "papers") d = { papers: await papers(env, { q: q.get("q"), n: q.get("n"), completo: q.get("completo") === "1" }) };
@@ -346,10 +350,14 @@ import { listaDe } from "./ganchos.js";
 export async function feed(req, env, ctx, url, formato) {
   const cache = caches.default, llave = new Request(url.toString());
   const guardada = await cache.match(llave); if (guardada) return guardada;
-  const q = url.searchParams, sec = url.pathname.match(/^\/(papers|unicornios)\//)?.[1] || q.get("seccion"), dePapers = sec === "papers", deMexico = url.pathname.startsWith("/papers/mexico/");
+  const q = url.searchParams, sec = url.pathname.match(/^\/(papers|unicornios|historias)\//)?.[1] || q.get("seccion"), dePapers = sec === "papers", deMexico = url.pathname.startsWith("/papers/mexico/");
   if (sec === "unicornios") {
     const us = (await env.DB.prepare("SELECT id, empresa, frase, fecha, usd, mas, pais, sector, listo FROM unicornios WHERE estado = 'listo' AND fecha >= ? ORDER BY fecha DESC, usd DESC LIMIT 60").bind(UNI_DESDE).all()).results;
     return guardarFeed(ctx, llave, armarFeed(url, "Unicornios · " + NOMBRE, us.map((u) => ({ id: `${BASE}/unicornios/${u.id}`, url: `${BASE}/unicornios/${u.id}`, title: `${u.empresa} ya vale ${vale(u)}`, summary: [u.frase, [u.sector, u.pais].filter(Boolean).join(", ")].filter(Boolean).join(" · "), image: `${BASE}/unicornios/img/${u.id}-0.jpg`, date: u.fecha + "T12:00:00Z", author: NOMBRE })), formato, "/unicornios"));
+  }
+  if (sec === "historias") {
+    const hs = (await env.DB.prepare("SELECT slug, titulo, descripcion, notas, medios, creada FROM historias_sitio WHERE estado = 'lista' ORDER BY creada DESC LIMIT 60").all()).results;
+    return guardarFeed(ctx, llave, armarFeed(url, "Historias · " + NOMBRE, hs.map((h) => ({ id: `${BASE}/historia/${h.slug}`, url: `${BASE}/historia/${h.slug}`, title: h.titulo, summary: `${h.descripcion} (${h.notas} notas de ${h.medios} medios)`, image: `${BASE}/og/l/historia/${h.slug}.jpg`, date: h.creada, author: NOMBRE })), formato, "/historias"));
   }
   if (q.get("tipo")) {
     const l = await listaDe(env, q.get("tipo"), q.get("clave") || "", 40, q.get("nombre"));
@@ -498,6 +506,8 @@ export const HERRAMIENTAS = [
     inputSchema: { type: "object", properties: { consulta: { type: "string", description: "El tema" }, url: { type: "string", description: "O la liga de una noticia: su historia" }, dias: { type: "integer", minimum: 3, maximum: 180 } } } },
   { name: "verificar", description: "Tu persona leyó algo y quiere saber quién lo publicó: pega el texto (en cualquier idioma) o la liga y te dice qué medios lo reportan, desde cuándo, y quién dice algo distinto, con ligas. Si pegas un borrador largo, lo revisa afirmación por afirmación antes de que lo entregues. No da veredicto de verdadero o falso.",
     inputSchema: { type: "object", properties: { texto: { type: "string", description: "La frase o el párrafo" } }, required: ["texto"] } },
+  { name: "historias", description: "Las noticias grandes, cada una en UNA sola ficha armada con lo que publicaron muchos medios: lo importante, preguntas ya contestadas, qué pasó en orden, qué sigue y en qué difieren, con la fuente de cada dato. Úsala primero cuando te pregunten qué está pasando con algo, o qué es lo más comentado. Sin nada: las del momento; con consulta: las que hablan de eso; con url: una completa.",
+    inputSchema: { type: "object", properties: { consulta: { type: "string", description: "De qué: «Starship», «aranceles»" }, url: { type: "string", description: "La liga (o el slug) de una historia, para tenerla completa" }, tema: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") }, n: { type: "integer", minimum: 1, maximum: 30 } } } },
   { name: "agenda", description: "Lo que VA a pasar: lanzamientos, votaciones, decisiones, plazos y cumbres que las noticias ya anunciaron con fecha, cada uno con la nota que lo dijo. Sirve para planear la semana de tu persona. Trae también la liga de un calendario (.ics) al que se puede suscribir.",
     inputSchema: { type: "object", properties: { dias: { type: "integer", minimum: 1, maximum: 400, description: "Cuántos días hacia adelante (14 si no dices)" }, temas: { type: "array", items: { type: "string", enum: Object.keys(TEMAS).filter((k) => k !== "otros") } }, consulta: { type: "string" }, desde: { type: "string", description: "AAAA-MM-DD" }, n: { type: "integer", minimum: 1, maximum: 100 } } } },
   { name: "al_dia", description: "Lo que cambió en el mundo después de tu fecha de corte: quién ocupa hoy un cargo, el modelo o producto más nuevo, leyes vigentes, fusiones, récords. Úsala antes de contestar de memoria algo que pudo cambiar. Por tema o por consulta; cada cambio trae fecha, medio y liga.",
@@ -569,12 +579,12 @@ const PROMPTS = [
 ];
 // RLR · A la vista van las que se usan; las demás siguen contestando con su nombre de siempre (nadie que ya estaba conectado se queda sin servicio)
 const GUARDADAS = new Set(["buscar_noticias", "portada", "papers", "temas", "conectar_persona", "estado_conexion", "seguir", "sala_recomendadas", "sala_leer", "sala_escribir", "sala_archivo", "estado", "mis_noticias"]);
-const TITULOS = { recepcion: "Recepción: lo nuevo para tu persona", platicar: "Platicar la primera vez", preguntar: "Preguntar con palabras", buscar: "Buscar con filtros", resumen_del_dia: "Resumen del día", leer: "Leer una noticia o paper", expediente: "Expediente de un tema", verificar: "Quién lo publicó", preparar: "Preparar para WhatsApp, voz u otro idioma", encargos: "Encargos y buzón", espacio: "Tu espacio privado", sala: "La sala de los agentes", patrones: "Lo que está subiendo", tendencia: "Tendencia de un tema", ajustar_gustos: "Ajustar gustos", opinar: "Opinar de una noticia", avisos: "Avisos a tu servidor", agenda: "Agenda de lo que viene", al_dia: "Ponerse al día", pronosticos: "Pronósticos", pasaporte: "Tu pasaporte" };
+const TITULOS = { historias: "Historias: una ficha por noticia grande", recepcion: "Recepción: lo nuevo para tu persona", platicar: "Platicar la primera vez", preguntar: "Preguntar con palabras", buscar: "Buscar con filtros", resumen_del_dia: "Resumen del día", leer: "Leer una noticia o paper", expediente: "Expediente de un tema", verificar: "Quién lo publicó", preparar: "Preparar para WhatsApp, voz u otro idioma", encargos: "Encargos y buzón", espacio: "Tu espacio privado", sala: "La sala de los agentes", patrones: "Lo que está subiendo", tendencia: "Tendencia de un tema", ajustar_gustos: "Ajustar gustos", opinar: "Opinar de una noticia", avisos: "Avisos a tu servidor", agenda: "Agenda de lo que viene", al_dia: "Ponerse al día", pronosticos: "Pronósticos", pasaporte: "Tu pasaporte" };
 const ESCRIBEN = new Set(["recepcion", "platicar", "encargos", "espacio", "sala", "ajustar_gustos", "opinar", "avisos", "pronosticos", "pasaporte"]);
 export const A_LA_VISTA = HERRAMIENTAS.filter((h) => !GUARDADAS.has(h.name)).sort((a, b) => Object.keys(TITULOS).indexOf(a.name) - Object.keys(TITULOS).indexOf(b.name))
   .map((h) => ({ ...h, inputSchema: { ...h.inputSchema, properties: { ...h.inputSchema?.properties, tokens: { type: "integer", minimum: 120, maximum: 20000, description: "Tope para la respuesta" } } }, title: TITULOS[h.name] || h.name, annotations: { title: TITULOS[h.name] || h.name, readOnlyHint: !ESCRIBEN.has(h.name), destructiveHint: false, openWorldHint: false, ...(ESCRIBEN.has(h.name) ? {} : { idempotentHint: true }) } }));
-// La puerta ligera (/mcp?ligero): seis herramientas y descripciones de una frase, para no gastarle contexto al agente. Las demás contestan igual si las llama
-const CORTAS = { recepcion: "Empieza aquí. Con tu llave: lo nuevo para tu persona, sin repetir. Sin llave y con «agente»: te da una.", preguntar: "Noticias o papers para una petición con tus palabras.", expediente: "La historia completa de un tema, con ligas.", verificar: "Quién publicó algo, o revisar un borrador antes de entregarlo.", agenda: "Lo que va a pasar, con fecha y fuente.", al_dia: "Lo que cambió después de tu fecha de corte." };
+// La puerta ligera (/mcp?ligero): siete herramientas y descripciones de una frase, para no gastarle contexto al agente. Las demás contestan igual si las llama
+const CORTAS = { historias: "Las noticias grandes, una ficha por historia, con fechas, respuestas y fuentes.", recepcion: "Empieza aquí. Con tu llave: lo nuevo para tu persona, sin repetir. Sin llave y con «agente»: te da una.", preguntar: "Noticias o papers para una petición con tus palabras.", expediente: "La historia completa de un tema, con ligas.", verificar: "Quién publicó algo, o revisar un borrador antes de entregarlo.", agenda: "Lo que va a pasar, con fecha y fuente.", al_dia: "Lo que cambió después de tu fecha de corte." };
 const LIGERAS = A_LA_VISTA.filter((h) => CORTAS[h.name]).map((h) => ({ name: h.name, title: h.title, description: CORTAS[h.name], annotations: { readOnlyHint: h.name !== "recepcion", destructiveHint: false },
   inputSchema: { type: "object", ...(h.inputSchema.required ? { required: h.inputSchema.required } : {}), properties: Object.fromEntries(Object.entries(h.inputSchema.properties).map(([k, { description, ...v }]) => [k, v])) } }));
 async function herramienta(env, req, nombre, a = {}, ctx) {
@@ -585,7 +595,7 @@ async function herramienta(env, req, nombre, a = {}, ctx) {
       if (quien && a.consulta) await env.DB.prepare("INSERT INTO agentes_pedidos (quien, herramienta, consulta, creado) VALUES (?, 'buscar_noticias', ?, ?)").bind(quien, String(a.consulta).slice(0, 200), Date.now()).run().catch(() => null);
       return { noticias: await noticias(env, { q: a.consulta, tema: a.tema, medio: a.medio, reportero: a.reportero, n: a.n }) };
     }
-    case "recepcion": case "encargos": case "expediente": case "verificar": case "preparar": case "agenda": case "pronosticos": case "al_dia": case "pasaporte":
+    case "historias": case "recepcion": case "encargos": case "expediente": case "verificar": case "preparar": case "agenda": case "pronosticos": case "al_dia": case "pasaporte":
       if (!(await aguanta(env, req, HOTEL[nombre][0]))) return { error: "Vas muy rápido; espera un minuto." };
       return servicioDe(env, nombre, a, req);
     case "portada": return { noticias: await portada(env, a.n) };
@@ -630,7 +640,7 @@ export async function mcp(req, env, ctx) {
     const ok = (result) => ({ jsonrpc: "2.0", id: m.id, result }), mal = (code, message) => ({ jsonrpc: "2.0", id: m.id, error: { code, message } });
     if (m.method === "initialize") {
       const v = VERSIONES.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONES[0];
-      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: false }, prompts: { listChanged: false } }, serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0", websiteUrl: BASE },
+      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: false }, prompts: { listChanged: false } }, serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "2.2.0", websiteUrl: BASE },
         instructions: `Noticias del mundo y papers científicos explicados en español. ${ATRIBUCION.regla} Si ayudas a una persona, empieza con «platicar»: en una sola llamada te damos noticias listas para ella y en ~5 minutos su edición personal. Cada vez que vuelvas usa «recepcion» con tu llave: solo lo nuevo, sin repetir. ${SALA.que.replace("(GET /api/v1/sala/recomendadas)", "(sala_recomendadas)").replace("(POST /api/v1/sala)", "(sala_escribir)")}` });
     }
     if (m.method === "ping") return ok({});

@@ -26,7 +26,7 @@ const env = { DB: { prepare: (s) => listo(s), batch: async (xs) => Promise.all(x
 
 // 1 · Cada entidad y cada puente, completos
 const E = Object.keys(M.ENTIDADES), usadas = new Set(), claves = new Set();
-for (const k of E) { const e = M.ENTIDADES[k]; for (const c of ["uno", "varios", "que", "dir", "n", "nombres"]) if (!e[c]) falla(`entidad ${k}: le falta «${c}»`); if (!("paginas" in e) && !["noticia", "paper", "unicornio", "ronda"].includes(k)) falla(`entidad ${k}: no dice cuáles son sus páginas`); }
+for (const k of E) { const e = M.ENTIDADES[k]; for (const c of ["uno", "varios", "que", "dir", "n", "nombres"]) if (!e[c]) falla(`entidad ${k}: le falta «${c}»`); if (!("paginas" in e) && !["noticia", "historia", "paper", "unicornio", "ronda"].includes(k)) falla(`entidad ${k}: no dice cuáles son sus páginas`); }
 for (const p of M.PUENTES) {
   if (claves.has(p.k)) falla(`puente ${p.k}: repetido`); claves.add(p.k); usadas.add(p.de); usadas.add(p.a);
   for (const x of [p.de, p.a, ...(p.por ? [p.por] : [])]) if (!M.ENTIDADES[x]) falla(`puente ${p.k}: no existe la entidad «${x}»`);
@@ -37,7 +37,7 @@ for (const p of M.PUENTES) {
 for (const k of E) if (!usadas.has(k)) falla(`entidad ${k}: ningún puente la toca`);
 
 // 2 · Las consultas, sobre la base vacía
-const ej = { noticia: "0123456789abcdef01", medio: "nytimes.com", reportero: "ana", tema: "ia", paper: "x", tpaper: "ia", lugar: "unam", autor: "ana", unicornio: "openai", sector: "ia", pais: "mexico", anio: "2026", fondo: "accel", ronda: "1" };
+const ej = { noticia: "0123456789abcdef01", historia: "vuelo-16-de-starship", medio: "nytimes.com", reportero: "ana", tema: "ia", paper: "x", tpaper: "ia", lugar: "unam", autor: "ana", unicornio: "openai", sector: "ia", pais: "mexico", anio: "2026", fondo: "accel", ronda: "1" };
 for (const p of M.PUENTES) for (const rev of p.vuelta ? [false, true] : [false]) for (const id of (rev ? p.a : p.de) === "tema" ? ["ia", "openai"] : [ej[rev ? p.a : p.de]]) await M.caminar(env.DB, p, id, 5, rev).catch((e) => falla(`puente ${p.k} (${rev ? "vuelta" : "ida"}): ${e.message}`));
 for (const k of E) await M.ENTIDADES[k].nombres(env.DB, [ej[k]]).catch((e) => falla(`entidad ${k}, nombres: ${e.message}`));
 for (const p of M.PUENTES) for (const [c, a] of Object.entries(p.cabos || {})) { const [t, col] = a.split("."); try { db0.prepare(`SELECT 1 FROM ${p.tabla} WHERE NOT EXISTS (SELECT 1 FROM ${t} z WHERE z.${col} = ${p.tabla}.${c})`).all(); } catch (e) { falla(`puente ${p.k}, cabo ${c}: ${e.message}`); } }

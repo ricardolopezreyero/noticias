@@ -62,7 +62,7 @@ export function contarRobot(env, ctx, req) {
   return k;
 }
 
-const PAGINAS = new Set(["inicio", "app", "noticia", "tema", "temas", "medio", "medios", "reportero", "reporteros", "paper", "papers", "capital", "unicornio", "unicornios", "buscar", "monitor", "notificaciones", "otra"]);
+const PAGINAS = new Set(["inicio", "app", "noticia", "tema", "temas", "medio", "medios", "reportero", "reporteros", "paper", "papers", "capital", "unicornio", "unicornios", "historia", "historias", "semana", "datos", "agenda", "agentes", "buscar", "monitor", "notificaciones", "otra"]);
 const buscadorDeHost = (h) => LOS_BUSCADORES.find((x) => x[2]?.test(h));
 const IAS = /(^|\.)(chatgpt\.com|openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|meta\.ai|you\.com|phind\.com|deepseek\.com)$/;
 const REDES = /(^|\.)(facebook\.com|fb\.com|instagram\.com|t\.co|x\.com|twitter\.com|linkedin\.com|lnkd\.in|whatsapp\.com|wa\.me|telegram\.org|t\.me|reddit\.com|threads\.net|threads\.com|youtube\.com|tiktok\.com|pinterest\.com|bsky\.app|mastodon\.social)$/;
@@ -87,7 +87,7 @@ export async function contarPulso(env, req, c) {
     const p = PAGINAS.has(c.p) ? c.p : "otra";
     pares.push(["p:" + p, 1]);
     if (c.s) { const o = origenDe(String(c.r || "").slice(0, 120), !!c.ref); if (o !== "interna") pares.push(["o:" + o, 1], ["ses:sitio", 1]); if (o === "buscadores") pares.push(["b:" + buscadorDeHost(String(c.r).slice(0, 120).toLowerCase().replace(/^www\./, ""))[0], 1]); }
-    if (c.u) pares.push(["u:personas", 1]);
+    if (c.u) { pares.push(["u:personas", 1]); if (c.n === 0 || c.n === 1) pares.push([c.n ? "u:nuevas" : "u:regresan", 1]); }
   } else if (c.e === "t") {
     const ms = Math.round(Number(c.ms) || 0);
     if (ms >= 1000) pares.push(["ms:sitio", Math.min(ms, 30 * 60e3)]);
@@ -167,7 +167,7 @@ export async function diasAlDia(env, G) {
   const m = new Map(), f = (d) => { let x = m.get(d); if (!x) m.set(d, (x = {})); return x; }, mas = (x, k, n) => { if (n) x[k] = (x[k] || 0) + n; };
   for (const x of porDia) mas(f(x.d), "n" + x.g, x.n);
   for (const x of papersDia) { mas(f(x.d), "p", x.n); mas(f(x.d), "pmx", x.mx || 0); }
-  const T = { "o:google": "vg", "o:bing": "vbi", "o:buscadores": "vbo", "o:ia": "vi", "o:compartida": "vc", "o:redes": "vr", "o:directa": "vd", "o:sitios": "vs", "u:personas": "u",
+  const T = { "o:google": "vg", "o:bing": "vbi", "o:buscadores": "vbo", "o:ia": "vi", "o:compartida": "vc", "o:redes": "vr", "o:directa": "vd", "o:sitios": "vs", "u:personas": "u", "u:nuevas": "un", "u:regresan": "ur",
     "r:google": "rg", "r:bing": "rb", "r:ia": "ri", "r:previa": "rp", "r:otros": "ro", "c:toque": "toque", "c:mando": "mando", "ms:sitio": "ms", "ses:sitio": "ses" };
   for (const x of trafico) { const y = f(x.d); if (x.clave.startsWith("p:")) mas(y, "pv", x.n); else if (T[x.clave]) mas(y, T[x.clave], x.n); }
   for (const x of appDia) { const y = f(x.d); mas(y, "app", x.n); mas(y, "appL", x.l); mas(y, "ms", x.ms || 0); mas(y, "ses", x.conMs || 0); }
@@ -184,7 +184,7 @@ export async function diasAlDia(env, G) {
 
 // ---------- Los periodos: Hoy, 7 días, 30 días, 12 meses y Todo (cada uno contra el periodo anterior del mismo largo) ----------
 export const PERIODOS = [["hoy", "Hoy", 1], ["d7", "7 días", 7], ["d30", "30 días", 30], ["d365", "12 meses", 365], ["todo", "Todo", 0]];
-const CLAVES = ["ni", "na", "nr", "p", "pmx", "pv", "app", "appL", "u", "vg", "vbi", "vbo", "vi", "vc", "vr", "vd", "vs", "rg", "rb", "ri", "rp", "ro", "cor", "toque", "mando", "ms", "ses", "med", "rep", "hn"];
+const CLAVES = ["ni", "na", "nr", "p", "pmx", "pv", "app", "appL", "u", "un", "ur", "vg", "vbi", "vbo", "vi", "vc", "vr", "vd", "vs", "rg", "rb", "ri", "rp", "ro", "cor", "toque", "mando", "ms", "ses", "med", "rep", "hn"];
 const sumaDe = (xs) => { const s = {}; for (const k of CLAVES) s[k] = 0; for (const x of xs) for (const k of CLAVES) s[k] += x[k] || 0; return s; };
 const lunes = (d) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
 const agrupaPor = (dias, clave) => { const m = new Map(); for (const x of dias) { const k = clave(x.d); let y = m.get(k); if (!y) m.set(k, (y = { d: k })); for (const c of CLAVES) if (x[c]) y[c] = (y[c] || 0) + x[c]; } return [...m.values()]; };
@@ -619,7 +619,7 @@ function todo(){
   // Quién lo lee
   var v=vis(s),va=a&&vis(a),b=(s.vg||0)+(s.vbi||0)+(s.vbo||0),ba=a&&((a.vg||0)+(a.vbi||0)+(a.vbo||0)),dias=filas.length&&G==='dia'?filas.length:({hoy:1,d7:7,d30:30,d365:365}[P]||D.serie.dia.length||1);
   pone('visitas',fmt(v),'personas que entraron '+NOMBRE[P]+cambio(v,va));
-  var per=(s.u||0)+(s.appL||0);pone('personas',fmt(Math.round(per/Math.max(1,Math.min(dias,D.serie.dia.length||1)))),'distintas en promedio cada día (sitio y app) · '+fmt(per)+' sumadas'+cambio(per,a&&((a.u||0)+(a.appL||0))));
+  var per=(s.u||0)+(s.appL||0);pone('personas',fmt(Math.round(per/Math.max(1,Math.min(dias,D.serie.dia.length||1)))),'distintas en promedio cada día (sitio y app) · '+fmt(per)+' sumadas'+(s.un||s.ur?' · '+fmt(s.un||0)+' por primera vez y '+fmt(s.ur||0)+' que regresan':'')+cambio(per,a&&((a.u||0)+(a.appL||0))));
   pone('vistas',fmt((s.pv||0)+(s.app||0)),'páginas y aperturas de la app'+cambio((s.pv||0)+(s.app||0),a&&((a.pv||0)+(a.app||0))));
   pone('buscadores',fmt(b),((X.busc||[]).filter(function(x){return x.v}).slice(0,4).map(function(x){return esc(x.nombre)+' '+fmt(x.v)}).join(' · ')||'todavía ninguna en este periodo')+cambio(b,ba));
   var mi=s.ses?Math.round(s.ms/s.ses/6e3)/10:0,mia=a&&a.ses?Math.round(a.ms/a.ses/6e3)/10:null;pone('minutos',String(mi)+'<small>min</small>','tiempo con la página a la vista'+cambio(mi,mia));

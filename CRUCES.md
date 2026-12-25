@@ -2,7 +2,7 @@
 
 En vivo: https://noticias.capitaltorreon.com/cruces · en JSON: https://noticias.capitaltorreon.com/api/v1/cruces
 
-Todo lo que hay en el sitio (noticias, medios, reporteros, temas, papers, universidades, autores, unicornios, sectores, países, años, inversionistas y rondas) está unido por **puentes**. Este archivo dice dónde vive cada cosa y qué hacer para agregar algo nuevo.
+Todo lo que hay en el sitio (noticias, historias, medios, reporteros, temas, papers, universidades, autores, unicornios, sectores, países, años, inversionistas y rondas) está unido por **puentes**. Este archivo dice dónde vive cada cosa y qué hacer para agregar algo nuevo.
 
 ## Dónde está cada parte
 

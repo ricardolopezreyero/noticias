@@ -130,11 +130,26 @@ Cada página pública se arma en el servidor, ya llena, para que Google la lea s
 | Qué | Cómo |
 |---|---|
 | **Ficha de cada noticia** | `/noticia/<titulo>-<id>`: el titular y la entrada de la casa, «Lo importante», quién la firmó, el medio, la fecha y el botón «Leer la nota completa en …». Debajo, más del mismo medio y del mismo tema. Si la liga trae otro título, redirige (301) a la buena. |
-| **Qué se indexa** | Solo las fichas que ya tienen «Lo importante» (texto propio, no solo un titular). Las demás llevan `noindex,follow`. Tampoco se indexan las búsquedas, las páginas «Ver más antiguas», los filtros, los medios con menos de 3 noticias ni los reporteros con una sola nota. Sus ligas sí se siguen. |
+| **Qué se indexa** | `src/indexa.js`: las fichas con texto propio y buena calidad. Una nota breve, o que solo repite una historia que ya tiene página, se queda en el sitio con `noindex,follow`; las mejores de cada historia sí entran, y la que un buscador ya enseña no se saca. Tampoco se indexan las búsquedas, las páginas «Ver más antiguas», los filtros, los medios con menos de 3 noticias ni los reporteros con una sola nota. Sus ligas sí se siguen. |
 | **Temas** | `/temas` y `/temas/<tema>`: lo de cada tema, de todos los medios, 40 por página. Están en el menú y al pie de cada página. |
 | **En cada página** | Título y descripción (máx. 158 caracteres), `robots` con `max-image-preview:large`, canónica, `og:` y `twitter:` con su propia imagen (la foto de la noticia o del reportero), `lang="es-MX"`. Datos estructurados: `Organization` + `WebSite` (con buscador) y migas de pan (`BreadcrumbList`) en todas. Además, `NewsArticle` en la ficha (autor: la casa; `isBasedOn`: la nota original con su reportero y su medio), `CollectionPage` en medios y temas, y `ProfilePage` + `Person` en reporteros. |
 | **Sitemaps vivos** | `/sitemap.xml` es un índice que se arma de la base al momento (una hora en caché). De ahí salen: `sitemap-paginas.xml` (portada, temas, medios, reporteros), `sitemap-news.xml` (Google Noticias: fichas de las últimas 48 h, máx. 1,000), `sitemap-medios.xml`, `sitemap-reporteros.xml` (con su foto) y `sitemap-noticias-N.xml` (fichas en tramos de 5,000, con su foto). Al crecer el almacén aparecen tramos nuevos solos. |
 | **Search Console** | El dominio `capitaltorreon.com` ya está verificado (propiedad de dominio, cubre el subdominio). Se da de alta `https://noticias.capitaltorreon.com/sitemap.xml` en Sitemaps. |
+
+## Lo que casi nadie tiene en español
+
+| Página | Qué es | Dónde |
+|---|---|---|
+| **Historias** `/historias`, `/historia/<slug>` | Lo que muchos medios contaron por separado, junto: qué pasó, en orden y con fechas, en qué no coinciden, quién es quién, preguntas y qué sigue. Cada dato lleva su medio y su liga. Una cifra que no está en las notas no se publica. Se vuelve a escribir cuando llegan notas nuevas. | `src/historias.js` |
+| **Agenda** `/agenda` | Lo que va a pasar, con fecha, sacado de las historias. También en `.ics` para el calendario. | `src/agenda_sitio.js` |
+| **La semana en datos** `/semana`, `/semana/<lunes>` | Cada lunes se cierra la semana: las historias que más medios contaron, las rondas, los unicornios nuevos y de qué se escribió. | `src/semana.js` |
+| **Datos abiertos** `/datos` | Seis tablas en CSV y JSON (unicornios, inversionistas, rondas, papers, historias y medios), con licencia CC BY 4.0. | `src/datos.js` |
+| **Llévalo a tu sitio** `/insertar` | Cuadros que cualquiera pone en su página, con liga de regreso. | `src/datos.js` |
+| **Cómo lo hacemos** `/como-lo-hacemos` | De dónde sale cada cosa, qué hace la inteligencia artificial y cómo corregirnos. | `src/casa.js` |
+
+Al terminar de leer hay un botón para mandarlo por WhatsApp. A quien ya leyó varias se le invita, una vez, al correo de los sábados (`publico/invita.js`).
+
+Para agentes de IA hay un repositorio aparte, con el plugin, el skill y las tablas al día: [noticias-agentes](https://github.com/ricardolopezreyero/noticias-agentes).
 
 ## El almacén: toda noticia que se enseña queda completa
 

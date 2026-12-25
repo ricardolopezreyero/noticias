@@ -144,7 +144,7 @@ export async function sitioFondo(req, env, ctx, url, claro) {
   const ej = us.length ? lista3([...us].sort((a, b) => b.usd - a.usd).slice(0, 3).map((u) => u.empresa)) : "";
   const descripcion = `${n ? `${corto} invirtió en ${n === 1 ? `${us[0].empresa}, empresa que llegó` : `${uni(n)}, como ${ej}: empresas que llegaron`} a valer mil millones de dólares.` : `${corto}: sus rondas de inversión.`}${f.noticias ? ` Con ${f.noticias === 1 ? "la noticia" : `las ${cifra(f.noticias)} noticias`} donde sale.` : ""}`;
   const indexa = !url.search && (n + f.rondas + Math.min(f.noticias, 5) >= 2 || f.descripcion);
-  return new Response(pagina({ titulo: `${corto}: ${n ? `${n === 1 ? "su unicornio" : `sus ${cifra(n)} unicornios`} y sus noticias` : "sus rondas y sus noticias"} · Noticias CapitalTorreon`, descripcion, canonica, robots: indexa ? INDEXAR : NO_INDEXAR, tipo: "profile",
+  return new Response(pagina({ titulo: `${corto}: ${persona ? "quién es, " : "qué es, "}en qué invierte${n ? ` y ${n === 1 ? "su unicornio" : `sus ${cifra(n)} unicornios`}` : " y sus rondas"}`, descripcion, canonica, robots: indexa ? INDEXAR : NO_INDEXAR, tipo: "profile",
     migas: [["Unicornios", BASE + "/unicornios"], ["Quién invierte", BASE + "/capital"], [corto, canonica]], claro, cuerpo, ld, modo: "unicornios" }), { headers: cabeceras() });
 }
 const COPIA_JS = `document.addEventListener('click',function(e){var b=e.target.closest('.s-comp-autor');if(!b)return;var u=b.dataset.u;if(navigator.share)navigator.share({title:b.dataset.t,url:u}).catch(function(){});else navigator.clipboard.writeText(u).then(function(){var a=document.querySelector('.s-aviso');a.textContent='Liga copiada';a.hidden=false;setTimeout(function(){a.hidden=true},2000)})});`;

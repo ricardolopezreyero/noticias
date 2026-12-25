@@ -25,6 +25,8 @@ const cruza = (db, k, id, n, rev) => caminar(db, k, id, n, rev).catch((e) => { c
 export const empresasDe = async (db, que, id) => bloqueChips("x-emp", "De qué unicornios escribe más", (await cruza(db, que + "-uni", id, 16)).filter((x, i, l) => l.length > 1 || x.n > 1), "notas");
 // Un tema: las empresas que más salen en sus noticias
 export const empresasDeTema = async (db, k) => { const r = await cruza(db, "tema-uni", k, 14); return r.length < 2 ? "" : bloqueChips("x-emp", "Los unicornios que más salen en estas noticias", r, "notas"); };
+// Un unicornio: las historias donde sale
+export const historiasDeUni = async (db, id) => bloqueChips("x-his", "Sus historias completas", await cruza(db, "historia-uni", id, 8, true), "notas");
 // Un sector o un país: quién invierte más ahí
 export const inversionistasDe = async (db, que, id, nombre) => bloqueChips("x-inv", `Quién invierte más en ${esc(nombre)}`, await cruza(db, que === "sector" ? "fondo-sector" : "fondo-invierte-pais", id, 20, true), "unicornios");
 // Una noticia: el estudio del que habla y las universidades que nombra
@@ -90,7 +92,7 @@ export async function rutaPaises(env, url, claro) {
   const van = notas.filter((a) => !a.fuera).slice(0, 12), base = BASE + "/paises/" + p.slug, hay = loQueHay(p);
   const cajas = [[p.unis, "unicornios", "/unicornios/pais/"], [p.fondos, "inversionistas"], [p.medios, "medios"], [p.lugares, "universidades y centros"]].filter((x) => x[0]), nomUni = us.length ? ns.find((n) => us.some((u) => (" y " + u.pais + " y ").includes(" y " + n + " y "))) || p.nombre : "";
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/paises">Países</a><i>›</i><span>${esc(p.nombre)}</span></nav>
-  <section class="s-hero"><h1>${bandera(cc)} ${esc(p.nombre)}</h1><p>Todo lo que hay aquí de ${esc(p.nombre)}, junto y al día.</p><dl class="s-cifras s-cifras-cajas${cajas.length === 4 ? " cuatro" : ""}">${cajas.map(([n, t]) => `<div><dt>${esc(n === 1 ? t.replace("universidades y centros", "universidad o centro").replace(/(unicornio|inversionista|medio)s$/, "$1") : t)}</dt><dd>${cifra(n)}</dd></div>`).join("")}</dl></section>
+  <section class="s-hero"><h1>${bandera(cc)} Noticias de ${esc(p.nombre)}</h1><p>Lo más reciente de ${esc(p.nombre)}, junto y al día.</p><dl class="s-cifras s-cifras-cajas${cajas.length === 4 ? " cuatro" : ""}">${cajas.map(([n, t]) => `<div><dt>${esc(n === 1 ? t.replace("universidades y centros", "universidad o centro").replace(/(unicornio|inversionista|medio)s$/, "$1") : t)}</dt><dd>${cifra(n)}</dd></div>`).join("")}</dl></section>
   ${van.length ? bloque("x-notas", "En las noticias", caja("pais", cc, van.length, renglones(van)) + (p.temas.length ? `<nav class="s-chips">${p.temas.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(nombreTemaDe(k))}</a>`).join("")}</nav>` : "")) : ""}
   ${us.length ? bloque("x-unis", `Sus unicornios`, caja("unipais", cc, p.unis, `<div class="p-lista u-rejilla" data-base="unicornios">${us.map((u) => cartaUni(u, true)).join("")}</div>${p.unis > us.length ? `<a class="boton s-mas" href="/unicornios/pais/${llano(nomUni)}">Ver los ${cifra(p.unis)}</a>` : ""}`, { p: "u" })) : ""}
   ${bloqueChips("x-inv", "Quién invierte más en sus empresas", ponen, "unicornios")}
@@ -101,7 +103,7 @@ export async function rutaPaises(env, url, claro) {
   <div class="aviso" id="p-aviso" role="status" hidden></div>${us.length ? '<script src="/papers-lector.js?v=11" defer></script>' : ""}`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base, name: p.nombre, url: base, inLanguage: "es-MX", isPartOf: { "@id": BASE + "/#sitio" }, about: { "@type": "Country", name: p.nombre, identifier: cc },
     mainEntity: { "@type": "ItemList", itemListElement: [...van.slice(0, 10).map((a) => [BASE + "/noticia/" + a.id, a.titulo]), ...us.map((u) => [BASE + "/unicornios/" + u.id, u.empresa])].map(([url, name], i) => ({ "@type": "ListItem", position: i + 1, url, name })) } };
-  return new Response(pagina({ titulo: `${p.nombre}: noticias, unicornios, inversionistas y universidades · Noticias CapitalTorreon`, descripcion: `Lo más reciente de ${p.nombre} en las noticias${hay.length ? ` y ${lista3(hay.slice(0, 3))}` : ""}, en una sola página.`, canonica: base, robots: p.cosas >= 2 && !url.search ? INDEXAR : NO_INDEXAR, migas: [["Países", BASE + "/paises"], [p.nombre, base]], claro, cuerpo, ld }), { headers: cabeceras() });
+  return new Response(pagina({ titulo: `Noticias de ${p.nombre}${van[0] && Date.now() - van[0].publicado < 3 * 864e5 ? " hoy" : ""}: lo más reciente de todos los medios`, descripcion: `Lo más reciente de ${p.nombre} en las noticias${hay.length ? ` y ${lista3(hay.slice(0, 3))}` : ""}, en una sola página.`, canonica: base, robots: p.cosas >= 2 && !url.search ? INDEXAR : NO_INDEXAR, migas: [["Países", BASE + "/paises"], [p.nombre, base]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
 // El mapa para buscadores de lo que une al sitio: los países, los sectores y los años, y la página de los cruces
 export async function mapaCruces(env) {
@@ -114,7 +116,7 @@ const estado = async (db) => new Map((await filas(db.prepare("SELECT k, v, nota,
 // Cada entidad en su lugar, alrededor de un óvalo; una línea por cada par que tiene puente (llena si es directo, a rayas si solo se llega en diagonal)
 function dibujo() {
   // Del centro de arriba, bajando por la derecha, al centro de abajo, y de regreso por la izquierda. Una entidad nueva se acomoda sola
-  const orden = [...new Set([...["noticia", "tema", "tpaper", "paper", "autor", "lugar", "pais", "medio", "reportero", "anio", "sector", "unicornio", "ronda", "fondo"].filter((k) => ENTIDADES[k]), ...Object.keys(ENTIDADES)])], der = Math.ceil(orden.length / 2) - 1, W = 640, H = 110 + (der + 1) * 88, cx = W / 2, cy = H / 2, pos = new Map(), pares = new Map();
+  const orden = [...new Set([...["noticia", "historia", "tema", "tpaper", "paper", "autor", "lugar", "pais", "medio", "reportero", "anio", "sector", "unicornio", "ronda", "fondo"].filter((k) => ENTIDADES[k]), ...Object.keys(ENTIDADES)])], der = Math.ceil(orden.length / 2) - 1, W = 640, H = 110 + (der + 1) * 88, cx = W / 2, cy = H / 2, pos = new Map(), pares = new Map();
   orden.forEach((k, i) => {
     if (!i || i === der + 1) return pos.set(k, [cx, i ? H - 30 : 30]);
     const lado = i <= der ? 1 : -1, n = i <= der ? der : orden.length - der - 2, f = i <= der ? i : orden.length - i, y = 30 + f * (H - 60) / (n + 1); pos.set(k, [cx + lado * 205 * Math.sqrt(Math.max(0.35, 1 - ((y - cy) / (H / 2)) ** 2)), y]);

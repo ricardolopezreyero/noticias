@@ -32,6 +32,8 @@ export const TIPOS = {
     nuevas: (db, k, desde, n) => db.prepare(`SELECT ${NOTA} FROM articulos a WHERE a.dominio = ? AND a.titulo IS NOT NULL AND a.calidad >= 4 AND a.creado > ? AND a.publicado > ? - 3 * 86400000 ORDER BY a.creado DESC LIMIT ?`).bind(k, desde, desde, n).all().then((x) => x.results.map(notaDe)) },
   reportero: { ok: (k) => /^[a-z0-9-]{2,80}$/.test(k), u: (k) => "/reporteros/" + k,
     nuevas: (db, k, desde, n) => db.prepare(`SELECT ${NOTA} FROM notas_reportero r JOIN articulos a ON a.id = r.art WHERE r.reportero = ? AND a.titulo IS NOT NULL AND a.creado > ? AND a.publicado > ? - 3 * 86400000 ORDER BY a.creado DESC LIMIT ?`).bind(k, desde, desde, n).all().then((x) => x.results.map(notaDe)) },
+  historia: { ok: (k) => /^[a-z0-9-]{2,90}$/.test(k), u: (k) => "/historia/" + k,
+    nuevas: (db, k, desde, n) => db.prepare(`SELECT ${NOTA} FROM historias_sitio h JOIN asunto_notas x ON x.asunto = h.asunto JOIN articulos a ON a.id = x.art WHERE h.slug = ? AND a.titulo IS NOT NULL AND a.creado > ? AND a.publicado > ? - 3 * 86400000 ORDER BY a.calidad DESC, a.creado DESC LIMIT ?`).bind(k, desde, desde, n).all().then((x) => x.results.map(notaDe)) },
   autor: { ok: (k) => /^[a-z0-9-]{3,90}$/.test(k), u: (k) => "/papers/autores/" + encodeURIComponent(k),
     nuevas: (db, k, desde, n) => db.prepare(`SELECT p.id, p.titulo, p.titulo_orig, p.listo, p.creado FROM papers_autores x JOIN papers p ON p.id = x.paper WHERE x.slug = ? AND ${VIS_PAPER} AND p.dia > ? ORDER BY p.dia DESC LIMIT ?`).bind(k, visibleHasta(), diaDe(desde), n).all().then((x) => x.results.map(paperDe)) },
   lugar: { ok: (k) => LUGAR.has(k), u: (k) => "/papers/lugares/" + k, nombre: (k) => LUGAR.get(k).nombre,

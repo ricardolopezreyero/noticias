@@ -89,7 +89,7 @@ const esHoja = (p) => { if (p.hoja == null) { let n = 0, t = 0; for (let i = 0; 
 
 // ── Una página cualquiera: se lee como la vería una persona ──
 const limpio = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&(#39|quot|amp|lt|gt|nbsp);/g, (_, x) => ({ "#39": "'", quot: '"', amp: "&", lt: "<", gt: ">", nbsp: " " })[x]).replace(/[\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/\s+/g, " ").trim();
-const SECCION = [[/^\/papers\/lugares\/./, "Universidad"], [/^\/papers\/autores\/./, "Investigador"], [/^\/papers/, "Papers"], [/^\/unicornios/, "Unicornios"], [/^\/capital\/./, "Quién invierte"], [/^\/capital/, "Capital"], [/^\/medios\/./, "Medio"], [/^\/paises/, "País"], [/^\/temas/, "Tema"], [/^\/noticia/, "Noticia"]];
+const SECCION = [[/^\/historias?/, "Historia"], [/^\/semana/, "La semana en datos"], [/^\/agenda/, "Agenda"], [/^\/datos/, "Datos abiertos"], [/^\/papers\/lugares\/./, "Universidad"], [/^\/papers\/autores\/./, "Investigador"], [/^\/papers/, "Papers"], [/^\/unicornios/, "Unicornios"], [/^\/capital\/./, "Quién invierte"], [/^\/capital/, "Capital"], [/^\/medios\/./, "Medio"], [/^\/paises/, "País"], [/^\/temas/, "Tema"], [/^\/noticia/, "Noticia"]];
 async function dePagina(env, trae, ruta, busca) {
   const r = await trae(ruta + busca), html = r?.status === 200 && /text\/html/.test(r.headers.get("content-type") || "") ? await r.text() : ""; if (!html) return null;
   const titulo = limpio(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1]) || limpio(html.match(/<title>([\s\S]*?)<\/title>/)?.[1]).split(" · ")[0], texto = limpio(html.match(/<meta name="description" content="([^"]*)"/)?.[1]);

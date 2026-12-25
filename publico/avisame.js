@@ -14,8 +14,8 @@
   const SVG = { campana: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>', x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', codigo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>', ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' };
   const RITMOS = [["instante", "Al instante", "En cuanto llegue algo nuevo."], ["dia", "Una vez al día", "Un solo aviso en la mañana con lo del día."], ["semana", "Una vez a la semana", "El resumen de la semana, en un aviso."], ["mes", "Una vez al mes", "Lo del mes, en un solo aviso."]];
   const CORTO = { instante: "al instante", dia: "a diario", semana: "cada semana", mes: "cada mes" };
-  const TIPO = { tema: "Tema", fino: "Tema", medio: "Medio", reportero: "Periodista", autor: "Autor de papers", lugar: "Universidad o centro", ptema: "Tema de papers" };
-  const ICONO = { tema: "#", fino: "#", medio: "◎", reportero: "✎", autor: "✎", lugar: "⌂", ptema: "◇" };
+  const TIPO = { historia: "Historia", tema: "Tema", fino: "Tema", medio: "Medio", reportero: "Periodista", autor: "Autor de papers", lugar: "Universidad o centro", ptema: "Tema de papers" };
+  const ICONO = { historia: "≡", tema: "#", fino: "#", medio: "◎", reportero: "✎", autor: "✎", lugar: "⌂", ptema: "◇" };
   const hace = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 60) return "hace " + Math.max(1, m) + " min"; const h = Math.round(m / 60); if (h < 24) return "hace " + h + " h"; const d = Math.round(h / 24); return "hace " + d + (d === 1 ? " día" : " días"); };
 
 
