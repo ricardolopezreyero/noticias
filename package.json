@@ -8,9 +8,10 @@
     "db:local": "wrangler d1 migrations apply noticias-db --local --persist-to .wrangler/state",
     "db:remota": "env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID wrangler d1 migrations apply noticias-db --remote",
     "filtros": "node --no-warnings herramientas/probar-filtros.mjs",
+    "orden": "node --no-warnings herramientas/probar-algoritmo.mjs",
     "cruces": "node --no-warnings herramientas/probar-cruces.mjs",
     "fuentes": "node herramientas/probar-fuentes.mjs",
-    "desplegar": "for f in src/*.js publico/app.js publico/sw.js publico/filtros.js; do node --check $f || exit 1; done && node --no-warnings herramientas/probar-cruces.mjs && node --no-warnings herramientas/probar-filtros.mjs && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID wrangler deploy",
+    "desplegar": "for f in src/*.js publico/app.js publico/lectura.js publico/sw.js publico/filtros.js; do node --check $f || exit 1; done && node --no-warnings herramientas/probar-cruces.mjs && node --no-warnings herramientas/probar-filtros.mjs && node --no-warnings herramientas/probar-algoritmo.mjs && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID wrangler deploy",
     "og": "\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --headless=new --hide-scrollbars --virtual-time-budget=4000 --window-size=1200,630 --screenshot=/tmp/og-noticias.png herramientas/og.html && sips -s format jpeg -s formatOptions 86 /tmp/og-noticias.png --out publico/og.jpg"
   },
   "devDependencies": {

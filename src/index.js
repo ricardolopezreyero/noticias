@@ -9,8 +9,9 @@ import { asegurarFotos, fotoCaida } from "./garantia.js";
 import { asuntosAlDia, asuntosDe, historiasQuitadas, juntarHistorias, yaContadas, relacionadas } from "./asuntos.js";
 import { recuadro, ganchosApi, enviarGanchos } from "./ganchos.js";
 import { Buscador, importanteDe, SEGUNDOS_EDICION, SEGUNDOS_PRIMERA, SEGUNDOS_SIGUIENTE } from "./buscador.js";
-import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar } from "./puntaje.js";
+import { PORTADA, CORTE, CORTE_SUAVE, tope, gustoDe, puntajeBase, clavesDe, parecidas, aprendido, agrupar, porDescubrir } from "./puntaje.js";
 import { senal, modeloDe, quitadasDe, cuentasDe, aprendizajeDe, ponerAlDia, TIPOS } from "./aprendizaje.js";
+import { acomodar, anotarLecturas, gente, paisDeRed, sigueCon, retrato, cambiarRetrato, adoptarLecturas } from "./lectura.js";
 import { TEMAS } from "./fuentes.js";
 import { PAISES, lugarDe, ponerLugar, DE_ENTRADA, conLugar, esDeSuCiudad } from "./lugar.js";
 import { perfilDe, pulirDictado, interesesDeArchivo, GUSTOS_DE_CASA, PERFIL_DE_CASA, horaCara } from "./ia.js";
@@ -20,6 +21,7 @@ import { mediosDe, agregarMedio, quitarMedio, elegirMedios, TOP30, esDeSusMedios
 import { bienvenida, correosPendientes, sitioCorreos } from "./correos.js";
 import { semanales, semanalDe, apiSemanal, limpiarSemanales } from "./semanal.js";
 import { anotar, tablero, esDueno } from "./uso.js";
+import { claridad } from "./claridad.js";
 import { dineroAlDia } from "./dinero.js";
 import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor } from "./monitor.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
@@ -115,8 +117,16 @@ async function armarFeed(env, quien, propio, perfil, o) {
   // La lista se congela al armarla: las páginas que siguen salen de esa misma lista, aunque ya haya visto algunas
   const clave = [o.tono || "", o.temas.join("."), o.t0, mez || "", claveVeto(capa), o.lote || ""].join("|");
   if (o.corte && quien.id && o.desde > 0) {
-    const c = await db.prepare("SELECT ids FROM cortes WHERE quien = ? AND clave = ?").bind(yo, clave).first();
-    if (c) { const lista = JSON.parse(c.ids); return { fichas: await fichasDeCorte(env, yo, lista.slice(o.desde, o.desde + o.n)), sigue: lista.length > o.desde + o.n }; }
+    const c = await db.prepare("SELECT ids, creado FROM cortes WHERE quien = ? AND clave = ?").bind(yo, clave).first();
+    if (c) {
+      // RLR · lo ya entregado se queda en su lugar; lo que falta se vuelve a acomodar con lo que leyó, guardó o quitó mientras tanto
+      let lista = JSON.parse(c.ids);
+      const resto = lista.slice(o.desde), nuevo = await acomodar(env, yo, resto.map((x) => x[0]), c.creado, { antes: lista.slice(Math.max(0, o.desde - 3), o.desde).map((x) => x[0]), sinGustos: !propio }).catch((e) => { console.warn("acomodar", e?.message || e); return null; });
+      if (nuevo) {
+        const por = new Map(resto.map((x) => [x[0], x])); lista = lista.slice(0, o.desde).concat(nuevo.map((id) => por.get(id)));
+        await db.prepare("UPDATE cortes SET ids = ?, creado = ? WHERE quien = ? AND clave = ?").bind(JSON.stringify(lista), Date.now(), yo, clave).run();
+      }
+      return { fichas: await fichasDeCorte(env, yo, lista.slice(o.desde, o.desde + o.n)), sigue: lista.length > o.desde + o.n }; }
   }
   const cond = ["a.titulo IS NOT NULL", "COALESCE(u.voto, 0) >= 0"], args = [yo];
   if (o.guardadas) cond.push("u.voto = 1");
@@ -132,7 +142,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   if (mez) cond.push("a.tono IN ('buena', 'mala')");
   else if (o.tono) { const ts = o.tono.split(","); cond.push(`COALESCE(NULLIF(a.tono, ''), 'neutra') IN (${marcas(ts.length)})`); args.push(...ts); }
   if (o.temas.length) { cond.push(`a.tema IN (${marcas(o.temas.length)})`); args.push(...o.temas); }
-  const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.fuente, a.pais, a.tema, a.publicado, a.dominio, a.calidad, a.tono, ${FOTO_SQL},
+  const r = await db.prepare(`SELECT a.id, a.titulo, a.resumen, a.fuente, a.pais, a.tema, a.publicado, a.dominio, a.calidad, a.tono, a.etiquetas, ${FOTO_SQL},
       u.puntaje AS pu, u.fino AS fu, u.interes AS iu, p.puntaje AS pp, p.fino AS fp, p.interes AS ip,
       COALESCE(u.visto, 0) AS visto, COALESCE(u.voto, 0) AS voto, COALESCE(u.clic, 0) AS clic
     FROM articulos a
@@ -141,9 +151,10 @@ async function armarFeed(env, quien, propio, perfil, o) {
     WHERE ${cond.join(" AND ")}
     ORDER BY (a.calidad >= 8 OR (a.tema IN ('mundo', 'mexico') AND a.calidad >= 6)) DESC, ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 1200`).bind(...args).all();
 
-  // Lo aprendido de lo que abre, guarda, quita y deja pasar (de siempre, con lo reciente pesando más)
-  const [modelo, quitadas, suyos, lugar] = o.guardadas || !quien.id ? [null, [], [], null]
-    : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio)), lugarDe(env, quien.id)]);
+  // Lo aprendido de lo que lee, abre, guarda, quita y deja pasar (de siempre, con lo reciente pesando más), y lo que otros sí terminaron
+  const [modelo, quitadas, suyos, lugar, demas, red] = o.guardadas || !quien.id ? [null, [], [], null, new Map(), ""]
+    : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio)), lugarDe(env, quien.id), gente(env, quien.id), paisDeRed(env, quien.id)]);
+  const como = { sinGustos: !propio, ahora: o.t0 };
   const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
   // RLR · los países que quitó de su feed (el país del medio, donde se escribió la noticia)
   const [fuera, mp] = await Promise.all([quien.id && !o.guardadas ? paisesFuera(env, quien.id) : [], mapaPaises(env)]);
@@ -153,7 +164,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     const suya = propio || x.pp == null, interes = suya ? x.iu : x.ip;
     const gusto = gustoDe(suya ? x.pu : x.pp, suya ? x.fu : x.fp);
     const cerca = lugar ? (esDeSuCiudad(lugar, x.titulo + " " + (x.resumen || "")) ? 2 : x.pais === lugar.pais ? 1 : 0) : 0;
-    return { cerca, id: x.id, d: x.dominio, tm: x.tema, k: clavesDe(x.titulo), pub: x.publicado, gusto, cal: x.calidad ?? 5, tono: x.tono, foto: x.foto, visto: x.visto, voto: x.voto, clic: x.clic,
+    return { cerca, red: !lugar && red && x.pais === red ? 1 : 0, id: x.id, d: x.dominio, tm: x.tema, e: x.etiquetas, k: clavesDe(x.titulo), pub: x.publicado, gusto, cal: x.calidad ?? 5, tono: x.tono, foto: x.foto, visto: x.visto, voto: x.voto, clic: x.clic,
       eje: interes != null && intereses[interes] ? "i" + interes : x.tema, interes: interes != null ? intereses[interes] || "" : "", pre: puntajeBase(gusto, x.calidad) - (x.foto ? 0 : 6) };
   });
 
@@ -171,14 +182,16 @@ async function armarFeed(env, quien, propio, perfil, o) {
     for (const x of filas) x.grupo.cmax = Math.max(x.grupo.cmax || 0, x.cal); // la nota mejor calificada de cada historia
     for (const x of filas) {
       let pts = o.tono === "mala" ? 35 + 4.5 * x.cal + 0.25 * x.gusto - (x.foto ? 0 : 6) : x.pre;
-      pts += aprendido(modelo, x);
+      const suyo = aprendido(modelo, x, como);
+      x.suyo = suyo; pts += suyo + (demas.get(x.id) || 0);                                                     // lo que él enseñó, y lo que otros sí terminaron de leer
       if (esDeSusMedios(suyos, x.d)) pts += 8;                                                  // de sus medios favoritos
       if (x.cerca) pts += x.cerca === 2 ? 8 : 4;                                                // de su ciudad (o de su país): le toca de cerca
+      else if (x.red) pts += 2;                                                                 // no ha dicho dónde vive: el país por donde entra pesa la mitad
       pts += x.lugar === 0 ? Math.min(6, 2 * (x.grupo.medios.size - 1)) : -8 * x.lugar;   // varios medios la cuentan: sube la mejor, bajan las repetidas
       if (!mez && o.tono !== "mala" && x.tono === "mala") pts -= 6;                             // junto a las demás, lo malo necesita más mérito
       if (o.edicion && x.tono === "buena") pts += 4;                                            // en la edición, lo bueno va primero
       // RLR · lo más importante del mundo hoy sale aunque no sea de sus temas: la cuentan muchos medios a la vez, o varios y es de portada
-      const cobertura = x.grupo.medios.size, cmax = x.grupo.cmax, quitoParecida = aprendido(modelo, x) < -10;
+      const cobertura = x.grupo.medios.size, cmax = x.grupo.cmax, quitoParecida = suyo < -10;
       x.mundo = !o.edicion && x.lugar === 0 && !quitoParecida && (o.tono !== "buena" || (mez && x.tono === "mala"))   // la edición es solo de lo suyo
       && ((cmax >= 6 && cobertura >= 5) || (cmax >= 7 && cobertura >= 3) || (cmax >= 9 && cobertura >= 2)) ? 1 : 0;
       if (x.mundo) pts = Math.max(pts, Math.min(x.gusto >= 45 ? 90 : 81, 70 + cmax + 2 * cobertura)); // si no es de sus temas, entra pero sin acaparar
@@ -189,6 +202,12 @@ async function armarFeed(env, quien, propio, perfil, o) {
     }
     const corte = filas.filter((x) => x.pts >= CORTE && !x.yaVista).length >= 12 ? CORTE : CORTE_SUAVE;
     lista = o.en ? filas : filas.filter((x) => x.pts >= corte);   // lo que entró a un lote ya no sale de él
+    // RLR · para que nadie quede encerrado en lo mismo: lo muy bueno de temas que casi no ha leído, una de cada nueve («Para descubrir»)
+    // Y lo que pasaría el corte por bueno pero bajó solo porque no suele leerlo, para que de cada cinco por lo menos una sea distinta
+    if (!o.en && o.tono !== "mala" && modelo?.fuertes >= 8) for (const x of filas) {
+      if (porDescubrir(modelo, x)) x.descubre = 1;
+      if (x.pts < corte && !x.yaVista && (x.descubre || (x.lugar === 0 && x.pre >= corte && x.suyo > -8 && x.tono !== "mala"))) { x.pts = corte; x.aparte = 1; lista.push(x); }
+    }
     // Las malas que acepta en «Buenas» son solo las que importan: de portada o que cuentan muchos medios
     if (mez) lista = lista.filter((x) => x.tono !== "mala" || x.cal >= 6 || x.mundo);
     // Las repetidas de una historia no salen sueltas: van atrás de la principal, que toma el lugar de la primera que salió
@@ -217,6 +236,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
   const orden = [], resto = lista.slice(), hasta = o.corte && quien.id && !o.guardadas ? 300 : o.desde + o.n + 1;
   // RLR · sus malas de hoy, repartidas: con 20 %, a lo más una de cada cinco y nunca dos juntas al principio
   let malas = 0;
+  const conVariedad = !o.fijo && !o.guardadas && !o.semana && o.temas.length !== 1 && resto.some((x) => x.suyo >= 5);
   const cabe = (x) => !mez || x.tono !== "mala" || (malas + 1) <= (mez / 100) * (orden.length + 1);
   while (resto.length && orden.length < hasta) {
     let k = 0;
@@ -225,15 +245,22 @@ async function armarFeed(env, quien, propio, perfil, o) {
       const repite = (x) => cerca.some((y) => y.grupo === x.grupo || parecidas(x.k, y.k));
       const mira = resto.slice(0, 24);
       const cuenta = {}; if (o.temas.length !== 1) for (const y of orden.slice(-3)) cuenta[y.eje] = (cuenta[y.eje] || 0) + 1;
-      k = mira.findIndex((x) => cabe(x) && !ultimos.includes(x.d) && (cuenta[x.eje] || 0) < 2 && !repite(x));
+      // Lo que solo entró por variedad espera su turno: no se cuela por su cuenta
+      k = mira.findIndex((x) => cabe(x) && !x.aparte && !ultimos.includes(x.d) && (cuenta[x.eje] || 0) < 2 && !repite(x));
       // RLR · lo de su ciudad no se queda abajo: si en las últimas 6 no salió nada de ahí, entra la mejor que haya
       if (lugar?.ciudad && orden.length >= 2 && !orden.slice(-6).some((y) => y.cerca === 2)) {
         const c = resto.findIndex((x) => x.cerca === 2 && !x.yaVista && !repite(x) && cabe(x));
         if (c >= 0) k = c;
       }
-      if (k < 0) k = mira.findIndex((x) => cabe(x) && !ultimos.includes(x.d) && !repite(x));
-      if (k < 0) k = mira.findIndex((x) => cabe(x) && !repite(x));
-      if (k < 0) k = resto.findIndex(cabe);
+      // RLR · que nadie quede encerrado en lo suyo: tras cuatro seguidas de lo que siempre lee, entra una distinta; y una de cada nueve, para descubrir
+      const otra = (si) => { const c = resto.findIndex((x) => si(x) && !x.yaVista && !ultimos.includes(x.d) && !repite(x) && cabe(x)); if (c >= 0) { k = c; porVariedad = resto[c]; } return c >= 0; };
+      let porVariedad = null;
+      if (conVariedad && orden.length >= 4) { if (orden.length >= 6 && !orden.slice(-8).some((y) => y.descubre && y.fueVariedad) && otra((x) => x.descubre)); else if (orden.slice(-4).every((y) => y.suyo >= 5)) otra((x) => x.suyo < 5); }
+      if (porVariedad) porVariedad.fueVariedad = 1;
+      const turno = (x) => cabe(x) && !x.aparte;
+      if (k < 0) k = mira.findIndex((x) => turno(x) && !ultimos.includes(x.d) && !repite(x));
+      if (k < 0) k = mira.findIndex((x) => turno(x) && !repite(x));
+      if (k < 0) k = resto.findIndex(turno);
       if (k < 0) break;                                                  // solo quedan malas y ya llegó a las de hoy
     }
     const x = resto.splice(k, 1)[0];
@@ -241,7 +268,12 @@ async function armarFeed(env, quien, propio, perfil, o) {
     orden.push(x);
   }
   if (o.soloIds) return { ids: orden.map((x) => [x.id, x.yaVista ? 1 : 0]) };
-  const resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1, x.mundo ? 1 : 0, x.cerca === 2 ? 1 : 0]);
+  let resumen = orden.map((x) => [x.id, x.pts, x.interes || "", x.grupo && x.lugar === 0 ? x.grupo.medios.size : 1, x.mundo ? 1 : 0, x.cerca === 2 ? 1 : 0, x.descubre && x.fueVariedad ? 1 : 0]);
+  // RLR · la edición de hoy no cambia de noticias ni mueve lo que ya vio; lo que le falta sí se acomoda con lo que ha leído en el día
+  if (o.fijo && quien.id && resumen.length > 3) {
+    const nuevo = await acomodar(env, yo, resumen.map((x) => x[0]), o.fin || o.t0, { sinGustos: !propio }).catch(() => null);
+    if (nuevo) { const por = new Map(resumen.map((x) => [x[0], x])); resumen = nuevo.map((id) => por.get(id)); }
+  }
   if (hasta === 300 && orden.length) {
     await db.batch([
       db.prepare("INSERT INTO cortes (quien, clave, ids, creado) VALUES (?, ?, ?, ?) ON CONFLICT (quien, clave) DO UPDATE SET ids = excluded.ids, creado = excluded.creado").bind(yo, clave, JSON.stringify(resumen), Date.now()),
@@ -260,9 +292,9 @@ async function fichasDeCorte(env, yo, pagina) {
       COALESCE(u.voto, 0) AS voto, COALESCE(u.visto, 0) AS visto, COALESCE(u.clic, 0) AS clic
     FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.id IN (${marcas(pagina.length)})`).bind(yo, ...pagina.map((x) => x[0])).all();
   const porId = new Map(det.results.map((x) => [x.id, x])), mp = await mapaPaises(env);
-  return pagina.map(([id, pts, por, medios, mundo, cerca]) => {
+  return pagina.map(([id, pts, por, medios, mundo, cerca, descubre]) => {
     const a = porId.get(id); if (!a || a.voto < 0 || !a.titulo) return null;
-    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, cl: clavesEn(a.claves, a.resumen), lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0, pm: paisDe(mp, a.dominio) || undefined }, a.firma);
+    return conFirma({ id: a.id, t: a.titulo, r: a.resumen || "", f: a.fuente || a.dominio, d: a.dominio || "", u: a.url, p: a.publicado, tema: a.tema, tono: a.tono, foto: a.foto || 0, fc: a.fc || undefined, fn: (a.foto && a.fn) || undefined, cl: clavesEn(a.claves, a.resumen), lista: a.lista ? 1 : 0, voto: a.voto, visto: a.visto || a.clic ? 1 : 0, pts, por, medios, mundo: mundo ? 1 : 0, cerca: cerca ? 1 : 0, desc: descubre ? 1 : undefined, pm: paisDe(mp, a.dominio) || undefined }, a.firma);
   }).filter(Boolean);
 }
 
@@ -405,6 +437,8 @@ async function limpiar(env) {
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
     env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas)").bind(),
     env.DB.prepare("DELETE FROM cortes WHERE creado < ?").bind(Date.now() - 4 * DIA),
+    env.DB.prepare("DELETE FROM lecturas WHERE ultima < ?").bind(Date.now() - 400 * DIA),
+    env.DB.prepare("DELETE FROM senales WHERE tipo IN (2, 3) AND creado < ?").bind(Date.now() - 400 * DIA),   // lo que abrió y leyó; corazones y tachitas se quedan
     env.DB.prepare("DELETE FROM uso_eventos WHERE t < ?").bind(Date.now() - 400 * DIA), // las visitas se quedan para siempre; el detalle, 400 días
   ]);
 }
@@ -570,7 +604,18 @@ async function api(req, env, ctx, url) {
     const hoy = desde === 0 && !guardadas ? (q.get("hoy") || "").split(".").filter(esId).slice(0, 3) : [];
     if (hoy.length) { const arriba = await fichasDe(env, quien, hoy), ids = new Set(arriba.map((x) => x.id)); r.fichas = arriba.concat(r.fichas.filter((f) => !ids.has(f.id))); }
     if (!guardadas) await conRelacionadas(env, quien, r.fichas).catch((e) => console.warn("relacionadas", e?.message || e));
-    return json({ ...expone(r), t0 });
+    return json({ ...expone(r), t0, ahora: Date.now() });
+  }
+
+  // RLR · al terminar una noticia: las que más probablemente quiere leer después (en las páginas de cada nota)
+  if (ruta === "para-ti" && metodo === "GET") {
+    const q = url.searchParams, tipo = ["noticia", "historia"].includes(q.get("tipo")) ? q.get("tipo") : "noticia", id = String(q.get("id") || "").slice(0, 90);
+    return json(await sigueCon(env, quien.id, { tipo, id, pais: req.cf?.country || "" }));
+  }
+  // RLR · lo que voy aprendiendo de ti: a la vista de la persona, y lo puede borrar o apagar
+  if (ruta === "retrato") {
+    if (!quien.id) return json({ error: "no" }, 400);
+    return json(metodo === "POST" ? await cambiarRetrato(env, quien.id, cuerpo) : await retrato(env, quien.id));
   }
 
   // Unas cuantas por su id (las de su ciclo, al tocar el aviso): entran arriba sin rehacer la lista
@@ -676,7 +721,10 @@ async function api(req, env, ctx, url) {
   // RLR · el tablero de uso: solo para quien está en «duenos»
   if (ruta === "tablero" && metodo === "GET") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
-    const p = String(url.searchParams.get("p") || "").slice(0, 160), t = await tablero(env, Number(url.searchParams.get("dias")) || 30, p);
+    const p = String(url.searchParams.get("p") || "").slice(0, 160), dias = Number(url.searchParams.get("dias")) || 30, todos = url.searchParams.get("todos") === "1";
+    const [t, claro] = await Promise.all([tablero(env, dias, p, todos), p ? null : claridad(env, dias, todos).catch((e) => { console.warn("claridad", e?.message || e); return null; })]);
+    if (p) { const q = t.visitas?.find((x) => x.quien)?.quien; t.retrato = q ? await retrato(env, q).catch(() => null) : null; }
+    if (claro) t.claridad = claro;
     if (!p) { t.referidos = await referidosTablero(env).catch(() => null); t.almacen = await estadoAlmacen(env).catch(() => null); }
     return json(t);
   }
@@ -817,6 +865,14 @@ async function api(req, env, ctx, url) {
 
   // RLR · cómo se usa: llega de un jalón cada ~20 s o al salir
   if (ruta === "uso") return json(await anotar(env, req, quien, cuerpo));
+  // RLR · lo que sigue se acomoda en el momento: la app manda las tarjetas que todavía no ha visto (y lo que acaba de leer) y recibe su nuevo orden
+  if (ruta === "acomodar") {
+    if (!quien.id) return json({ orden: null });
+    if (Array.isArray(cuerpo.l) && cuerpo.l.length) await anotarLecturas(env, quien.id, cuerpo.l, { donde: "app" });
+    const ids = (Array.isArray(cuerpo.ids) ? cuerpo.ids : []).filter(esId).slice(0, 60), ahora = Date.now(), desde = tope(Number(cuerpo.desde) || ahora - 6e4, ahora - DIA, ahora);
+    const orden = ids.length > 2 ? await acomodar(env, quien.id, [...new Set(ids)], desde, { antes: (Array.isArray(cuerpo.antes) ? cuerpo.antes : []).filter(esId).slice(-3), sinGustos: !(await personaDe(env, quien.id))?.gustos }) : null;
+    return json({ orden, ahora });
+  }
 
   // forzar: acaba de cambiar sus gustos, su ciudad o sus medios y quiere su edición con eso (con tope por día)
   if (ruta === "recargar") return json(await lanzar(env, ctx, quien, cuerpo.forzar === true && (await gastar(env, quien.id + "#fz", 12))));
@@ -906,7 +962,7 @@ async function api(req, env, ctx, url) {
     const equipo = String(cuerpo.equipo || "").toLowerCase();
     if (!quien.cuenta || !/^[a-z0-9-]{16,40}$/.test(equipo)) return json({ ok: false });
     const de = "e:" + equipo, ya = await personaDe(env, quien.id), ahora = Date.now();
-    const ordenes = [db.prepare("INSERT OR IGNORE INTO afinidad (quien, art, puntaje, fino, interes, creado, visto, voto, clic) SELECT ?, art, puntaje, fino, interes, creado, visto, voto, clic FROM afinidad WHERE quien = ?").bind(quien.id, de)];
+    const ordenes = [db.prepare("INSERT OR IGNORE INTO afinidad (quien, art, puntaje, fino, interes, creado, visto, voto, clic, mirada) SELECT ?, art, puntaje, fino, interes, creado, visto, voto, clic, mirada FROM afinidad WHERE quien = ?").bind(quien.id, de)];
     if (!ya?.gustos) ordenes.push(db.prepare("INSERT OR IGNORE INTO personas (quien, gustos, perfil, creado, cambiado) SELECT ?, gustos, perfil, ?, ? FROM personas WHERE quien = ?").bind(quien.id, ahora, ahora, de));
     // Sus avisos, sus equipos y las personas que sigue también se van con la cuenta
     ordenes.push(
@@ -922,13 +978,14 @@ async function api(req, env, ctx, url) {
       db.prepare("DELETE FROM medios_propios WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO lugares (quien, pais, ciudad, region, cambiado) SELECT ?, pais, ciudad, region, cambiado FROM lugares WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM lugares WHERE quien = ?").bind(de),
-      db.prepare("INSERT OR IGNORE INTO senales (quien, art, tipo, titulo, tema, dominio, creado) SELECT ?, art, tipo, titulo, tema, dominio, creado FROM senales WHERE quien = ?").bind(quien.id, de),
+      db.prepare("INSERT OR IGNORE INTO senales (quien, art, tipo, titulo, tema, dominio, creado, peso, etiquetas) SELECT ?, art, tipo, titulo, tema, dominio, creado, peso, etiquetas FROM senales WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM senales WHERE quien = ?").bind(de),
       db.prepare("INSERT OR IGNORE INTO capas (quien, datos, cambiado) SELECT ?, datos, cambiado FROM capas WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM capas WHERE quien = ?").bind(de),
       db.prepare("UPDATE lotes SET quien = ? WHERE quien = ? AND NOT EXISTS (SELECT 1 FROM lotes WHERE quien = ?)").bind(quien.id, de, quien.id),
       db.prepare("INSERT OR IGNORE INTO aprendizaje (quien, datos, senales, cambiado) SELECT ?, datos, senales, cambiado FROM aprendizaje WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM aprendizaje WHERE quien = ?").bind(de),
+      ...adoptarLecturas(db, quien.id, de),
       ...adoptarSaldo(db, quien.id, de),
       ...adoptarRacha(db, quien.id, de),
     );
@@ -971,7 +1028,7 @@ async function manifiesto(req, env, url) {
 // RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
 // recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
 // Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
-const DE_COPIA = /^\/(filtro|historias?|semana|agenda|datos|insertar|como-lo-hacemos|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+const DE_COPIA = /^\/(filtro|historias?|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
 // La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
 function vigilada(env) {
   const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
@@ -1045,7 +1102,7 @@ async function atender(req, env, ctx) {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(historias?|medios|noticia|temas|reporteros|capital|papers|unicornios|paises)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
-      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|agenda|datos|insertar|como-lo-hacemos|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
+      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
       if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/")) return await foto(req, env, ctx, url);
@@ -1073,6 +1130,7 @@ async function atender(req, env, ctx) {
       if (/^\/datos\/?$/.test(url.pathname)) return await (await import("./datos.js")).paginaDatos(env, url, esClaro(req));
       if (url.pathname.startsWith("/datos/")) { const k = new Request(url.origin + url.pathname + "?v=" + (env.VERSION?.id || "")), ya = await caches.default.match(k); if (ya) return ya; const r = await (await import("./datos.js")).bajar(env, url); if (!r) return Response.redirect(url.origin + "/datos", 302); ctx.waitUntil(caches.default.put(k, r.clone())); return r; }
       if (/^\/insertar\/?$/.test(url.pathname)) return (await import("./datos.js")).paginaInsertar(url, esClaro(req));
+      if (/^\/privacidad\/?$/.test(url.pathname)) return (await import("./privacidad.js")).paginaPrivacidad(esClaro(req));
       if (/^\/como-lo-hacemos\/?$/.test(url.pathname)) return await (await import("./casa.js")).paginaCasa(env, url, esClaro(req));
       if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));
       if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));

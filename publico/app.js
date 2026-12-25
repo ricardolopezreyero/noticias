@@ -78,11 +78,60 @@
     return j;
   }
 
+  // RLR · la lectura: cuánto lee de verdad de cada noticia, aquí o en su medio. Es lo que acomoda lo que sigue, aunque no ponga corazones
+  const LEE = (() => {
+    const cola = new Map(); let hoy = null, ya = false, fuera = null, reloj = 0;    // `hoy`: la que está leyendo ahorita
+    const suma = (id, x) => { const a = cola.get(id); if (!a) { cola.set(id, Object.assign({ t: "noticia", id }, x)); return; } a.ms += x.ms || 0; a.a = Math.max(a.a || 0, x.a || 0); a.w = Math.max(a.w || 0, x.w || 0); for (const k of ["f", "k", "n"]) a[k] = a[k] || x[k] ? 1 : 0; };
+    const junta = () => { if (!hoy) return; const x = hoy.m.toma(); if (x) suma(hoy.id, x); };
+    const luego = (ms) => { clearTimeout(reloj); reloj = setTimeout(acomodar, ms); };
+    return {
+      abre(id, caja, partes) {
+        this.cierra(); if (!window.Lectura) return;
+        ya = false; hoy = { id, m: Lectura.medidor(partes, caja, (m) => { if (!ya && m.completa()) { ya = true; USO.s.leidas++; luego(50); } }) };
+      },
+      // Al cerrarla o pasar a otra: se anota cuánto leyó y lo que sigue se acomoda
+      cierra() {
+        if (!hoy) return; const { id, m } = hoy, f = E.porId.get(id); junta(); m.fin(); hoy = null;
+        if (f && m.ms > 400) { f.leida = m.completa() ? 2 : 1; USO.ev("leyo", f.t, id, m.ms, { a: m.a, c: m.completa() ? 1 : 0, p: E.fichas.indexOf(f), d: f.desc ? 1 : 0 }); if (m.ms < 2500) USO.ev("regreso", "lector", id, m.ms); }
+        luego(300);
+      },
+      marca(id, que) { if (hoy && hoy.id === id) hoy.m[que] = 1; else suma(id, { ms: 0, [que]: 1 }); luego(900); },
+      // Se fue a leerla a su medio: el rato que estuvo allá cuenta como lectura (hasta cuatro minutos; no sabemos si la terminó)
+      sale(id) { fuera = id; if (hoy && hoy.id === id) hoy.m.f = 1; else suma(id, { ms: 0, f: 1, n: 1 }); },
+      volvio(ms) { const id = fuera; fuera = null; if (!id || ms > 18e5) return; if (ms < 5000) { USO.ev("regreso", "su medio", id, ms); return; } suma(id, { ms: Math.min(ms, 24e4), a: Math.min(85, Math.round(ms / 900)), w: 450, f: 1 }); luego(200); },
+      toma() { junta(); const l = [...cola.values()]; cola.clear(); return l; },
+      regresa(l) { for (const x of l || []) suma(x.id, x); },
+      luego,
+    };
+  })();
+
+  // RLR · lo que sigue se acomoda solo con lo que acaba de leer, guardar o quitar. Lo que ya vio y lo que tiene en pantalla no se mueve
+  let acomodando = false;
+  async function acomodar() {
+    if (acomodando) return LEE.luego(600);
+    const l = LEE.toma(), abajo = (f) => { const c = !f.visto && !E.vistos.has(f.id) && cartaDe(f.id); return c && c.getBoundingClientRect().top > innerHeight + 30 ? c : null; };
+    const faltan = ajustes.ver || E.deMuestra ? [] : E.fichas.filter(abajo).slice(0, 60);
+    if (!l.length && faltan.length < 3) return;
+    acomodando = true;
+    try {
+      const i = faltan.length ? E.fichas.indexOf(faltan[0]) : 0, serie = E.serie, r = await api("acomodar", { l, ids: faltan.map((f) => f.id), antes: E.fichas.slice(Math.max(0, i - 3), i).map((f) => f.id), desde: E.acomodo || E.t0 });
+      if (r.ahora) E.acomodo = r.ahora;
+      if (!r.orden || serie !== E.serie || ajustes.ver) return;
+      // Mientras respondía pudo seguir bajando: solo se cambian de lugar las que siguen fuera de la vista
+      const libres = faltan.filter((f) => E.fichas.includes(f) && abajo(f)), son = new Set(libres), nuevas = r.orden.map((id) => E.porId.get(id)).filter((f) => son.has(f));
+      if (libres.length < 3 || nuevas.length !== libres.length) return;
+      const marcas = libres.map((f) => { const m = document.createComment(""); cartaDe(f.id).before(m); return m; }), lugares = libres.map((f) => E.fichas.indexOf(f)); let movidas = 0;
+      nuevas.forEach((f, k) => { if (f !== libres[k]) movidas++; marcas[k].replaceWith(cartaDe(f.id)); E.fichas[lugares[k]] = f; });
+      if (movidas) { USO.ev("orden", "se acomodó", null, movidas); guardarMemoria(); pintarSiguiente(); }
+    } catch { LEE.regresa(l); } finally { acomodando = false; }
+  }
+
   // RLR · cómo se usa: se junta aquí y sale de un jalón cada ~20 s o al salir (pocas escrituras, muchos datos)
   const USO = (() => {
     const id = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 24);
-    const s = { visible: 0, clics: 0, vacios: 0, tarjetas: 0, abiertas: 0, lector: 0, scroll: 0, errores: 0 };
+    const s = { visible: 0, clics: 0, vacios: 0, tarjetas: 0, abiertas: 0, lector: 0, scroll: 0, errores: 0, leidas: 0 };
     const inicio = Date.now() - Math.round(performance.now()), vistas = new Set(), enVista = new Map();
+    let casa = 0, primero = true; try { casa = localStorage.getItem("pulso_no") ? 1 : 0; } catch {}   // el equipo que pidió no contarse se guarda aparte
     let cola = [], visDesde = document.hidden ? 0 : performance.now(), cambio = true, ch = {}, ultimo = 0, fueraDesde = 0;
     const nav = (performance.getEntriesByType && performance.getEntriesByType("navigation")[0]) || {};
     const origen = HOY.length ? "aviso-resumen" : DE_RECARGA ? "aviso-recarga" : PIDE.get("ver") === "personas" ? "aviso-personas" : PIDE.get("utm_source") ? "utm-" + PIDE.get("utm_source").slice(0, 20)
@@ -95,21 +144,22 @@
       return Object.assign({ inicio, pantalla: screen.width + "x" + screen.height, ventana: innerWidth + "x" + innerHeight, dpr: devicePixelRatio || 1, tactil: navigator.maxTouchPoints || 0,
         idioma: navigator.language || "", idiomas: (navigator.languages || []).slice(0, 4).join(","), zona: Intl.DateTimeFormat().resolvedOptions().timeZone || "", como_app: COMO_APP ? 1 : 0,
         tema: document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "oscuro", conexion: c.effectiveType || "", ahorro: c.saveData ? 1 : 0, memoria: navigator.deviceMemory || null,
-        nucleos: navigator.hardwareConcurrency || null, origen, referido, version: "v31", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
+        nucleos: navigator.hardwareConcurrency || null, origen, referido, utm: (PIDE.get("utm_source") || "").slice(0, 40), codigo: String(PIDE.get("ref") || "").toLowerCase() === "wa" ? "wa" : PIDE.get("ref") ? 1 : "", version: "v32", carga: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd || 0) || null, ttfb: Math.round(nav.responseStart || 0) || null }, ch);
     };
     const tiempo = () => { if (visDesde) { const a = performance.now(); s.visible += a - visDesde; visDesde = a; } };
     function ev(tipo, que, art, valor, extra) {
       if (cola.length < 600) cola.push([Date.now(), tipo, que == null ? null : String(que).slice(0, 120), art || null, valor == null ? null : Math.round(valor), extra == null ? null : extra]);
       cambio = true;
+      if (tipo === "compartir" && art && que !== (E.porId.get(art) || {}).t) LEE.marca(art, "k");   // de verdad la mandó, no solo abrió la hoja de compartir
     }
     async function mandar(saliendo) {
       tiempo();
       if (navigator.webdriver || (!cambio && !saliendo) || !navigator.onLine) return;   // las pruebas automáticas no cuentan como personas
       if (saliendo && !cambio && performance.now() - ultimo < 1500) return;
       ultimo = performance.now();
-      const e = cola.splice(0, 150); cambio = cola.length > 0;
-      try { await api("uso", { v: id, d: datos(), s: Object.assign({}, s, { visible: Math.round(s.visible) }), e }, saliendo); }
-      catch { cola = e.concat(cola).slice(0, 600); cambio = true; }
+      const e = cola.splice(0, 150), l = LEE.toma(); cambio = cola.length > 0;
+      try { await api("uso", { v: id, n: primero ? 1 : 0, casa, d: datos(), s: Object.assign({}, s, { visible: Math.round(s.visible) }), e, l }, saliendo); primero = false; }
+      catch { cola = e.concat(cola).slice(0, 600); LEE.regresa(l); cambio = true; }
     }
     // Cuánto se queda cada tarjeta en pantalla (al menos 60 % visible y 1 s)
     function cerrar(id) {
@@ -120,7 +170,7 @@
     }
     const pausa = () => { for (const k of [...enVista.keys()]) cerrar(k); };
     const ojo = new IntersectionObserver((en) => {
-      for (const x of en) { const k = x.target.dataset.id; if (x.isIntersecting && x.intersectionRatio >= 0.6 && !document.hidden && !document.querySelector("dialog[open]")) { if (!enVista.has(k)) { const f = E.porId.get(k); enVista.set(k, [performance.now(), x.target, f ? f.t.slice(0, 110) : null, E.fichas.indexOf(f)]); } } else cerrar(k); }
+      for (const x of en) { const k = x.target.dataset.id; if (x.isIntersecting && x.intersectionRatio >= 0.6 && !document.hidden && !document.querySelector("dialog[open]")) { if (!enVista.has(k)) { const f = E.porId.get(k), p = E.fichas.indexOf(f); enVista.set(k, [performance.now(), x.target, f ? f.t.slice(0, 110) : null, f && f.desc ? { p, d: 1 } : p]); } } else cerrar(k); }
     }, { threshold: [0, 0.6] });
     const reanudar = () => { ojo.disconnect(); feed.querySelectorAll(".ficha[data-id]").forEach((a) => ojo.observe(a)); };
     // Cada toque: dónde y en qué (las tarjetas dicen cuál noticia y en qué parte de la pantalla)
@@ -134,13 +184,14 @@
       const nombre = el.matches(".ficha") ? "fondo" : enFicha && el.matches("a") ? "titular" : (el.getAttribute("aria-label") || el.title || el.textContent || el.id || el.tagName).replace(/\s+/g, " ").trim().slice(0, 50);
       ev("clic", zona + " · " + nombre, enFicha && enFicha.dataset.id, null, { x: Math.round((x.clientX / innerWidth) * 100), y: Math.round((x.clientY / innerHeight) * 100) });
     }, true);
+    if (window.Lectura) Lectura.atoros((t, que, p) => { const d = document.querySelector("dialog[open]"); ev(t, (d ? d.id : "pagina") + " · " + que, null, null, p); });
     addEventListener("scroll", () => { const p = Math.round((scrollY + innerHeight) / Math.max(1, innerHeight)); if (p > s.scroll) { s.scroll = p; cambio = true; } }, { passive: true });
     addEventListener("error", (x) => { if (s.errores++ < 10) ev("error", x.message || "error", null, x.lineno, String(x.filename || "").split("/").pop() + ":" + x.lineno + ":" + x.colno); });
     addEventListener("unhandledrejection", (x) => { if (s.errores++ < 10) ev("error", "promesa: " + String((x.reason && x.reason.message) || x.reason)); });
     addEventListener("offline", () => ev("sinred", "se fue la señal"));
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) { tiempo(); visDesde = 0; pausa(); fueraDesde = Date.now(); ev("salir", "a segundo plano"); mandar(true); }
-      else { visDesde = performance.now(); if (fueraDesde) ev("entrar", "volvió", null, Date.now() - fueraDesde); reanudar(); }
+      else { visDesde = performance.now(); if (fueraDesde) { ev("entrar", "volvió", null, Date.now() - fueraDesde); LEE.volvio(Date.now() - fueraDesde); } reanudar(); }
     });
     addEventListener("pagehide", () => { pausa(); mandar(true); });
     setTimeout(() => mandar(false), 4000);
@@ -194,6 +245,7 @@
     const pon = (el) => { if (cont.children.length) cont.append(crea("i", "", "·")); cont.append(el); };
     if (f.mundo) cont.append(crea("span", "mundo", "Lo más importante"));
     if (f.hoy) cont.append(crea("span", "hoy", "En tu resumen"));
+    if (f.desc) { const x = crea("span", "hoy", "Para descubrir"); x.title = "Muy buena, de un tema que casi no has leído"; cont.append(x); }
     const tema = (f.persona && !f.foto ? "" : f.por) || (!f.persona && f.tema !== "otros" && E.yo && E.yo.temas[f.tema]);
     if (tema) pon(crea("span", tema === f.por ? "por" : "", tema));
     if (f.medios > 1) pon(crea("span", "", "La cuentan " + f.medios + " medios"));
@@ -327,7 +379,8 @@
     if (!E.vistos.has(f.id)) E.vistos.add(f.id);
     contarHoy(f.id); f.visto = 1; feed.querySelector('[data-id="' + f.id + '"]')?.classList.add("vista");
     if (!f.abierta) { f.abierta = 1; contar("abiertas", 1); }
-    USO.s.abiertas++; USO.ev("abrir", f.t, f.id, E.fichas.indexOf(f), { f: f.f, pts: f.pts, mundo: f.mundo || 0, cerca: f.cerca || 0, ver: ajustes.ver || "para-ti" });
+    LEE.sale(f.id);
+    USO.s.abiertas++; USO.ev("abrir", f.t, f.id, E.fichas.indexOf(f), { f: f.f, pts: f.pts, mundo: f.mundo || 0, cerca: f.cerca || 0, d: f.desc || 0, ver: ajustes.ver || "para-ti" });
     guardarMemoria();
     api("clic", { id: f.id }, true).catch(() => {});
   }
@@ -468,7 +521,7 @@
       const nuevas = r.fichas.filter((f) => !E.porId.has(f.id));
       const base = E.fichas.length;
       nuevas.forEach((f, i) => { apuntar(f); E.fichas.push(f); feed.append(tarjeta(f, base + i, true)); });
-      E.desde += son; E.sigue = r.sigue;
+      E.desde += son; E.sigue = r.sigue; if (deNuevo || !E.acomodo) E.acomodo = r.ahora || Date.now();
       if (ajustes.ver === "guardadas" && !deSeccion.tono && !deSeccion.temas.length) guarda.pon(FAVORITAS, E.fichas.slice(0, 200));
       if (!E.fichas.length) vacio();
       ponerAlDia(); pintarFin();
@@ -520,7 +573,7 @@
     if (enVitrina() && Date.now() - (m.cuando || 0) > 3 * 3600_000 && navigator.onLine) return false;   // sin edición propia, la portada se trae fresca
     E.tope = Math.max(PRIMERAS, m.fichas.length);
     E.serie++; E.cargando = false; E.deMuestra = false;
-    E.fichas = m.fichas; E.porId = new Map(); m.fichas.forEach(apuntar); E.desde = m.desde; E.sigue = m.sigue; E.t0 = m.t0;
+    E.fichas = m.fichas; E.porId = new Map(); m.fichas.forEach(apuntar); E.desde = m.desde; E.sigue = m.sigue; E.t0 = m.t0; E.acomodo = m.cuando || Date.now();
     const fr = document.createDocumentFragment();
     E.fichas.forEach((f, i) => fr.append(tarjeta(f, i, false)));
     feed.replaceChildren(fr); ponerAlDia(); pintarFin();
@@ -610,7 +663,7 @@
     } else if (v > 0) aviso("En tus favoritas. Te busco más como esta.");
     else if (antes > 0) { aviso("Ya no está en tus favoritas."); if (ajustes.ver === "guardadas" && carta) { carta.classList.add("sale"); setTimeout(() => carta.remove(), 280); E.fichas = E.fichas.filter((x) => x.id !== f.id); } }
     if (!ajustes.ver) guardarMemoria();
-    try { await api("voto", { id: f.id, voto: v }); } catch { aviso("No se pudo guardar. Intenta otra vez."); }
+    try { await api("voto", { id: f.id, voto: v }); LEE.luego(250); } catch { aviso("No se pudo guardar. Intenta otra vez."); }
   }
 
 // RLR · compartir: la liga de la noticia aquí en Noticias (con el código de quien la manda, para que quien llegue cuente como su invitado),
@@ -751,11 +804,14 @@
       [...puntos.children, ...extras.filter((x) => !x.hidden)].forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 480, delay: 40 + i * 55, easing: curva, fill: "backwards" }));
     } catch {}
   }
+  // La que sigue, con su título: la primera de su lista que todavía no abre
+  const queSigue = () => { const k = E.fichas.findIndex((x) => x.id === E.abierta); return k < 0 ? null : E.fichas[k + 1] || null; };
+  function pintarSiguiente() { if (!E.abierta) return; const f = queSigue(), b = $("#l-sig"); b.hidden = !f; $("#l-sig-t").textContent = f ? f.t : ""; }
   window.NoticiasAbrir = (id) => abrir(id);   // la lupa abre aquí mismo lo que tiene nuestra página
   async function abrir(id, sinHistoria) {
     const f = E.porId.get(id); if (!f) return;
     if (cerrando) cerrarYa();
-    E.abierta = id; USO.pausa(); USO.s.lector++; USO.ev("lector", f.t, id, E.fichas.indexOf(f));
+    LEE.cierra(); E.abierta = id; USO.pausa(); USO.s.lector++; USO.ev("lector", f.t, id, E.fichas.indexOf(f));
     const foto = $("#l-foto"), img = $("#l-img");
     foto.hidden = !f.foto; if (f.foto) { img.onerror = () => { if (/\?m=1$/.test(img.src) && f.foto <= 4) img.src = "/foto/" + f.id; else foto.hidden = true; }; img.style.objectPosition = ""; img.src = urlFoto(f); centrar(img, f); }
     galeriaEn(foto, f, img);
@@ -765,10 +821,11 @@
     const liga = $("#l-liga"); liga.href = f.u; liga.firstChild.textContent = "Leer la nota completa en " + f.f; liga.onclick = () => anotarClic(f);
     pintarVotoLector(f);
     const puntos = $("#l-puntos"); puntos.replaceChildren(...[92, 100, 84, 96].map((w) => { const li = crea("li", "hueso-l"); li.style.width = w + "%"; return li; }));
-    const k = E.fichas.findIndex((x) => x.id === id); $("#l-sig").hidden = k < 0 || k >= E.fichas.length - 1;
+    pintarSiguiente();
     if (!lector.open) { yAlAbrir = scrollY; lector.showModal(); if (!sinHistoria) history.pushState({ lector: 1 }, ""); }
     lector.querySelector("article").scrollTop = 0;
     $("#l-oir").hidden = !VOZ_ACTIVA || /(^|\.)news\.google\.com\//.test(f.u.replace(/^https?:\/\//, ""));
+    LEE.abre(id, lector.querySelector("article"), () => [$("#l-titulo"), $("#l-resumen"), $("#l-dato"), ...$("#l-puntos").querySelectorAll("li:not(.hueso-l)"), $("#l-porque")].filter((x) => x && !x.hidden));
     ubicarVoz(); pintarVoz(); vestir();
     if (!E.vistos.has(id)) { E.vistos.add(id); E.cola.push(id); }
     contarHoy(id);
@@ -789,7 +846,7 @@
     }
   }
   function cerrarLector() { if (!lector.open) return; if (history.state && history.state.lector) history.back(); else cerrarSuave(); }
-  lector.addEventListener("close", () => { USO.reanudar(); E.abierta = null; $("#l-img").removeAttribute("src"); ubicarVoz(); });
+  lector.addEventListener("close", () => { LEE.cierra(); USO.reanudar(); E.abierta = null; $("#l-img").removeAttribute("src"); ubicarVoz(); });
   lector.addEventListener("cancel", (ev) => { ev.preventDefault(); cerrarLector(); });
   lector.addEventListener("click", (ev) => { if (ev.target === lector) cerrarLector(); });
   addEventListener("popstate", () => { if (lector.open) cerrarSuave(); });
@@ -1700,14 +1757,27 @@
   document.querySelectorAll("[data-gustos]").forEach(prepararCaja);
 
   // RLR · lo que va aprendiendo de cada quien, a la vista
+  const plural = (k, uno, varios) => cifra(k) + " " + (k === 1 ? uno : varios);
   function pintarAprende() {
-    const a = (E.yo && E.yo.aprendido) || {}, n = (a.favoritas || 0) + (a.abiertas || 0) + (a.quitadas || 0);
-    $("#g-aprende").hidden = !n;
-    if (!n) return;
-    $("#g-aprende-texto").textContent = a.resumen || "Todavía estoy aprendiendo. Cada corazón, cada nota que abres y cada tachita me dicen qué ponerte primero.";
-    const plural = (k, uno, varios) => k + " " + (k === 1 ? uno : varios);
+    const a = (E.yo && E.yo.aprendido) || {};
+    $("#g-aprende-texto").textContent = a.resumen || "Todavía estoy aprendiendo. Lo que lees completo, lo que guardas y lo que quitas me dicen qué ponerte primero.";
     $("#g-aprende-cifras").textContent = [plural(a.favoritas || 0, "favorita", "favoritas"), plural(a.abiertas || 0, "abierta", "abiertas"), plural(a.quitadas || 0, "quitada", "quitadas")].join(" · ");
+    api("retrato").then(pintarRetrato).catch(() => {});
   }
+  // Lo que ha leído y lo que se nota que le gusta: cada cosa se puede olvidar, borrar todo o apagarlo
+  function pintarRetrato(r) {
+    if (!r || r.error) return;
+    const a = (E.yo && E.yo.aprendido) || {}, min = Math.round((r.ms || 0) / 6e4), caja = $("#g-retrato"), hay = r.mas && (r.mas.temas.length || r.mas.finos.length || r.mas.medios.length);
+    $("#g-aprende-cifras").textContent = [r.leidas ? "Leíste " + plural(r.leidas, "noticia", "noticias") + (r.completas ? ", " + cifra(r.completas) + (r.completas === 1 ? " completa" : " completas") : "") : "", min ? plural(min, "minuto", "minutos") + " de lectura" : "", plural(a.favoritas || 0, "favorita", "favoritas"), plural(a.quitadas || 0, "quitada", "quitadas"), r.momento ? "Sueles leer en la " + r.momento : ""].filter(Boolean).join(" · ");
+    $("#g-aprender").checked = r.aprende; caja.hidden = !r.aprende || (!hay && !r.menos.length); caja.replaceChildren();
+    const grupo = (titulo, l, clase) => { if (!l.length) return; const d = crea("div", "a-gustan" + (clase ? " " + clase : "")); d.append(crea("small", "", titulo)); for (const x of l) { const b = crea("button", "", x.nombre); b.type = "button"; b.title = "Olvidar"; b.setAttribute("aria-label", "Olvidar " + x.nombre); b.append(crea("i", "", "×")); b.onclick = () => cambiaRetrato({ olvida: x.k }, "Olvidé lo que sabía de «" + x.nombre + "»."); d.append(b); } caja.append(d); };
+    if (r.mas) { grupo("Lo que más te gusta", [...r.mas.temas, ...r.mas.finos.filter((x) => !r.mas.temas.some((t) => t.nombre === x.nombre))].slice(0, 10)); grupo("Los medios que más lees", r.mas.medios); }
+    grupo("Lo que menos", r.menos || [], "menos");
+    $("#g-borrar").hidden = !r.leidas && !hay;
+  }
+  async function cambiaRetrato(c, dice) { try { const r = await api("retrato", c); USO.ev("retrato", c.olvida ? (c.olvida === "todo" ? "borrar todo" : "olvidar") : c.aprende ? "prender" : "apagar"); pintarRetrato(r); if (c.olvida === "todo" && E.yo && E.yo.aprendido) { E.yo.aprendido.resumen = ""; pintarAprende(); } guarda.pon("noticias_no_aprender", r.aprende ? 0 : 1); aviso(dice); } catch { aviso("No se pudo guardar. Intenta otra vez."); } }
+  $("#g-aprender").onchange = (ev) => cambiaRetrato({ aprende: ev.target.checked }, ev.target.checked ? "Listo: vuelvo a aprender de lo que lees." : "Listo: ya no aprendo de lo que lees.");
+  { let seguro = 0; $("#g-borrar").onclick = () => { const b = $("#g-borrar"); if (Date.now() - seguro > 6000) { seguro = Date.now(); b.textContent = "Toca otra vez para borrar todo"; setTimeout(() => { b.textContent = "Borrar lo aprendido"; }, 6000); return; } seguro = 0; b.textContent = "Borrar lo aprendido"; cambiaRetrato({ olvida: "todo" }, "Borré todo lo que había aprendido de ti."); }; }
 
   // RLR · medios favoritos
   function pintarMedios() {

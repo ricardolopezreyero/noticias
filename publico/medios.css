@@ -759,6 +759,9 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .h-parte svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--ac);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .h-paginas{display:flex;gap:10px;justify-content:center;margin-top:22px}
 .s-ficha.c-casa{margin-left:0}.c-casa p{font-size:16.5px;line-height:1.6;margin:0 0 12px}.c-casa .s-h2{margin:26px 0 8px}
+.c-casa p a{color:var(--ac-suave);text-underline-offset:3px}.v-mando{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid var(--borde);background:var(--bg);margin:0 0 10px}.v-mando b{font-size:16px}.v-mando .boton{margin-left:auto}
+@media (max-width:480px){.v-mando .boton{margin-left:0;width:100%;justify-content:center}}
+.s-sigue{margin-top:26px}.s-sigue .h-tarjeta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-error{display:grid;gap:12px;margin-top:12px}.c-error label{display:grid;gap:5px;font-weight:600;font-size:14px}.c-error input,.c-error textarea{font:400 16px/1.45 inherit;font-family:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--borde2);background:var(--carta);color:var(--tx);width:100%;box-sizing:border-box}.c-error button{justify-self:start}
 @media (max-width:960px){.h-rejilla{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:620px){.h-rejilla{grid-template-columns:1fr}}

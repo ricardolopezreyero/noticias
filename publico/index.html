@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=46">
+<link rel="stylesheet" href="/app.css?v=47">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
@@ -131,7 +131,7 @@
         <button class="boton" type="button" id="l-menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Quitar</span></button>
         <button class="boton" type="button" id="l-compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg><span>Compartir</span></button>
       </div>
-      <button class="siguiente" type="button" id="l-sig">Siguiente noticia<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
+      <button class="siguiente" type="button" id="l-sig"><span><small>Siguiente noticia</small><b id="l-sig-t"></b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
     </div>
   </article>
 </dialog>
@@ -184,10 +184,13 @@
       <div class="a-rotulo">Países de tus noticias</div>
       <p class="a-nota">La bandera es el país donde se escribió cada noticia. Toca un país para quitarlo de tu feed; tócalo otra vez para que vuelva.</p>
       <div class="pa-lista" data-paises></div>
-      <div class="a-aprende" id="g-aprende" hidden>
+      <div class="a-aprende" id="g-aprende">
         <b>Lo que voy aprendiendo de ti</b>
         <p id="g-aprende-texto"></p>
         <span id="g-aprende-cifras"></span>
+        <div id="g-retrato" hidden></div>
+        <div class="a-aprende-pie"><label class="palanca"><input type="checkbox" id="g-aprender" checked><i></i><span class="oculto">Aprender de lo que leo</span></label><span>Aprender de lo que leo</span><button type="button" id="g-borrar" hidden>Borrar lo aprendido</button></div>
+        <a href="/privacidad">Qué guardamos y para qué</a>
       </div>
       <div class="a-pie">
         <button class="boton" type="button" id="g-casa">Volver a lo de la casa</button>
@@ -452,7 +455,8 @@
 <div class="aviso" id="aviso" role="status" hidden></div>
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes" defer></script>
-<script src="/app.js?v=46" defer></script>
+<script src="/lectura.js?v=1" defer></script>
+<script src="/app.js?v=47" defer></script>
 <script src="/buscar.js?v=2" defer></script>
 <script src="/avisame.js?v=4" defer></script>
 <!-- RLR · Ricardo López Reyero -->

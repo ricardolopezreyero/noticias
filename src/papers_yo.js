@@ -8,7 +8,7 @@
 import { AREAS } from "./papers.js";
 
 const ID = /^[a-z0-9-]{3,130}$/;
-const PESO = { abrir: 1, favorita: 3, quitar: -3 };
+const PESO = { abrir: 1, leer: 2.5, favorita: 3, quitar: -3 };
 // Los temas de Noticias y las áreas de Papers que les corresponden
 const DE_TEMA = {
   tecnologia: ["Computación e IA", "Ingeniería y materiales"], ia: ["Computación e IA"], ciencia: ["Física", "Química", "Biología", "Matemáticas"],

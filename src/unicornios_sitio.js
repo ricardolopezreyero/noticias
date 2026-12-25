@@ -156,7 +156,7 @@ export async function sitioUnicornio(env, ctx, url, claro) {
   const figura = !fotos.length ? "" : `<figure class="p-figura p-carrusel"><div class="p-car" tabindex="0" aria-label="${fotos.length} ${fotos.length === 1 ? "foto" : "fotos; desliza a la derecha"}">${lam}</div>${fotos.length > 1 ? `<div class="p-car-pie"><span>${fotos.length} fotos · desliza →</span><span class="p-car-pts">${fotos.map((_, i) => `<i${i ? "" : ' class="si"'}></i>`).join("")}</span></div><script>(()=>{const c=document.currentScript.parentNode,r=c.querySelector('.p-car'),ps=c.querySelectorAll('.p-car-pts i');r.addEventListener('scroll',()=>{const k=Math.round(r.scrollLeft/r.clientWidth);ps.forEach((x,j)=>x.classList.toggle('si',j===k))},{passive:true})})()</script>` : ""}</figure>`;
   const dato = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : "";
   const tres = tresIconos("unicornios", u.id, canonica, u.empresa + ": " + u.frase);
-  const cuerpo = `<article class="p-lectura" data-id="${esc(u.id)}">
+  const cuerpo = `<article class="p-lectura" data-id="${esc(u.id)}" data-lee="unicornio:${esc(u.id)}">
     <header class="p-cab">
       <p class="s-meta">${dom ? `<img class="u-logo-ch" src="/medio/${esc(dom)}" alt="" width="18" height="18" onerror="this.remove()">` : ""}<span>${esc(u.sector || "")}</span>${u.pais ? `<i>·</i><span>${banderas(u.pais)} ${esc(u.pais)}</span>` : ""}<i>·</i><time datetime="${esc(u.fecha)}">${esc(cuando(u.fecha, u.precision))}</time>${SELLO[u.destino] ? ` <span class="p-ins u-fue ${u.destino}">${SELLO[u.destino]}</span>` : ""}</p>
       <h1>${esc(u.empresa)}</h1>

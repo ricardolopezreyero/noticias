@@ -5,7 +5,7 @@
 // nota de donde salió, y una cifra que no esté en esas notas no se publica. Mientras la historia crece, su página se vuelve a escribir.
 // ─────────────────────────────────────────────────────────────────────────────
 import { pedirJSON } from "./ia.js";
-import { pagina, esc, cifra, fecha, cabeceras, fechaDia, INDEXAR, NO_INDEXAR, BASE, COLUMNAS, TEMAS_NOMBRE, nombreMedio, icono, ligaNoticia, puntosDe, sinAcentosTx, urlXml, conjunto, ACCIONES_JS, mandar } from "./sitios.js";
+import { pagina, esc, cifra, fecha, cabeceras, fechaDia, INDEXAR, NO_INDEXAR, BASE, COLUMNAS, TEMAS_NOMBRE, nombreMedio, icono, ligaNoticia, puntosDe, sinAcentosTx, urlXml, conjunto, ACCIONES_JS, SIGUE_CON, mandar } from "./sitios.js";
 import { renglones } from "./cruces.js";
 import { TEMAS_FINOS, temasDeTexto, cuentasDeTemas, conPagina } from "./temas-finos.js";
 
@@ -169,7 +169,7 @@ export async function sitioHistoria(env, url, claro) {
   const finos = temasDeTexto(h.titulo, d.en_corto).filter((k) => conPagina(ctas.get(k))).slice(0, 8), foto = h.foto && (por.get(h.foto) || null);
   const bloque = (id, t, x) => `<section class="s-bloque h-bloque" aria-labelledby="${id}"><h2 class="s-h2" id="${id}">${t}</h2>${x}</section>`;
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i><a href="/historias">Historias</a>${tema ? `<i>›</i><a href="/temas/${tema}">${esc(TEMAS_NOMBRE[tema])}</a>` : ""}</nav>
-  <article class="s-ficha h-ficha">
+  <article class="s-ficha h-ficha" data-lee="historia:${esc(slug)}">
     <p class="s-meta"><b>${cifra(suyas.length)} notas de ${cifra(medios)} medios</b><i>·</i><span>Al día: <time datetime="${new Date(h.cambiada).toISOString()}">${esc(fecha(h.cambiada))}</time></span></p>
     <h1>${esc(h.titulo)}</h1>
     <div class="s-arriba"><div class="avisame" data-suscribir="historia" data-clave="${esc(slug)}" data-nombre="${esc(h.nombre)}"></div><button type="button" class="boton s-comp h-comp" data-u="${canonica}" data-t="${esc(h.titulo)}">Compartir</button></div>
@@ -185,6 +185,7 @@ export async function sitioHistoria(env, url, claro) {
     ${mandar(canonica, h.titulo)}
     <p class="s-cuenta">Esta página se escribe con lo que publicaron ${cifra(medios)} medios y se pone al día cuando llegan notas nuevas. Cada dato lleva el nombre del medio y su liga. <a href="/como-lo-hacemos">Cómo lo hacemos</a></p>
   </article>
+  ${SIGUE_CON}
   <section class="s-bloque" aria-labelledby="h-tod"><h2 class="s-h2" id="h-tod">Todas las notas de esta historia</h2><p class="s-cuenta">${suyas.length > 60 ? `Las 60 más nuevas de ${cifra(suyas.length)}` : `Son ${cifra(suyas.length)}`}, de la más nueva a la más vieja.</p>${renglones(suyas.slice(0, 60))}</section>
   ${otras.length ? `<section class="s-bloque" aria-labelledby="h-otr"><h2 class="s-h2" id="h-otr">Otras historias${tema ? " de " + esc(TEMAS_NOMBRE[tema]) : ""}</h2><div class="h-rejilla">${otras.map((x) => tarjetaHistoria(x, false)).join("")}</div><a class="boton s-mas" href="/historias">Todas las historias</a></section>` : ""}<div class="s-aviso" role="status" hidden></div><script>${ACCIONES_JS}</script>`;
   const ld = [{ "@context": "https://schema.org", "@type": "NewsArticle", "@id": canonica, mainEntityOfPage: canonica, url: canonica, headline: h.titulo.slice(0, 110), alternativeHeadline: h.nombre, description: h.descripcion, abstract: d.en_corto, inLanguage: "es-MX",

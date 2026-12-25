@@ -36,6 +36,7 @@ Un lector de noticias personal: le dices qué te gusta y arma un feed de tarjeta
 - **Hecha para los teléfonos más usados.** Revisada en los diez celulares más vendidos (iPhone 16/17, 16 Plus, 16/17 Pro y Pro Max, 14/13/16e; Galaxy S25 Ultra, S25/S24, A16/A15, A06; Redmi Note 14) y en el iPhone SE: nada se sale de la pantalla, todo lo que se toca mide 36 px o más, el botón de seguir de la bienvenida siempre está a la vista y los botones del lector caben completos.
 - **App.** Se instala desde el navegador en iPhone, Android o computadora y se abre a pantalla completa, como cualquier app; sin tienda de apps. En iPhone los avisos llegan a la app instalada.
 - **Aprende de cada quien.** El corazón la guarda en Favoritas y pide más de eso; la tachita la quita (y a la misma noticia contada por otros medios) y pide menos; abrir una nota también cuenta. Todo se guarda para siempre con su titular. En cada recarga, si enseñaste algo nuevo, el editor lo vuelve a leer y saca frases para buscarte «más como esto», sin dejar de traer lo demás importante. En Ajustes → Gustos se ve lo que va entendiendo.
+- **Leer también cuenta.** Cuánto se queda alguien en una nota y hasta dónde baja da un puntaje de lectura: la que termina suma casi como un corazón y la que cierra enseguida resta. Al terminar o cerrar una nota, lo que falta por ver se acomoda solo; lo ya visto y lo que está en pantalla no se mueve. Nunca más de cuatro seguidas de lo suyo sin una distinta, y de vez en cuando una «Para descubrir». En Ajustes → Gustos cada quien ve lo aprendido, olvida un tema, lo borra todo o lo apaga; la explicación está en `/privacidad`.
 - **Claro u oscuro.** En Ajustes → App. En tema claro el ícono de la app es blanco (al instalarla) y la barra de arriba del iPhone se pone clara.
 - **Con o sin cuenta.** Funciona sin entrar. Con el [login de CapitalTorreon](https://login.capitaltorreon.com) tus gustos y lo guardado te siguen a cualquier equipo.
 
@@ -282,7 +283,7 @@ Se guarda en la tabla `capas` (`src/capa.js`), una fila por persona; con cuenta 
 |---|---|
 | **Qué se guarda** | Por visita (`uso_visitas`): cuenta o equipo, IP, país, estado, ciudad, código postal, compañía de internet, navegador y sistema con versión, modelo (Android lo dice; el iPhone se deduce por su pantalla), pantalla, idioma, zona, si entró como app, tema, conexión, de dónde llegó, carga, tiempo con la app en pantalla, toques, tarjetas vistas, notas abiertas, «Lo importante» leído, qué tan abajo llegó y errores. Por evento (`uso_eventos`): cada toque (zona · botón, noticia y punto en la pantalla), lo que abre, favoritas, tachitas, compartidas, filtros, ajustes, pasos de la bienvenida, cuánto se queda cada tarjeta en pantalla, salidas y regresos, errores. |
 | **Costo** | La página junta todo y lo manda de un jalón cada 20 s (o al salir): una escritura por visita y una por evento. Los eventos se borran a los 400 días; las visitas se quedan. |
-| **Tablero** | `/tablero`: personas, visitas, tiempo, por día y por hora, equipos, lugares, qué tocan, qué noticias abren y dónde se detienen, cada persona con su línea de tiempo. Solo lo abre una cuenta cuya huella SHA-256 de correo esté en la tabla `duenos` (el correo no va en el repo); a esa cuenta le sale la liga en Ajustes → App. |
+| **Tablero** | `/tablero`: personas, visitas, tiempo, por día y por hora, equipos, lugares, qué tocan, qué noticias abren y dónde se detienen, cada persona con su línea de tiempo. Solo lo abre una cuenta cuya huella SHA-256 de correo esté en la tabla `duenos` (el correo no va en el repo); a esa cuenta le sale la liga en Ajustes → App. También qué se lee de verdad (tiempo, avance, completas), de dónde llega quien sí lee, hasta dónde bajan, dónde se atoran, mapa de toques, recorridos y si el orden funciona. Por omisión no cuenta robots ni visitas de la casa. |
 | **Aviso** | Ajustes → App dice qué se guarda y que no se vende ni se comparte. |
 
 ## Cómo está hecho
@@ -299,6 +300,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | El editor (titular, descripción, tema, tono, afinidad en dos vueltas, lo importante) | `src/ia.js` |
 | El puntaje, lo aprendido y las notas repetidas | `src/puntaje.js` |
 | Señales de cada persona (corazón, clic, tachita) y lo que se aprende de ellas | `src/aprendizaje.js` |
+| La lectura: medirla (`publico/lectura.js`), calificarla, acomodar lo que sigue y el retrato de cada quien (`src/lectura.js`); las cuentas del tablero (`src/claridad.js`); la prueba con lectores simulados, `npm run orden` | `herramientas/probar-algoritmo.mjs` |
 | El resumen de dos horas | `src/avisos.js` |
 | Personas que se siguen | `src/personas.js` |
 | Medios favoritos | `src/medios.js` |
@@ -309,7 +311,7 @@ Un solo Worker de Cloudflare, sin dependencias en producción.
 | Los dos correos de bienvenida | `src/correos.js` |
 | Envío de avisos (cifrado y firma) | `src/empuje.js` |
 | Foto y texto de cada nota | `src/articulo.js` |
-| La base (D1): `articulos`, `afinidad`, `personas`, `cuotas`, `dispositivos`, `avisos`, `seguidas`, `vigiladas`, `menciones`, `avisadas`, `siembras`, `medios_propios`, `correos`, `senales`, `aprendizaje`, `cortes` (la lista congelada de cada quien), `recargas` (lo que costó cada búsqueda) | `migraciones/` |
+| La base (D1): `articulos`, `afinidad`, `personas`, `cuotas`, `dispositivos`, `avisos`, `seguidas`, `vigiladas`, `menciones`, `avisadas`, `siembras`, `medios_propios`, `correos`, `senales`, `lecturas`, `olvidos`, `aprendizaje`, `cortes` (la lista congelada de cada quien), `recargas` (lo que costó cada búsqueda) | `migraciones/` |
 
 La portada de la casa (lo que ve quien todavía no dice qué le gusta) se refresca sola cada media hora; quien no ha escrito sus gustos comparte esa búsqueda, y lo que abre y guarda la va afinando a su medida.
 

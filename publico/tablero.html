@@ -87,6 +87,18 @@ dialog::backdrop{background:var(--velo)}
 .linea-tiempo li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--borde)}
 .linea-tiempo time{color:var(--te);font-variant-numeric:tabular-nums}
 .linea-tiempo .visita{grid-template-columns:1fr;background:var(--carta2);border-radius:10px;padding:8px 10px;margin-top:8px;border:0}
+/* RLR · la lectura de verdad: tablas con su barra, mapa de toques y recorridos */
+.titulo-s{grid-column:1/-1;margin:14px 0 0;font:600 21px/1.2 var(--titulos)}.titulo-s+.sub-s{grid-column:1/-1;margin:-6px 0 0;color:var(--te);font-size:13.5px}
+.quien{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:0 0 14px}.quien .nota-top{margin:0}
+.medida{display:grid;grid-template-columns:minmax(40px,1fr) auto;align-items:center;gap:8px;min-width:96px}.medida i{display:block;height:6px;border-radius:0 4px 4px 0;background:var(--ac);min-width:2px}.medida b{font-weight:500;font-variant-numeric:tabular-nums}
+.sola table{min-width:0}.larga table{min-width:620px}
+.tono{display:block;border-radius:7px;padding:5px 8px;text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)}
+.mapas{display:flex;flex-wrap:wrap;gap:20px 26px;align-items:end;justify-content:center}
+.mapa{margin:0;display:grid;gap:8px;justify-items:center}.mapa figcaption{font-size:13px;color:var(--su);text-align:center}
+.mapa div{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;width:100%;padding:5px;border:1px solid var(--borde);border-radius:14px;background:var(--carta2)}
+.mapa.telefono{width:160px}.mapa.computadora{width:min(340px,100%)}.mapa.telefono div{aspect-ratio:9/17}.mapa.computadora div{aspect-ratio:16/10}.mapa i{border-radius:3px;background:var(--ac);opacity:.04}
+.pasos{display:flex;flex-wrap:wrap;gap:5px}.pasos span{font-size:12.5px;line-height:1.35;padding:3px 9px;border-radius:9px;background:var(--carta2);color:var(--su);max-width:100%;overflow-wrap:anywhere}.pasos b{color:var(--tx);font-weight:600}
+.recorridos{list-style:none;margin:0;padding:0;display:grid;gap:12px}.recorridos li{display:grid;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--borde)}.recorridos li:last-child{border:0;padding:0}.recorridos small{color:var(--te);font-size:12.5px}
 @media (max-width:980px){.caja,.caja.ancha,.caja.media{grid-column:span 6}}
 @media (max-width:699px){main{padding:12px}.caja,.caja.ancha,.caja.media{grid-column:1/-1}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:23px}.marca span{display:none}.periodos{order:3;width:100%;justify-content:space-between}#refrescar span{display:none}#refrescar{width:40px;justify-content:center;padding:0}.periodos button{flex:1;padding:0 4px}}
 </style>
@@ -128,10 +140,16 @@ addEventListener("DOMContentLoaded", () => {
   const EVENTOS = { clic: "Toques", vio: "Tarjetas vistas (≥ 1 s)", abrir: "Abrió la nota en su medio", lector: "Leyó «Lo importante»", favorita: "Favorita", quitar: "Quitó (tachita)", compartir: "Compartió",
     recargar: "Recargó", detener: "Detuvo la búsqueda", filtro: "Cambió filtro o sección", ajustes: "Abrió ajustes", bienvenida: "Bienvenida", gustos: "Cambió sus gustos", lugar: "Cambió dónde vive",
     medio: "Agregó un medio", persona: "Siguió a una persona", error: "Error", sinred: "Se quedó sin señal", entrar: "Volvió a la app", salir: "Salió a segundo plano",
-    ritmo: "Cambió su ritmo", nunca: "Nunca quiero ver", dosis: "Cambió su dosis", aldia: "Ya estás al día", sitio: "Visitó el sitio del medio", compra: "Recargas (compra)", lote: "Cambió de recarga", invitar: "Invitaciones", medios: "Abrió la página de un medio", racha: "Racha de días", foto: "Cambió entre la foto original y la de Noticias", reportero: "Abrió la página de un reportero", voz: "Escuchó una noticia" };
+    ritmo: "Cambió su ritmo", nunca: "Nunca quiero ver", dosis: "Cambió su dosis", aldia: "Ya estás al día", sitio: "Visitó el sitio del medio", compra: "Recargas (compra)", lote: "Cambió de recarga", invitar: "Invitaciones", medios: "Abrió la página de un medio", racha: "Racha de días", foto: "Cambió entre la foto original y la de Noticias", reportero: "Abrió la página de un reportero", voz: "Escuchó una noticia",
+    leyo: "Leyó", pagina: "Vio la página", vacio: "Tocó algo que no hace nada", furia: "Tocó con desesperación", regreso: "Entró y se salió", orden: "Se acomodó su lista", retrato: "Cambió lo que aprendemos de él", sigue: "Tocó «Sigue con estas»", buscar: "Buscó", seccion: "Cambió de sección", vitrina: "Vitrina", velocidad: "Cambió la velocidad", ia: "Inteligencia artificial", paises: "Cambió sus países", historia: "Abrió una historia" };
+  // De dónde llegó, en palabras: buscadores, asistentes, redes, avisos, ligas
+  const LLEGO = { google: "Google", bing: "Bing", "google-app": "App de Google", "google-noticias": "Google Noticias", aviso: "Avisos", correo: "Correo", invitacion: "Liga de invitación", icono: "Ícono de la app", directa: "Directo", interna: "Desde nuestras páginas", "sin-dato": "Sin dato (visitas de antes)" };
+  const MARCAS = { chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini", perplexity: "Perplexity", copilot: "Copilot", grok: "Grok", deepseek: "DeepSeek", whatsapp: "WhatsApp", facebook: "Facebook", instagram: "Instagram", x: "X", twitter: "X", linkedin: "LinkedIn", tiktok: "TikTok", youtube: "YouTube", telegram: "Telegram", reddit: "Reddit", threads: "Threads", pinterest: "Pinterest", bluesky: "Bluesky", mastodon: "Mastodon", meta: "Meta AI", otra: "Otro asistente" };
+  const llegoDe = (k) => { if (LLEGO[k]) return LLEGO[k]; const i = String(k).indexOf(":"), g = i < 0 ? "" : k.slice(0, i), v = i < 0 ? String(k) : k.slice(i + 1); return MARCAS[v] || (g === "liga" ? "Liga marcada «" + v + "»" : v || "Sin dato"); };
+  const CLASE = { noticia: "Noticia", historia: "Historia", paper: "Paper", unicornio: "Unicornio" }, RUTA = { noticia: "/noticia/", historia: "/historias/", paper: "/papers/", unicornio: "/unicornios/" };
   const ORIGEN = { directo: "Directo", app: "Desde el ícono (app)", liga: "Liga de otro sitio", "liga-interna": "Liga interna", "aviso-resumen": "Aviso del resumen", "aviso-recarga": "Aviso de la recarga", "aviso-personas": "Aviso de personas" };
   const TIPO = { telefono: "Teléfono", tableta: "Tableta", computadora: "Computadora" };
-  let dias = 30, datos = null, metrica = "personas";
+  let dias = 30, datos = null, metrica = "personas", todos = false;
 
   async function pedir(q) {
     const pase = window.LoginCT && LoginCT.pase && LoginCT.pase();
@@ -143,7 +161,7 @@ addEventListener("DOMContentLoaded", () => {
   function estado(titulo, texto) { const m = $("#main"); m.replaceChildren(); const d = crea("div", "estado"); d.append(crea("b", "", titulo), crea("span", "", texto || "")); m.append(d); }
 
   async function cargar() {
-    try { datos = await pedir("dias=" + dias); pintar(); }
+    try { datos = await pedir("dias=" + dias + (todos ? "&todos=1" : "")); pintar(); }
     catch (e) {
       if (e.codigo === "entra") estado("Haz login", "Este tablero es privado. Toca «Login», arriba a la derecha.");
       else if (e.codigo === "no") estado("Este tablero es privado", "Tu cuenta no tiene acceso.");
@@ -222,7 +240,11 @@ addEventListener("DOMContentLoaded", () => {
   function pintar() {
     const d = datos, t = d.total || {}, m = $("#main");
     m.replaceChildren();
-    m.append(crea("p", "nota-top", "Hora de Torreón · actualizado " + fecha(d.ahora, "hora") + " · «Personas» = cuenta o equipo distinto"));
+    const q = (d.claridad && d.claridad.quienes) || {}, fila = crea("div", "quien"), sel = crea("div", "chips"); sel.setAttribute("role", "group"); sel.setAttribute("aria-label", "A quién se cuenta");
+    for (const [v, txt] of [[false, "Solo lectores"], [true, "Todos"]]) { const b = crea("button", v === todos ? "on" : "", txt); b.type = "button"; b.setAttribute("aria-pressed", v === todos); b.onclick = () => { todos = v; cargar(); }; sel.append(b); }
+    const fuera = [q.casa && n(q.casa) + (q.casa === 1 ? " visita" : " visitas") + " de la casa", q.robots && n(q.robots) + " de robots o centros de datos"].filter(Boolean).join(" y ");
+    fila.append(sel, crea("p", "nota-top", (fuera ? (todos ? "Incluye " : "No cuenta ") + fuera + " · " : "") + "Hora de Torreón, " + fecha(d.ahora, "hora") + " · «Personas» = cuenta o equipo distinto"));
+    m.append(fila);
     const k = crea("div", "kpis");
     k.append(
       kpi("Personas", n(t.personas), (d.hoy.personas || 0) + " hoy · " + d.enLinea + " en línea"),
@@ -240,6 +262,8 @@ addEventListener("DOMContentLoaded", () => {
     );
     m.append(k);
     const rj = crea("div", "rejilla"); m.append(rj);
+    if (d.claridad) pintarClaridad(d.claridad, rj);
+    rj.append(crea("h2", "titulo-s", "Visitas y equipos"));
 
     // Por día, con su selector de medida
     const c1 = caja("Por día", null, "ancha"), arriba = crea("div", "caja-arriba"), chips = crea("div", "chips");
@@ -266,7 +290,7 @@ addEventListener("DOMContentLoaded", () => {
       ["Países", null, d.lugares.pais, (f) => PAIS(f.k)],
       ["Ciudades", "Aproximada, por la red", d.lugares.ciudad, (f) => f.k],
       ["Compañía de internet", null, d.lugares.red, (f) => f.k],
-      ["De dónde llegan", null, d.contexto.origen, (f) => ORIGEN[f.k] || f.k],
+      ["Cómo entran", "Liga, ícono o aviso", d.contexto.origen, (f) => ORIGEN[f.k] || f.k],
       ["App o navegador", null, d.contexto.comoApp, (f) => f.k],
       ["Tema", null, d.contexto.tema, (f) => (f.k === "claro" ? "Claro" : "Oscuro")],
       ["Conexión", "Lo que reporta el navegador (Safari no lo dice)", d.contexto.conexion, (f) => (f.k === "?" ? "No la reporta" : f.k)],
@@ -333,6 +357,75 @@ addEventListener("DOMContentLoaded", () => {
     ], d.recientes, (f) => verPersona(f.k, nombreDe(f))));
     rj.append(c10);
   }
+  // RLR · Mini Clarity: qué se lee de verdad, de dónde llega quien sí lee, hasta dónde baja, dónde se atora y si el orden funciona
+  const medida = (v, max, txt) => { const s = crea("span", "medida"), i = crea("i"); i.style.width = Math.max(2, (100 * v) / Math.max(1, max)) + "%"; s.append(i, crea("b", "", txt)); return s; };
+  const tono = (v, max, txt) => { const s = crea("span", "tono", txt); s.style.background = "color-mix(in srgb,var(--ac) " + Math.round(Math.min(1, v / Math.max(1, max)) * 42) + "%,transparent)"; return s; };
+  const cien = (a, b) => (b ? (100 * a) / b : 0), uno = (x) => (x < 10 && x > 0 ? x.toFixed(1) : n(x));
+  const liga = (f) => { const a = crea("a", "", f.titulo); a.href = RUTA[f.tipo] + f.id; a.target = "_blank"; a.rel = "noopener"; return dos(a, [f.tipo === "noticia" ? "" : CLASE[f.tipo], f.medio, f.tema].filter(Boolean).join(" · ")); };
+  const conTabla = (c, cols, filas, clase, vacio, tocar) => { if (!filas.length) { c.append(crea("p", "vacio", vacio || "Todavía no hay datos.")); return; } const t = tabla(cols, filas, tocar); t.classList.add(clase || "larga"); c.append(t); };
+  function pintarClaridad(c, rj) {
+    const t = c.total || {}, a = c.antes || {}, contra = (x, y) => (y ? (x >= y ? "+" : "−") + n(Math.abs(cien(x - y, y))) + " % contra el periodo anterior" : "sin periodo anterior");
+    rj.append(crea("h2", "titulo-s", "Qué se lee de verdad"), crea("p", "sub-s", "Leída: estuvo ahí al menos 3.5 segundos. Completa: llegó al final con el tiempo que toma leerla. Con esto se acomoda la lista de cada quien."));
+    const k = crea("div", "kpis"); k.style.cssText = "grid-column:1/-1;margin:0";
+    k.append(kpi("Leídas", n(t.n), contra(t.n || 0, a.n)), kpi("Completas", n(t.completas), t.n ? pct(t.completas, t.n) + " de las leídas" : ""), kpi("Tiempo leyendo", dur(t.ms), t.n ? dur(t.ms / t.n) + " por lectura" : ""), kpi("Personas que leyeron", n(t.personas), t.personas ? uno(t.n / t.personas) + " lecturas cada una" : ""), kpi("Calificación promedio", t.n ? n(t.calif) : "—", "de 100, por tiempo y avance"), kpi("Compartidas", n(t.compartio), n(t.fuente) + " siguieron a la fuente"));
+    rj.append(k);
+
+    const c1 = caja("Las que más gustan", "Puntaje de 0 a 100: qué tanto se quedan y hasta dónde llegan. Con pocos lectores se acerca al promedio.", "toda");
+    conTabla(c1, [{ t: "Nota", v: liga }, { t: "Puntaje", v: (f) => medida(f.puntaje, 100, n(f.puntaje)) }, { t: "Lectores", num: 1, v: (f) => n(f.leyeron) }, { t: "Completas", num: 1, v: (f) => n(f.completas) }, { t: "Tiempo", num: 1, v: (f) => dur(f.ms) }, { t: "Bajan", num: 1, v: (f) => f.avance + " %" }, { t: "Comparten", num: 1, v: (f) => n(f.compartio) }], c.mejores.slice(0, 15)); rj.append(c1);
+
+    const c2 = caja("De dónde llegan y quién sí lee", "Trae más quien trae lectores, no quien trae visitas", "toda"), maxL = 100;
+    conTabla(c2, [{ t: "Llegan de", v: (f) => llegoDe(f.k) }, { t: "Leen algo", v: (f) => medida(cien(f.leyeron, f.visitas), maxL, pct(f.leyeron, f.visitas)) }, { t: "Visitas", num: 1, v: (f) => n(f.visitas) }, { t: "Personas", num: 1, v: (f) => n(f.personas) }, { t: "Completas", num: 1, v: (f) => n(f.leidas) }, { t: "Tiempo", num: 1, v: (f) => dur(f.ms) }, { t: "Se van luego luego", num: 1, v: (f) => pct(f.rebote, f.visitas) }], c.canales); rj.append(c2);
+
+    const c3 = caja("Temas", "Leídas por cada 100 tarjetas vistas: qué tanto cumple cada tema", "ancha"), tasa = (f) => cien(f.n, f.vistas), con = c.temas.filter((f) => f.vistas >= 20 || f.n), maxT = Math.max(1, ...con.filter((f) => f.vistas >= 20).map(tasa));
+    conTabla(c3, [{ t: "Tema", v: (f) => f.nombre }, { t: "Leídas de cada 100", v: (f) => (f.vistas >= 20 ? medida(tasa(f), maxT, uno(tasa(f))) : "pocos datos") }, { t: "Vistas", num: 1, v: (f) => n(f.vistas) }, { t: "Leídas", num: 1, v: (f) => n(f.n) }, { t: "Completas", num: 1, v: (f) => n(f.completas) }, { t: "Tiempo", num: 1, v: (f) => (f.n ? dur(f.ms) : "—") }], con); rj.append(c3);
+
+    const TRAMO = { 1: "Lugares 1 al 10", 2: "11 al 20", 3: "21 al 40", 4: "41 en adelante", d: "«Para descubrir»" }, orden = ["1", "2", "3", "4", "d"].map((x) => c.orden.find((o) => String(o.k) === x)).filter(Boolean);
+    const c4 = caja("¿Funciona el orden?", "Leídas por cada 100 tarjetas vistas. Si acomodamos bien, lo de arriba se lee más.");
+    c4.append(lista(orden, (f) => TRAMO[f.k], (f) => cien(f.leidas, f.vistas), (f) => uno(cien(f.leidas, f.vistas)) + " de 100 · " + n(f.vistas) + " vistas")); rj.append(c4);
+
+    const DONDE = { "noticia:app": "Noticias en la app", "noticia:sitio": "Noticias en el sitio", historia: "Historias", paper: "Papers", unicornio: "Unicornios" };
+    const c5 = caja("Hasta dónde bajan", "De quienes abren, cuántos llegan a cada punto del texto", "media");
+    conTabla(c5, [{ t: "Texto", v: (f) => dos(DONDE[f.k] || f.k, n(f.n) + (f.n === 1 ? " vez" : " veces")) }, ...[["a25", "Un cuarto"], ["a50", "Mitad"], ["a75", "Tres cuartos"], ["a95", "Final"], ["completas", "Completa"]].map(([x, nom]) => ({ t: nom, num: 1, v: (f) => tono(f[x], f.n, pct(f[x], f.n)) }))], c.baja, "sola"); rj.append(c5);
+
+    const QUE = { vacio: "No hace nada", furia: "Tocan con desesperación", regreso: "Entran y se salen", error: "Error" };
+    const c6 = caja("Dónde se atoran", "Lo que hay que arreglar primero", "media");
+    conTabla(c6, [{ t: "Dónde", v: (f) => dos({ lector: "Al abrir «Lo importante»", "su medio": "Al ir a la fuente" }[f.k] || f.k || "—", (f.donde === "sitio" ? "Sitio" : "App") + " · " + hace(f.ultima)) }, { t: "Qué pasa", v: (f) => QUE[f.tipo] || f.tipo }, { t: "Veces", num: 1, v: (f) => n(f.n) }, { t: "Visitas", num: 1, v: (f) => n(f.visitas) }], c.atoros.slice(0, 12), "sola", "Nadie se ha atorado en este periodo."); rj.append(c6);
+
+    const c8 = caja("Las que cierran luego luego", "Dos lectores o más y muy poca lectura: revisar título, foto o tema", "toda");
+    conTabla(c8, [{ t: "Nota", v: liga }, { t: "Lectores", num: 1, v: (f) => n(f.n) }, { t: "Tiempo", num: 1, v: (f) => dur(f.ms) }, { t: "Bajan", num: 1, v: (f) => f.avance + " %" }], c.cierran, "larga", "Ninguna en este periodo."); rj.append(c8);
+
+    const c7 = caja("Mapa de toques", "En qué parte de la pantalla tocan: más fuerte, más toques", "toda"), mapas = crea("div", "mapas"), por = new Map();
+    for (const p of c.puntos) { const q = p.eq + ":" + p.donde; if (!por.has(q)) por.set(q, []); por.get(q).push(p); }
+    for (const [q, l] of [...por].sort((x, y) => y[1].reduce((s, p) => s + p.n, 0) - x[1].reduce((s, p) => s + p.n, 0)).slice(0, 4)) {
+      const [eq, donde] = q.split(":"), max = Math.max(...l.map((p) => p.n)), g = crea("div"), f = crea("figure", "mapa " + eq), total = l.reduce((s, p) => s + p.n, 0), en = new Map(l.map((p) => [p.y * 12 + p.x, p]));
+      for (let i = 0; i < 192; i++) { const p = en.get(i), x = crea("i"); if (p) { x.style.opacity = 0.18 + 0.82 * Math.sqrt(p.n / max); x.title = n(p.n) + (p.n === 1 ? " toque" : " toques") + (p.vacios ? ", " + n(p.vacios) + " en algo que no hace nada" : ""); } g.append(x); }
+      g.setAttribute("role", "img"); g.setAttribute("aria-label", n(total) + " toques"); f.append(g, crea("figcaption", "", (eq === "telefono" ? "Teléfono" : "Computadora") + ", " + (donde === "sitio" ? "sitio" : "app") + " · " + n(total) + (total === 1 ? " toque" : " toques"))); mapas.append(f);
+    }
+    c7.append(por.size ? mapas : crea("p", "vacio", "Todavía no hay toques en este periodo.")); rj.append(c7);
+
+    const c9 = caja("Recorridos", "Las últimas visitas que duraron 5 segundos o más, paso por paso", "toda"), ol = crea("ol", "recorridos");
+    for (const v of c.pasos.slice(0, 12)) {
+      const li = crea("li"), pasos = crea("div", "pasos"), pon = (a, b) => { const s = crea("span"); s.append(crea("b", "", a)); if (b) s.append(" " + b); pasos.append(s); };
+      const corta = (x) => String(x || "").replace(/-?[0-9a-f]{18}$/, "");
+      pon("Llegó", llegoDe(v.llego || "sin-dato") + (v.entrada ? " → " + corta(v.entrada) : ""));
+      const juntos = []; // la misma página varias veces seguidas es una sola
+      for (const [tipo, que, valor] of v.pasos) { const u = juntos[juntos.length - 1]; if (u && u[0] === tipo && u[1] === corta(que)) u[2] = Math.max(u[2] || 0, valor || 0); else juntos.push([tipo, corta(que), valor]); }
+      for (const [tipo, que, valor] of juntos) pon(tipo === "abrir" ? "Fue a la fuente" : EVENTOS[tipo] || tipo, [que, ["leyo", "pagina"].includes(tipo) && valor ? dur(valor) : ""].filter(Boolean).join(" · "));
+      li.append(crea("small", "", [fecha(v.inicio), v.donde === "sitio" ? "sitio" : "app", TIPO[v.tipo], [v.ciudad, v.pais].filter(Boolean).join(", "), dur(v.visible_ms)].filter(Boolean).join(" · ")), pasos);
+      if (v.donde !== "sitio") { const b = crea("button", "boton", "Ver a esta persona"); b.type = "button"; b.style.justifySelf = "start"; b.onclick = () => verPersona(v.k, v.nombre || nombreDe(v)); li.append(b); }
+      ol.append(li);
+    }
+    c9.append(c.pasos.length ? ol : crea("p", "vacio", "Todavía no hay visitas en este periodo.")); rj.append(c9);
+  }
+  // Lo que se ha aprendido de una persona: lo mismo que ella ve en Ajustes
+  function pintarRetrato(r) {
+    const c = crea("section", "caja"); c.style.margin = "0 0 14px"; c.append(crea("h2", "", "Lo que sabemos de sus gustos"));
+    if (!r.aprende) { c.append(crea("p", "sub", "Pidió que no se aprenda de lo que lee.")); return c; }
+    c.append(crea("p", "sub", [r.leidas ? n(r.leidas) + (r.leidas === 1 ? " leída, " : " leídas, ") + n(r.completas) + (r.completas === 1 ? " completa" : " completas") : "Todavía no lee nada completo", r.ms ? dur(r.ms) + " de lectura" : "", r.momento ? "lee más en la " + r.momento : ""].filter(Boolean).join(" · ")));
+    const l = [...r.mas.temas, ...r.mas.finos, ...r.mas.medios].sort((a, b) => b.f - a.f).slice(0, 12); if (l.length) c.append(lista(l, (f) => f.nombre, (f) => f.f, (f) => f.f + " de 100"));
+    if (r.menos.length) c.append(crea("p", "sub", "Lo que menos: " + r.menos.map((x) => x.nombre).join(", ")));
+    return c;
+  }
   // Días sin visitas también cuentan (en cero), para que la forma no engañe
   function rellenar(filas) {
     if (!filas.length) return filas;
@@ -364,12 +457,13 @@ addEventListener("DOMContentLoaded", () => {
         [f.modelo || TIPO[f.tipo], f.navegador, f.como_app ? "app" : "navegador", ORIGEN[f.origen] || f.origen, [f.ciudad, f.pais].filter(Boolean).join(", "), f.ip].filter(Boolean).join(" · ")));
       ol.append(cab);
       for (const e of (porVisita.get(f.id) || []).slice().reverse()) {
+        if (e.tipo === "orden" || (e.tipo === "vio" && e.valor < 1000)) continue;
         const li = crea("li"); li.append(crea("time", "", fecha(e.t, "hora")));
         const que = (EVENTOS[e.tipo] || e.tipo) + (e.que && !["salir", "entrar"].includes(e.tipo) ? " · " + e.que : "") + (e.tipo === "entrar" && e.valor ? " (fuera " + dur(e.valor) + ")" : "");
         li.append(crea("span", "", que)); ol.append(li);
       }
     }
-    c.replaceChildren(arriba, ficha, k, ol);
+    c.replaceChildren(arriba, ficha, k, ...(r.retrato ? [pintarRetrato(r.retrato)] : []), ol);
   }
   $("#detalle").addEventListener("click", (e) => { if (e.target.id === "detalle") e.target.close(); });
 
