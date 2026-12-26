@@ -128,7 +128,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=51">
+<link rel="stylesheet" href="/app.css?v=52">
 <link rel="stylesheet" href="/medios.css?v=66">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
@@ -621,7 +621,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     ${bloqueHistoria(hist)}
-    <div class="s-irs">${ligas.map((x) => `<a class="boton dos-r" href="${esc(x.u)}" target="_blank" rel="noopener nofollow"><span><b>Ir a ${esc(x.n)}</b><small>${esc(x.u.replace(/^https:\/\/(www\.)?/, ""))}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>`).join("")}
+    <div class="s-irs">${ligas.map((x) => `<div class="fila-marca"><a class="boton dos-r" href="${esc(x.u)}" target="_blank" rel="noopener nofollow"><span><b>Ir a ${esc(x.n)}</b><small>${esc(x.u.replace(/^https:\/\/(www\.)?/, ""))}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a><button type="button" class="boton lapiz" data-corrige="${esc(a.id)}" data-u="${esc(x.u)}" data-n="${esc(x.n)}" title="Corregir esta liga" aria-label="Corregir la liga de ${esc(x.n)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`).join("")}
     <a class="boton principal dos-r" href="${esc(a.url)}" target="_blank" rel="noopener"><span><small>Leer la nota completa en</small><b>${esc(nombre)}</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a></div>
     <div class="s-fila-hoja">${tresIconos("noticia", a.id, BASE + ruta, t)}${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
@@ -629,7 +629,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${inv.length ? `<nav class="s-chips s-finos" aria-label="Quién invierte en esta noticia">${inv.map((f) => `<a class="s-chip" href="/capital/${esc(f.id)}">${esc(f.nombre)} <small>sus unicornios y noticias</small></a>`).join("")}</nav>` : ""}
     <p class="s-cuenta">${/^archivo:/.test(a.origen || "") ? `Ocurrió el ${esc(fecha(a.publicado).replace(/, \d.*$/, ""))}. Está en el <a href="https://en.wikipedia.org/wiki/Portal:Current_events/${esc(diaWiki(a.origen))}" target="_blank" rel="noopener">registro diario de Wikipedia</a> (CC BY-SA 4.0), que liga a ${esc(nombre)}. El título y el resumen en español son nuestros. La liga puede ser tan vieja como la noticia.` : `${a.titulo_orig && a.titulo_orig !== t ? `Título original: «${esc(a.titulo_orig)}». ` : ""}Publicada por ${esc(nombre)} el ${esc(fecha(cuando))}${reps.length ? " · firmada por " + reps.map((r) => esc(r.nombre)).join(", ") : ""}. Llegó a Noticias el ${esc(fecha(a.creado))}.`}</p>
     ${mandar(BASE + ruta, t)}
-  </article>${TRES_JS}
+  </article>${TRES_JS}${ligas.length ? '<script src="/corrige.js?v=2" defer></script>' : ""}
   ${SIGUE_CON}
   ${est.bloque}${bloqueOtros(otros, a.id)}${rel.length >= 3 ? (await vecinas()).bloqueVecinas(rel) : ""}
   ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2>${caja("medio", a.dominio, delMedio.length, `<div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a>`)}</section>` : ""}

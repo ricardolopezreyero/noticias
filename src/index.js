@@ -724,6 +724,17 @@ async function api(req, env, ctx, url) {
     const o = await env.FOTOS.get("ads/fondos/" + n + ".jpg");
     return o ? new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } }) : json({ error: "no hay" }, 404);
   }
+  // RLR · el lápiz de «Ir a <marca>»: avisan que la liga no es, o ponen la correcta (src/marcas.js). Lo que espera decisión, solo lo ve Ricardo
+  if (ruta === "liga-mal" && metodo === "POST") {
+    if (!(await aguanta(env, req, 10))) return demasiado();
+    const r = await (await import("./marcas.js")).reportarLiga(env, ctx, quien.id, await esDueno(env, quien), cuerpo); return json(r, r.s || 200);
+  }
+  if (ruta === "ligas-reportes") {
+    if (!(await esDueno(env, quien))) return json({ error: "no" }, 403);
+    const M = await import("./marcas.js");
+    if (metodo === "POST") { const ac = ["poner", "quitar", "dejar"].includes(cuerpo.accion) ? cuerpo.accion : null, id = Number(cuerpo.id); if (!ac || !Number.isInteger(id)) return json({ error: "no" }, 400); await M.resolverReporte(env, id, ac); }
+    return json(await M.listaReportes(env));
+  }
   // RLR · el tablero de uso: solo para quien está en «duenos»
   if (ruta === "tablero" && metodo === "GET") {
     if (!(await esDueno(env, quien))) return json({ error: quien.cuenta ? "no" : "entra" }, 403);
@@ -1223,7 +1234,7 @@ async function reloj(evento, env, ctx) {
       if (m % 5 !== 0 && m % 5 !== 2) ctx.waitUntil(import("./historias.js").then((H) => H.historiasSitio(env)).then((r) => r && console.log("historias", JSON.stringify(r))).catch((e) => console.error("historias", e?.message || e)));   // la página de cada historia grande
       ctx.waitUntil(import("./archivo.js").then((A) => A.surtirArchivo(env)).then((r) => r && console.log("archivo", JSON.stringify(r))).catch((e) => console.error("archivo", e?.message || e)));   // lo relevante de cada día desde 2004
       ctx.waitUntil(import("./ia.js").then((I) => I.titulosEnEspanol(env)).then((n) => n && console.log("títulos en español", n)).catch((e) => console.error("títulos", e?.message || e)));
-      ctx.waitUntil(import("./marcas.js").then((M) => M.marcasAlDia(env)).then((r) => r && console.log("marcas", JSON.stringify(r))).catch((e) => console.error("marcas", e?.message || e)));   // «Ir a <marca>»: el sitio oficial de la empresa de la que habla cada noticia
+      ctx.waitUntil(import("./marcas.js").then(async (M) => { await M.reportesPendientes(env); return M.marcasAlDia(env); }).then((r) => r && console.log("marcas", JSON.stringify(r))).catch((e) => console.error("marcas", e?.message || e)));   // «Ir a <marca>»: el sitio oficial de la empresa de la que habla cada noticia
       ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien

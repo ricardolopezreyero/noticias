@@ -58,6 +58,7 @@ main{max-width:1240px;margin:0 auto;padding:18px}
 .lista .barra{grid-column:1/-1;height:6px;border-radius:4px;background:var(--carta2);overflow:hidden}
 .lista .barra i{display:block;height:100%;background:var(--ac);border-radius:0 4px 4px 0}
 .lista li[data-p]{cursor:pointer}
+.lg-l{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}.lg-l li{border:1px solid var(--borde);border-radius:14px;padding:12px 14px;min-width:0}.lg-l li.toca{border-color:var(--ac)}.lg-l p{margin:0;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:13.5px;color:var(--te);overflow-wrap:anywhere}.lg-1 b{font-size:15px;color:var(--tx)}.lg-1 time{margin-left:auto}.lg-e{font-weight:600;color:var(--tx)}.lg-l a{color:var(--tx);font-size:13.5px}.lg-l li>a{display:block;margin:4px 0}.lg-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .vacio{color:var(--te);font-size:13.5px;margin:6px 0}
 .grafica{position:relative}
 .grafica svg{display:block;width:100%;height:auto;overflow:visible}
@@ -262,6 +263,7 @@ addEventListener("DOMContentLoaded", () => {
     );
     m.append(k);
     const rj = crea("div", "rejilla"); m.append(rj);
+    pintarLigas(rj);
     if (d.claridad) pintarClaridad(d.claridad, rj);
     rj.append(crea("h2", "titulo-s", "Visitas y equipos"));
 
@@ -363,6 +365,33 @@ addEventListener("DOMContentLoaded", () => {
   const cien = (a, b) => (b ? (100 * a) / b : 0), uno = (x) => (x < 10 && x > 0 ? x.toFixed(1) : n(x));
   const liga = (f) => { const a = crea("a", "", f.titulo); a.href = RUTA[f.tipo] + f.id; a.target = "_blank"; a.rel = "noopener"; return dos(a, [f.tipo === "noticia" ? "" : CLASE[f.tipo], f.medio, f.tema].filter(Boolean).join(" · ")); };
   const conTabla = (c, cols, filas, clase, vacio, tocar) => { if (!filas.length) { c.append(crea("p", "vacio", vacio || "Todavía no hay datos.")); return; } const t = tabla(cols, filas, tocar); t.classList.add(clase || "larga"); c.append(t); };
+  // RLR · las ligas de «Ir a <marca>» que la gente corrige con el lápiz: qué se hizo con cada una y, si toca, qué decide Ricardo
+  async function pintarLigas(rj) {
+    const c = caja("Ligas de marcas", null, "toda"); c.id = "ligas"; rj.append(c);
+    const va = async (cuerpo) => {
+      const pase = window.LoginCT && LoginCT.pase && LoginCT.pase(), h = { "content-type": "application/json" }; if (pase) h.authorization = "Bearer " + pase;
+      try { const r = await fetch("/api/ligas-reportes", cuerpo ? { method: "POST", headers: h, body: JSON.stringify(cuerpo) } : { headers: h }); if (!r.ok) throw 0; pon(await r.json()); }
+      catch { if (cuerpo) alert("No se pudo guardar. Inténtalo otra vez."); else c.append(crea("p", "vacio", "No se pudo cargar.")); }
+    };
+    const corta = (u) => String(u || "").replace(/^https?:\/\/(www\.)?/, "");
+    const HIZO = ["En revisión", "Cambiada", "Quitada", "Se quedó", "Decide tú"], POR = { sitio: "No es su sitio", abre: "No abre", nota: "La noticia no trata de esto" };
+    function pon(j) {
+      c.replaceChildren(crea("h2", "", "Ligas de marcas"), crea("p", "sub", n(j.sitios) + " sitios comprobados en " + n(j.notas) + " noticias revisadas · " + (j.esperan ? n(j.esperan) + (j.esperan === 1 ? " espera" : " esperan") + " tu decisión" : "nada espera tu decisión")));
+      if (!j.reportes.length) { c.append(crea("p", "vacio", "Nadie ha corregido una liga todavía.")); return; }
+      const ul = crea("ul", "lg-l");
+      for (const r of j.reportes) {
+        const li = crea("li", r.estado === 4 ? "toca" : ""), a = crea("a", "", r.titulo || "Noticia"); a.href = "/noticia/" + r.art; a.target = "_blank"; a.rel = "noopener";
+        const lig = (u) => { const x = crea("a", "lg-u", corta(u)); x.href = u; x.target = "_blank"; x.rel = "noopener noreferrer nofollow"; return x; };
+        const l1 = crea("p", "lg-1"); l1.append(crea("b", "", r.nombre), crea("span", "lg-e e" + r.estado, HIZO[r.estado]), crea("time", "", fecha(r.creado)));
+        const l2 = crea("p", "lg-2"); l2.append(crea("span", "", POR[r.motivo] || ""), lig(r.u)); if (r.propuesta) l2.append(crea("span", "", "→"), lig(r.propuesta));
+        li.append(l1, l2, a); if (r.nota) li.append(crea("p", "lg-n", r.nota));
+        if (r.estado === 4) { const p = crea("div", "lg-b"); for (const [ac, t] of [r.propuesta && ["poner", "Poner la propuesta"], ["dejar", "Dejar la de ahora"], ["quitar", "Quitar el botón"]].filter(Boolean)) { const b = crea("button", "boton", t); b.type = "button"; b.onclick = () => { p.querySelectorAll("button").forEach((x) => (x.disabled = true)); va({ id: r.id, accion: ac }); }; p.append(b); } li.append(p); }
+        ul.append(li);
+      }
+      c.append(ul);
+    }
+    await va();
+  }
   function pintarClaridad(c, rj) {
     const t = c.total || {}, a = c.antes || {}, contra = (x, y) => (y ? (x >= y ? "+" : "−") + n(Math.abs(cien(x - y, y))) + " % contra el periodo anterior" : "sin periodo anterior");
     rj.append(crea("h2", "titulo-s", "Qué se lee de verdad"), crea("p", "sub-s", "Leída: estuvo ahí al menos 3.5 segundos. Completa: llegó al final con el tiempo que toma leerla. Con esto se acomoda la lista de cada quien."));

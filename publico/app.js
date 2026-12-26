@@ -809,14 +809,17 @@
   function pintarSiguiente() { if (!E.abierta) return; const f = queSigue(), b = $("#l-sig"); b.hidden = !f; $("#l-sig-t").textContent = f ? f.t : ""; }
   // RLR · «Ir a <marca>»: el sitio oficial de la empresa de la que habla la noticia (lo busca y lo comprueba src/marcas.js)
   const FLECHA = $("#l-liga").querySelector("svg");
+  const alDia = new Set();
   function marcasEn(n, f) {
     const caja = $("#l-marcas"), l = ((n && n.ligas) || []).filter((x) => x && /^https:\/\//.test(x.u));
     caja.replaceChildren(...l.map((x) => {
       const a = crea("a", "boton dos-r"), t = crea("span"); a.href = x.u; a.target = "_blank"; a.rel = "noopener nofollow"; t.append(crea("b", "", "Ir a " + x.n), crea("small", "", x.u.replace(/^https:\/\/(www\.)?/, ""))); a.append(t, FLECHA.cloneNode(true));
-      a.onclick = () => USO.ev("marca", x.n, f.id); return a;
+      a.onclick = () => USO.ev("marca", x.n, f.id);
+      const fila = crea("div", "fila-marca"), b = crea("button", "boton lapiz"); b.type = "button"; b.dataset.corrige = f.id; b.dataset.u = x.u; b.dataset.n = x.n; b.title = "Corregir esta liga"; b.setAttribute("aria-label", "Corregir la liga de " + x.n); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>'; fila.append(a, b); return fila;
     }));
     caja.hidden = !l.length;
   }
+  document.addEventListener("liga-corregida", (ev) => { const f = E.porId.get(ev.detail.id), l = f && f.nota && f.nota.ligas; if (l) f.nota.ligas = l.map((x) => (x.u !== ev.detail.u ? x : ev.detail.nueva ? { ...x, u: ev.detail.nueva } : null)).filter(Boolean); });
   window.NoticiasAbrir = (id) => abrir(id);   // la lupa abre aquí mismo lo que tiene nuestra página
   async function abrir(id, sinHistoria) {
     const f = E.porId.get(id); if (!f) return;
@@ -850,7 +853,9 @@
       marcasEn(n, f);
       negritasLector(f);
       vestir();
-      if (!yaEstaba) llegarSuave(puntos, altoAntes, [$("#l-dato"), $("#l-porque"), $("#l-marcas")]);
+      if (!yaEstaba) { llegarSuave(puntos, altoAntes, [$("#l-dato"), $("#l-porque"), $("#l-marcas")]); alDia.add(id); }
+      // La que ya venía guardada en el teléfono puede traer ligas de antes: se ponen al día por detrás, una vez por visita
+      else if (!alDia.has(id)) { alDia.add(id); api("nota/" + id).then((v) => { if (JSON.stringify(v.ligas || []) === JSON.stringify(n.ligas || [])) return; f.nota = { ...n, ligas: v.ligas || [] }; if (E.abierta === id) marcasEn(f.nota, f); }).catch(() => alDia.delete(id)); }
     } catch {
       if (E.abierta !== id) return;
       puntos.replaceChildren(crea("li", "nota", navigator.onLine ? "No pude sacar lo importante de esta nota. Ábrela completa con el botón de abajo." : "Esta no alcanzó a descargarse. Con señal, la abres completa con el botón de abajo."));
