@@ -6,6 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { MEDIOS, LO_DEL_MUNDO, DE_ESTADOS_UNIDOS, busqueda, bajar } from "./fuentes.js";
 import { leerFeed, claveTitulo, idDe } from "./rss.js";
+import { LEER_NO } from "./unicornios_archivo.js";
 import { calificar, soloAfinidad, afinar, masConsultas, loImportante, GUSTOS_DE_CASA, PERFIL_DE_CASA } from "./ia.js";
 import { PORTADA, CORTE, CANDIDATA, gustoDe, puntajeBase } from "./puntaje.js";
 import { fotoDe, descripcionDe, textoDe } from "./articulo.js";
@@ -90,6 +91,20 @@ function armarCola(perfil, esPortada, vuelta, larga = false, propios = [], apren
   // RLR · cada fuente en su paso, en orden: primero el mundo, al final sus intereses
   const conPaso = cola.map((f) => ({ ...f, e: DE_FUENTES.includes(f.e) ? f.e : f.t === "mexico" ? "pais" : "perfil" }));
   return conPaso.sort((a, b) => DE_FUENTES.indexOf(a.e) - DE_FUENTES.indexOf(b.e));
+}
+
+// RLR · otra oportunidad para las que Google ya enseña y salieron de un texto corto: si ahora sí abre la nota completa, se vuelve a escribir
+// con ella. No cambia el título, para que su dirección siga siendo la misma. Un solo intento más por nota; lo que es de paga se queda como está
+export async function repasarBreves(env, cuantas = 8) {
+  const db = env.DB, r = (await db.prepare("SELECT a.id, a.url, a.titulo, a.titulo_orig, a.desc_orig, a.fuente, a.dominio, a.importante FROM google_ya g JOIN articulos a ON a.id = g.art WHERE json_extract(a.importante, '$.breve') = 1 AND json_extract(a.importante, '$.repaso') IS NULL LIMIT ?").bind(cuantas).all()).results, c = { completas: 0, igual: 0 };
+  await Promise.all(r.map(async (f) => {
+    const h = new URL(f.url).hostname, html = LEER_NO.test(h) ? "" : await bajar(f.url, 9000, 1_200_000), texto = html ? textoDe(html) : "";
+    const n = texto.length >= 600 ? await loImportante(env, f, texto).catch(() => null) : null;
+    if (!n?.puntos?.length) { c.igual++; return db.prepare("UPDATE articulos SET importante = json_set(importante, '$.repaso', 1) WHERE id = ?").bind(f.id).run(); }
+    const { titulo, ficha, ...g } = n, t = Date.now(); c.completas++;
+    return db.prepare("UPDATE articulos SET importante = ?, resumen = COALESCE(NULLIF(?, ''), resumen), lista = CASE WHEN lista < 0 THEN -? ELSE ? END WHERE id = ?").bind(JSON.stringify({ ...g, breve: false, repaso: 1 }), ficha || "", t, t, f.id).run();
+  }));
+  return r.length ? c : null;
 }
 
 export async function importanteDe(env, id) {

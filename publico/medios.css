@@ -790,3 +790,6 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-invita-x{position:absolute;top:4px;right:4px;width:44px;height:44px;border:0;background:none;color:var(--te);cursor:pointer;display:grid;place-items:center}.s-invita-x svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 @media (max-width:480px){.s-mandar p{flex-basis:100%}.s-mandar .boton{flex:1 1 auto}}
 .h-comp{font:600 14px Inter,system-ui,sans-serif !important;min-height:38px;border:1px solid var(--borde) !important;background:var(--carta) !important;margin-left:0 !important;padding:0 15px !important}
+
+/* RLR · texto que oye quien usa lector de pantalla */.solo-voz{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.s-su-dia{margin-top:22px}

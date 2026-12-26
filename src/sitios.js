@@ -21,6 +21,7 @@ import { TEMAS_FINOS, consultaTema, temasDeTexto, cuentasDeTemas, conPagina, MIN
 import { caja, boton } from "./filtros_boton.js";   // el botón «Filtrar» (sus preguntas, en src/filtros.js)
 import { SI_INDEXA, seIndexa } from "./indexa.js";
 import { historiaDe, bloqueHistoria, historiasDeTema, historiasDeBusqueda } from "./historias.js";
+const vecinas = () => import("./vecinas.js");   // las noticias relacionadas y las páginas de cada día
 const cruces = () => import("./cruces_sitio.js");   // los bloques de lo que une al sitio (se cargan al usarse)
 export const BASE = "https://noticias.capitaltorreon.com";
 const POR_PAGINA = 40;
@@ -128,7 +129,7 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=49">
-<link rel="stylesheet" href="/medios.css?v=63">
+<link rel="stylesheet" href="/medios.css?v=64">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=2" defer></script>
@@ -150,7 +151,7 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>${modo ? `
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
 <script>${MENU_JS}</script>` : ""}
@@ -224,7 +225,7 @@ export function noticia(a, conMedio, sinFirma, filtrable) {
       ${r ? `<p>${esc(r)}</p>` : ""}
     </span>
   </a>
-  ${(rid && !sinFirma) || conMedio || a.imp || compartir ? `<span class="s-pies">${rid && !sinFirma ? `<a class="s-de s-firma" href="/reporteros/${esc(rid)}">${avatar(rid, rnombre, String(a.firma).endsWith("|1"))}Por ${esc(rnombre)}</a>` : ""}${a.imp ? `<a class="s-de" href="${esc(ligaNoticia(a))}">Lo importante</a>` : ""}${conMedio ? `<a class="s-de" href="/medios/${esc(a.dominio)}">Más de ${esc(nombre)}</a>` : ""}${compartir}</span>` : ""}
+  ${(rid && !sinFirma) || conMedio || a.imp || compartir ? `<span class="s-pies">${rid && !sinFirma ? `<a class="s-de s-firma" href="/reporteros/${esc(rid)}">${avatar(rid, rnombre, String(a.firma).endsWith("|1"))}Por ${esc(rnombre)}</a>` : ""}${a.imp ? `<a class="s-de" href="${esc(ligaNoticia(a))}">Lo importante<span class="solo-voz"> de: ${esc(t)}</span></a>` : ""}${conMedio ? `<a class="s-de" href="/medios/${esc(a.dominio)}">Más de ${esc(nombre)}</a>` : ""}${compartir}</span>` : ""}
 </article>`;
 }
 
@@ -572,6 +573,14 @@ export function conNegritas(texto, claves) {
 export const puntosDe = (imp) => { try { const o = JSON.parse(imp || "null"); return (Array.isArray(o) ? o : o?.puntos || []).map((x) => String(typeof x === "string" ? x : x?.texto || "").trim()).filter(Boolean).slice(0, 8); } catch { return []; } };
 
 const diaWiki = (o) => { const [y, m, d] = String(o).slice(8, 18).split("-").map(Number); return `${y}_${"January February March April May June July August September October November December".split(" ")[m - 1]}_${d}`; };
+// Las del mismo medio o tema: las dos más nuevas y las cuatro más cercanas a esta. Así cada una recibe ligas de las de su fecha, y no se las llevan todas las de hoy
+async function cercanas(db, donde, x, a, y) {
+  const v = y ? [x, y] : [x], q = (mas, orden, n) => `SELECT * FROM (SELECT ${COLUMNAS}, a.importante IS NOT NULL AND a.calidad >= 6 AS buena FROM articulos a WHERE ${donde} AND a.id <> ? AND a.titulo IS NOT NULL ${mas} ORDER BY a.publicado ${orden} LIMIT 24) ORDER BY buena DESC, publicado ${orden} LIMIT ${n}`;
+  const [nuevas, despues, antes] = (await db.batch([db.prepare(q("", "DESC", 6)).bind(...v, a.id), db.prepare(q("AND a.publicado >= ?", "ASC", 4)).bind(...v, a.id, a.publicado), db.prepare(q("AND a.publicado < ?", "DESC", 6)).bind(...v, a.id, a.publicado)]).catch(() => [])).map((r) => r.results);
+  if (!nuevas) return [];
+  const van = new Map(); for (const g of [nuevas.slice(0, 2), despues.slice(0, 2), antes.slice(0, 2), antes, nuevas, despues]) for (const n of g) if (van.size < 6 && !van.has(n.id)) van.set(n.id, n);
+  return [...van.values()].sort((m, n) => n.publicado - m.publicado);
+}
 export async function sitioNoticia(req, env, ctx, url, claro) {
   const m = url.pathname.match(/^\/noticia\/(?:[a-z0-9-]*-)?([0-9a-f]{18})\/?$/);
   if (!m) return null;
@@ -582,10 +591,10 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
   if (url.pathname !== ruta) return Response.redirect(url.origin + ruta + url.search, 301);
   const nombre = nombreMedio(a.fuente, a.dominio), t = a.titulo || a.titulo_orig, cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] ? a.tema : "";
-  const [reps, delMedio, delTema, ctas, inv, otros, unis, est, hist, entra, libre] = await Promise.all([
+  const [reps, delMedio, delTema, ctas, inv, otros, unis, est, hist, entra, libre, rel, suDia] = await Promise.all([
     db.prepare("SELECT r.id, r.nombre, r.foto IS NOT NULL AS foto, r.total FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = ? ORDER BY n.orden").bind(a.id).all().then((x) => x.results).catch(() => []),
-    db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.dominio = ? AND a.id <> ? AND a.titulo IS NOT NULL ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(a.dominio, a.id).all().then((x) => x.results).catch(() => []),
-    tema ? db.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.tema = ? AND a.id <> ? AND a.dominio <> ? AND a.titulo IS NOT NULL AND a.publicado BETWEEN ? AND ? ORDER BY a.importante IS NOT NULL DESC, a.publicado DESC LIMIT 6`).bind(tema, a.id, a.dominio, a.publicado - 3 * 864e5, a.publicado + 3 * 864e5).all().then((x) => x.results).catch(() => []) : [],
+    cercanas(db, "a.dominio = ?", a.dominio, a),
+    tema ? cercanas(db, "a.dominio <> ? AND a.tema = ?", a.dominio, a, tema) : [],
     cuentasDeTemas(env),
     db.prepare("SELECT f.id, f.nombre FROM fondo_noticias n CROSS JOIN fondos f ON f.id = n.fondo WHERE n.art = ? ORDER BY f.unicornios DESC LIMIT 12").bind(a.id).all().then((x) => x.results).catch(() => []),
     otrosMedios(db, a), unicorniosDe(db, a.id),   // RLR · la misma historia en otros medios y los unicornios de los que habla
@@ -593,6 +602,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     historiaDe(db, a.id),   // la historia completa a la que pertenece
     seIndexa(db, a.id),   // si sale en los buscadores: la misma regla que el sitemap (src/indexa.js)
     a.imagen ? null : db.prepare("SELECT f, de FROM fotos_libres WHERE art = ?").bind(a.id).first().catch(() => null),   // una foto de archivo, de Wikimedia Commons
+    vecinas().then((V) => V.vecinasDe(db, a.id)).catch(() => []), vecinas().then((V) => V.ligaDia(db, a)).catch(() => null),   // las que hablan de lo mismo y las de su día
   ]);
   const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
@@ -618,9 +628,10 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${mandar(BASE + ruta, t)}
   </article>${TRES_JS}
   ${SIGUE_CON}
-  ${est.bloque}${bloqueOtros(otros, a.id)}
+  ${est.bloque}${bloqueOtros(otros, a.id)}${rel.length >= 3 ? (await vecinas()).bloqueVecinas(rel) : ""}
   ${delMedio.length ? `<section class="s-bloque" aria-labelledby="s-dm"><h2 class="s-h2" id="s-dm">Más de ${esc(nombre)}</h2>${caja("medio", a.dominio, delMedio.length, `<div class="s-lista">${delMedio.map((x) => noticia(x, false)).join("")}</div><a class="boton s-mas" href="/medios/${esc(a.dominio)}">Todas las de ${esc(nombre)}</a>`)}</section>` : ""}
-  ${delTema.length ? `<section class="s-bloque" aria-labelledby="s-dt"><h2 class="s-h2" id="s-dt">Más de ${esc(TEMAS_NOMBRE[tema])}</h2>${caja("tema", tema, delTema.length, `<div class="s-lista">${delTema.map((x) => noticia(x, true)).join("")}</div><a class="boton s-mas" href="/temas/${tema}">Todo ${esc(TEMAS_NOMBRE[tema])}</a>`, { p: "t" })}</section>` : ""}`;
+  ${suDia ? `<p class="s-cuenta s-su-dia"><a href="${suDia.u}">${esc(suDia.tx)}</a></p>` : ""}
+  ${rel.length < 3 && delTema.length ? `<section class="s-bloque" aria-labelledby="s-dt"><h2 class="s-h2" id="s-dt">Más de ${esc(TEMAS_NOMBRE[tema])}</h2>${caja("tema", tema, delTema.length, `<div class="s-lista">${delTema.map((x) => noticia(x, true)).join("")}</div><a class="boton s-mas" href="/temas/${tema}">Todo ${esc(TEMAS_NOMBRE[tema])}</a>`, { p: "t" })}</section>` : ""}`;
   const original = { "@type": "NewsArticle", url: a.url, headline: corto(a.titulo_orig || t, 110), datePublished: new Date(cuando).toISOString(),
     publisher: { "@type": "NewsMediaOrganization", name: nombre, url: "https://" + a.dominio },
     ...(reps.length ? { author: reps.map((r) => ({ "@type": "Person", name: r.nombre, url: BASE + "/reporteros/" + r.id })) } : {}) };
@@ -905,7 +916,7 @@ export async function paginaAgentes(env, claro) {
   <pre class="ag-pre">${esc(JSON.stringify({ mcpServers: { noticias: { url: BASE + "/mcp" } } }, null, 2))}</pre>
   <p class="ad-nota">Para un <b>GPT personalizado</b>: Acciones → Importar desde URL → <code>${esc(BASE)}/openapi.json</code>.</p>
   <h2 class="s-h2" id="directorios">Dónde encontrarnos</h2>
-  <p class="ad-nota">En el <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.ricardolopezreyero/noticias" target="_blank" rel="noopener">registro oficial de MCP</a>, en <a href="https://glama.ai/mcp/connectors/io.github.ricardolopezreyero/noticias" target="_blank" rel="noopener">Glama</a>, donde se prueba en vivo, y en <a href="https://github.com/ricardolopezreyero/noticias" target="_blank" rel="noopener">GitHub</a>.</p>
+  <p class="ad-nota">En el <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.ricardolopezreyero/noticias" target="_blank" rel="noopener">registro oficial de MCP</a>, en <a href="https://glama.ai/mcp/connectors/io.github.ricardolopezreyero/noticias" target="_blank" rel="noopener">Glama</a>, donde se prueba en vivo, en <a href="https://mcpservers.org/servers/noticias-capitaltorreon-com-agentes" target="_blank" rel="noopener">MCP Servers</a>, en <a href="https://tensorblock.co/mcp/servers/github-ricardolopezreyero-noticias-agentes-9f13ec57" target="_blank" rel="noopener">TensorBlock</a> y en <a href="https://github.com/ricardolopezreyero/noticias" target="_blank" rel="noopener">GitHub</a>.</p>
   <h2 class="s-h2" id="codigo">En tu lenguaje</h2>
   <p class="ad-nota">El mismo ejemplo, listo para correr, en ${L.length} lenguajes: <a href="/agentes/codigo">${L.map((x) => esc(x.nombre)).join(" · ")}</a>.</p>`;
   return new Response(pagina({ titulo: "La puerta para las IA · Noticias CapitalTorreon", descripcion: "Las inteligencias artificiales entran, platican con nosotros y se llevan las noticias de su persona listas: título, resumen y liga. Gratis.", canonica: BASE + "/agentes", migas: [["Agentes", BASE + "/agentes"]], claro, cuerpo, cabeza: AG_CSS }), { headers: { ...cabeceras(), "cache-control": "public, max-age=300" } });
@@ -971,7 +982,7 @@ export async function mapaDelSitio(env, url) {
       db.prepare("SELECT MAX(creado) AS t FROM articulos").first().catch(() => null),
     ]);
     const tramos = Math.max(1, Math.ceil((mx?.r || 0) / TRAMO)), t = ult?.t ? new Date(ult.t).toISOString() : "";
-    const mapas = ["/sitemap-paginas.xml", "/sitemap-historias.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", "/sitemap-cruces.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
+    const mapas = ["/sitemap-paginas.xml", "/sitemap-historias.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", "/sitemap-cruces.xml", "/sitemap-dias.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
     return xmlResp(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapas.map((m) => `<sitemap><loc>${BASE}${m}</loc>${t ? `<lastmod>${t}</lastmod>` : ""}</sitemap>`).join("\n")}\n</sitemapindex>`);
   }
   if (p === "/sitemap-paginas.xml") {
@@ -980,6 +991,7 @@ export async function mapaDelSitio(env, url) {
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
     return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/linea-del-tiempo", Date.now()), urlXml(BASE + "/lienzo", null), urlXml(BASE + "/linea-del-tiempo/lista", Date.now()), ...(await (await import("./linea.js")).aniosLinea(env)).map((a) => urlXml(BASE + "/linea-del-tiempo/" + a, null)), urlXml(BASE + "/agenda", Date.now()), urlXml(BASE + "/datos", Date.now()), urlXml(BASE + "/insertar", null), urlXml(BASE + "/privacidad", null), urlXml(BASE + "/semana", Date.now()), ...(await (await import("./semana.js")).semanasMapa(env)).map((x) => urlXml(BASE + "/semana/" + x.lunes, x.hecho)), urlXml(BASE + "/como-lo-hacemos", null), urlXml(BASE + "/manifiesto", Date.now()), urlXml(BASE + "/manifiesto/ia", Date.now()), urlXml(BASE + "/agentes", Date.now()), urlXml(BASE + "/agentes/codigo", Date.now()), urlXml(BASE + "/papers/monetizables", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
+  if (p === "/sitemap-dias.xml") return xmlResp(await (await vecinas()).mapaDias(env));
   if (p === "/sitemap-historias.xml") return xmlResp(await (await import("./historias.js")).mapaHistorias(env));
   if (p === "/sitemap-temas.xml") {   // los temas finos que ya tienen suficientes noticias con página propia
     const ctas = await cuentasDeTemas(env);

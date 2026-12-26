@@ -1034,7 +1034,7 @@ async function manifiesto(req, env, url) {
 // RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
 // recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
 // Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
-const DE_COPIA = /^\/(filtro|historias?|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+const DE_COPIA = /^\/(filtro|historias?|dia|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
 // La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
 function vigilada(env) {
   const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
@@ -1152,6 +1152,7 @@ async function atender(req, env, ctx) {
       if (url.pathname === "/filtro") return await (await import("./filtros.js")).rutaFiltro(env, url);
       // RLR · los cruces: el mapa de lo que une al sitio y todo lo de cada país (src/cruces_sitio.js)
       if (url.pathname === "/sitemap-cruces.xml") return await (await import("./cruces_sitio.js")).mapaCruces(env);
+      if (/^\/dia(\/|$)/.test(url.pathname)) return (await (await import("./vecinas.js")).rutaDia(env, url, esClaro(req))) || Response.redirect(url.origin + "/dia", 302);   // RLR · las noticias de cada día
       if (url.pathname === "/cruces" || url.pathname === "/cruces/") return await (await import("./cruces_sitio.js")).paginaCruces(env, esClaro(req));
       if (/^\/paises(\/|$)/.test(url.pathname)) return await (await import("./cruces_sitio.js")).rutaPaises(env, url, esClaro(req));
       if (url.pathname === "/sitemap-capital.xml") return await mapaCapital(env);
@@ -1241,6 +1242,9 @@ async function reloj(evento, env, ctx) {
       if (m % 10 === 0) pon(() => import("./hotel.js").then((H) => H.vigilarEncargos(env)));   // los encargos de los agentes: lo nuevo, a su buzón
       if ((d.getUTCHours() >= 13 || d.getUTCHours() < 6) && m % 10 === 0) pon(() => import("./taller.js").then((T) => T.anfitrion(env)));   // la casa deja su recomendación en la sala, una vez al día
       if (m % 10 === 5) pon(() => import("./taller.js").then((T) => T.contestarEnSala(env)));   // la casa contesta en la sala
+      if (m % 10 === 5) pon(() => import("./vecinas.js").then((V) => V.vecinasAlDia(env)).then((n) => n && console.log("vecinas", n)).catch((e) => console.warn("vecinas", e?.message || e)));   // a las nuevas, sus relacionadas
+      if (m % 10 === 5) pon(() => import("./buscador.js").then((B) => B.repasarBreves(env)).then((r) => r && console.log("repaso de breves", JSON.stringify(r))).catch((e) => console.warn("breves", e?.message || e)));   // segundo intento a las que Google ya enseña
+      if (m === 20 || m === 50) pon(() => import("./vecinas.js").then((V) => V.diasAlDia(env)).catch((e) => console.warn("días", e?.message || e)));
       if (m % 30 === 10) pon(() => avisarBuscadores(env));   // IndexNow: las páginas nuevas o mejoradas, cada media hora
       if (m % 10 === 5 && m !== 25) pon(() => armarFoto(env).catch((e) => console.warn("monitor", e?.message || e)));   // los números del monitor público
       if (m === 25) pon(() => historiasAlDia(env).then(() => armarFoto(env)).catch((e) => console.warn("historias", e?.message || e)));   // las historias que más medios contaron

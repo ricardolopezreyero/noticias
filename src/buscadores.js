@@ -11,7 +11,7 @@ import { SI_INDEXA } from "./indexa.js";
 const LLAVE = "00b7e31c5c5d514e45fa1675d0c5b723", BASE = "https://noticias.capitaltorreon.com", HOST = "noticias.capitaltorreon.com", TOPE = 1800;
 
 const INDEXNOW = ["https://www.bing.com/indexnow", "https://yandex.com/indexnow", "https://search.seznam.cz/indexnow", "https://searchadvisor.naver.com/indexnow", "https://indexnow.yep.com/indexnow", "https://internetarchive.indexnow.org/indexnow", "https://indexnow.amazonbot.amazon/indexnow"];
-const FIJAS_V = 6, FIJAS = ["/", "/historias", "/agenda", "/semana", "/datos", "/insertar", "/como-lo-hacemos", "/cruces", "/paises", "/papers", "/unicornios", "/unicornios/monitor", "/unicornios/reportes", "/capital", "/temas", "/medios", "/reporteros", "/monitor", "/manifiesto", "/manifiesto/ia", "/agentes", "/agentes/codigo", "/llms.txt", "/llms-full.txt"];
+const FIJAS_V = 7, FIJAS = ["/", "/historias", "/dia", "/agenda", "/semana", "/datos", "/insertar", "/como-lo-hacemos", "/cruces", "/paises", "/papers", "/unicornios", "/unicornios/monitor", "/unicornios/reportes", "/capital", "/temas", "/medios", "/reporteros", "/monitor", "/manifiesto", "/manifiesto/ia", "/agentes", "/agentes/codigo", "/llms.txt", "/llms-full.txt"];
 async function ultimo(env, que) { return (await env.DB.prepare("SELECT t FROM avisos_buscadores WHERE que = ?").bind(que).first().catch(() => null))?.t || 0; }
 const guardar = (env, que, t) => env.DB.prepare("INSERT INTO avisos_buscadores (que, t) VALUES (?, ?) ON CONFLICT(que) DO UPDATE SET t = excluded.t").bind(que, t);
 
