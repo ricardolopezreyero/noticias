@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>/* RLR · el tema elegido se pone antes de pintar */try{var t=(JSON.parse(localStorage.getItem("noticias_ajustes")||"{}").tema)||(/(^|;\s*)tema=claro/.test(document.cookie)?"claro":"");if(t==="claro")document.documentElement.setAttribute("data-tema","claro");else if(t==="oscuro")document.documentElement.removeAttribute("data-tema")}catch(e){}</script>
-<link rel="stylesheet" href="/app.css?v=49">
+<link rel="stylesheet" href="/app.css?v=51">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=1">
 </head>
@@ -127,7 +127,8 @@
       <ul class="l-puntos" id="l-puntos"></ul>
       <div class="l-porque" id="l-porque" hidden><b>Por qué importa</b><span></span></div>
       <div class="l-pie">
-        <a class="boton principal" id="l-liga" target="_blank" rel="noopener noreferrer">Leer la nota completa<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+        <div class="l-marcas" id="l-marcas" hidden></div>
+        <a class="boton principal dos-r" id="l-liga" target="_blank" rel="noopener noreferrer"><span><small>Leer la nota completa en</small><b id="l-liga-m"></b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
         <button class="boton" type="button" id="l-gusta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Favorita</span></button>
         <button class="boton" type="button" id="l-copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>Copiar</span></button>
         <button class="boton" type="button" id="l-menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Quitar</span></button>
@@ -459,7 +460,7 @@
 
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
 <script src="/lectura.js?v=1" defer></script>
-<script src="/app.js?v=47" defer></script>
+<script src="/app.js?v=48" defer></script>
 <script src="/buscar.js?v=2" defer></script>
 <script src="/avisame.js?v=4" defer></script>
 <!-- RLR · Ricardo López Reyero -->

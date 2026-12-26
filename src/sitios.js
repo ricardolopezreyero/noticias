@@ -128,8 +128,8 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=49">
-<link rel="stylesheet" href="/medios.css?v=64">
+<link rel="stylesheet" href="/app.css?v=51">
+<link rel="stylesheet" href="/medios.css?v=66">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=2" defer></script>
@@ -570,6 +570,8 @@ export function conNegritas(texto, claves) {
   for (const [a, b] of t) { out += esc(texto.slice(k, a)) + "<strong>" + esc(texto.slice(a, b)) + "</strong>"; k = b; }
   return out + esc(texto.slice(k));
 }
+// El sitio oficial de las empresas de las que habla (src/marcas.js)
+export const ligasDe = (imp) => { try { return (JSON.parse(imp || "null")?.ligas || []).filter((x) => x?.n && /^https:\/\//.test(x.u)).slice(0, 2); } catch { return []; } };
 export const puntosDe = (imp) => { try { const o = JSON.parse(imp || "null"); return (Array.isArray(o) ? o : o?.puntos || []).map((x) => String(typeof x === "string" ? x : x?.texto || "").trim()).filter(Boolean).slice(0, 8); } catch { return []; } };
 
 const diaWiki = (o) => { const [y, m, d] = String(o).slice(8, 18).split("-").map(Number); return `${y}_${"January February March April May June July August September October November December".split(" ")[m - 1]}_${d}`; };
@@ -604,7 +606,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     a.imagen ? null : db.prepare("SELECT f, de FROM fotos_libres WHERE art = ?").bind(a.id).first().catch(() => null),   // una foto de archivo, de Wikimedia Commons
     vecinas().then((V) => V.vecinasDe(db, a.id)).catch(() => []), vecinas().then((V) => V.ligaDia(db, a)).catch(() => null),   // las que hablan de lo mismo y las de su día
   ]);
-  const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), entrada = a.resumen || a.desc_orig || "";
+  const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), ligas = ligasDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
   const finos = temasDeTexto(t, entrada).filter((k) => conPagina(ctas.get(k))).slice(0, 8);
   const firmas = reps.map((r) => `<a class="s-de s-firma" href="/reporteros/${esc(r.id)}">${avatar(r.id, r.nombre, r.foto)}Por ${esc(r.nombre)}</a>`).join("");
@@ -619,7 +621,8 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     ${bloqueHistoria(hist)}
-    <a class="boton principal s-leer" href="${esc(a.url)}" target="_blank" rel="noopener">Leer la nota completa en ${esc(nombre)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+    <div class="s-irs">${ligas.map((x) => `<a class="boton dos-r" href="${esc(x.u)}" target="_blank" rel="noopener nofollow"><span><b>Ir a ${esc(x.n)}</b><small>${esc(x.u.replace(/^https:\/\/(www\.)?/, ""))}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>`).join("")}
+    <a class="boton principal dos-r" href="${esc(a.url)}" target="_blank" rel="noopener"><span><small>Leer la nota completa en</small><b>${esc(nombre)}</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a></div>
     <div class="s-fila-hoja">${tresIconos("noticia", a.id, BASE + ruta, t)}${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
     ${chipsUni(unis)}${est.chips}
@@ -639,7 +642,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     headline: corto(t, 110), description: corto(entrada, 300), inLanguage: "es-MX", image: [`${BASE}/og/n/${a.id}.jpg?v=${a.foto_v ?? "m"}`],
     datePublished: new Date(cuando).toISOString(), dateModified: new Date(Math.max(Math.abs(a.lista || 0), a.modificado || cuando)).toISOString(),   // cuenta cuando escribimos lo importante
     ...(tema ? { articleSection: TEMAS_NOMBRE[tema] } : {}), ...(hist ? { isPartOf: { "@type": "NewsArticle", "@id": BASE + "/historia/" + hist.slug, name: hist.titulo } } : {}), author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" },
-    isBasedOn: original, ...(unis.length || inv.length || est.lugares.length ? { mentions: [...unis.map((u) => [u.empresa, "/unicornios/" + u.id]), ...inv.map((f) => [f.nombre, "/capital/" + f.id]), ...est.lugares.map((l) => [l.nombre, l.liga])].map(([name, u]) => ({ "@type": "Organization", name, url: BASE + u })) } : {}), ...(est.papers.length ? { citation: est.papers.map((p) => ({ "@type": "ScholarlyArticle", name: p.titulo || p.titulo_orig, url: BASE + "/papers/" + p.id })) } : {}), ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
+    isBasedOn: original, ...(ligas.length || unis.length || inv.length || est.lugares.length ? { mentions: [...ligas.filter((x) => !unis.some((u) => u.empresa === x.n)).map((x) => [x.n, x.u]), ...unis.map((u) => [u.empresa, "/unicornios/" + u.id]), ...inv.map((f) => [f.nombre, "/capital/" + f.id]), ...est.lugares.map((l) => [l.nombre, l.liga])].map(([name, u]) => ({ "@type": "Organization", name, url: /^https:/.test(u) ? u : BASE + u })) } : {}), ...(est.papers.length ? { citation: est.papers.map((p) => ({ "@type": "ScholarlyArticle", name: p.titulo || p.titulo_orig, url: BASE + "/papers/" + p.id })) } : {}), ...(puntos.length ? { abstract: puntos.join(" ") } : {}) };
   const cabeza = `<link rel="alternate" type="application/json+oembed" href="${BASE}/oembed?url=${encodeURIComponent(BASE + ruta)}&amp;format=json" title="${esc(t)}">
 <meta property="article:published_time" content="${new Date(cuando).toISOString()}">${a.modificado ? `\n<meta property="article:modified_time" content="${new Date(a.modificado).toISOString()}">` : ""}${tema ? `\n<meta property="article:section" content="${esc(TEMAS_NOMBRE[tema])}">` : ""}${reps.map((r) => `\n<meta property="article:author" content="${BASE}/reporteros/${esc(r.id)}">`).join("")}`;
   return new Response(pagina({ titulo: corto(t, 70) + " · " + nombre, descripcion: entrada || puntos[0] || t, canonica: BASE + ruta, robots: puntos.length && entra ? INDEXAR : NO_INDEXAR, tipo: "article", imagen: `${BASE}/og/n/${a.id}.jpg?v=${a.foto_v ?? "m"}`, imagenAlt: t, cabeza,

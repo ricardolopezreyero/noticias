@@ -807,6 +807,16 @@
   // La que sigue, con su título: la primera de su lista que todavía no abre
   const queSigue = () => { const k = E.fichas.findIndex((x) => x.id === E.abierta); return k < 0 ? null : E.fichas[k + 1] || null; };
   function pintarSiguiente() { if (!E.abierta) return; const f = queSigue(), b = $("#l-sig"); b.hidden = !f; $("#l-sig-t").textContent = f ? f.t : ""; }
+  // RLR · «Ir a <marca>»: el sitio oficial de la empresa de la que habla la noticia (lo busca y lo comprueba src/marcas.js)
+  const FLECHA = $("#l-liga").querySelector("svg");
+  function marcasEn(n, f) {
+    const caja = $("#l-marcas"), l = ((n && n.ligas) || []).filter((x) => x && /^https:\/\//.test(x.u));
+    caja.replaceChildren(...l.map((x) => {
+      const a = crea("a", "boton dos-r"), t = crea("span"); a.href = x.u; a.target = "_blank"; a.rel = "noopener nofollow"; t.append(crea("b", "", "Ir a " + x.n), crea("small", "", x.u.replace(/^https:\/\/(www\.)?/, ""))); a.append(t, FLECHA.cloneNode(true));
+      a.onclick = () => USO.ev("marca", x.n, f.id); return a;
+    }));
+    caja.hidden = !l.length;
+  }
   window.NoticiasAbrir = (id) => abrir(id);   // la lupa abre aquí mismo lo que tiene nuestra página
   async function abrir(id, sinHistoria) {
     const f = E.porId.get(id); if (!f) return;
@@ -818,7 +828,7 @@
     fuenteDe(f, $("#l-fuente")); metaDe(f, $("#l-meta"));
     $("#l-titulo").textContent = f.t; resaltar($("#l-resumen"), f.r || "", clavesDe(f)); { const c = $("#l-firma"), x = firmaDe(f); c.textContent = ""; if (x) c.append(x); c.hidden = !x; }
     $("#l-dato").hidden = true; $("#l-porque").hidden = true;
-    const liga = $("#l-liga"); liga.href = f.u; liga.firstChild.textContent = "Leer la nota completa en " + f.f; liga.onclick = () => anotarClic(f);
+    const liga = $("#l-liga"); liga.href = f.u; $("#l-liga-m").textContent = f.f; marcasEn(f.nota, f); liga.onclick = () => anotarClic(f);
     pintarVotoLector(f);
     const puntos = $("#l-puntos"); puntos.replaceChildren(...[92, 100, 84, 96].map((w) => { const li = crea("li", "hueso-l"); li.style.width = w + "%"; return li; }));
     pintarSiguiente();
@@ -837,9 +847,10 @@
       puntos.replaceChildren(...n.puntos.map((p) => crea("li", "", p)));
       if (n.dato) { $("#l-dato").textContent = n.dato; $("#l-dato").hidden = false; }
       if (n.porque) { $("#l-porque").querySelector("span").textContent = n.porque; $("#l-porque").hidden = false; }
+      marcasEn(n, f);
       negritasLector(f);
       vestir();
-      if (!yaEstaba) llegarSuave(puntos, altoAntes, [$("#l-dato"), $("#l-porque")]);
+      if (!yaEstaba) llegarSuave(puntos, altoAntes, [$("#l-dato"), $("#l-porque"), $("#l-marcas")]);
     } catch {
       if (E.abierta !== id) return;
       puntos.replaceChildren(crea("li", "nota", navigator.onLine ? "No pude sacar lo importante de esta nota. Ábrela completa con el botón de abajo." : "Esta no alcanzó a descargarse. Con señal, la abres completa con el botón de abajo."));

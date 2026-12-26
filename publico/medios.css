@@ -108,9 +108,9 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-importante{border:1px solid rgba(127,127,127,.22);border-radius:16px;padding:14px 18px 6px;margin:0 0 18px}
 .s-importante h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
 .s-importante ul{margin:0;padding-left:20px}.s-importante li{font-size:16px;line-height:1.55;margin:0 0 10px}
-.s-leer{display:inline-flex;gap:8px;align-items:center;margin:0 0 14px;max-width:100%;height:auto;min-height:40px;padding-block:8px;white-space:normal;line-height:1.25}
+.s-irs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;max-width:560px}
 .s-ficha .avisame{margin-bottom:14px}
-.s-leer svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.s-irs svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
 .s-pie a{color:inherit}
 .s-pie nav{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center}
 .s-pie nav a{color:inherit;opacity:.8;text-decoration:none;font-size:13px}.s-pie nav a:hover{opacity:1;text-decoration:underline}

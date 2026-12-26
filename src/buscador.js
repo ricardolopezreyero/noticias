@@ -101,8 +101,8 @@ export async function repasarBreves(env, cuantas = 8) {
     const h = new URL(f.url).hostname, html = LEER_NO.test(h) ? "" : await bajar(f.url, 9000, 1_200_000), texto = html ? textoDe(html) : "";
     const n = texto.length >= 600 ? await loImportante(env, f, texto).catch(() => null) : null;
     if (!n?.puntos?.length) { c.igual++; return db.prepare("UPDATE articulos SET importante = json_set(importante, '$.repaso', 1) WHERE id = ?").bind(f.id).run(); }
-    const { titulo, ficha, ...g } = n, t = Date.now(); c.completas++;
-    return db.prepare("UPDATE articulos SET importante = ?, resumen = COALESCE(NULLIF(?, ''), resumen), lista = CASE WHEN lista < 0 THEN -? ELSE ? END WHERE id = ?").bind(JSON.stringify({ ...g, breve: false, repaso: 1 }), ficha || "", t, t, f.id).run();
+    const { titulo, ficha, ...g } = n, t = Date.now(), ligas = JSON.parse(f.importante)?.ligas; c.completas++;
+    return db.prepare("UPDATE articulos SET importante = ?, resumen = COALESCE(NULLIF(?, ''), resumen), lista = CASE WHEN lista < 0 THEN -? ELSE ? END WHERE id = ?").bind(JSON.stringify({ ...g, breve: false, repaso: 1, ...(ligas ? { ligas } : {}) }), ficha || "", t, t, f.id).run();
   }));
   return r.length ? c : null;
 }
