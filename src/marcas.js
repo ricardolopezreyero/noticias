@@ -3,7 +3,8 @@
 // 1 · El editor lee la noticia y dice de qué empresa, producto u organización trata (dos cuando mucho; en la mayoría, ninguna).
 // 2 · Se juntan direcciones: las que ya conocemos, las que propone el editor, las que la propia nota liga y las del buscador.
 // 3 · Se entra a cada una. Solo se guarda si la página es de ESA empresa, no de otra que se llama igual. Ante la duda, no hay botón.
-// Queda en articulos.importante.ligas = [{ n: "Blind Creator", u: "https://blindcreator.com" }]
+// Queda en articulos.importante.ligas = [{ n: "Blind Creator", u: "https://blindcreator.com" }]; si la noticia solo tiene título y resumen, en marcas_cortas.
+// Las cortas y las del archivo pasan antes por una criba de treinta en treinta: solo siguen las que tratan de una empresa.
 // ─────────────────────────────────────────────────────────────────────────────
 import { pedirJSON } from "./ia.js";
 import { bajar } from "./fuentes.js";
@@ -30,13 +31,14 @@ Contesta SOLO JSON: {"marcas":[{"nombre":"","que":"","dominios":[""],"dueña":""
 - Si la nota es de política, ciencia, clima, salud, economía de un país o de varias empresas a la vez sin una protagonista: {"marcas":[]}.
 - NO van: las que solo se mencionan de paso, dan un dato, invierten, opinan o trabajan con la protagonista; el medio que publica la nota; personas; países, gobiernos, ministerios, ejércitos, policías, juzgados, partidos y políticos; equipos y ligas de deportes si la nota es un resultado; revistas científicas y universidades que solo hicieron un estudio; índices de bolsa; criptomonedas en general.
 - Si la nota es de muertes, un accidente, abuso, una guerra o una tragedia: {"marcas":[]}. Un ataque informático a una empresa sí lleva a la empresa atacada. Tampoco van fraudes, estafas, piratería, apuestas, casinos, contenido para adultos, armas, misiles ni drogas.
+- Fíjate en la FECHA. Si la noticia es vieja, la marca como se llama hoy («Twitter» → «X», «Facebook» la empresa → «Meta»). Si ya cerró, quebró o la absorbió otra y ya no tiene sitio, no va.
 - nombre: como se conoce la marca, corto, siempre en letras latinas aunque sea china, japonesa o coreana, y sin «Inc.» ni «S.A.» («Blind Creator», «Nvidia»). Si la nota es de un producto que tiene su propio sitio, el producto («ChatGPT»); si no lo tiene, la empresa que lo hace («Apple», no «iPhone 18»). De una medicina de receta, el laboratorio («Novo Nordisk», no «Ozempic»).
 - que: qué es, en máximo 18 palabras, con lo que sirva para no confundirla con otra del mismo nombre: giro, país o ciudad, fundadores. No inventes el giro: si la nota no dice a qué se dedica y tú no estás seguro de cuál es, no la pongas.
 - dominios: hasta 3 direcciones de su sitio oficial, de la más segura a la menos: primero la mundial («blindcreator.com»), luego la de México («volkswagen.com.mx»). La de un producto puede ser una parte de otra («gemini.google.com»). Si no la conoces, las más probables.
 - dueña y dominio_dueña: solo si «nombre» es un producto o una app: la empresa que lo hace y su sitio («Google», «google.com»). Si no, vacíos.`;
 export async function marcasDe(env, a) {
   const i = leer(a.importante) || {}, puntos = (Array.isArray(i) ? i : i.puntos || []).map((p) => (typeof p === "string" ? p : p?.texto || "")).join("\n");
-  const o = await pedirJSON(env, QUIEN, `MEDIO: ${a.fuente || a.dominio} (${a.dominio})\nTÍTULO: ${a.titulo}\nTÍTULO ORIGINAL: ${a.titulo_orig || ""}\nRESUMEN: ${a.resumen || ""}\n${puntos}`.slice(0, 3500), { tokens: 500, ms: 40000, temp: 0 });
+  const o = await pedirJSON(env, QUIEN, `MEDIO: ${a.fuente || a.dominio} (${a.dominio})\nFECHA: ${new Date(a.publicado || Date.now()).toISOString().slice(0, 10)}\nTÍTULO: ${a.titulo}\nTÍTULO ORIGINAL: ${a.titulo_orig || ""}\nRESUMEN: ${a.resumen || ""}\n${puntos}`.slice(0, 3500), { tokens: 500, ms: 40000, temp: 0 });
   if (!Array.isArray(o?.marcas)) throw new Error("no contestó");
   const van = new Set();
   const enTitulo = junto(a.titulo + " " + (a.titulo_orig || ""));
@@ -66,7 +68,7 @@ async function tocar(h) {
     const cerrada = puerta || r.status === 401 || r.status === 403 || r.status === 429 || r.status === 503 || RETO.test(titulo);
     if (!cerrada && VENTA.test(titulo + " " + desc + " " + texto)) return null;
     // Si la dirección lleva a una página dentro de otro sitio (webb.nasa.gov → science.nasa.gov/mission/webb), se guarda esa página
-    const dentro = (h.includes("/") || host(final.href) !== host("https://" + h)) && !/^\/?([a-z]{2}([-_][a-z]{2,4})?\/?)?$/i.test(final.pathname) && !/\.(aspx?|php|html?|jsp)$|\/(home|index)\/?$/i.test(final.pathname);
+    const dentro = (h.includes("/") || host(final.href) !== host("https://" + h)) && !/^\/?([a-z]{2}([-_][a-z]{2,4})?\/?)?$/i.test(final.pathname) && !/\.(aspx?|php|html?|jsp)$|\/(home|index)\/?$|\/[a-z-]*(login|signin|sign-in|error|captcha|verify|challenge|consent|cookie|blocked|denied|unsupported|maintenance|404|403)/i.test(final.pathname);
     return { h: host(final.href), u: final.origin + (dentro ? final.pathname : ""), titulo: cerrada ? "" : titulo, desc: cerrada ? "" : desc, texto: cerrada ? "" : texto, cerrada };
   } catch { return null; } finally { clearTimeout(reloj); }
 }
@@ -162,6 +164,7 @@ async function hallar(env, a, m, html, malas = [], extra = []) {
 }
 const guardar = (db, m, s, prueba, ya, fija = 0, malas = null) => db.prepare("INSERT OR REPLACE INTO marcas_sitios (clave, nombre, que, sitio, titulo, visto, veces, prueba, fija, malas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
   .bind(junto(m.nombre), m.nombre, m.que, s?.u || null, s ? corta(s.titulo + ". " + s.desc, 300) : null, Date.now(), ya?.veces || 1, prueba ? JSON.stringify(prueba) : null, fija, JSON.stringify(malas || leer(ya?.malas) || [])).run();
+export const ligasCortas = (db, id) => db.prepare("SELECT ligas FROM marcas_cortas WHERE art = ?").bind(id).first().then((x) => leer(x?.ligas) || []).catch(() => []);
 const conocida = (db, clave) => db.prepare("SELECT * FROM marcas_sitios WHERE clave = ?").bind(clave).first().catch(() => null);
 
 export async function sitioDe(env, a, m, html) {
@@ -178,11 +181,11 @@ export async function sitioDe(env, a, m, html) {
 }
 
 export async function ligarNota(env, id) {
-  const db = env.DB, a = await db.prepare("SELECT id, url, dominio, fuente, titulo, titulo_orig, resumen, importante FROM articulos WHERE id = ? AND importante IS NOT NULL AND json_valid(importante) AND titulo IS NOT NULL").bind(id).first(); if (!a) return null;
+  const db = env.DB, a = await db.prepare("SELECT id, url, dominio, fuente, titulo, titulo_orig, resumen, importante, publicado, origen FROM articulos WHERE id = ? AND titulo IS NOT NULL").bind(id).first(); if (!a) return null;
   const ms = await marcasDe(env, a), ligas = [], datos = [];
   if (ms.length) {
     const quitadas = (await db.prepare("SELECT clave FROM ligas_reportes WHERE art = ? AND motivo = 'nota' AND estado = 2").bind(id).all()).results.map((x) => x.clave);   // un lector avisó que la nota no trata de esa
-    const h = host(a.url), html = LEER_NO.test(h) || NO_LEER.test(h) ? "" : await bajar(a.url, 8000, 900_000);
+    const h = host(a.url), html = LEER_NO.test(h) || NO_LEER.test(h) || /^archivo:/.test(a.origen || "") ? "" : await bajar(a.url, 8000, 900_000);
     for (let m of ms) {
       let r = await sitioDe(env, a, m, html);
       // El producto no tiene sitio propio (o llevaría al de su empresa): el botón es de la empresa, para que diga a dónde lleva
@@ -190,8 +193,40 @@ export async function ligarNota(env, id) {
       if ((!r.u || esDeLaCasa) && m.casa && junto(m.casa) !== junto(m.nombre)) { m = { nombre: m.casa, que: `Empresa, universidad u organización a la que pertenece ${m.nombre}`, dominios: m.casaD ? [m.casaD] : [] }; r = await sitioDe(env, a, m, html); }
       datos.push({ ...m, ...r }); if (/^https:/.test(r.u || "") && host(r.u) !== host("https://" + a.dominio) && !quitadas.includes(junto(m.nombre)) && !ligas.some((x) => host(x.u) === host(r.u))) ligas.push({ n: m.nombre, u: r.u }); }
   }
-  await db.prepare("UPDATE articulos SET importante = json_set(importante, '$.ligas', json(?)) WHERE id = ? AND json_valid(importante)").bind(JSON.stringify(ligas), id).run();
-  return { ligas, datos };
+  await ponerLigas(db, id, ligas); return { ligas, datos };
+}
+// Con nota escrita van dentro de ella; sin nota, aparte. Se escribe donde toque aunque la nota se haya escrito mientras tanto
+const ponerLigas = (db, id, ligas) => db.batch([
+  db.prepare("UPDATE articulos SET importante = json_set(importante, '$.ligas', json(?)) WHERE id = ? AND importante IS NOT NULL AND json_valid(importante)").bind(JSON.stringify(ligas), id),
+  ligas.length ? db.prepare("INSERT OR REPLACE INTO marcas_cortas (art, ligas) SELECT id, ? FROM articulos WHERE id = ? AND importante IS NULL").bind(JSON.stringify(ligas), id) : db.prepare("DELETE FROM marcas_cortas WHERE art = ?").bind(id),
+]);
+
+// ── La criba: de treinta noticias, ¿cuáles tratan de una empresa? ────────────
+const CRIBA = `Te paso noticias numeradas. Di cuáles TRATAN de una empresa, marca, producto, app, startup, fondo, museo, festival, universidad u organización que tenga su propio sitio web y que el lector querría visitar. Contesta SOLO JSON: {"si":[0,3]}
+- Sí: el título o el resumen dicen que esa empresa o ese producto hizo, lanzó, abrió, compró, vendió, ganó, perdió, anunció, cambió o sufrió algo. Si dudas, sí: después se revisa una por una.
+- No: política, gobiernos, ministerios, guerra, policía, juicios a personas, elecciones, clima, desastres, accidentes, muertes, salud pública, resultados de deportes, personas, y estudios o cifras de un país. Tampoco si la empresa solo se menciona de paso, si ya no existe, ni las de armas, apuestas, fraudes o drogas.
+- Si ninguna: {"si":[]}.`;
+export async function trabajoCriba(env, ids) {
+  const db = env.DB, l = (await db.prepare("SELECT a.id, a.titulo, a.resumen, a.publicado FROM marcas_notas m JOIN articulos a ON a.id = m.art WHERE m.art IN (SELECT value FROM json_each(?)) AND m.estado >= 5 AND a.titulo IS NOT NULL").bind(JSON.stringify(ids)).all()).results; if (!l.length) return true;
+  const o = await pedirJSON(env, CRIBA, l.map((a, i) => `${i}. [${new Date(a.publicado).getUTCFullYear()}] ${corta(a.titulo, 160)}. ${corta(a.resumen, 170)}`).join("\n"), { tokens: 260, ms: 40000, temp: 0 });
+  if (!Array.isArray(o?.si)) return false;   // no contestó: siguen apartadas y otra vuelta las retoma
+  const si = new Set(o.si.map(Number)), pasan = l.filter((_, i) => si.has(i)), no = l.filter((_, i) => !si.has(i)).map((a) => a.id), ahora = Date.now();
+  await db.batch([
+    db.prepare("UPDATE marcas_notas SET estado = 0, t = json_extract(j.value, '$[1]') FROM json_each(?) j WHERE art = json_extract(j.value, '$[0]') AND estado >= 5").bind(JSON.stringify(pasan.map((a) => [a.id, Math.min(a.publicado, ahora - 60000)]))),
+    db.prepare("UPDATE marcas_notas SET estado = 2, t = ?, datos = '0' WHERE art IN (SELECT value FROM json_each(?)) AND estado >= 5").bind(ahora, JSON.stringify(no)),   // '0': solo pasó por la criba; si un día se escribe su nota, se lee completa
+  ]);
+  await apuntarGasto(env, l.length); return true;
+}
+export async function cribarAlDia(env, tandas = 40) {
+  const db = env.DB, ahora = Date.now();
+  // Las cortas que llegaron hace más de una hora y nadie completó. Cada diez minutos basta
+  if (new Date(ahora).getUTCMinutes() % 10 === 4) await db.prepare("INSERT OR IGNORE INTO marcas_notas (art, estado, t) SELECT id, CASE WHEN importante IS NULL THEN 5 ELSE 0 END, MIN(publicado, ?1) FROM articulos WHERE creado > ?1 - 21600000 AND creado < ?1 - 3600000 AND titulo IS NOT NULL").bind(ahora).run();
+  const van = (await db.prepare("SELECT COUNT(*) AS n FROM marcas_notas WHERE estado >= 5 AND estado = 6").first())?.n || 0, n = Math.min(tandas * 30, 2400 - van);
+  if (n < 30) return null;
+  const ids = (await db.prepare("UPDATE marcas_notas SET estado = 6, t = ?1 WHERE art IN (SELECT art FROM marcas_notas WHERE estado >= 5 AND (estado = 5 OR t < ?1 - 1500000) ORDER BY t DESC LIMIT ?2) RETURNING art").bind(ahora, n).all()).results.map((x) => x.art), ms = [];
+  while (ids.length) ms.push({ body: { k: "criba", ids: ids.splice(0, 30) } });
+  for (let i = 0; i < ms.length; i += 100) await env.FABRICA.sendBatch(ms.slice(i, i + 100));
+  return ms.length || null;
 }
 
 // Un trabajador, unas cuantas noticias, una tras otra: así las páginas que se abren no se estorban. Si algo falla, se intenta tres veces
@@ -203,19 +238,21 @@ export async function trabajoMarcas(env, ids) {
     if (r?.falla) await db.prepare("UPDATE marcas_notas SET estado = ?, datos = ? WHERE art = ?").bind(va >= 3 ? 3 : 1, JSON.stringify({ va, falla: r.falla }), id).run();
     else await db.prepare("UPDATE marcas_notas SET estado = 2, t = ?, datos = ? WHERE art = ?").bind(Date.now(), JSON.stringify(r?.datos || []), id).run();
   }
-  const g = env.gasto;
+  await apuntarGasto(env, ids.length); return true;
+}
+async function apuntarGasto(env, notas) {
+  const db = env.DB, g = env.gasto;
   if (g?.llamadas) { await db.prepare(`INSERT INTO gasto_etiquetas (dia, notas, llamadas, entrada, cache, salida, usd) VALUES ('marcas ' || date('now', '-6 hours'), ?, ?, ?, ?, ?, ?)
     ON CONFLICT (dia) DO UPDATE SET notas = notas + excluded.notas, llamadas = llamadas + excluded.llamadas, entrada = entrada + excluded.entrada, cache = cache + excluded.cache, salida = salida + excluded.salida, usd = usd + excluded.usd`)
-    .bind(ids.length, g.llamadas, g.entrada, g.cache, g.salida, g.usd).run().catch(() => {}); Object.assign(g, { llamadas: 0, entrada: 0, cache: 0, salida: 0, usd: 0 }); }
-  return true;
+    .bind(notas, g.llamadas, g.entrada, g.cache, g.salida, g.usd).run().catch(() => {}); Object.assign(g, { llamadas: 0, entrada: 0, cache: 0, salida: 0, usd: 0 }); }
 }
 
 // Cada minuto: las que quedaron listas entran a la fila y se reparten de tres en tres
-export async function marcasAlDia(env, cuantas = 180) {
+export async function marcasAlDia(env, cuantas = 300) {
   const db = env.DB, ahora = Date.now();
-  await db.prepare("INSERT OR IGNORE INTO marcas_notas (art, estado, t) SELECT id, 0, ? FROM articulos WHERE ABS(lista) > ? AND importante IS NOT NULL").bind(ahora, ahora - 2 * HORA).run();
+  await db.prepare("INSERT INTO marcas_notas (art, estado, t) SELECT id, 0, ? FROM articulos WHERE ABS(lista) > ? AND importante IS NOT NULL ON CONFLICT (art) DO UPDATE SET estado = 0, t = excluded.t, datos = NULL WHERE marcas_notas.datos = '0' OR marcas_notas.estado >= 5").bind(ahora, ahora - 2 * HORA).run();
   // Si la fila trae mucho, se espera: así ninguna nota se reparte dos veces
-  const van = (await db.prepare("SELECT COUNT(*) AS n FROM marcas_notas WHERE estado = 1").first())?.n || 0; cuantas = Math.min(cuantas, 360 - van);
+  const van = (await db.prepare("SELECT COUNT(*) AS n FROM marcas_notas WHERE estado < 2 AND estado = 1").first())?.n || 0; cuantas = Math.min(cuantas, 600 - van);
   if (cuantas < 1) cuantas = 9;
   // Se apartan antes de repartir: la vuelta del siguiente minuto no las repite. Una apartada hace más de 25 minutos se quedó a medias
   const ids = (await db.prepare("UPDATE marcas_notas SET estado = 1, t = ?1 WHERE art IN (SELECT art FROM marcas_notas WHERE estado < 2 AND (estado = 0 OR t < ?1 - 1500000) ORDER BY t DESC LIMIT ?2) RETURNING art").bind(ahora, cuantas).all()).results.map((x) => x.art), ms = [];
@@ -241,7 +278,7 @@ export async function reportarLiga(env, ctx, quien, dueno, c) {
   const db = env.DB, art = String(c?.id || ""), u = String(c?.u || "").slice(0, 400), motivo = MOTIVOS.includes(c?.motivo) ? c.motivo : "sitio", propuesta = limpiaLiga(c?.liga);
   if (!/^[0-9a-f]{18}$/.test(art)) return { error: "no", s: 400 };
   if (propuesta === null) return { error: "Esa liga no se ve bien. Escríbela como empresa.com", s: 400 };
-  const a = await db.prepare("SELECT importante FROM articulos WHERE id = ?").bind(art).first(), l = (leer(a?.importante)?.ligas || []).find((x) => x.u === u);
+  const a = await db.prepare("SELECT importante FROM articulos WHERE id = ?").bind(art).first(), l = (leer(a?.importante)?.ligas || await ligasCortas(db, art)).find((x) => x.u === u);
   if (!l) return { ok: true, ya: 1, m: "Esa liga ya cambió. Vuelve a abrir la noticia y la ves." };
   if (propuesta && propuesta === limpiaLiga(l.u)) return { error: "Esa es la misma liga que ya tiene el botón.", s: 400 };
   const clave = junto(l.n), hoy = await db.prepare("SELECT COUNT(*) AS n, SUM(quien = ?) AS mias FROM ligas_reportes WHERE creado > ?").bind(quien || "", Date.now() - DIA).first();
@@ -256,10 +293,10 @@ export async function reportarLiga(env, ctx, quien, dueno, c) {
 async function enNotas(db, clave, vieja, nueva, soloArt) {
   const arts = soloArt ? [{ art: soloArt }] : (await db.prepare("SELECT art FROM marcas_notas WHERE estado = 2 AND INSTR(datos, ?) > 0").bind(JSON.stringify(vieja)).all()).results, sts = [];
   for (let i = 0; i < arts.length; i += 80) {
-    const xs = (await db.prepare("SELECT id, json_extract(importante, '$.ligas') AS l FROM articulos WHERE id IN (SELECT value FROM json_each(?)) AND json_valid(importante)").bind(JSON.stringify(arts.slice(i, i + 80).map((x) => x.art))).all()).results;
+    const xs = (await db.prepare("SELECT a.id, COALESCE(CASE WHEN json_valid(a.importante) THEN json_extract(a.importante, '$.ligas') END, c.ligas) AS l FROM articulos a LEFT JOIN marcas_cortas c ON c.art = a.id WHERE a.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(arts.slice(i, i + 80).map((x) => x.art))).all()).results;
     for (const x of xs) {
       const l = leer(x.l) || [], n = l.map((y) => (junto(y.n) === clave && y.u === vieja ? (nueva ? { ...y, u: nueva } : null) : y)).filter(Boolean); if (JSON.stringify(n) === JSON.stringify(l)) continue;
-      sts.push(db.prepare("UPDATE articulos SET importante = json_set(importante, '$.ligas', json(?)) WHERE id = ? AND json_valid(importante)").bind(JSON.stringify(n), x.id));
+      sts.push(db.prepare("UPDATE articulos SET importante = json_set(importante, '$.ligas', json(?)) WHERE id = ? AND importante IS NOT NULL AND json_valid(importante)").bind(JSON.stringify(n), x.id), n.length ? db.prepare("UPDATE marcas_cortas SET ligas = ? WHERE art = ?").bind(JSON.stringify(n), x.id) : db.prepare("DELETE FROM marcas_cortas WHERE art = ?").bind(x.id));
       if (!soloArt) sts.push(db.prepare("UPDATE marcas_notas SET datos = REPLACE(datos, ?, ?) WHERE art = ?").bind(JSON.stringify(vieja), JSON.stringify(nueva), x.id));
     }
   }

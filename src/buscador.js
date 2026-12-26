@@ -111,7 +111,8 @@ export async function importanteDe(env, id) {
   const db = env.DB;
   const f = await db.prepare("SELECT id, url, titulo, titulo_orig, desc_orig, fuente, dominio, imagen, importante FROM articulos WHERE id = ?").bind(id).first();
   if (!f) return null;
-  if (f.importante) { try { return JSON.parse(f.importante); } catch {} }
+  const conLigas = async (o) => (o.ligas ? o : { ...o, ligas: await import("./marcas.js").then((M) => M.ligasCortas(db, id)) });   // «Ir a <marca>» de cuando solo tenía título y resumen
+  if (f.importante) { try { return await conLigas(JSON.parse(f.importante)); } catch {} }
   const html = await bajar(f.url, 8000, 1_200_000);
   let texto = html ? textoDe(html) : "";
   const completo = texto.length >= 600;
@@ -125,7 +126,7 @@ export async function importanteDe(env, id) {
   const { titulo, ficha, ...guardar } = r;
   await db.prepare(`UPDATE articulos SET importante = ?, imagen = COALESCE(NULLIF(imagen, ''), NULLIF(?, ''))${exacta ? ", titulo = ?, resumen = ?" : ""} WHERE id = ?`)
     .bind(JSON.stringify(guardar), foto, ...(exacta ? [titulo, ficha] : []), id).run();
-  return exacta ? { ...guardar, titulo, ficha } : guardar;
+  return conLigas(exacta ? { ...guardar, titulo, ficha } : guardar);
 }
 
 export class Buscador extends DurableObject {

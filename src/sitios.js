@@ -593,7 +593,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
   // La liga corta que se comparte (/noticia/<id>?ref=CÓDIGO) llega aquí: conserva el código de quien invitó
   if (url.pathname !== ruta) return Response.redirect(url.origin + ruta + url.search, 301);
   const nombre = nombreMedio(a.fuente, a.dominio), t = a.titulo || a.titulo_orig, cuando = a.escrito || a.publicado, tema = TEMAS_NOMBRE[a.tema] ? a.tema : "";
-  const [reps, delMedio, delTema, ctas, inv, otros, unis, est, hist, entra, libre, rel, suDia] = await Promise.all([
+  const [reps, delMedio, delTema, ctas, inv, otros, unis, est, hist, entra, libre, rel, suDia, cortas] = await Promise.all([
     db.prepare("SELECT r.id, r.nombre, r.foto IS NOT NULL AS foto, r.total FROM notas_reportero n JOIN reporteros r ON r.id = n.reportero WHERE n.art = ? ORDER BY n.orden").bind(a.id).all().then((x) => x.results).catch(() => []),
     cercanas(db, "a.dominio = ?", a.dominio, a),
     tema ? cercanas(db, "a.dominio <> ? AND a.tema = ?", a.dominio, a, tema) : [],
@@ -604,24 +604,25 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     historiaDe(db, a.id),   // la historia completa a la que pertenece
     seIndexa(db, a.id),   // si sale en los buscadores: la misma regla que el sitemap (src/indexa.js)
     a.imagen ? null : db.prepare("SELECT f, de FROM fotos_libres WHERE art = ?").bind(a.id).first().catch(() => null),   // una foto de archivo, de Wikimedia Commons
-    vecinas().then((V) => V.vecinasDe(db, a.id)).catch(() => []), vecinas().then((V) => V.ligaDia(db, a)).catch(() => null),   // las que hablan de lo mismo y las de su día
+    vecinas().then((V) => V.vecinasDe(db, a.id)).catch(() => []), vecinas().then((V) => V.ligaDia(db, a)).catch(() => null),
+    /"ligas":/.test(a.importante || "") ? null : db.prepare("SELECT ligas FROM marcas_cortas WHERE art = ?").bind(a.id).first().catch(() => null),   // las que hablan de lo mismo y las de su día
   ]);
-  const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), ligas = ligasDe(a.importante), entrada = a.resumen || a.desc_orig || "";
+  const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), ligas = cortas ? ligasDe(`{"ligas":${cortas.ligas}}`) : ligasDe(a.importante), entrada = a.resumen || a.desc_orig || "";
   // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
   const finos = temasDeTexto(t, entrada).filter((k) => conPagina(ctas.get(k))).slice(0, 8);
   const firmas = reps.map((r) => `<a class="s-de s-firma" href="/reporteros/${esc(r.id)}">${avatar(r.id, r.nombre, r.foto)}Por ${esc(r.nombre)}</a>`).join("");
-  const foto = a.imagen ? BASE + "/foto/" + a.id : null;
+  const foto = /^prensa:/.test(a.origen || "") ? `${BASE}/foto/${a.id}?m=1` : a.imagen ? BASE + "/foto/" + a.id : null;   // las de la sala de prensa tienen su copia guardada
   const cuerpo = `<nav class="s-migas" aria-label="Estás en"><a href="/">Noticias</a><i>›</i>${tema ? `<a href="/temas/${tema}">${esc(TEMAS_NOMBRE[tema])}</a><i>›</i>` : ""}<a href="/medios/${esc(a.dominio)}">${esc(nombre)}</a></nav>
   <article class="s-ficha" data-lee="noticia:${esc(a.id)}">
     <p class="s-meta">${icono(a.dominio, nombre)}<b>${esc(nombre)}</b><i>·</i><time datetime="${new Date(cuando).toISOString()}">${esc(fecha(cuando))}</time>${tema ? `<i>·</i><a href="/temas/${tema}">${esc(TEMAS_NOMBRE[tema])}</a>` : ""}</p>
     <h1>${esc(t)}</h1>
     ${firmas ? `<p class="s-pies">${firmas}</p>` : ""}
     <div class="s-arriba">${avisameVarios([...finos.map((k) => ({ tipo: "fino", clave: k, nombre: TEMAS_FINOS[k][0] })), ...(tema ? [{ tipo: "tema", clave: tema, nombre: TEMAS_NOMBRE[tema] }] : []), { tipo: "medio", clave: a.dominio, nombre }, ...reps.map((r) => ({ tipo: "reportero", clave: r.id, nombre: r.nombre }))])}${tresIconos("noticia", a.id, BASE + ruta, t)}</div>
-    ${foto ? `<figure class="s-foto-grande"><img src="/foto/${esc(a.id)}" alt="${esc(t)}" decoding="async" fetchpriority="high"${centro(a.foto_c)} onerror="this.parentNode.remove()"></figure>` : libre ? `<figure class="s-foto-grande de-archivo"><img src="/foto/m/${esc(a.id)}~0.jpg" alt="${esc(libre.de)}" decoding="async" fetchpriority="high" onerror="this.parentNode.remove()"><figcaption>Foto de archivo: ${esc(libre.de)}. <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(libre.f)}" target="_blank" rel="noopener">Autor y licencia en Wikimedia Commons</a></figcaption></figure>` : ""}
+    ${foto ? `<figure class="s-foto-grande"><img src="${foto.slice(BASE.length)}" alt="${esc(t)}" decoding="async" fetchpriority="high"${centro(a.foto_c)} onerror="this.parentNode.remove()"></figure>` : libre ? `<figure class="s-foto-grande de-archivo"><img src="/foto/m/${esc(a.id)}~0.jpg" alt="${esc(libre.de)}" decoding="async" fetchpriority="high" onerror="this.parentNode.remove()"><figcaption>Foto de archivo: ${esc(libre.de)}. <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(libre.f)}" target="_blank" rel="noopener">Autor y licencia en Wikimedia Commons</a></figcaption></figure>` : ""}
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     ${bloqueHistoria(hist)}
-    <div class="s-irs">${ligas.map((x) => `<div class="fila-marca"><a class="boton dos-r" href="${esc(x.u)}" target="_blank" rel="noopener nofollow"><span><b>Ir a ${esc(x.n)}</b><small>${esc(x.u.replace(/^https:\/\/(www\.)?/, ""))}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a><button type="button" class="boton lapiz" data-corrige="${esc(a.id)}" data-u="${esc(x.u)}" data-n="${esc(x.n)}" title="Corregir esta liga" aria-label="Corregir la liga de ${esc(x.n)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`).join("")}
+    <div class="s-irs">${ligas.map((x) => `<div class="fila-marca"><a class="boton dos-r" href="${esc(x.u)}" target="_blank" rel="noopener"><span><b>Ir a ${esc(x.n)}</b><small>${esc(x.u.replace(/^https:\/\/(www\.)?/, ""))}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a><button type="button" class="boton lapiz" data-corrige="${esc(a.id)}" data-u="${esc(x.u)}" data-n="${esc(x.n)}" title="Corregir esta liga" aria-label="Corregir la liga de ${esc(x.n)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`).join("")}
     <a class="boton principal dos-r" href="${esc(a.url)}" target="_blank" rel="noopener"><span><small>Leer la nota completa en</small><b>${esc(nombre)}</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a></div>
     <div class="s-fila-hoja">${tresIconos("noticia", a.id, BASE + ruta, t)}${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}

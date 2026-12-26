@@ -813,7 +813,7 @@
   function marcasEn(n, f) {
     const caja = $("#l-marcas"), l = ((n && n.ligas) || []).filter((x) => x && /^https:\/\//.test(x.u));
     caja.replaceChildren(...l.map((x) => {
-      const a = crea("a", "boton dos-r"), t = crea("span"); a.href = x.u; a.target = "_blank"; a.rel = "noopener nofollow"; t.append(crea("b", "", "Ir a " + x.n), crea("small", "", x.u.replace(/^https:\/\/(www\.)?/, ""))); a.append(t, FLECHA.cloneNode(true));
+      const a = crea("a", "boton dos-r"), t = crea("span"); a.href = x.u; a.target = "_blank"; a.rel = "noopener"; t.append(crea("b", "", "Ir a " + x.n), crea("small", "", x.u.replace(/^https:\/\/(www\.)?/, ""))); a.append(t, FLECHA.cloneNode(true));
       a.onclick = () => USO.ev("marca", x.n, f.id);
       const fila = crea("div", "fila-marca"), b = crea("button", "boton lapiz"); b.type = "button"; b.dataset.corrige = f.id; b.dataset.u = x.u; b.dataset.n = x.n; b.title = "Corregir esta liga"; b.setAttribute("aria-label", "Corregir la liga de " + x.n); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>'; fila.append(a, b); return fila;
     }));

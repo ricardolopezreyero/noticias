@@ -164,6 +164,7 @@ export async function trabajar(lote, env0) {
       else if (b.k === "cruce") ok = await (await import("./cruces_motor.js")).trabajoCruce(env, b.e, b.ids);
       else if (b.k === "archivo") ok = await (await import("./archivo.js")).trabajoArchivo(env, b.ev);
       else if (b.k === "marca") ok = await (await import("./marcas.js")).trabajoMarcas(env, b.ids);
+      else if (b.k === "criba") ok = await (await import("./marcas.js")).trabajoCriba(env, b.ids);
       else if (b.k === "liga") ok = await (await import("./marcas.js")).resolverReporte(env, b.id);
       else if (b.k === "mini") ok = await (await import("./minis.js")).trabajoMinis(env, b.ids, !!b.busca);
       else if (b.k === "paper") ok = ["listo", "no existe", "se rindió"].includes(await hacerPaper(env, b.c));
