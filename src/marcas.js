@@ -29,8 +29,8 @@ Contesta SOLO JSON: {"marcas":[{"nombre":"","que":"","dominios":[""],"dueña":""
 - Máximo 2, de la más importante a la menos. Dos solo cuando la nota de verdad trata de las dos (una compra, una alianza, una comparación).
 - Si la nota es de política, ciencia, clima, salud, economía de un país o de varias empresas a la vez sin una protagonista: {"marcas":[]}.
 - NO van: las que solo se mencionan de paso, dan un dato, invierten, opinan o trabajan con la protagonista; el medio que publica la nota; personas; países, gobiernos, ministerios, ejércitos, policías, juzgados, partidos y políticos; equipos y ligas de deportes si la nota es un resultado; revistas científicas y universidades que solo hicieron un estudio; índices de bolsa; criptomonedas en general.
-- Si la nota es de muertes, un accidente, abuso, una guerra o una tragedia: {"marcas":[]}. Un ataque informático a una empresa sí lleva a la empresa atacada. Tampoco van fraudes, estafas, piratería, apuestas, casinos, contenido para adultos, armas ni drogas.
-- nombre: como se conoce la marca, corto y sin «Inc.» ni «S.A.» («Blind Creator», «Nvidia»). Si la nota es de un producto que tiene su propio sitio, el producto («ChatGPT»); si no lo tiene, la empresa que lo hace («Apple», no «iPhone 18»). De una medicina de receta, el laboratorio («Novo Nordisk», no «Ozempic»).
+- Si la nota es de muertes, un accidente, abuso, una guerra o una tragedia: {"marcas":[]}. Un ataque informático a una empresa sí lleva a la empresa atacada. Tampoco van fraudes, estafas, piratería, apuestas, casinos, contenido para adultos, armas, misiles ni drogas.
+- nombre: como se conoce la marca, corto, siempre en letras latinas aunque sea china, japonesa o coreana, y sin «Inc.» ni «S.A.» («Blind Creator», «Nvidia»). Si la nota es de un producto que tiene su propio sitio, el producto («ChatGPT»); si no lo tiene, la empresa que lo hace («Apple», no «iPhone 18»). De una medicina de receta, el laboratorio («Novo Nordisk», no «Ozempic»).
 - que: qué es, en máximo 18 palabras, con lo que sirva para no confundirla con otra del mismo nombre: giro, país o ciudad, fundadores.
 - dominios: hasta 3 direcciones de su sitio oficial, de la más segura a la menos: primero la mundial («blindcreator.com»), luego la de México («volkswagen.com.mx»). La de un producto puede ser una parte de otra («gemini.google.com»). Si no la conoces, las más probables.
 - dueña y dominio_dueña: solo si «nombre» es un producto o una app: la empresa que lo hace y su sitio («Google», «google.com»). Si no, vacíos.`;
@@ -114,10 +114,11 @@ async function comprobar(env, m, x, p) {
     dominio: raiz(x.h).length > 1 && (raiz(x.h) === k || raiz(x.h).length > 3 && (k.includes(raiz(x.h)) || raiz(x.h).includes(k))) ? 1 : 0 };
   const total = Object.values(puntos).reduce((a, b) => a + b, 0), de = Object.keys(puntos).filter((q) => puntos[q]).join(", ");
   // Si la página no se dejó leer, las pistas de fuera tienen que bastar por sí solas
-  if (total < 4 || muda(x) && puntos.wikidata + puntos.nuestra + puntos["la nota"] + puntos.editor + puntos.buscador < 4) return { pasa: false, total, de, porque: "pocas pruebas: " + de };
+  const justa = total === 3 && puntos.editor && puntos.dominio && !muda(x);   // dominio propio y página abierta, aunque su título no diga el nombre: decide el revisor, con más exigencia
+  if (total < 4 && !justa || muda(x) && puntos.wikidata + puntos.nuestra + puntos["la nota"] + puntos.editor + puntos.buscador < 4) return { pasa: false, total, de, porque: "pocas pruebas: " + de };
   const e = await pedirJSON(env, REVISA, `MARCA: ${m.nombre}. ${m.que}\nPÁGINA: ${comoSeVe(x, p.web)}`, { tokens: 120, ms: 30000, temp: 0 });
   if (!["oficial", "otra", "tercero", "duda"].includes(e?.es)) throw new Error("no contestó");
-  return { pasa: e.es === "oficial" ? (Number(e.seguro) || 0) >= (total >= 7 || puntos["la nota"] ? 60 : 80) : e.es === "duda" && total >= 8, total, de, es: e.es, seguro: Number(e.seguro) || 0, porque: corta(e.porque, 120) };
+  return { pasa: e.es === "oficial" ? (Number(e.seguro) || 0) >= (justa ? 92 : total >= 7 || puntos["la nota"] ? 60 : 80) : e.es === "duda" && total >= 8, total, de, es: e.es, seguro: Number(e.seguro) || 0, porque: corta(e.porque, 120) };
 }
 
 const fichaDe = (a, m) => `MARCA: ${m.nombre}. ${m.que}\nNOTICIA: ${a.titulo}. ${corta(a.resumen, 260)}`;
@@ -164,6 +165,7 @@ const guardar = (db, m, s, prueba, ya, fija = 0, malas = null) => db.prepare("IN
 const conocida = (db, clave) => db.prepare("SELECT * FROM marcas_sitios WHERE clave = ?").bind(clave).first().catch(() => null);
 
 export async function sitioDe(env, a, m, html) {
+  if (!junto(m.nombre)) return { u: "", de: "nombre sin letras latinas" };
   const db = env.DB, clave = junto(m.nombre), ya = await conocida(db, clave), fresca = ya && Date.now() - ya.visto < 60 * DIA;
   // Ya la conocemos y ya pasó las dos vueltas: solo se confirma que sea la misma y no otra con ese nombre
   if (ya?.sitio && ya.prueba && (fresca || ya.fija)) {
