@@ -153,6 +153,16 @@ ${PIE("noticias.capitaltorreon.com")}
 </svg>`;
 }
 
+// RLR · la lámina de un estudio con el nombre de quien lo firma: para que la comparta
+export function svgEstudio({ titulo, nombre, mas, revista }) {
+  const M = W - 152, tam = [60, 54, 48, 42].find((t) => renglones(titulo, t, M, 9).length <= (t > 50 ? 3 : 4)) || 38, tl = renglones(titulo, tam, M, 4), alto = tam * 1.12;
+  const tn = ancho(nombre) * 40 <= M - 26 ? 40 : 32, y0 = 200 + Math.max(0, (270 - tl.length * alto) / 2) + tam * 0.6;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${FONDO}${MARCA(76, 52)}<text x="${W - 76}" y="86" text-anchor="end" font-family="Inter" font-weight="700" font-size="22" fill="#f7931a">Un estudio, explicado en español</text>
+${tl.map((l, i) => `<text x="76" y="${(y0 + i * alto).toFixed(1)}" font-family="Space Grotesk" font-weight="700" font-size="${tam}" fill="#f2f3f5" letter-spacing="-1.2">${esc(l)}</text>`).join("")}
+<rect x="76" y="484" width="5" height="70" rx="2.5" fill="#f7931a"/><text x="102" y="516" font-family="Space Grotesk" font-weight="700" font-size="${tn}" fill="#f2f3f5" letter-spacing="-.6">${esc(renglones(nombre, tn, M - 26, 1)[0])}</text>
+<text x="102" y="550" font-family="Inter" font-weight="500" font-size="22" fill="#b3b8c4">${esc(renglones([mas, revista].filter(Boolean).join(" · "), 22, M - 26, 1)[0] || "")}</text><text x="${W - 76}" y="${H - 34}" text-anchor="end" font-family="Inter" font-weight="500" font-size="19" fill="#858b98">noticias.capitaltorreon.com/papers</text></svg>`;
+}
+
 // Se sirve guardada en R2 (y en la caché del borde); si no existe, se dibuja y se guarda
 export async function servirTarjeta(env, ctx, req, llave, armar) {
   const k = "og/" + VERSION + "/" + llave + ".png", cache = caches.default, ck = new Request(new URL(req.url).origin + "/" + k);
