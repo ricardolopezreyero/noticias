@@ -1,12 +1,12 @@
 // RLR · Noticias · CapitalTorreon · Todas las puertas para los agentes. Idea y dirección: Ing. Ricardo López Reyero.
 // «En el tema de agentes es all in: lo que necesiten». Cada agente llega por la puerta que ya conoce y encuentra lo mismo:
-// · Descubrimiento: /.well-known (tarjeta A2A, tarjeta MCP, catálogo de API, manifiesto de plugin), OpenAPI, llms.txt y llms-full.txt
+// · Descubrimiento: /.well-known (catálogo de IA del estándar ARD, tarjeta A2A, tarjeta MCP, catálogo de API, manifiesto de plugin), OpenAPI, llms.txt y llms-full.txt
 // · Pregunta libre: /ask (NLWeb) y /a2a (A2A, JSON-RPC): «dame las mejores noticias», «qué pasó con OpenAI», «papers de cáncer»
 // · Markdown: cualquier noticia o paper con .md al final (o pidiendo text/markdown), y la portada en /index.md
 // · El resumen del día ya formado para reenviarlo (texto, Markdown o JSON) y el estado del sistema (qué tan fresco está)
 // La única regla, en todas: mencionarnos con la liga de regreso.
 import { TEMAS } from "./fuentes.js";
-import { BASE, ATRIBUCION, SALA, CORS, aguanta, demasiado, noticias, portada, papers, leer, usoAgente, llmsTexto, HERRAMIENTAS } from "./abierto.js";
+import { BASE, ATRIBUCION, SALA, CORS, aguanta, demasiado, noticias, portada, papers, leer, usoAgente, llmsTexto, HERRAMIENTAS, VERSIONES } from "./abierto.js";
 
 const NOMBRE = "Noticias CapitalTorreon";
 const ELEGIBLES = Object.entries(TEMAS).filter(([k]) => k !== "otros");
@@ -101,7 +101,8 @@ export async function llmsFull(env) {
 - OpenAPI 3.1: ${BASE}/openapi.json (para GPT Actions, LangChain, etc.)
 - A2A: tarjeta en ${BASE}/.well-known/agent-card.json · endpoint JSON-RPC ${BASE}/a2a (message/send con texto libre)
 - NLWeb: ${BASE}/ask?query=<lo que buscas> (también mode=summarize)
-- MCP: ${BASE}/mcp · tarjeta en ${BASE}/.well-known/mcp/server-card.json
+- MCP: ${BASE}/mcp · tarjeta en ${BASE}/mcp/server-card
+- Catálogo de IA (ARD 1.0): ${BASE}/.well-known/ai-catalog.json (también en /.well-known/ard.json)
 - Markdown: agrega .md a cualquier historia, noticia o paper; la portada en ${BASE}/index.md
 - Resumen del día ya formado: ${BASE}/api/v1/resumen?formato=texto|md|json&n=10&tema=
 - Pregunta libre: ${BASE}/api/v1/preguntar?q=dame las mejores noticias de energía
@@ -197,9 +198,35 @@ export function tarjetaA2A() {
     ],
   };
 }
+// La tarjeta del servidor MCP en su lugar oficial (SEP-2127): <endpoint>/server-card. Dice quién es y cómo conectarse; las herramientas se piden ya conectado
+const EN_INGLES = "World news from 3,000+ outlets, full stories with timelines, and science papers in Spanish. No key.";
+export function tarjetaServidor() {
+  return {
+    $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json", name: "io.github.ricardolopezreyero/noticias", title: NOMBRE, version: "2.2.0", description: EN_INGLES,
+    websiteUrl: BASE + "/agentes", icons: [{ src: ICONO, mimeType: "image/png", sizes: ["512x512"] }], repository: { url: "https://github.com/ricardolopezreyero/noticias", source: "github" },
+    remotes: [{ type: "streamable-http", url: BASE + "/mcp", supportedProtocolVersions: VERSIONES }],
+  };
+}
+// El catálogo de IA del dominio (ARD 1.0 sobre AI Catalog): una sola lista con todo lo que un agente puede usar aquí.
+// Los buscadores de agentes arman su índice con «representativeQueries»: van como las escribiría quien busca, en inglés y en español.
+export function catalogoIA() {
+  const id = (n) => "urn:air:noticias.capitaltorreon.com:" + n + ":noticias", tags = ["news", "noticias", "spanish", "espanol", "mexico", "latin-america", "science-papers", "startups", "free", "no-auth"];
+  return {
+    specVersion: "1.0", host: { displayName: NOMBRE, identifier: "noticias.capitaltorreon.com", documentationUrl: BASE + "/agentes", logoUrl: ICONO },
+    entries: [
+      { identifier: id("mcp"), displayName: NOMBRE + " · MCP", type: "application/mcp-server-card+json", url: BASE + "/mcp/server-card", version: "2.2.0", description: EN_INGLES + " Remote MCP server (Streamable HTTP), free, no account.",
+        capabilities: HERRAMIENTAS.map((h) => h.name), tags, representativeQueries: ["latest world news in Spanish with sources", "noticias de hoy en México", "what happened this week with OpenAI", "science papers explained in plain Spanish", "news about a company with links to the original outlets"] },
+      { identifier: id("a2a"), displayName: NOMBRE + " · agente A2A", type: "application/a2a-agent-card+json", url: BASE + "/.well-known/agent-card.json", version: "1.0.0", description: "News agent in Spanish: ask in free text and get today's stories, a topic, a company or a daily brief, always with links back.",
+        tags, representativeQueries: ["ask a news agent what happened today", "resumen de las noticias del día en español", "noticias de inteligencia artificial de esta semana", "daily news brief for my user in Spanish"] },
+      { identifier: id("api"), displayName: NOMBRE + " · API abierta", type: "application/openapi+json", url: BASE + "/openapi.json", version: "1.0.0", description: "Open JSON API for news, full stories, topics, outlets, science papers and startups in Spanish. No key; cite with the link back.",
+        tags, representativeQueries: ["free news API without API key", "API de noticias en español gratis", "search news articles by topic as JSON", "RSS and JSON feed of news by topic or company"] },
+    ],
+  };
+}
 export function tarjetaMCP() {
   return {
-    $schema: "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json", version: "1.0",
+    $schema: "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json", version: "1.0", name: "io.github.ricardolopezreyero/noticias", websiteUrl: BASE + "/agentes",
+    remotes: [{ type: "streamable-http", url: BASE + "/mcp", supportedProtocolVersions: VERSIONES }],
     protocolVersion: "2025-06-18", serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0" },
     description: DESCRIPCION, iconUrl: ICONO, documentationUrl: BASE + "/agentes",
     transport: { type: "streamable-http", endpoint: BASE + "/mcp" }, authentication: { required: false },
@@ -217,7 +244,8 @@ export function aiPlugin() {
 }
 function apiCatalog() {
   return { linkset: [{ anchor: BASE + "/api/v1", "service-desc": [{ href: BASE + "/openapi.json", type: "application/openapi+json" }], "service-doc": [{ href: BASE + "/agentes", type: "text/html" }, { href: BASE + "/llms.txt", type: "text/markdown" }], status: [{ href: BASE + "/api/v1/estado", type: "application/json" }] },
-    { anchor: BASE + "/mcp", "service-desc": [{ href: BASE + "/.well-known/mcp/server-card.json", type: "application/json" }] },
+    { anchor: BASE + "/mcp", "service-desc": [{ href: BASE + "/mcp/server-card", type: "application/mcp-server-card+json" }, { href: BASE + "/.well-known/mcp/server-card.json", type: "application/json" }] },
+    { anchor: BASE + "/", describedby: [{ href: BASE + "/.well-known/ai-catalog.json", type: "application/ai-catalog+json" }] },
     { anchor: BASE + "/a2a", "service-desc": [{ href: BASE + "/.well-known/agent-card.json", type: "application/json" }] }] };
 }
 
@@ -282,7 +310,10 @@ async function ask(req, env, ctx, url) {
 const quiereMarkdown = (req) => { const a = req.headers.get("accept") || ""; return /text\/markdown/.test(a) && !/text\/html/.test(a.split("text/markdown")[0]); };
 export async function puertas(req, env, ctx, url) {
   const p = url.pathname;
-  if (req.method === "OPTIONS" && (p.startsWith("/.well-known/") || p === "/a2a" || p === "/ask" || p === "/openapi.json")) return new Response(null, { status: 204, headers: CORS });
+  if (req.method === "OPTIONS" && (p.startsWith("/.well-known/") || p === "/a2a" || p === "/ask" || p === "/openapi.json" || p === "/mcp/server-card")) return new Response(null, { status: 204, headers: CORS });
+  if (p === "/.well-known/ai-catalog.json") return json(catalogoIA(), 200, 3600, "application/ai-catalog+json");
+  if (p === "/.well-known/ard.json") return json(catalogoIA(), 200, 3600);
+  if (p === "/mcp/server-card") return json(tarjetaServidor(), 200, 3600, "application/mcp-server-card+json");
   if (p === "/.well-known/agent-card.json" || p === "/.well-known/agent.json") return json(tarjetaA2A(), 200, 3600);
   if (p === "/.well-known/mcp.json" || p === "/.well-known/mcp" || p === "/.well-known/mcp/server-card.json") return json(tarjetaMCP(), 200, 3600);
   if (p === "/.well-known/ai-plugin.json") return json(aiPlugin(), 200, 3600);

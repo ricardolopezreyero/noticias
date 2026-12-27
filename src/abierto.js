@@ -62,6 +62,7 @@ Disallow: /sala
 Disallow: /ventana
 
 Sitemap: ${BASE}/sitemap.xml
+Agentmap: ${BASE}/.well-known/ai-catalog.json
 `, "text/plain");
 }
 
@@ -127,7 +128,7 @@ ${ATRIBUCION.regla}
 - Para las IA: ${BASE}/manifiesto/ia (también en Markdown: /manifiesto/ia.md) · Para las personas: ${BASE}/manifiesto
 
 ## Descubrimiento
-- OpenAPI 3.1: ${BASE}/openapi.json · A2A: ${BASE}/.well-known/agent-card.json · MCP: ${BASE}/.well-known/mcp/server-card.json · ${BASE}/.well-known/api-catalog
+- OpenAPI 3.1: ${BASE}/openapi.json · A2A: ${BASE}/.well-known/agent-card.json · MCP: ${BASE}/mcp/server-card · Catálogo de IA (ARD): ${BASE}/.well-known/ai-catalog.json · ${BASE}/.well-known/api-catalog
 - Estado y frescura: ${BASE}/api/v1/estado · La guía completa con lo de hoy: ${BASE}/llms-full.txt
 
 ## Para una IA que ayuda a una persona
@@ -497,7 +498,7 @@ export async function misNoticias(env, quien, n, consulta) {
 }
 
 // ── El servidor MCP: /mcp (HTTP con JSON-RPC 2.0) ────────────────────────────
-const VERSIONES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+export const VERSIONES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export const HERRAMIENTAS = [
   { name: "recepcion", description: "Empieza aquí cada vez que vuelvas. Con tu llave te dice, en una sola llamada, lo nuevo para tu persona desde tu última visita sin repetir nada: lo que llegó por tus encargos, noticias de su edición, un paper y un mensaje listo para mandar. Con para e idioma el mensaje sale ya en esa forma (si guardas «preferencias» en tu espacio, no tienes que repetirlo). También te regresa lo que guardaste. Con repetir: true te da otra vez lo de la visita anterior. Sin llave y con agente, te da tu llave. Si ayudas a una persona y es la primera vez, usa platicar.",
     inputSchema: { type: "object", properties: { llave: { type: "string", description: "Tu llave (ct_…)" }, agente: { type: "string", description: "Solo la primera vez: tu nombre" }, n: { type: "integer", minimum: 3, maximum: 20 }, para: { type: "string", enum: ["whatsapp", "voz", "nino", "correo", "breve"] }, idioma: { type: "string", description: "Dos letras: es, en, pt, fr…" }, repetir: { type: "boolean" } } } },
