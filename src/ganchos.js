@@ -24,6 +24,7 @@ async function nombreDe(env, tipo, clave, dado) {
   const db = env.DB;
   const r = tipo === "medio" ? await db.prepare("SELECT fuente AS n FROM articulos WHERE dominio = ? AND fuente IS NOT NULL LIMIT 1").bind(clave).first().catch(() => null)
     : tipo === "reportero" ? await db.prepare("SELECT nombre AS n FROM reporteros WHERE id = ?").bind(clave).first().catch(() => null)
+    : tipo === "empresa" ? await db.prepare("SELECT nombre AS n FROM marcas_sitios WHERE clave = ?").bind(clave).first().catch(() => null)
     : tipo === "autor" ? await db.prepare("SELECT nombre AS n FROM papers_autores WHERE slug = ? LIMIT 1").bind(clave).first().catch(() => null) : null;
   return limpio(String(r?.n || "").split(" · ")[0]) || limpio(dado) || clave;
 }

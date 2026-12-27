@@ -34,7 +34,7 @@ export const nombreMedio = (fuente, dominio) => String(fuente || dominio || "").
 const dominioValido = (d) => /^[a-z0-9.-]{3,80}$/.test(d) && d.includes(".") && !NO_SON_MEDIOS.includes(d);
 export const fecha = (t, conHora = true) => new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, day: "numeric", month: "short", year: "numeric", ...(conHora ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}) }).format(new Date(t)).replace(/\./g, "");
 export const cifra = (n) => Number(n || 0).toLocaleString("es-MX");
-function hace(t) {
+export function hace(t) {
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
   if (m < 60) return m < 1 ? "ahora" : "hace " + m + " min";
   const h = Math.round(m / 60); if (h < 24) return "hace " + h + " h";
@@ -73,7 +73,7 @@ export const NO_INDEXAR = "noindex,follow";
 const CASA = { "@type": "NewsMediaOrganization", "@id": BASE + "/#casa", name: "Noticias CapitalTorreon", url: BASE + "/", publishingPrinciples: BASE + "/como-lo-hacemos", correctionsPolicy: BASE + "/como-lo-hacemos", logo: { "@type": "ImageObject", url: BASE + "/icono-512.png", width: 512, height: 512 } };
 const SITIO = { "@type": "WebSite", "@id": BASE + "/#sitio", name: "Noticias CapitalTorreon", alternateName: "Noticias", url: BASE + "/", inLanguage: "es-MX", publisher: { "@id": BASE + "/#casa" },
   potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: BASE + "/buscar?q={q}" }, "query-input": "required name=q" } };
-const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
+export const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
 // RLR · al terminar una nota: las que más probablemente quiere leer esa persona. Las pide y las pinta /lectura.js (la página es igual para todos)
 export const SIGUE_CON = `<section class="s-bloque s-sigue" data-sigue-con hidden aria-labelledby="s-sig"><h2 class="s-h2" id="s-sig">Sigue con estas</h2></section>`;
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
@@ -129,10 +129,10 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=52">
-<link rel="stylesheet" href="/medios.css?v=66">
+<link rel="stylesheet" href="/medios.css?v=67">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
-<script src="/buscar.js?v=2" defer></script>
+<script src="/buscar.js?v=3" defer></script>
 ${cuerpo.includes("data-filtro=") ? `<link rel="stylesheet" href="/filtros.css?v=3">\n<script src="/filtros.js?v=3" defer></script>\n` : ""}<script src="/avisame.js?v=4" defer></script>
 <script src="/lectura.js?v=1" defer></script>
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
@@ -141,7 +141,7 @@ ${ld ? jsonLd(ld) : ""}
 <body class="sitio" data-author="RLR" data-k="eye" data-rev="181218">
 ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
   <a class="s-marca" href="/" aria-label="Noticias, inicio"><img src="${claro ? "/marca-claro.svg" : "/marca.svg"}" alt="" width="28" height="28"><b>Noticias</b></a>
-  <nav class="s-ruta" aria-label="Secciones"><a href="/historias">Historias</a><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a><a href="/capital">Capital</a><a href="/papers">Papers</a><a href="/unicornios">Unicornios</a><a href="/linea-del-tiempo">Línea del tiempo</a><a href="/lienzo">Lienzo</a></nav>
+  <nav class="s-ruta" aria-label="Secciones"><a href="/historias">Historias</a><a href="/temas">Temas</a><a href="/medios">Medios</a><a href="/reporteros">Reporteros</a><a href="/empresas">Empresas</a><a href="/capital">Capital</a><a href="/papers">Papers</a><a href="/unicornios">Unicornios</a><a href="/linea-del-tiempo">Línea del tiempo</a><a href="/lienzo">Lienzo</a></nav>
   <span class="esp"></span>
   <a class="s-lupa s-campana" href="/notificaciones" aria-label="Notificaciones" title="Notificaciones" data-campana><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><b hidden></b></a>
   <a class="s-lupa" href="/buscar" data-buscar aria-label="Buscar (tecla /)" title="Buscar (tecla /)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></a>
@@ -206,7 +206,7 @@ const avatar = (id, nombre, foto, grande) => {
 };
 
 // RLR · el «Avísame» de cada página (lo pinta /avisame.js): una cosa, o varias opciones para escoger (en noticias y papers)
-const avisame = (tipo, clave, nombre) => `<div class="avisame" data-suscribir="${esc(tipo)}" data-clave="${esc(clave)}" data-nombre="${esc(nombre)}"></div>`;
+export const avisame = (tipo, clave, nombre) => `<div class="avisame" data-suscribir="${esc(tipo)}" data-clave="${esc(clave)}" data-nombre="${esc(nombre)}"></div>`;
 const avisameVarios = (ops) => ops.length ? `<div class="avisame" data-opciones="${esc(JSON.stringify(ops.slice(0, 8)))}"></div>` : "";
 
 // Una noticia: su foto (si tiene), su fecha completa, el título, lo importante en dos líneas y la liga a su medio
@@ -608,6 +608,8 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     /"ligas":/.test(a.importante || "") ? null : db.prepare("SELECT ligas FROM marcas_cortas WHERE art = ?").bind(a.id).first().catch(() => null),   // las que hablan de lo mismo y las de su día
   ]);
   const puntos = puntosDe(a.importante), claves = clavesDe(a.importante), ligas = cortas ? ligasDe(`{"ligas":${cortas.ligas}}`) : ligasDe(a.importante), entrada = a.resumen || a.desc_orig || "";
+  // RLR · cada empresa de sus botones tiene su página con todo lo que se ha publicado de ella (src/empresas.js)
+  const E = ligas.length ? await import("./empresas.js").catch(() => null) : null, emp = E ? await E.paginasDe(db, ligas) : new Map(), deEmp = (x) => emp.get(E.claveEmpresa(E.slugEmpresa(x.n)));
   // RLR · sus temas finos (los que ya tienen página que vale la pena): cada noticia liga a sus temas y cada tema a sus noticias
   const finos = temasDeTexto(t, entrada).filter((k) => conPagina(ctas.get(k))).slice(0, 8);
   const firmas = reps.map((r) => `<a class="s-de s-firma" href="/reporteros/${esc(r.id)}">${avatar(r.id, r.nombre, r.foto)}Por ${esc(r.nombre)}</a>`).join("");
@@ -622,7 +624,7 @@ export async function sitioNoticia(req, env, ctx, url, claro) {
     ${entrada ? `<p class="s-entrada">${conNegritas(entrada, claves)}</p>` : ""}
     ${puntos.length ? `<section class="s-importante" aria-labelledby="s-imp"><h2 id="s-imp">Lo importante</h2><ul>${puntos.map((x) => `<li>${conNegritas(x, claves)}</li>`).join("")}</ul></section>` : ""}
     ${bloqueHistoria(hist)}
-    <div class="s-irs">${ligas.map((x) => `<div class="fila-marca"><a class="boton dos-r" href="${esc(x.u)}" target="_blank" rel="noopener"><span><b>Ir a ${esc(x.n)}</b><small>${esc(x.u.replace(/^https:\/\/(www\.)?/, ""))}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a><button type="button" class="boton lapiz" data-corrige="${esc(a.id)}" data-u="${esc(x.u)}" data-n="${esc(x.n)}" title="Corregir esta liga" aria-label="Corregir la liga de ${esc(x.n)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`).join("")}
+    <div class="s-irs">${ligas.map((x) => `<div class="fila-marca"><a class="boton dos-r" href="${esc(x.u)}" target="_blank" rel="noopener"><span><b>Ir a ${esc(x.n)}</b><small>${esc(x.u.replace(/^https:\/\/(www\.)?/, ""))}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a><button type="button" class="boton lapiz" data-corrige="${esc(a.id)}" data-u="${esc(x.u)}" data-n="${esc(x.n)}" title="Corregir esta liga" aria-label="Corregir la liga de ${esc(x.n)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>${deEmp(x) ? `<a class="s-de e-mas" href="${esc(deEmp(x).u)}">Las ${cifra(deEmp(x).notas)} noticias de ${esc(x.n)}</a>` : ""}`).join("")}
     <a class="boton principal dos-r" href="${esc(a.url)}" target="_blank" rel="noopener"><span><small>Leer la nota completa en</small><b>${esc(nombre)}</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a></div>
     <div class="s-fila-hoja">${tresIconos("noticia", a.id, BASE + ruta, t)}${botonHoja("noticia", a.id)}<button type="button" class="boton s-insertar" data-u="${BASE}/insertar/noticia/${esc(a.id)}" data-t="${esc(t)}">Insertar en tu sitio</button></div>
     ${finos.length ? `<nav class="s-chips s-finos" aria-label="Temas de esta noticia">${finos.map((k) => `<a class="s-chip" href="/temas/${k}">${esc(TEMAS_FINOS[k][0])}</a>`).join("")}</nav>` : ""}
@@ -986,7 +988,7 @@ export async function mapaDelSitio(env, url) {
       db.prepare("SELECT MAX(creado) AS t FROM articulos").first().catch(() => null),
     ]);
     const tramos = Math.max(1, Math.ceil((mx?.r || 0) / TRAMO)), t = ult?.t ? new Date(ult.t).toISOString() : "";
-    const mapas = ["/sitemap-paginas.xml", "/sitemap-historias.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", "/sitemap-cruces.xml", "/sitemap-dias.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
+    const mapas = ["/sitemap-paginas.xml", "/sitemap-historias.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", "/sitemap-cruces.xml", "/sitemap-dias.xml", "/sitemap-empresas.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
     return xmlResp(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapas.map((m) => `<sitemap><loc>${BASE}${m}</loc>${t ? `<lastmod>${t}</lastmod>` : ""}</sitemap>`).join("\n")}\n</sitemapindex>`);
   }
   if (p === "/sitemap-paginas.xml") {

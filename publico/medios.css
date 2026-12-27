@@ -793,3 +793,17 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 
 /* RLR · texto que oye quien usa lector de pantalla */.solo-voz{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .s-su-dia{margin-top:22px}
+/* RLR · Empresas: el directorio, la página de cada una y el recuadro para llevarla a su sitio */
+.e-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.e-emp{display:flex;align-items:center;gap:11px;min-height:60px;padding:10px 12px;border-radius:14px;border:1px solid var(--borde);background:var(--carta);color:var(--tx);text-decoration:none;transition:border-color .2s}
+.e-emp:hover{border-color:var(--borde2)}
+.e-emp span{min-width:0;display:flex;flex-direction:column;gap:2px}
+.e-emp b{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.e-emp small{color:var(--su);font-size:12.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.s-hero p.e-ficha{color:var(--tx);font-size:16.5px;line-height:1.4;max-width:60ch}
+.e-tuya{max-width:720px;margin-top:28px;padding:18px;border:1px solid var(--borde);border-radius:16px;background:var(--carta)}
+.e-tuya .s-h2{margin-top:0}
+.e-tuya p{color:var(--su);margin:0 0 12px}
+.e-cod{display:block;width:100%;margin:0 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--borde);background:transparent;color:var(--su);font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+.e-tuya .e-nota{font-size:13.5px;margin:12px 0 0}
+.s-irs .e-mas{flex-basis:100%;border-top:0;padding:0 2px 6px;text-decoration:underline;text-underline-offset:3px}

@@ -162,7 +162,7 @@ async function hallar(env, a, m, html, malas = [], extra = []) {
   }
   return r || { s: null, de: "sin direcciones", porque: "" };
 }
-const guardar = (db, m, s, prueba, ya, fija = 0, malas = null) => db.prepare("INSERT OR REPLACE INTO marcas_sitios (clave, nombre, que, sitio, titulo, visto, veces, prueba, fija, malas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+const guardar = (db, m, s, prueba, ya, fija = 0, malas = null) => db.prepare("INSERT INTO marcas_sitios (clave, nombre, que, sitio, titulo, visto, veces, prueba, fija, malas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (clave) DO UPDATE SET nombre = excluded.nombre, que = excluded.que, sitio = excluded.sitio, titulo = excluded.titulo, visto = excluded.visto, veces = excluded.veces, prueba = excluded.prueba, fija = excluded.fija, malas = excluded.malas")
   .bind(junto(m.nombre), m.nombre, m.que, s?.u || null, s ? corta(s.titulo + ". " + s.desc, 300) : null, Date.now(), ya?.veces || 1, prueba ? JSON.stringify(prueba) : null, fija, JSON.stringify(malas || leer(ya?.malas) || [])).run();
 export const ligasCortas = (db, id) => db.prepare("SELECT ligas FROM marcas_cortas WHERE art = ?").bind(id).first().then((x) => leer(x?.ligas) || []).catch(() => []);
 const conocida = (db, clave) => db.prepare("SELECT * FROM marcas_sitios WHERE clave = ?").bind(clave).first().catch(() => null);
@@ -195,8 +195,11 @@ export async function ligarNota(env, id) {
   }
   await ponerLigas(db, id, ligas); return { ligas, datos };
 }
+// El índice de las páginas de empresas (/empresas/<nombre>): qué noticias hablan de cada una y a qué sitio lleva su botón
+const indice = (db, id, ligas) => [db.prepare("DELETE FROM marcas_arts WHERE art = ?").bind(id),
+  ...ligas.filter((x) => junto(x.n) && host(x.u)).map((x) => db.prepare("INSERT OR REPLACE INTO marcas_arts (clave, art, t, h) SELECT ?, id, COALESCE(publicado, creado), ? FROM articulos WHERE id = ?").bind(junto(x.n), host(x.u), id))];
 // Con nota escrita van dentro de ella; sin nota, aparte. Se escribe donde toque aunque la nota se haya escrito mientras tanto
-const ponerLigas = (db, id, ligas) => db.batch([
+const ponerLigas = (db, id, ligas) => db.batch([...indice(db, id, ligas),
   db.prepare("UPDATE articulos SET importante = json_set(importante, '$.ligas', json(?)) WHERE id = ? AND importante IS NOT NULL AND json_valid(importante)").bind(JSON.stringify(ligas), id),
   ligas.length ? db.prepare("INSERT OR REPLACE INTO marcas_cortas (art, ligas) SELECT id, ? FROM articulos WHERE id = ? AND importante IS NULL").bind(JSON.stringify(ligas), id) : db.prepare("DELETE FROM marcas_cortas WHERE art = ?").bind(id),
 ]);
@@ -296,7 +299,7 @@ async function enNotas(db, clave, vieja, nueva, soloArt) {
     const xs = (await db.prepare("SELECT a.id, COALESCE(CASE WHEN json_valid(a.importante) THEN json_extract(a.importante, '$.ligas') END, c.ligas) AS l FROM articulos a LEFT JOIN marcas_cortas c ON c.art = a.id WHERE a.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(arts.slice(i, i + 80).map((x) => x.art))).all()).results;
     for (const x of xs) {
       const l = leer(x.l) || [], n = l.map((y) => (junto(y.n) === clave && y.u === vieja ? (nueva ? { ...y, u: nueva } : null) : y)).filter(Boolean); if (JSON.stringify(n) === JSON.stringify(l)) continue;
-      sts.push(db.prepare("UPDATE articulos SET importante = json_set(importante, '$.ligas', json(?)) WHERE id = ? AND importante IS NOT NULL AND json_valid(importante)").bind(JSON.stringify(n), x.id), n.length ? db.prepare("UPDATE marcas_cortas SET ligas = ? WHERE art = ?").bind(JSON.stringify(n), x.id) : db.prepare("DELETE FROM marcas_cortas WHERE art = ?").bind(x.id));
+      sts.push(db.prepare("UPDATE articulos SET importante = json_set(importante, '$.ligas', json(?)) WHERE id = ? AND importante IS NOT NULL AND json_valid(importante)").bind(JSON.stringify(n), x.id), n.length ? db.prepare("UPDATE marcas_cortas SET ligas = ? WHERE art = ?").bind(JSON.stringify(n), x.id) : db.prepare("DELETE FROM marcas_cortas WHERE art = ?").bind(x.id), ...indice(db, x.id, n));
       if (!soloArt) sts.push(db.prepare("UPDATE marcas_notas SET datos = REPLACE(datos, ?, ?) WHERE art = ?").bind(JSON.stringify(vieja), JSON.stringify(nueva), x.id));
     }
   }

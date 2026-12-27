@@ -127,6 +127,9 @@ async function sugerencias(env, q, ambito, ctas) {
       db.prepare("SELECT dominio, nombre, total FROM medios WHERE (nombre LIKE ? OR dominio LIKE ?) AND total >= 5 ORDER BY total DESC LIMIT 3").bind(like, like).all().then((x) => x.results).catch(() => []),
       n.length >= 3 ? db.prepare("SELECT id, nombre, total FROM reporteros WHERE nombre LIKE ? AND total >= 3 ORDER BY total DESC LIMIT 3").bind(like).all().then((x) => x.results).catch(() => []) : [],
     ]);
+    // RLR · las empresas que empiezan así: la que se llama justo así va primero, las demás después de los temas
+    const es = await import("./empresas.js").then((E) => E.empresasComo(db, q, 3)).catch(() => []);
+    out.unshift(...es.filter((x) => x.exacta)); out.splice(4, 0, ...es.filter((x) => !x.exacta));
     for (const m of ms) out.push({ tipo: "medio", t: m.nombre || m.dominio, u: "/medios/" + m.dominio, d: m.total + " noticias" });
     for (const r of rs) out.push({ tipo: "reportero", t: r.nombre, u: "/reporteros/" + r.id, d: r.total + " notas" });
   }

@@ -1045,7 +1045,7 @@ async function manifiesto(req, env, url) {
 // RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
 // recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
 // Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
-const DE_COPIA = /^\/(filtro|historias?|dia|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+const DE_COPIA = /^\/(filtro|historias?|dia|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|empresas)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
 // La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
 function vigilada(env) {
   const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
@@ -1155,6 +1155,10 @@ async function atender(req, env, ctx) {
       if (/^\/insertar\/?$/.test(url.pathname)) return (await import("./datos.js")).paginaInsertar(url, esClaro(req));
       if (/^\/privacidad\/?$/.test(url.pathname)) return (await import("./privacidad.js")).paginaPrivacidad(esClaro(req));
       if (/^\/como-lo-hacemos\/?$/.test(url.pathname)) return await (await import("./casa.js")).paginaCasa(env, url, esClaro(req));
+      // RLR · una página por empresa, con todo lo que se ha publicado de ella (src/empresas.js)
+      if (/^\/empresas\/?$/.test(url.pathname)) return await (await import("./empresas.js")).directorioEmpresas(req, env, url, esClaro(req));
+      if (url.pathname.startsWith("/empresas/")) return (await (await import("./empresas.js")).sitioEmpresa(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/empresas", 302);
+      if (url.pathname === "/sitemap-empresas.xml") return new Response(await (await import("./empresas.js")).mapaEmpresas(env), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=1800" } });
       if (url.pathname === "/medios" || url.pathname === "/medios/") return await directorio(req, env, url, esClaro(req));
       if (url.pathname === "/medios/independientes") return await sitioIndependientes(req, env, url, esClaro(req));
       if (url.pathname === "/medios/asia") return await sitioIndependientes(req, env, url, esClaro(req), "asia");
@@ -1235,6 +1239,7 @@ async function reloj(evento, env, ctx) {
       ctx.waitUntil(import("./archivo.js").then((A) => A.surtirArchivo(env)).then((r) => r && console.log("archivo", JSON.stringify(r))).catch((e) => console.error("archivo", e?.message || e)));   // lo relevante de cada día desde 2004
       ctx.waitUntil(import("./ia.js").then((I) => I.titulosEnEspanol(env)).then((n) => n && console.log("títulos en español", n)).catch((e) => console.error("títulos", e?.message || e)));
       ctx.waitUntil(import("./marcas.js").then(async (M) => { await M.reportesPendientes(env); const c = await M.cribarAlDia(env); return [await M.marcasAlDia(env), c]; }).then((r) => (r[0] || r[1]) && console.log("marcas", JSON.stringify(r))).catch((e) => console.error("marcas", e?.message || e)));   // «Ir a <marca>»: el sitio oficial de la empresa de la que habla cada noticia
+      ctx.waitUntil(import("./empresas.js").then((E) => E.empresasAlDia(env, { contar: m % 15 === 7 })).then((r) => r && console.log("empresas", JSON.stringify(r))).catch((e) => console.error("empresas", e?.message || e)));   // las páginas de empresas: cuántas noticias tiene cada una y su ficha
       ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien

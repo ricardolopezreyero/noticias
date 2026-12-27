@@ -17,7 +17,7 @@
   const VAR = { a: "aáàä", e: "eéèë", i: "iíìï", o: "oóòö", u: "uúùü", n: "nñ", c: "cç" };
   const patron = (q) => { const toks = q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2); if (!toks.length) return null; return new RegExp("(" + toks.map((t) => [...t].map((c) => VAR[c] ? "[" + VAR[c] + "]" : c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("")).join("|") + ")", "giu"); };
   const resalta = (el, texto, re) => { if (!re) { el.textContent = texto; return el; } let i = 0; texto.replace(re, (m, _g, at) => { el.append(texto.slice(i, at)); el.append(crea("mark", "", m)); i = at + m.length; return m; }); el.append(texto.slice(i)); return el; };
-  const ICON = { tema: "#", medio: "◎", reportero: "✎", lugar: "⌂", autor: "✎", unicornio: "★", inversionista: "$", consulta: "↗", reciente: "↺" };
+  const ICON = { tema: "#", empresa: "◆", medio: "◎", reportero: "✎", lugar: "⌂", autor: "✎", unicornio: "★", inversionista: "$", consulta: "↗", reciente: "↺" };
 
   let caja, campo, lista, chips, estado, tabs, ambito = ["noticias", "papers", "unicornios", "inversionistas"].includes(lee(AMBITO, "")) ? lee(AMBITO, "") : (location.pathname.match(/^\/(papers|unicornios)/) || [])[1] || "noticias";
   let pidiendo = null, tFin = 0, tTecla = 0, sel = -1, ultima = null;
