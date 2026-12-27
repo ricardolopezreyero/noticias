@@ -16,8 +16,14 @@ export async function laminaEstudio(req, env, ctx, url) {
   return servirTarjeta(env, ctx, req, `e/${m[1]}-${m[2]}`, async () => svgEstudio({ titulo: p.titulo || p.titulo_orig, nombre: p.nombre, revista: p.revista, mas: otros > 0 ? `y ${cifra(otros)} ${otros === 1 ? "autor más" : "autores más"}` : "" }));
 }
 
+// La lámina de una carta (src/cartas.js): con su nombre y su motivo. «imagen» es una lámina que ya existe (/og/…) o lo que dice la suya
+export async function laminaCarta(req, env, ctx, c, otra) {
+  if (c.imagen?.startsWith("/og/")) { const u = new URL(c.imagen, req.url); return u.pathname.startsWith("/og/estudio/") ? laminaEstudio(req, env, ctx, u) : otra(u); }
+  const d = JSON.parse(c.imagen || "null"); return d && servirTarjeta(env, ctx, req, `c/${c.id}`, async () => svgEstudio({ titulo: d.t, nombre: d.n, mas: d.m || "", etiqueta: d.e || "", pie: d.p || "" }));
+}
+
 export async function sello(env, url) {
-  const d = url.pathname.slice(7, -4), m = await env.DB.prepare("SELECT nombre, total FROM medios WHERE dominio = ? AND total >= 3").bind(d).first(); if (!m) return null;
+  const d = url.pathname.slice(7, -4), leer = () => env.DB.prepare("SELECT nombre, total FROM medios WHERE dominio = ? AND total >= 3").bind(d).first(), m = await leer().catch(() => new Promise((ok) => setTimeout(ok, 400)).then(leer)); if (!m) return null;
   const T = `font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif"`, n = `${cifra(m.total)} noticias citadas`;
   return new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="248" height="60" viewBox="0 0 248 60" role="img" aria-label="${esc(m.nombre)}: ${n} en Noticias CapitalTorreon"><rect x=".5" y=".5" width="247" height="59" rx="13.5" fill="#111318" stroke="#2b2f39"/><g transform="translate(12 12) scale(.5625)"><rect x="8" y="8" width="48" height="27" rx="7" fill="#f7931a"/><rect x="8" y="41" width="48" height="6" rx="3" fill="#f2f3f5"/><rect x="8" y="51" width="30" height="6" rx="3" fill="#5b6170"/></g><text x="58" y="27" ${T} font-size="15" font-weight="700" fill="#f2f3f5">${n}</text><text x="58" y="45" ${T} font-size="12" fill="#b3b8c4">Noticias CapitalTorreon</text></svg>`,
     { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=43200", "access-control-allow-origin": "*", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });

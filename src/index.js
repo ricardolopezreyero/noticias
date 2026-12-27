@@ -1219,7 +1219,7 @@ async function atender(req, env, ctx) {
       // RLR · la lámina de un estudio con el nombre de quien lo firma, y el sello para los medios que citamos
       if (/^\/og\/estudio\//.test(url.pathname)) return (await (await import("./laminas.js")).laminaEstudio(req, env, ctx, url)) || new Response(null, { status: 404 });
       if (/^\/sello\/[a-z0-9.-]+\.svg$/.test(url.pathname)) return (await (await import("./laminas.js")).sello(env, url)) || new Response(null, { status: 404 });
-      if (url.pathname.startsWith("/cartas/")) return await (await import("./cartas.js")).paginaCarta(req, env, url);
+      if (url.pathname.startsWith("/cartas/")) { const L = await import("./laminas.js"); return await (await import("./cartas.js")).paginaCarta(req, env, url, (c) => L.laminaCarta(req, env, ctx, c, (u) => tarjetaOg(req, env, ctx, u))); }
       if (url.pathname.startsWith("/og/")) return (await tarjetaOg(req, env, ctx, url)) || new Response(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
       // RLR · la liga de invitación: /r/CÓDIGO abre la app con el código (la app lo guarda y lo manda una sola vez)
       if (url.pathname.startsWith("/r/")) { const c = decodeURIComponent(url.pathname.slice(3)).replace(/\/+$/, "").toUpperCase(); return Response.redirect(url.origin + (codigoValido(c) ? "/?ref=" + c : "/"), 302); }
@@ -1260,7 +1260,7 @@ async function reloj(evento, env, ctx) {
       ctx.waitUntil(import("./empresas.js").then((E) => E.empresasAlDia(env, { contar: m % 15 === 7 })).then((r) => r && console.log("empresas", JSON.stringify(r))).catch((e) => console.error("empresas", e?.message || e)));   // las páginas de empresas: cuántas noticias tiene cada una y su ficha
       ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
-      ctx.waitUntil(import("./cartas.js").then((m) => m.cartasAlDia(env, evento.scheduledTime)).catch((e) => console.error("cartas", e?.message || e)));   // en horas de trabajo, poco a poco
+      ctx.waitUntil(import("./cartas.js").then((m) => m.cartasAlDia(env, evento.scheduledTime)).catch((e) => console.error("cartas", e?.message || e)));   // el 3 y el 9 de enero, 3:33 pm
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien
       ctx.waitUntil(semanales(env, armarFeed, evento.scheduledTime).catch((e) => console.error("semanal", e?.message || e)));   // los sábados a las 9:33: sus 7 mejores de la semana
       if (m % 5 !== 0) ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
