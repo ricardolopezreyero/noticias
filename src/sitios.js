@@ -128,7 +128,8 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=53">
+<link rel="ai-catalog" href="/.well-known/ai-catalog.json">
+<link rel="stylesheet" href="/app.css?v=54">
 <link rel="stylesheet" href="/medios.css?v=68">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
@@ -913,6 +914,7 @@ export async function paginaAgentes(env, claro) {
       ["RSS y JSON Feed", "/rss.xml", "Por tema, medio, reportero o búsqueda; también /feed.json y /historias/rss.xml."],
       ["Estado", "/api/v1/estado", "Qué tan fresco está todo y los límites."],
       ["Manifiesto para IA", "/manifiesto/ia", "Lo que creemos y por dónde empezar, en español y en inglés."],
+      ["Catálogo de IA", "/.well-known/ai-catalog.json", "Todo lo que un agente puede usar aquí, en el estándar ARD 1.0: MCP, A2A y la API."],
       ["Descubrimiento", "/.well-known/api-catalog", "Catálogo de API, tarjeta MCP y manifiesto de plugin."]].map(([n, u, d]) => `<li><code><a href="${esc(u)}">${esc(n)}</a></code>${esc(d)}</li>`).join("")}
   </ul>
   <h2 class="s-h2" id="conectar">Conectarlo a tu IA</h2>

@@ -339,6 +339,7 @@ dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdr
 .a-gustan button{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 9px 0 13px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ac) 45%,var(--borde));background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--tx);font-size:14px;font-weight:600}
 .a-gustan button i{font-style:normal;font-size:17px;line-height:1;color:var(--te)}.a-gustan button:hover i{color:var(--tx)}
 .a-gustan.menos button{border-color:var(--borde2);background:none;color:var(--su)}
+.a-gustan span{display:inline-flex;align-items:center;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--borde2);color:var(--tx);font-size:14px;font-weight:600}
 .a-aprende-pie{display:flex;align-items:center;flex-wrap:wrap;gap:10px 11px;margin-top:9px}.a-aprende-pie>span{color:var(--tx);font-size:15px}
 .a-aprende-pie button{margin-left:auto;border:0;background:none;padding:8px 0;color:var(--su);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .a-aprende>a{color:var(--su);font-size:13.5px;text-decoration:underline;text-underline-offset:3px;justify-self:start;padding:4px 0}

@@ -1783,11 +1783,13 @@
   // Lo que ha leído y lo que se nota que le gusta: cada cosa se puede olvidar, borrar todo o apagarlo
   function pintarRetrato(r) {
     if (!r || r.error) return;
-    const a = (E.yo && E.yo.aprendido) || {}, min = Math.round((r.ms || 0) / 6e4), caja = $("#g-retrato"), hay = r.mas && (r.mas.temas.length || r.mas.finos.length || r.mas.medios.length);
+    const a = (E.yo && E.yo.aprendido) || {}, min = Math.round((r.ms || 0) / 6e4), caja = $("#g-retrato"), et = r.etiquetas || {}, hay = (r.mas && (r.mas.temas.length || r.mas.finos.length || r.mas.medios.length)) || (et.asuntos || []).length || (et.empresas || []).length || (et.como || []).length;
     $("#g-aprende-cifras").textContent = [r.leidas ? "Leíste " + plural(r.leidas, "noticia", "noticias") + (r.completas ? ", " + cifra(r.completas) + (r.completas === 1 ? " completa" : " completas") : "") : "", min ? plural(min, "minuto", "minutos") + " de lectura" : "", plural(a.favoritas || 0, "favorita", "favoritas"), plural(a.quitadas || 0, "quitada", "quitadas"), r.momento ? "Sueles leer en la " + r.momento : ""].filter(Boolean).join(" · ");
     $("#g-aprender").checked = r.aprende; caja.hidden = !r.aprende || (!hay && !r.menos.length); caja.replaceChildren();
     const grupo = (titulo, l, clase) => { if (!l.length) return; const d = crea("div", "a-gustan" + (clase ? " " + clase : "")); d.append(crea("small", "", titulo)); for (const x of l) { const b = crea("button", "", x.nombre); b.type = "button"; b.title = "Olvidar"; b.setAttribute("aria-label", "Olvidar " + x.nombre); b.append(crea("i", "", "×")); b.onclick = () => cambiaRetrato({ olvida: x.k }, "Olvidé lo que sabía de «" + x.nombre + "»."); d.append(b); } caja.append(d); };
-    if (r.mas) { grupo("Lo que más te gusta", [...r.mas.temas, ...r.mas.finos.filter((x) => !r.mas.temas.some((t) => t.nombre === x.nombre))].slice(0, 10)); grupo("Los medios que más lees", r.mas.medios); }
+    if (r.mas) { grupo("Lo que más te gusta", [...r.mas.temas, ...r.mas.finos.filter((x) => !r.mas.temas.some((t) => t.nombre === x.nombre))].slice(0, 10)); grupo("Lo que sigues de cerca", [...(et.asuntos || []), ...(et.empresas || []).filter((x) => !(et.asuntos || []).some((a) => a.nombre === x.nombre))].slice(0, 10)); grupo("Los medios que más lees", r.mas.medios); }
+    // RLR · cómo lee: su enfoque, su tono y su ritmo. Salen de lo que lee, por eso no se borran una por una (se van con «Borrar lo aprendido»)
+    if ((et.como || []).length) { const d = crea("div", "a-gustan como"); d.append(crea("small", "", "Cómo lees")); for (const x of et.como) d.append(crea("span", "", x.nombre)); caja.append(d); }
     grupo("Lo que menos", r.menos || [], "menos");
     $("#g-borrar").hidden = !r.leidas && !hay;
   }

@@ -420,6 +420,14 @@ addEventListener("DOMContentLoaded", () => {
     const c6 = caja("Dónde se atoran", "Lo que hay que arreglar primero", "media");
     conTabla(c6, [{ t: "Dónde", v: (f) => dos({ lector: "Al abrir «Lo importante»", "su medio": "Al ir a la fuente" }[f.k] || f.k || "—", (f.donde === "sitio" ? "Sitio" : "App") + " · " + hace(f.ultima)) }, { t: "Qué pasa", v: (f) => QUE[f.tipo] || f.tipo }, { t: "Veces", num: 1, v: (f) => n(f.n) }, { t: "Visitas", num: 1, v: (f) => n(f.visitas) }], c.atoros.slice(0, 12), "sola", "Nadie se ha atorado en este periodo."); rj.append(c6);
 
+    // RLR · las etiquetas de la gente (src/persona.js): qué se nota de quienes leen, por clase
+    const gu = c.gustos;
+    if (gu && gu.personas) {
+      const CL = [["enfoque", "Desde dónde leen", "El ángulo que más pesa en lo que lee cada persona"], ["asunto", "Asuntos que siguen", "Los temas finos que más regresan"], ["empresa", "Empresas que siguen", "De qué empresas leen una y otra vez"], ["subtema", "Subtemas", null], ["tema", "Temas", null], ["medio", "Medios", null], ["tono", "Tono", "Solo quien se inclina claro por uno"], ["ritmo", "Cómo leen", null], ["momento", "A qué hora", null], ["formato", "Además de noticias", null]];
+      rj.append(crea("h2", "titulo-s", "Qué le gusta a la gente"), crea("p", "sub-s", "Lo que se nota de " + n(gu.personas) + (gu.personas === 1 ? " persona" : " personas") + ", guardado como etiquetas. Con esto se acomoda la lista y el buscador de cada quien."));
+      for (const [k, titulo, sub] of CL) { const l = gu.clases[k]; if (!l || !l.length) continue; const cj = caja(titulo, sub); cj.append(lista(l, (f) => f.nombre, (f) => f.personas, (f) => n(f.personas) + (f.personas === 1 ? " persona" : " personas"))); rj.append(cj); }
+    }
+
     const c8 = caja("Las que cierran luego luego", "Dos lectores o más y muy poca lectura: revisar título, foto o tema", "toda");
     conTabla(c8, [{ t: "Nota", v: liga }, { t: "Lectores", num: 1, v: (f) => n(f.n) }, { t: "Tiempo", num: 1, v: (f) => dur(f.ms) }, { t: "Bajan", num: 1, v: (f) => f.avance + " %" }], c.cierran, "larga", "Ninguna en este periodo."); rj.append(c8);
 

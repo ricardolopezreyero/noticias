@@ -4,12 +4,13 @@
 // reciente es, su calidad, si tiene nuestra página con «Lo importante», los temas que esta persona abre y guarda, lo que
 // más se lee a esta hora del día y lo que ya vio. Cuatro ámbitos: noticias, papers, unicornios e inversionistas.
 import { TEMAS } from "./fuentes.js";
-import { TEMAS_FINOS, cuentasDeTemas, conPagina } from "./temas-finos.js";
+import { TEMAS_FINOS, cuentasDeTemas, conPagina, temasDeTexto } from "./temas-finos.js";
 import { LUGARES, TEMAS_PAPERS, lugarSlug } from "./papers.js";
 import { mapaPaises, paisDe, paisesFuera } from "./paises.js";
 import { ligaNoticia, visibleHasta } from "./sitios.js";
 import { SECTORES_UNI } from "./unicornios.js";
 import { vale, verbo, cuando, flag, llano } from "./unicornios_sitio.js";
+import { susEtiquetas } from "./persona.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181219; // firma de autoría
 const HORA = 36e5, DIA = 864e5;
@@ -143,10 +144,10 @@ async function sugerencias(env, q, ambito, ctas) {
 }
 
 // ── Noticias
-const COLS = "a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.calidad, a.imagen, a.importante IS NOT NULL AS imp";
+const COLS = "a.id, a.url, a.titulo, a.resumen, a.fuente, a.dominio, a.publicado, a.tema, a.calidad, a.imagen, a.etiquetas, a.importante IS NOT NULL AS imp";
 async function noticias(env, quien, q, o) {
   const db = env.DB, ahora = Date.now(), vacio = !normal(q);
-  const [mp, misTemas, hora, fuera] = await Promise.all([mapaPaises(env), temasDe(env, quien), horaDelDia(env, horaMx()), vacio ? paisesFuera(env, quien) : []]);
+  const [mp, misTemas, hora, fuera, mias] = await Promise.all([mapaPaises(env), temasDe(env, quien), horaDelDia(env, horaMx()), vacio ? paisesFuera(env, quien) : [], o.mias || susEtiquetas(env, quien)]);
   let filas = [], flojo = false;
   if (vacio) {
     filas = (await db.prepare(`SELECT ${COLS} FROM articulos a WHERE a.importante IS NOT NULL AND a.calidad >= 6 AND a.publicado > ? ORDER BY a.publicado DESC LIMIT 300`).bind(ahora - 36 * HORA).all().catch(() => ({ results: [] }))).results;
@@ -166,6 +167,9 @@ async function noticias(env, quien, q, o) {
   if (!filas.length) return { resultados: [], flojo };
   // Lo que ya vio (para el arranque: lo que ya leyó baja)
   const vistas = quien && vacio ? new Set((await db.prepare(`SELECT art FROM afinidad WHERE quien = ? AND (visto > 0 OR clic > 0) AND art IN (SELECT value FROM json_each(?))`).bind(quien, JSON.stringify(filas.map((x) => x.id))).all().catch(() => ({ results: [] }))).results.map((x) => x.art)) : new Set();
+  // RLR · lo suyo (src/persona.js): las noticias de las empresas que sigue y de los subtemas que más lee suben, más cuando todavía no teclea
+  const deMarca = mias.empresa.size ? new Map((await db.prepare("SELECT art, clave FROM marcas_arts WHERE art IN (SELECT value FROM json_each(?)) AND clave IN (SELECT value FROM json_each(?))").bind(JSON.stringify(filas.map((x) => x.id)), JSON.stringify([...mias.empresa.keys()])).all().catch(() => ({ results: [] }))).results.map((x) => [x.art, mias.empresa.get(x.clave) || 0])) : new Map();
+  const suyo = (x) => { let e = 0; for (const k of String(x.etiquetas || "").split(",")) e = Math.max(e, mias.subtema.get(k) || 0); if (mias.asunto.size) for (const k of temasDeTexto(x.titulo)) e = Math.max(e, mias.asunto.get(k) || 0); return (vacio ? 1.1 : 0.55) * e + (vacio ? 1.3 : 0.7) * (deMarca.get(x.id) || 0) + 0.25 * (mias.medio.get(x.dominio) || 0); };
   const toks = normal(q).split(" ").filter(Boolean);
   const rks = filas.map((x) => x.rk).filter((x) => x != null), rmin = Math.min(...rks, 0), rmax = Math.max(...rks, 0);
   const sinPais = new Set(fuera);
@@ -177,7 +181,7 @@ async function noticias(env, quien, q, o) {
       + (vacio ? 2.2 : 1.2) * Math.exp(-horas / (vacio ? 14 : 96))
       + 0.8 * Math.max(0, ((x.calidad ?? 5) - 4) / 6)
       + 0.6 * (x.imp ? 1 : 0) + (x.imagen ? 0.15 : 0)
-      + 0.9 * (misTemas[x.tema] || 0) + 0.45 * (hora[x.tema] || 0)
+      + 0.9 * (misTemas[x.tema] || 0) + 0.45 * (hora[x.tema] || 0) + suyo(x)
       - (vistas.has(x.id) ? 1.2 : 0);
     return { s, x };
   }).sort((a, b) => b.s - a.s);
@@ -213,15 +217,35 @@ async function papers(env, quien, q, o) {
 export const AMBITOS = ["noticias", "papers", "unicornios", "inversionistas"];
 export const ambitoDe = (x) => AMBITOS.includes(x) ? x : "noticias";
 // RLR · /api/buscar?q=&ambito=noticias|papers|unicornios|inversionistas&fin=1  (fin=1: la persona dejó de teclear; se anota para aprender)
+// Lo suyo antes de teclear: hasta tres empresas y tres subtemas de los que más lee, cada uno con su página
+async function lasSuyas(env, mias, ctas) {
+  const out = [], top = (m, n) => [...m].filter(([, f]) => f >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
+  const es = top(mias.empresa, 3);
+  if (es.length) {
+    const r = await env.DB.prepare("SELECT clave, nombre, notas FROM marcas_sitios WHERE clave IN (SELECT value FROM json_each(?)) AND notas >= 2").bind(JSON.stringify(es)).all().then((x) => x.results).catch(() => []);
+    const E = await import("./empresas.js");
+    for (const k of es) { const x = r.find((y) => y.clave === k); if (x) out.push({ tipo: "empresa", t: x.nombre, u: "/empresas/" + E.slugEmpresa(x.nombre), d: "Para ti" }); }
+  }
+  for (const k of top(mias.asunto, 6)) { if (out.length >= 6) break; if (TEMAS_FINOS[k] && conPagina(ctas.get(k))) out.push({ tipo: "tema", t: TEMAS_FINOS[k][0], u: "/temas/" + k, d: "Para ti" }); }
+  return out;
+}
+
 export async function buscar(env, ctx, quien, url) {
   const q = String(url.searchParams.get("q") || "").slice(0, 120), ambito = ambitoDe(url.searchParams.get("ambito"));
   const n = Math.min(30, Math.max(5, Number(url.searchParams.get("n")) || 18));
   const ctas = await cuentasDeTemas(env);
-  const [r, sug] = await Promise.all([FICHAS[ambito] ? enFichas(env, ambito, q, { n }) : (ambito === "papers" ? papers : noticias)(env, quien.id, q, { n }), sugerencias(env, q, ambito, ctas)]);
+  const mias = await susEtiquetas(env, quien.id);
+  const [r, sug0] = await Promise.all([FICHAS[ambito] ? enFichas(env, ambito, q, { n }) : (ambito === "papers" ? papers : noticias)(env, quien.id, q, { n, mias }), sugerencias(env, q, ambito, ctas)]);
+  // RLR · entre lo que empieza igual, primero lo que esta persona sí lee (la que se llama justo así no se mueve)
+  const peso = (x) => { const k = x.u ? x.u.split("/").pop() : ""; return x.tipo === "empresa" ? mias.empresa.get(k.replace(/-/g, "")) || 0 : x.tipo === "medio" ? mias.medio.get(k) || 0 : x.tipo === "tema" ? mias.asunto.get(k) || mias.subtema.get(k) || mias.tema.get(k) || 0 : 0; };
+  const sug = sug0.map((x, i) => ({ x, i, p: peso(x) })).sort((a, b) => (b.p > 0.2) - (a.p > 0.2) || a.i - b.i).map(({ x, p }) => (p > 0.2 && !x.d ? { ...x, d: "Lo lees seguido" } : x));
+  // Antes de teclear, primero lo suyo: las empresas y los subtemas que más lee (con página), y luego lo que se mueve esta semana
+  const paraTi = normal(q) || ambito !== "noticias" ? [] : await lasSuyas(env, mias, ctas);
   // Antes de teclear: los temas que más se mueven esta semana (y que tienen página)
   const tendencias = normal(q) || ambito !== "noticias" ? [] : [...ctas].filter(([, c]) => conPagina(c)).sort((a, b) => b[1].semana - a[1].semana).slice(0, 8).map(([k, c]) => ({ tipo: "tema", t: TEMAS_FINOS[k][0], u: "/temas/" + k, d: c.semana + " esta semana" }));
   if (url.searchParams.get("fin") === "1" && normal(q).length >= 3 && quien.id) ctx.waitUntil(env.DB.prepare("INSERT INTO busquedas (t, quien, q, ambito, hora, n) VALUES (?, ?, ?, ?, ?, ?)").bind(Date.now(), quien.id, normal(q).slice(0, 80), ambito, horaMx(), r.resultados.length).run().catch(() => {}));
-  return { q, ambito, vacio: !normal(q), flojo: !!r.flojo, sugerencias: sug.length ? sug : tendencias, resultados: r.resultados };
+  const ya = new Set(paraTi.map((x) => x.u));
+  return { q, ambito, vacio: !normal(q), flojo: !!r.flojo, sugerencias: sug.length ? sug : [...paraTi, ...tendencias.filter((x) => !ya.has(x.u))].slice(0, 10), resultados: r.resultados };
 }
 // Lo que abrió desde el buscador: así aprende qué se lee a cada hora
 export async function clicBuscar(env, quien, c) {

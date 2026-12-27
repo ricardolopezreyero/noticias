@@ -10,6 +10,7 @@ import { ETIQUETAS } from "./etiquetas.js";
 import { TEMAS } from "./fuentes.js";
 import { origenDe } from "./monitor.js";
 import { lugarDe } from "./lugar.js";
+import { borrarEtiquetas, etiquetasDe, guardarEtiquetas } from "./persona.js";
 import { nombreMedio } from "./sitios.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE", _rev = 181218; // firma de autoría
@@ -148,15 +149,21 @@ export async function retrato(env, quien) {
   const ceros = (l) => { const max = Math.max(1e-6, ...l.map((x) => Math.abs(x.v))); return l.map((x) => ({ k: x.k, nombre: x.nombre, f: Math.round((100 * x.v) / max) })); };
   const temas = ceros(top(m?.temas, "t:", (k) => (k === "otros" ? "" : TEMAS[k] || ""), 16)), finos = ceros(top(m?.etiquetas, "e:", nombreEtiqueta, 60)), medios = ceros(top(m?.medios, "d:", (k) => k, 40));
   const partes = { mañana: 0, tarde: 0, noche: 0 }; for (const x of h) partes[x.h < 5 || x.h >= 19 ? "noche" : x.h < 12 ? "mañana" : "tarde"] += x.n;
-  return { aprende: !ols.has("no"), leidas: t?.n || 0, completas: t?.c || 0, ms: t?.ms || 0, calif: Math.round(t?.calif || 0), senales: m?.fuertes || 0, momento: Object.entries(partes).sort((a, b) => b[1] - a[1]).find((x) => x[1] >= 5)?.[0] || "",
+  // RLR · sus etiquetas (src/persona.js): se rehacen aquí y quedan guardadas, así lo que ve es lo mismo que se usa para acomodarle
+  const ets = await etiquetasDe(env, quien, { modelo: m, ahora }).catch(() => null);
+  await guardarEtiquetas(env, quien, ets || [], ahora).catch(() => {});
+  const de = (c) => (ets || []).filter((x) => x.clase === c && x.f > 0);
+  const etiquetas = { asuntos: de("asunto").slice(0, 8).map((x) => ({ k: "a:" + x.clave, nombre: x.nombre, f: x.f })), empresas: de("empresa").slice(0, 8).map((x) => ({ k: "m:" + x.clave, nombre: x.nombre, f: x.f })), como: [...de("enfoque").slice(0, 3), ...de("tono"), ...de("ritmo"), ...de("formato")].map((x) => ({ clase: x.clase, nombre: x.nombre, f: x.f })) };
+  return { aprende: !ols.has("no"), etiquetas, leidas: t?.n || 0, completas: t?.c || 0, ms: t?.ms || 0, calif: Math.round(t?.calif || 0), senales: m?.fuertes || 0, momento: Object.entries(partes).sort((a, b) => b[1] - a[1]).find((x) => x[1] >= 5)?.[0] || "",
     mas: { temas: temas.filter((x) => x.f > 0).slice(0, 6), finos: finos.filter((x) => x.f > 0).slice(0, 8), medios: medios.filter((x) => x.f > 0).slice(0, 5) }, menos: [...temas, ...finos].filter((x) => x.f < -20).sort((a, b) => a.f - b.f).slice(0, 5) };
 }
 export async function cambiarRetrato(env, quien, c) {
   const db = env.DB, ahora = Date.now(), clave = String(c?.olvida || "");
   if (c?.aprende === false || clave) await db.prepare("DELETE FROM aprendizaje WHERE quien = ?").bind(quien).run();   // el resumen se vuelve a escribir sin lo olvidado
+  if (c?.aprende === false || clave === "todo") await borrarEtiquetas(env, quien).catch(() => {});                          // sus etiquetas se van con lo demás
   if (typeof c?.aprende === "boolean") await (c.aprende ? db.prepare("DELETE FROM olvidos WHERE quien = ? AND clave = 'no'").bind(quien) : db.prepare("INSERT OR REPLACE INTO olvidos (quien, clave, creado) VALUES (?, 'no', ?)").bind(quien, ahora)).run();
   if (clave === "todo") await db.batch([db.prepare("DELETE FROM busquedas WHERE quien = ?").bind(quien), db.prepare("DELETE FROM senales WHERE quien = ?").bind(quien), db.prepare("DELETE FROM lecturas WHERE quien = ?").bind(quien), db.prepare("DELETE FROM uso_eventos WHERE quien = ? AND tipo IN ('vio', 'leyo', 'abrir', 'lector', 'regreso')").bind(quien), db.prepare("DELETE FROM olvidos WHERE quien = ? AND clave <> 'no'").bind(quien), db.prepare("DELETE FROM cortes WHERE quien = ?").bind(quien), db.prepare("UPDATE afinidad SET mirada = 0, clic = 0 WHERE quien = ?").bind(quien)]);
-  else if (/^[ted]:[a-z0-9.-]{2,80}$/.test(clave)) await db.prepare("INSERT OR REPLACE INTO olvidos (quien, clave, creado) VALUES (?, ?, ?)").bind(quien, clave, ahora).run();
+  else if (/^[tedma]:[a-z0-9.-]{1,80}$/.test(clave)) await db.prepare("INSERT OR REPLACE INTO olvidos (quien, clave, creado) VALUES (?, ?, ?)").bind(quien, clave, ahora).run();
   return retrato(env, quien);
 }
 

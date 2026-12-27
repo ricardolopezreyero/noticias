@@ -22,6 +22,7 @@ import { bienvenida, correosPendientes, sitioCorreos } from "./correos.js";
 import { semanales, semanalDe, apiSemanal, limpiarSemanales } from "./semanal.js";
 import { anotar, tablero, esDueno } from "./uso.js";
 import { claridad } from "./claridad.js";
+import { deSusEmpresas, etiquetasAlDia, etiquetasTablero } from "./persona.js";
 import { dineroAlDia } from "./dinero.js";
 import { contarPulso, contarRobot, armarFoto, fotoDe, historiasAlDia, documentoMonitor } from "./monitor.js";
 import { capaDe, capaVacia, guardarCapa, malasAhora, vetoDe, claveVeto, conCapa, NOMBRES_GRUPOS, TOPE_NUNCA } from "./capa.js";
@@ -152,8 +153,9 @@ async function armarFeed(env, quien, propio, perfil, o) {
     ORDER BY (a.calidad >= 8 OR (a.tema IN ('mundo', 'mexico') AND a.calidad >= 6)) DESC, ${propio ? "COALESCE(u.fino, u.puntaje)" : "COALESCE(p.fino, p.puntaje, u.fino, u.puntaje)"} DESC, a.publicado DESC LIMIT 1200`).bind(...args).all();
 
   // Lo aprendido de lo que lee, abre, guarda, quita y deja pasar (de siempre, con lo reciente pesando más), y lo que otros sí terminaron
-  const [modelo, quitadas, suyos, lugar, demas, red] = o.guardadas || !quien.id ? [null, [], [], null, new Map(), ""]
-    : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio)), lugarDe(env, quien.id), gente(env, quien.id), paisDeRed(env, quien.id)]);
+  const [modelo, quitadas, suyos, lugar, demas, red, deEmpresa] = o.guardadas || !quien.id ? [null, [], [], null, new Map(), "", new Map()]
+    : await Promise.all([modeloDe(env, quien.id, o.t0), quitadasDe(env, quien.id).then((t) => t.map(clavesDe)), mediosDe(env, quien.id).then((m) => m.map((x) => x.dominio)), lugarDe(env, quien.id), gente(env, quien.id), paisDeRed(env, quien.id),
+      deSusEmpresas(env, quien.id, o.t0 - 10 * 864e5).catch(() => new Map())]);                                // RLR · las empresas que sigue (src/persona.js)
   const como = { sinGustos: !propio, ahora: o.t0 };
   const intereses = (propio ? perfil?.intereses : PERFIL_DE_CASA.intereses) || [];
   // RLR · los países que quitó de su feed (el país del medio, donde se escribió la noticia)
@@ -183,7 +185,7 @@ async function armarFeed(env, quien, propio, perfil, o) {
     for (const x of filas) {
       let pts = o.tono === "mala" ? 35 + 4.5 * x.cal + 0.25 * x.gusto - (x.foto ? 0 : 6) : x.pre;
       const suyo = aprendido(modelo, x, como);
-      x.suyo = suyo; pts += suyo + (demas.get(x.id) || 0);                                                     // lo que él enseñó, y lo que otros sí terminaron de leer
+      x.suyo = suyo; pts += suyo + (demas.get(x.id) || 0) + (deEmpresa.get(x.id) || 0);                                                     // lo que él enseñó, y lo que otros sí terminaron de leer
       if (esDeSusMedios(suyos, x.d)) pts += 8;                                                  // de sus medios favoritos
       if (x.cerca) pts += x.cerca === 2 ? 8 : 4;                                                // de su ciudad (o de su país): le toca de cerca
       else if (x.red) pts += 2;                                                                 // no ha dicho dónde vive: el país por donde entra pesa la mitad
@@ -743,7 +745,7 @@ async function api(req, env, ctx, url) {
     const p = String(url.searchParams.get("p") || "").slice(0, 160), dias = Number(url.searchParams.get("dias")) || 30, todos = url.searchParams.get("todos") === "1";
     const [t, claro] = await Promise.all([tablero(env, dias, p, todos), p ? null : claridad(env, dias, todos).catch((e) => { console.warn("claridad", e?.message || e); return null; })]);
     if (p) { const q = t.visitas?.find((x) => x.quien)?.quien; t.retrato = q ? await retrato(env, q).catch(() => null) : null; }
-    if (claro) t.claridad = claro;
+    if (claro) { t.claridad = claro; claro.gustos = await etiquetasTablero(env, todos).catch(() => null); }
     if (!p) { t.referidos = await referidosTablero(env).catch(() => null); t.almacen = await estadoAlmacen(env).catch(() => null); }
     return json(t);
   }
@@ -1095,7 +1097,7 @@ async function atender(req, env, ctx) {
       // RLR · abierto para personas y para sus IA: la única regla es mencionarnos con la liga de regreso (src/abierto.js)
       if (url.pathname === "/robots.txt") return robots();
       // RLR · todas las puertas para los agentes: .well-known, OpenAPI, A2A, NLWeb (/ask), Markdown y llms-full (src/agentes.js)
-      if (/^\/(\.well-known\/|a2a|ask|openapi\.json|llms-full\.txt|index\.md|papers\.md|api\/v1\/openapi\.json)/.test(url.pathname) || url.pathname.endsWith(".md") || (url.pathname === "/" || /^\/(historia|noticia|papers)\//.test(url.pathname)) && /text\/markdown/.test(req.headers.get("accept") || "")) {
+      if (/^\/(\.well-known\/|a2a|ask|openapi\.json|llms-full\.txt|index\.md|papers\.md|api\/v1\/openapi\.json|mcp\/server-card$)/.test(url.pathname) || url.pathname.endsWith(".md") || (url.pathname === "/" || /^\/(historia|noticia|papers)\//.test(url.pathname)) && /text\/markdown/.test(req.headers.get("accept") || "")) {
         const r = await (await import("./agentes.js")).puertas(req, env, ctx, url); if (r) return r;
       }
       if (url.pathname === "/llms.txt") return llms();
@@ -1242,6 +1244,7 @@ async function reloj(evento, env, ctx) {
       ctx.waitUntil(import("./archivo.js").then((A) => A.surtirArchivo(env)).then((r) => r && console.log("archivo", JSON.stringify(r))).catch((e) => console.error("archivo", e?.message || e)));   // lo relevante de cada día desde 2004
       ctx.waitUntil(import("./ia.js").then((I) => I.titulosEnEspanol(env)).then((n) => n && console.log("títulos en español", n)).catch((e) => console.error("títulos", e?.message || e)));
       ctx.waitUntil(import("./marcas.js").then(async (M) => { await M.reportesPendientes(env); const c = await M.cribarAlDia(env); return [await M.marcasAlDia(env), c]; }).then((r) => (r[0] || r[1]) && console.log("marcas", JSON.stringify(r))).catch((e) => console.error("marcas", e?.message || e)));   // «Ir a <marca>»: el sitio oficial de la empresa de la que habla cada noticia
+      ctx.waitUntil(etiquetasAlDia(env, m === 17 && d.getUTCHours() % 6 === 4 ? { tope: 30, dias: 400 } : {}).catch((e) => console.error("etiquetas de persona", e?.message || e)));   // RLR · las etiquetas de quien leyó algo desde la última vez (src/persona.js)
       ctx.waitUntil(import("./empresas.js").then((E) => E.empresasAlDia(env, { contar: m % 15 === 7 })).then((r) => r && console.log("empresas", JSON.stringify(r))).catch((e) => console.error("empresas", e?.message || e)));   // las páginas de empresas: cuántas noticias tiene cada una y su ficha
       ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
