@@ -44,7 +44,7 @@ import { apiPapers } from "./papers_yo.js";
 import { rutaUnicornios, mapaUnicornios } from "./unicornios_sitio.js";
 import { unicorniosAlDia, apiUnicornios } from "./unicornios.js";
 import { svgReportero, svgNoticia, servirTarjeta, fotoCuadrada } from "./tarjeta.js";
-import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas } from "./referidos.js";
+import { anotarLlegada, adoptarReferido, invitacionDe, referidosTablero, codigoValido, extrasDe, invitacionesVistas, ponerPublico } from "./referidos.js";
 import { mejorarFotos, llaveMejorada, pedirFoto, FOTO_SQL } from "./fotos.js";
 import { marcarClaves, CLAVES_SQL, clavesEn } from "./claves.js";
 import qrcode from "qrcode-generator";
@@ -689,6 +689,8 @@ async function api(req, env, ctx, url) {
   if (ruta === "nuevas" && metodo === "GET") return json({ n: await nuevasDeEquipo(env, req.headers.get("x-equipo") || "") });
   // RLR · su código de invitación y cuántos han llegado con él
   if (ruta === "invitacion" && metodo === "GET") return json(await invitacionDe(env, quien));
+  // RLR · salir (o no) con su nombre en el reconocimiento público de /gracias: lo decide cada quien, y solo con cuenta
+  if (ruta === "invitacion" && metodo === "POST") { if (!quien.cuenta) return json({ error: "entra" }, 403); return json((await ponerPublico(env, quien, cuerpo.publico === true)) || { error: "no" }); }
   // RLR · quién trajo a quién: solo para quien está en «duenos»
   if (ruta === "referidos" && metodo === "GET") {
     if (!(await esDueno(env, quien))) return json({ error: "no" }, 403);
@@ -1154,6 +1156,7 @@ async function atender(req, env, ctx) {
       if (url.pathname.startsWith("/datos/")) { const k = new Request(url.origin + url.pathname + "?v=" + (env.VERSION?.id || "")), ya = await caches.default.match(k); if (ya) return ya; const r = await (await import("./datos.js")).bajar(env, url); if (!r) return Response.redirect(url.origin + "/datos", 302); ctx.waitUntil(caches.default.put(k, r.clone())); return r; }
       if (/^\/insertar\/?$/.test(url.pathname)) return (await import("./datos.js")).paginaInsertar(url, esClaro(req));
       if (/^\/privacidad\/?$/.test(url.pathname)) return (await import("./privacidad.js")).paginaPrivacidad(esClaro(req));
+      if (/^\/gracias\/?$/.test(url.pathname)) return await (await import("./gracias.js")).paginaGracias(env, esClaro(req));   // el reconocimiento a quienes traen lectores
       if (/^\/como-lo-hacemos\/?$/.test(url.pathname)) return await (await import("./casa.js")).paginaCasa(env, url, esClaro(req));
       // RLR · una página por empresa, con todo lo que se ha publicado de ella (src/empresas.js)
       if (/^\/empresas\/?$/.test(url.pathname)) return await (await import("./empresas.js")).directorioEmpresas(req, env, url, esClaro(req));

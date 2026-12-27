@@ -128,8 +128,8 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=52">
-<link rel="stylesheet" href="/medios.css?v=67">
+<link rel="stylesheet" href="/app.css?v=53">
+<link rel="stylesheet" href="/medios.css?v=68">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=3" defer></script>
@@ -151,7 +151,7 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/gracias">Quienes nos traen lectores</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>${modo ? `
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
 <script>${MENU_JS}</script>` : ""}

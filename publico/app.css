@@ -972,3 +972,11 @@ dialog.lector.con-voz .aviso{bottom:calc(92px + env(safe-area-inset-bottom))}
 .a-vistas .boton span{position:static;display:inline;width:auto;height:auto;clip-path:none;overflow:visible}
 .a-vistas .boton{flex:1;justify-content:center;text-decoration:none;min-height:44px}
 @media (max-width:899px){.a-vistas{display:flex}}
+/* RLR · Invitar: el nivel y su avance, y la palanca para salir con nombre en /gracias */
+.inv-nivel{display:flex;flex-direction:column;gap:9px;padding:14px;border-radius:16px;border:1px solid var(--borde);background:var(--carta2)}
+.inv-nivel-t{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.inv-nivel-t small{color:var(--su);font-size:13.5px}
+.inv-barra{height:8px;border-radius:99px;background:var(--borde2);overflow:hidden}
+.inv-barra i{display:block;height:100%;width:0;border-radius:99px;background:#f59e0b;transition:width .6s ease}
+.inv-pub{display:flex;align-items:center;gap:10px;font-size:15px}
+.inv-pub a{color:inherit;text-underline-offset:3px}

@@ -2009,7 +2009,7 @@
   }
 
   // RLR · invitar: cada cuenta tiene su código (sale de su correo y no cambia); quien llega con su liga queda como su invitado
-  const MSJ_INVITA = "Yo leo mis noticias en Noticias CapitalTorreon. Entra con mi liga:";
+  const MSJ_INVITA = "Yo leo mis noticias en Noticias CapitalTorreon. Entra con mi liga y empiezas con más medios y personas por seguir:";
   function pintarInvitar(fresco) {
     const v = (E.yo && E.yo.invitacion) || {}, hay = !!v.codigo;
     $("#inv-caja").hidden = !hay; $("#inv-botones").hidden = !hay; $("#inv-entrar").hidden = hay;
@@ -2020,8 +2020,15 @@
     $("#inv-cuenta").textContent = !n ? "Todavía nadie ha entrado con tu liga." : (n === 1 ? "1 persona entró con tu liga" : cifra(n) + " personas entraron con tu liga") + (c ? " · " + (c === 1 ? "1 ya tiene cuenta" : cifra(c) + " ya tienen cuenta") : "") + ".";
     const pi = v.porInvitado || { medios: 2, seguidas: 3 }, ex = v.extra || { medios: 0, seguidas: 0 };
     $("#inv-premio").hidden = !hay;
-    $("#inv-premio").textContent = "Cada persona que entra con tu liga te suma " + pi.medios + " medios propios y " + pi.seguidas + " personas por seguir." + (ex.medios ? " Ya llevas +" + ex.medios + " medios y +" + ex.seguidas + " personas." : "");
-    $("#inv-de").hidden = !v.invitado; if (v.invitado) $("#inv-de").textContent = "Llegaste por invitación" + (v.invitadoPor ? " de " + v.invitadoPor : "") + ".";
+    $("#inv-premio").textContent = "Cada persona que entra con tu liga te suma " + pi.medios + " medios propios y " + pi.seguidas + " personas por seguir, y ella empieza con lo mismo." + (ex.medios ? " Ya llevas +" + ex.medios + " medios y +" + ex.seguidas + " personas." : "");
+    $("#inv-de").hidden = !v.invitado; if (v.invitado) $("#inv-de").textContent = "Llegaste por invitación" + (v.invitadoPor ? " de " + v.invitadoPor : "") + ". Por eso empezaste con +" + pi.medios + " medios y +" + pi.seguidas + " personas.";
+    // RLR · el nivel: un reconocimiento por la gente que llegó con su liga, y cuánto falta para el siguiente
+    const nv = v.nivel || { n: 0, nombre: "", sigue: null }, sg = nv.sigue;
+    $("#inv-nivel").hidden = !hay || !v.nivel;
+    $("#inv-nivel-n").textContent = nv.nombre ? "Nivel " + nv.n + " · " + nv.nombre : "Tu primer nivel: " + (sg ? sg.nombre : "");
+    $("#inv-nivel-s").textContent = sg ? (sg.faltan === 1 ? "Te falta 1 persona" : "Te faltan " + cifra(sg.faltan) + " personas") + (nv.nombre ? " para " + sg.nombre : "") : "Llegaste al nivel más alto";
+    const av = sg ? Math.max(0, Math.min(100, sg.avance)) : 100; $("#inv-barra").setAttribute("aria-valuenow", av); $("#inv-barra").firstElementChild.style.width = av + "%";
+    $("#inv-pub").hidden = !hay || !v.nivel; $("#inv-publico").checked = !!v.publico;
     if (fresco) api("invitacion").then((r) => { if (!E.yo || !r) return; E.yo.invitacion = r; guarda.pon(PERFIL, E.yo); if (hoja.open && ajustes.panel === "invitar") pintarInvitar(); }).catch(() => {});
   }
   $("#inv-copiar").onclick = async () => {
@@ -2034,6 +2041,11 @@
     try { if (navigator.share) await navigator.share({ title: "Noticias CapitalTorreon", text: MSJ_INVITA, url: v.liga }); else { await navigator.clipboard.writeText(MSJ_INVITA + " " + v.liga); aviso("Mensaje copiado. Pégalo donde quieras."); } } catch {}
   };
   $("#inv-entrar").onclick = () => { USO.ev("invitar", "entrar"); if (window.LoginCT && LoginCT.entrar) LoginCT.entrar(); };
+  // RLR · salir con su nombre en /gracias: apagado hasta que la persona lo prenda
+  $("#inv-publico").onchange = (e) => {
+    const si = e.target.checked; USO.ev("invitar", si ? "nombre sí" : "nombre no");
+    api("invitacion", { publico: si }).then((r) => { if (!r || r.error || !E.yo) { e.target.checked = !si; return; } E.yo.invitacion = r; guarda.pon(PERFIL, E.yo); aviso(si ? "Listo. Ya sales con tu nombre en el reconocimiento." : "Listo. Tu nombre ya no sale."); }).catch(() => { e.target.checked = !si; });
+  };
 
   // RLR · la app: instalarla en la pantalla de inicio
   let invitacion = null;

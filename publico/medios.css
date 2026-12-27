@@ -807,3 +807,11 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .e-cod{display:block;width:100%;margin:0 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--borde);background:transparent;color:var(--su);font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
 .e-tuya .e-nota{font-size:13.5px;margin:12px 0 0}
 .s-irs .e-mas{flex-basis:100%;border-top:0;padding:0 2px 6px;text-decoration:underline;text-underline-offset:3px}
+/* RLR · /gracias: el reconocimiento a quienes traen lectores */
+.g-lista{list-style:none;margin:0;padding:0;max-width:640px;display:flex;flex-direction:column;gap:8px}
+.g-fila{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;border:1px solid var(--borde);background:var(--carta)}
+.g-lugar{font:700 18px/1 var(--titulos);color:var(--su);text-align:center;font-variant-numeric:tabular-nums}
+.g-quien,.g-num{display:flex;flex-direction:column;gap:2px;min-width:0}
+.g-num{text-align:right}
+.g-fila small{color:var(--su);font-size:12.5px}
+.g-num b{font-variant-numeric:tabular-nums}
