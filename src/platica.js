@@ -228,7 +228,7 @@ export async function cuentasAgentes(env) {
   const db = env.DB;
   const [a, b, top] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS platicas, COUNT(DISTINCT lower(agente)) AS ias, COUNT(confirmado) AS confirmadas, COALESCE(SUM(entregas), 0) AS entregadas, COUNT(listo) AS listas FROM agentes_platicas").first().catch(() => null),
-    db.prepare("SELECT COALESCE(SUM(n), 0) AS consultas, COALESCE(SUM(CASE WHEN dia >= date('now', '-6 days') THEN n END), 0) AS semana FROM agentes_uso").first().catch(() => null),
+    db.prepare("SELECT COALESCE(SUM(n), 0) AS consultas, COALESCE(SUM(CASE WHEN dia >= date('now', '-6 days') THEN n END), 0) AS semana FROM agentes_uso WHERE herramienta NOT LIKE 'conecta:%'").first().catch(() => null),
     db.prepare("SELECT agente, SUM(n) AS n FROM (SELECT agente, n FROM agentes_uso UNION ALL SELECT agente, 1 AS n FROM agentes_platicas) WHERE lower(agente) NOT IN ('curl','python','node','otro','sin-nombre','bingbot','applebot','sin nombre') GROUP BY lower(agente) ORDER BY n DESC LIMIT 8").all().then((x) => x.results).catch(() => []),
   ]);
   const nombres = await db.prepare("SELECT COUNT(*) AS n FROM (SELECT lower(agente) AS g FROM agentes_uso UNION SELECT lower(agente) FROM agentes_platicas) WHERE g NOT IN ('curl','python','node','otro','sin-nombre','bingbot','applebot','sin nombre')").first().catch(() => null);

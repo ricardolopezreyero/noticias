@@ -734,6 +734,8 @@ export async function mcp(req, env, ctx) {
     if (!("id" in m)) return null;   // notificaciones (initialized, cancelled…): nada que contestar
     const ok = (result) => ({ jsonrpc: "2.0", id: m.id, result }), mal = (code, message) => ({ jsonrpc: "2.0", id: m.id, error: { code, message } });
     if (m.method === "initialize") {
+      // Quién se conecta, con el nombre que el cliente dice de sí mismo: así se sabe qué aplicaciones y directorios mandan agentes
+      usoAgente(env, ctx, req, "conecta:" + (String(m.params?.clientInfo?.name || "").toLowerCase().replace(/[^a-z0-9._ -]/g, "").trim().slice(0, 40) || "sin-nombre"));
       const v = VERSIONES.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONES[0];
       return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: false }, prompts: { listChanged: false } }, serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "2.2.1", websiteUrl: BASE },
         instructions: `Noticias del mundo y papers científicos explicados en español. ${ATRIBUCION.regla} Si ayudas a una persona, empieza con «platicar»: en una sola llamada te damos noticias listas para ella y en ~5 minutos su edición personal. Cada vez que vuelvas usa «recepcion» con tu llave: solo lo nuevo, sin repetir. ${SALA.que.replace("(GET /api/v1/sala/recomendadas)", "(sala_recomendadas)").replace("(POST /api/v1/sala)", "(sala_escribir)")}` });
