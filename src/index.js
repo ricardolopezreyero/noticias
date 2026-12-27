@@ -1110,6 +1110,14 @@ async function atender(req, env, ctx) {
       if (url.pathname.startsWith("/insertar/")) return await insertar(env, url);
       if (url.pathname.startsWith("/conectar/")) return await paginaConectar(env, url);
       if (url.pathname === "/agentes" || url.pathname === "/agentes/") return await paginaAgentes(env, esClaro(req));
+      // RLR · /api: la página para conectarse (API y webhooks). Se guarda diez minutos por tema claro u oscuro y por versión
+      if (url.pathname === "/api" || url.pathname === "/api/") {
+        const claro = esClaro(req), k = new Request(url.origin + "/api?v=" + (env.VERSION?.id || "") + (claro ? "&claro" : "")), vig = { "cache-control": "public, max-age=300" };
+        const ya = await caches.default.match(k); if (ya) return new Response(ya.body, { status: ya.status, headers: { ...Object.fromEntries(ya.headers), ...vig } });
+        const r = await (await import("./api_pagina.js")).paginaApi(env, claro), copia = new Response(r.clone().body, { status: r.status, headers: { ...Object.fromEntries(r.headers), "cache-control": "public, max-age=600" } });
+        copia.headers.delete("vary"); ctx.waitUntil(caches.default.put(k, copia));
+        return r;
+      }
       if (url.pathname === "/agenda.ics") return await (await import("./agenda.js")).agendaIcs(env, url);
       if (url.pathname.startsWith("/ventana/")) return await (await import("./hotel.js")).paginaVentana(env, url.pathname.split("/")[2]);
       if (url.pathname === "/manifiesto" || url.pathname === "/manifiesto/") return await paginaManifiesto(env, esClaro(req), "personas");

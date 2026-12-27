@@ -251,12 +251,21 @@ export async function loImportante(env, ficha, texto) {
 Las cifras llevan siempre su unidad; convierte pies, millas, libras y grados Fahrenheit al sistema métrico, y el dinero dilo con su moneda (USD, MXN, EUR).
 Usa solo lo que dice el texto. Si el texto es corto, resume lo que haya sin inventar nada.`;
   const usuario = `TITULAR: ${recorta(ficha.titulo_orig || ficha.titulo, 220)}\nMEDIO: ${ficha.fuente || ficha.dominio}\n\nTEXTO:\n${String(texto || "").slice(0, 7000)}`;
-  const o = await pedirJSON(env, sistema, usuario, { tokens: 1000, ms: 45000, temp: 0.2 });
-  const puntos = (Array.isArray(o?.puntos) ? o.puntos : []).map((p) => recorta(p, 190)).filter((p) => p.length > 12).slice(0, 5);
-  if (!puntos.length) return null;
-  const titulo = recorta(String(o.titulo || "").replace(/[¡!¿?]+/g, "").trim(), 120), corta = recorta(o.ficha || "", 220), porque = recorta(o.porque || "", 170);
-  return { puntos, porque, dato: recorta(o.dato || "", 70), claves: clavesValidas(o.claves, [corta, ...puntos, porque]), ...(titulo.length > 20 && corta.length > 40 ? { titulo, ficha: corta } : {}) };
+  // RLR · si el editor contesta en el idioma de la noticia (chino, japonés, ruso…), eso no se guarda: se le pide una vez más, en español;
+  // si ni así, la nota se queda con su título y su resumen y se intenta en otra vuelta
+  for (const refuerzo of ["", "\n\nIMPORTANTE: escribe TODO en español de México, aunque el texto venga en otro idioma. Los nombres propios y las marcas, en letras latinas."]) {
+    const o = await pedirJSON(env, sistema, usuario + refuerzo, { tokens: 1000, ms: 45000, temp: 0.2 });
+    const puntos = (Array.isArray(o?.puntos) ? o.puntos : []).map((p) => recorta(p, 190)).filter((p) => p.length > 12).slice(0, 5);
+    if (!puntos.length) return null;
+    const titulo = recorta(String(o.titulo || "").replace(/[¡!¿?]+/g, "").trim(), 120), corta = recorta(o.ficha || "", 220), porque = recorta(o.porque || "", 170), dato = recorta(o.dato || "", 70);
+    if (enOtroIdioma([titulo, corta, ...puntos, porque, dato])) continue;
+    return { puntos, porque, dato, claves: clavesValidas(o.claves, [corta, ...puntos, porque]), ...(titulo.length > 20 && corta.length > 40 && !AJENO.test(titulo) ? { titulo, ficha: corta } : {}) };   // un título con letras de otra escritura no entra: se queda el del feed
+  }
+  console.warn("lo importante: no quedó en español", ficha.id || "");
+  return null;
 }
+// Más de cinco letras de otra escritura (sin contar lo que va entre paréntesis, donde cabe el nombre original) ya no es español
+export const enOtroIdioma = (textos) => ((Array.isArray(textos) ? textos.join(" ") : String(textos || "")).replace(/[（(][^（()）]*[）)]/g, "").match(new RegExp(AJENO.source, "g")) || []).length > 5;
 
 // RLR · las ideas centrales: las cuatro o cinco frases en las que todo se amarra. Van en negrita para quien solo escanea.
 // El editor las copia tal cual del resumen; aquí se revisa que de verdad estén ahí, completas, y que no sean demasiadas.

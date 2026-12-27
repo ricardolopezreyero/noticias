@@ -134,7 +134,7 @@ ${cabeza || ""}
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=3">
 <script src="/buscar.js?v=3" defer></script>
-${cuerpo.includes("data-filtro=") ? `<link rel="stylesheet" href="/filtros.css?v=3">\n<script src="/filtros.js?v=3" defer></script>\n` : ""}<script src="/avisame.js?v=4" defer></script>
+${cuerpo.includes("data-filtro=") ? `<link rel="stylesheet" href="/filtros.css?v=3">\n<script src="/filtros.js?v=3" defer></script>\n` : ""}<script src="/avisame.js?v=5" defer></script>
 <script src="/lectura.js?v=1" defer></script>
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
@@ -152,7 +152,7 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
 <main class="s-main">
 ${cuerpo}
 </main>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/gracias">Quienes nos traen lectores</a> · <a href="/agentes">Para tu IA</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/gracias">Quienes nos traen lectores</a> · <a href="/agentes">Para tu IA</a> · <a href="/api">API y webhooks</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>${modo ? `
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
 <script>${MENU_JS}</script>` : ""}
@@ -827,7 +827,7 @@ export function sitioAds(claro) {
 
 // RLR · /agentes: la puerta para las IA, mitad para personas y mitad para agentes. Una IA entra, platica una vez
 // (el guion ya está mapeado) y se lleva noticias listas para su persona; la persona solo confirma al entrar.
-const AG_CSS = `<style>
+export const AG_CSS = `<style>
 .ag-dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:8px 0 28px}
 .ag-caja{background:var(--carta);border:1px solid var(--borde);border-radius:16px;padding:18px 20px}
 .ag-caja h2{margin:0 0 4px;font:700 19px/1.25 var(--titulos)}
@@ -910,6 +910,7 @@ export async function paginaAgentes(env, claro) {
       ["Markdown", "/index.md", "La portada, y cualquier noticia o paper con .md al final."],
       ["Guía para IA", "/llms.txt", "Todo en una página; con lo de hoy en /llms-full.txt."],
       ["Historias", "/api/v1/historias", "Lo que muchos medios cuentan por separado, junto: qué pasó, en qué no coinciden y qué sigue. Cada una también con .md al final."],
+      ["API y webhooks", "/api", "Cómo conectarse en un minuto: pedir noticias con filtros, fechas y páginas, o recibirlas por webhook firmado. Sin llave."],
       ["Datos abiertos", "/datos", "Unicornios, rondas, inversionistas, papers y medios en CSV y JSON, para citar o analizar."],
       ["RSS y JSON Feed", "/rss.xml", "Por tema, medio, reportero o búsqueda; también /feed.json y /historias/rss.xml."],
       ["Estado", "/api/v1/estado", "Qué tan fresco está todo y los límites."],
@@ -997,7 +998,7 @@ export async function mapaDelSitio(env, url) {
     const ult = await db.prepare("SELECT MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL").first().catch(() => null);
     const temas = await db.prepare("SELECT tema, MAX(publicado) AS t FROM articulos WHERE titulo IS NOT NULL AND tema IS NOT NULL GROUP BY tema").all().then((x) => x.results).catch(() => []);
     const tt = Object.fromEntries(temas.map((x) => [x.tema, x.t]));
-    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/linea-del-tiempo", Date.now()), urlXml(BASE + "/lienzo", null), urlXml(BASE + "/linea-del-tiempo/lista", Date.now()), ...(await (await import("./linea.js")).aniosLinea(env)).map((a) => urlXml(BASE + "/linea-del-tiempo/" + a, null)), urlXml(BASE + "/agenda", Date.now()), urlXml(BASE + "/datos", Date.now()), urlXml(BASE + "/insertar", null), urlXml(BASE + "/privacidad", null), urlXml(BASE + "/semana", Date.now()), ...(await (await import("./semana.js")).semanasMapa(env)).map((x) => urlXml(BASE + "/semana/" + x.lunes, x.hecho)), urlXml(BASE + "/como-lo-hacemos", null), urlXml(BASE + "/manifiesto", Date.now()), urlXml(BASE + "/manifiesto/ia", Date.now()), urlXml(BASE + "/agentes", Date.now()), urlXml(BASE + "/agentes/codigo", Date.now()), urlXml(BASE + "/papers/monetizables", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
+    return xmlResp(conjunto([urlXml(BASE + "/", ult?.t), urlXml(BASE + "/api"), urlXml(BASE + "/temas", ult?.t), urlXml(BASE + "/medios", ult?.t), urlXml(BASE + "/medios/independientes", ult?.t), urlXml(BASE + "/medios/asia", ult?.t), urlXml(BASE + "/monitor", Date.now()), urlXml(BASE + "/linea-del-tiempo", Date.now()), urlXml(BASE + "/lienzo", null), urlXml(BASE + "/linea-del-tiempo/lista", Date.now()), ...(await (await import("./linea.js")).aniosLinea(env)).map((a) => urlXml(BASE + "/linea-del-tiempo/" + a, null)), urlXml(BASE + "/agenda", Date.now()), urlXml(BASE + "/datos", Date.now()), urlXml(BASE + "/insertar", null), urlXml(BASE + "/privacidad", null), urlXml(BASE + "/semana", Date.now()), ...(await (await import("./semana.js")).semanasMapa(env)).map((x) => urlXml(BASE + "/semana/" + x.lunes, x.hecho)), urlXml(BASE + "/como-lo-hacemos", null), urlXml(BASE + "/manifiesto", Date.now()), urlXml(BASE + "/manifiesto/ia", Date.now()), urlXml(BASE + "/agentes", Date.now()), urlXml(BASE + "/agentes/codigo", Date.now()), urlXml(BASE + "/papers/monetizables", Date.now()), urlXml(BASE + "/reporteros", ult?.t), urlXml(BASE + "/capital", ult?.t), urlXml(BASE + "/papers", ult?.t), ...Object.keys(TEMAS).filter((k) => tt[k]).map((k) => urlXml(BASE + "/temas/" + k, tt[k]))].join("\n")));
   }
   if (p === "/sitemap-dias.xml") return xmlResp(await (await vecinas()).mapaDias(env));
   if (p === "/sitemap-historias.xml") return xmlResp(await (await import("./historias.js")).mapaHistorias(env));

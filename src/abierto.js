@@ -13,6 +13,8 @@ import { ligaNoticia, visibleHasta } from "./sitios.js";
 import { TEMAS } from "./fuentes.js";
 import { CORTE, PORTADA } from "./puntaje.js";
 import { DESDE as UNI_DESDE, vale } from "./unicornios_sitio.js";
+import { cursorDe, leerCursor, momento, aCSV } from "./webhooks.js";
+import { TEMAS_FINOS, consultaTema } from "./temas-finos.js";
 
 const _RLR = "Ricardo López Reyero";
 export const BASE = "https://noticias.capitaltorreon.com";
@@ -30,7 +32,7 @@ export const ATRIBUCION = {
   licencia_url: "https://creativecommons.org/licenses/by/4.0/deed.es",
   fotos: "Las fotos de las noticias son de cada medio: dale crédito al medio que aparece en «fuente».",
 };
-export const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version", "access-control-expose-headers": "mcp-session-id" };
+export const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version", "access-control-expose-headers": "mcp-session-id, link, x-siguiente" };
 const enmascara = (c) => (c ? c.slice(0, Math.min(2, c.indexOf("@"))) + "•••" + c.slice(c.indexOf("@")) : "");   // en la propuesta solo va para reconocerlo, nunca completo
 const json = (d, estado = 200, extra = {}) => new Response(JSON.stringify(d), { status: estado, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120", ...CORS, ...extra } });
 const texto = (t, tipo, cache = 3600) => new Response(t, { headers: { "content-type": tipo + "; charset=utf-8", "cache-control": "public, max-age=" + cache, ...CORS } });
@@ -136,7 +138,10 @@ ${ATRIBUCION.regla}
 - Si tu persona quiere su propia edición: llama conectar_persona con lo que ya sabes de sus gustos (temas, personas que sigue, medios, una descripción). Te damos una liga segura; dásela a tu persona. Ella solo entra con Google y ve sus noticias. Luego estado_conexion te entrega su llave y con mis_noticias le traes su edición, cada vez mejor según lo que va pidiendo.
 
 ## API abierta (JSON, sin llave, CORS abierto)
-- ${BASE}/api/v1/noticias?q=&tema=&medio=&reportero=&n=  lo más nuevo, o lo que busques
+- Cómo conectarse, con ejemplos: ${BASE}/api
+- ${BASE}/api/v1/noticias?q=&tema=&empresa=&medio=&desde=&hasta=&cursor=&n=&formato=json|csv|ndjson  lo más nuevo o lo que busques; cada respuesta trae «siguiente» para la página que sigue
+- ${BASE}/api/v1/nuevas?cursor=  solo lo nuevo desde tu última visita: guarda «siguiente» y mándalo la próxima vez
+- ${BASE}/api/v1/webhooks  POST {"url":"https://…","q":"nvidia"} y te avisamos en tu servidor cuando salga algo (firmado con Standard Webhooks, sin cuenta)
 - ${BASE}/api/v1/portada  la portada del día
 - ${BASE}/api/v1/papers?q=&n=  los papers del día explicados en español
 - ${BASE}/api/v1/noticia/<id> · ${BASE}/api/v1/paper/<id>  una ficha completa
@@ -189,9 +194,54 @@ export function paperPublico(p, completo) {
   return o;
 }
 
-function fts(q) {
+export function fts(q) {
   const w = String(q || "").normalize("NFKC").replace(/["*^():{}]/g, " ").split(/\s+/).filter((x) => x.length >= 2).slice(0, 8);
   return w.length ? w.map((x) => '"' + x + '"*').join(" ") : "";
+}
+
+// ── Las noticias como base de datos ──────────────────────────────────────────
+// RLR · Filtros, fechas y páginas: cada respuesta trae «siguiente», la marca para pedir la página que sigue.
+// Por omisión van las que ya tienen nuestra nota; con alcance=todas, también las breves (título, resumen y liga a su medio).
+const medioDe = (m) => String(m).toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "");
+const claveMarca = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export async function consultaNoticias(env, { q, tema, medio, reportero, empresa, asunto, desde, hasta, cursor, n = 20, completa, alcance } = {}) {
+  const db = env.DB, lim = Math.min(100, Math.max(1, Number(n) || 20)), args = [], w = ["a.titulo IS NOT NULL"];
+  const c = fts(q) ? `{titulo resumen fuente} : (${fts(q)})` : asunto && Object.hasOwn(TEMAS_FINOS, asunto) ? consultaTema(asunto) : "";
+  if (alcance !== "todas") w.push("a.importante IS NOT NULL");
+  if (tema && TEMAS[tema]) { w.push("a.tema = ?"); args.push(tema); }
+  if (medio) { w.push("a.dominio = ?"); args.push(medioDe(medio)); }
+  if (reportero) { w.push("a.id IN (SELECT art FROM notas_reportero WHERE reportero = ?)"); args.push(String(reportero)); }
+  if (empresa) { w.push("a.id IN (SELECT art FROM marcas_arts WHERE clave = ?)"); args.push(claveMarca(empresa)); }
+  const d = momento(desde), h = momento(hasta), cur = leerCursor(cursor);
+  if (d) { w.push("a.publicado >= ?"); args.push(d); }
+  if (h) { w.push("a.publicado < ?"); args.push(h); }
+  if (cur) { w.push("a.publicado <= ? AND (a.publicado < ? OR a.id < ?)"); args.push(cur.t, cur.t, cur.id); }
+  const sql = `SELECT ${COLS}, ${FIRMA} FROM ${c ? "articulos_fts f JOIN articulos a ON a.rowid = f.rowid WHERE articulos_fts MATCH ? AND" : "articulos a WHERE"} ${w.join(" AND ")} ORDER BY a.publicado DESC, a.id DESC LIMIT ${lim + 1}`;
+  const r = (await db.prepare(sql).bind(...(c ? [c, ...args] : args)).all().catch(() => ({ results: [] }))).results, hay = r.length > lim, filas = r.slice(0, lim), ult = filas[filas.length - 1];
+  return { noticias: filas.map((a) => notaPublica(a, completa)), siguiente: hay && ult ? cursorDe(ult.publicado, ult.id) : null };
+}
+// Solo lo nuevo: en el orden en que cada nota quedó lista. Quien consulta guarda «siguiente» y lo manda la próxima vez
+export async function nuevasNoticias(env, { cursor, desde, n = 50, tema, completa } = {}) {
+  const db = env.DB, lim = Math.min(100, Math.max(1, Number(n) || 50)), cur = leerCursor(cursor) || (momento(desde) ? { t: momento(desde), id: "0" } : null);
+  const w = ["a.importante IS NOT NULL", "a.titulo IS NOT NULL"], args = [];
+  if (tema && TEMAS[tema]) { w.push("a.tema = ?"); args.push(tema); }
+  let filas, hay = false;
+  if (cur) {
+    const r = (await db.prepare(`SELECT ${COLS}, ${FIRMA} FROM articulos a WHERE ${w.join(" AND ")} AND ABS(a.lista) >= ? AND (ABS(a.lista) > ? OR a.id > ?) ORDER BY ABS(a.lista), a.id LIMIT ${lim + 1}`).bind(...args, cur.t, cur.t, cur.id).all().catch(() => ({ results: [] }))).results;
+    hay = r.length > lim; filas = r.slice(0, lim);
+  } else filas = (await db.prepare(`SELECT ${COLS}, ${FIRMA} FROM articulos a WHERE ${w.join(" AND ")} AND ABS(a.lista) > ? ORDER BY ABS(a.lista) DESC, a.id DESC LIMIT ${lim}`).bind(...args, Date.now() - 7 * 864e5).all().catch(() => ({ results: [] }))).results.reverse();   // la primera vez: lo último que salió
+  const ult = filas[filas.length - 1];
+  return { noticias: filas.map((a) => ({ ...notaPublica(a, completa), agregado: new Date(Math.abs(a.lista)).toISOString() })), siguiente: ult ? cursorDe(Math.abs(ult.lista), ult.id) : cur ? cursorDe(cur.t, cur.id) : cursorDe(Date.now(), "0"), hay_mas: hay };
+}
+// La misma lista para una hoja de cálculo (CSV) o una por renglón (NDJSON)
+const COLS_CSV = ["id", "titulo", "resumen", "url", "tema", "publicado", "medio", "dominio", "url_original", "imagen", "reportero"];
+const planaDe = (x) => ({ ...x, medio: x.fuente?.medio, dominio: x.fuente?.dominio, url_original: x.fuente?.url_original, reportero: x.reportero?.nombre || "" });
+function enFormato(formato, d, url, cache) {
+  const sig = d.siguiente ? (() => { const u = new URL(url); u.searchParams.set("cursor", d.siguiente); return u.toString(); })() : null;
+  const extra = { "cache-control": "public, max-age=" + cache, ...(d.siguiente ? { "x-siguiente": d.siguiente, link: `<${sig}>; rel="next"` } : {}) };
+  if (formato === "csv") return new Response(aCSV(COLS_CSV, d.noticias.map(planaDe)), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'inline; filename="noticias.csv"', ...CORS, ...extra } });
+  if (formato === "ndjson" || formato === "jsonl") return new Response(d.noticias.map((x) => JSON.stringify(x)).join("\n") + "\n", { headers: { "content-type": "application/x-ndjson; charset=utf-8", ...CORS, ...extra } });
+  return json({ ...d, siguiente_url: sig, atribucion: ATRIBUCION }, 200, extra);
 }
 
 // Las noticias: lo más nuevo, con filtros; solo las que ya tienen lo nuestro escrito
@@ -297,6 +347,12 @@ async function apiAbiertaDe(req, env, ctx, url) {
     usoAgente(env, ctx, req, "sala:" + (rutaP === "sala" ? "leer" : "recomendadas"));
     return json({ ...d, atribucion: ATRIBUCION }, 200, { "cache-control": "public, max-age=20" });
   }
+  // RLR · webhooks para cualquiera, sin cuenta (src/ganchos.js)
+  if (rutaP === "webhooks" || rutaP.startsWith("webhooks/")) {
+    const r = await webhooksApi(env, req, url, rutaP.slice(9), (peso) => aguanta(env, req, peso));
+    usoAgente(env, ctx, req, "webhooks:" + (req.method === "GET" ? "ver" : rutaP.split("/")[2] || (req.method === "DELETE" ? "quitar" : "crear")));
+    return json(r.cuerpo, r.estado, { "cache-control": r.cache ? "public, max-age=" + r.cache : "no-store" });
+  }
   if (["platica/ajustar", "platica/opinion", "platica/avisos"].includes(rutaP)) {
     if (req.method !== "POST") return json({ error: "Usa POST con JSON (incluye tu llave).", guia: BASE + "/openapi.json" }, 405, { "cache-control": "no-store" });
     const P = await import("./platica.js"); let c = {}; try { c = await req.json(); } catch {}
@@ -319,8 +375,19 @@ async function apiAbiertaDe(req, env, ctx, url) {
     return json(P.guion(), 200, { "cache-control": "public, max-age=600" });
   }
   const cache = caches.default, llave = new Request(url.toString());
-  const guardada = await cache.match(llave); if (guardada) return guardada;
+  // Lo que sale de la copia guardada lleva su propia vigencia (si no, el navegador la guardaría cuatro horas)
+  const guardada = await cache.match(llave); if (guardada) { const h = new Headers(guardada.headers), t = h.get("content-type") || ""; h.set("cache-control", "public, max-age=" + (rutaP === "nuevas" ? 60 : t.includes("json") || t.includes("csv") ? 120 : 300)); return new Response(guardada.body, { status: guardada.status, headers: h }); }
   const q = url.searchParams, ruta = url.pathname.replace(/^\/api\/v1\/?/, "").replace(/\/+$/, "");
+  if (req.method !== "GET" && req.method !== "HEAD") return json({ error: "Aquí se consulta con GET.", codigo: "metodo", guia: BASE + "/api" }, 405, { "cache-control": "no-store" });
+  // RLR · la consulta por páginas y «solo lo nuevo», también en CSV y NDJSON
+  if (ruta === "noticias" || ruta === "nuevas") {
+    const o = Object.fromEntries(q), formato = (q.get("formato") || "json").toLowerCase();
+    if (q.get("cursor") && !leerCursor(q.get("cursor"))) return json({ error: "Ese cursor no es de aquí. Manda el «siguiente» que te dimos, tal cual.", codigo: "cursor", guia: BASE + "/api" }, 400, { "cache-control": "no-store" });
+    const d = ruta === "nuevas" ? await nuevasNoticias(env, { ...o, completa: o.completa === "1" }) : await consultaNoticias(env, { ...o, completa: o.completa === "1" });
+    const r = enFormato(formato, ruta === "nuevas" ? { ...d, vuelve_en_segundos: d.hay_mas ? 0 : 300 } : { ...d, sala: SALA }, url, ruta === "nuevas" ? 60 : 120);
+    ctx.waitUntil(cache.put(llave, r.clone())); usoAgente(env, ctx, req, "api:" + ruta);
+    return r;
+  }
   let d;
   const A = ["preguntar", "resumen", "estado"].includes(ruta) ? await import("./agentes.js") : null;
   if (ruta === "resumen" && ["texto", "md", "txt", "markdown"].includes(q.get("formato"))) {
@@ -330,16 +397,15 @@ async function apiAbiertaDe(req, env, ctx, url) {
   if (ruta === "preguntar") d = await A.entender(env, q.get("q") || q.get("query") || "", q.get("n"));
   else if (ruta === "resumen") d = await A.resumenDelDia(env, { n: q.get("n"), tema: q.get("tema") });
   else if (ruta === "estado") d = await A.estado(env);
-  else if (ruta === "" ) d = { nombre: NOMBRE, rutas: ["/api/v1/historias?q=", "/api/v1/cruces?de=&id=", "/api/v1/recepcion?llave=", "/api/v1/encargos (POST)", "/api/v1/expediente?q=", "/api/v1/verificar (POST)", "/api/v1/preparar (POST)", "/api/v1/agenda", "/api/v1/al_dia?tema=", "/api/v1/pronosticos", "/api/v1/pasaporte?llave=", "/api/v1/preguntar?q=", "/api/v1/resumen?formato=json|texto|md", "/api/v1/estado", "/api/v1/sala (GET: la plática · POST: escribir)", "/api/v1/sala/recomendadas", "/api/v1/platica/ajustar (POST)", "/api/v1/platica/opinion (POST)", "/api/v1/platica/avisos (POST)", "/api/v1/noticias", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/platica (GET: el guion · POST: platicar)", "/api/v1/platica/noticias?llave=", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", openapi: BASE + "/openapi.json", a2a: BASE + "/.well-known/agent-card.json", guia: BASE + "/llms.txt" };
-  else if (ruta === "noticias") d = { noticias: await noticias(env, { q: q.get("q"), tema: q.get("tema"), medio: q.get("medio"), reportero: q.get("reportero"), n: q.get("n"), completa: q.get("completa") === "1" }) };
+  else if (ruta === "" ) d = { nombre: NOMBRE, documentacion: BASE + "/api", rutas: ["/api/v1/historias?q=", "/api/v1/cruces?de=&id=", "/api/v1/recepcion?llave=", "/api/v1/encargos (POST)", "/api/v1/expediente?q=", "/api/v1/verificar (POST)", "/api/v1/preparar (POST)", "/api/v1/agenda", "/api/v1/al_dia?tema=", "/api/v1/pronosticos", "/api/v1/pasaporte?llave=", "/api/v1/preguntar?q=", "/api/v1/resumen?formato=json|texto|md", "/api/v1/estado", "/api/v1/sala (GET: la plática · POST: escribir)", "/api/v1/sala/recomendadas", "/api/v1/platica/ajustar (POST)", "/api/v1/platica/opinion (POST)", "/api/v1/platica/avisos (POST)", "/api/v1/noticias?q=&tema=&medio=&empresa=&desde=&hasta=&cursor=&formato=json|csv|ndjson", "/api/v1/nuevas?cursor= (solo lo nuevo desde tu última visita)", "/api/v1/webhooks (GET: cómo · POST: crear, sin cuenta)", "/api/v1/portada", "/api/v1/papers", "/api/v1/noticia/<id>", "/api/v1/paper/<id>", "/api/v1/platica (GET: el guion · POST: platicar)", "/api/v1/platica/noticias?llave=", "/api/v1/temas", "/api/v1/lista?tipo=<tema|fino|medio|reportero|empresa|historia|busqueda|portada|todo|autor|lugar|ptema>&clave=<clave>"], mcp: BASE + "/mcp", openapi: BASE + "/openapi.json", a2a: BASE + "/.well-known/agent-card.json", guia: BASE + "/llms.txt" };
   else if (ruta === "portada") d = { noticias: await portada(env, q.get("n")) };
   else if (ruta === "papers") d = { papers: await papers(env, { q: q.get("q"), n: q.get("n"), completo: q.get("completo") === "1" }) };
-  else if (ruta === "lista") { const l = await listaDe(env, q.get("tipo"), q.get("clave") || "", q.get("n"), q.get("nombre")); if (!l) return json({ error: "No existe", tipos: ["tema", "fino", "medio", "reportero", "autor", "lugar", "ptema"] }, 404); d = l; }
+  else if (ruta === "lista") { const l = await listaDe(env, q.get("tipo"), q.get("clave") || "", q.get("n"), q.get("nombre")); if (!l) return json({ error: "No existe esa lista.", codigo: "no_existe", tipos: ["tema", "fino", "medio", "reportero", "empresa", "historia", "busqueda", "portada", "todo", "autor", "lugar", "ptema"], guia: BASE + "/api" }, 404); d = l; }
   else if (ruta === "cruces") { d = await (await import("./cruces_sitio.js")).apiCruces(env, q); if (d.error) return json(d, 404); }   // todo lo que une al sitio, o todo lo que toca a una cosa
   else if (ruta === "temas") d = { temas: Object.entries(TEMAS).filter(([k]) => k !== "otros").map(([k, v]) => ({ clave: k, nombre: v, url: BASE + "/temas/" + k })) };
   else if (ruta.startsWith("noticia/")) { const x = await unaNoticia(env, ruta.slice(8)); if (!x) return json({ error: "No existe" }, 404); d = { noticia: x }; }
   else if (ruta.startsWith("paper/")) { const x = await unPaper(env, ruta.slice(6)); if (!x) return json({ error: "No existe" }, 404); d = { paper: x }; }
-  else return json({ error: "No existe", guia: BASE + "/llms.txt" }, 404);
+  else return json({ error: "No existe esa ruta.", codigo: "no_existe", rutas: BASE + "/api/v1", guia: BASE + "/api" }, 404);
   const r = json({ ...d, atribucion: ATRIBUCION, sala: SALA });
   ctx.waitUntil(cache.put(llave, r.clone()));
   usoAgente(env, ctx, req, "api:" + (ruta.split("/")[0] || "raiz"));
@@ -348,7 +414,7 @@ async function apiAbiertaDe(req, env, ctx, url) {
 
 // ── RSS y JSON Feed ──────────────────────────────────────────────────────────
 // RLR · la lista de un tema, medio, reportero, autor, universidad o tema de papers (src/ganchos.js)
-import { listaDe } from "./ganchos.js";
+import { listaDe, webhooksApi } from "./ganchos.js";
 export async function feed(req, env, ctx, url, formato) {
   const cache = caches.default, llave = new Request(url.toString());
   const guardada = await cache.match(llave); if (guardada) return guardada;

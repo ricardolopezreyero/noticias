@@ -203,7 +203,7 @@
           u.value = "";
           const s = campoCopiar("Tu secreto para verificar la firma (solo se muestra esta vez)", r.secreto);
           res.replaceChildren(crea("p", r.prueba.ok ? "ls-bien" : "ls-mal", r.prueba.ok ? "Listo: ya te llegó la prueba (respuesta " + r.prueba.estado + ")." : "Creado, pero la prueba no llegó (respuesta " + (r.prueba.estado || "sin respuesta") + "). Revisa la URL."), s.w,
-            crea("p", "ls-nota", "Cada envío trae el encabezado x-noticias-firma = sha256=HMAC(secreto, cuerpo)."));
+            crea("p", "ls-nota", "Cada envío va firmado con el estándar Standard Webhooks (cabeceras webhook-id, webhook-timestamp y webhook-signature). Cómo verificarlo: /api#firma"));
           cargar();
         };
         const cargar = async () => {
