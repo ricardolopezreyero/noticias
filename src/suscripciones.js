@@ -93,10 +93,11 @@ export async function todoVisto(env, quien) {
 // las 9 y antes de las 12 de la mañana de México). Por persona sale UN solo aviso con todo junto: si es una sola cosa, lleva a su página;
 // si son varias, a /notificaciones. Lo de «al instante» nunca espera a los resúmenes.
 export async function enviarSuscripciones(env, llaves, ahora = Date.now()) {
+  // Quien se apuntó con solo su correo («c:…») recibe lo suyo en su correo del día (src/lectores.js)
   const db = env.DB, h = horaMx(ahora), manana = h >= 9 && h < 12;   // los resúmenes salen en la mañana; al instante, a cualquier hora
   const conds = Object.entries(CADA).filter(([f]) => f === "instante" || manana).map(([f, ms]) => `(frecuencia = '${f}' AND enviado < ${ahora - ms})`);
   if (!conds.length) return 0;
-  const r = (await db.prepare(`SELECT * FROM suscripciones WHERE activa = 1 AND (${conds.join(" OR ")}) ORDER BY enviado LIMIT 150`).all().catch(() => ({ results: [] }))).results;
+  const r = (await db.prepare(`SELECT * FROM suscripciones WHERE activa = 1 AND quien NOT LIKE 'c:%' AND (${conds.join(" OR ")}) ORDER BY enviado LIMIT 150`).all().catch(() => ({ results: [] }))).results;
   if (!r.length) return 0;
   const porQuien = new Map();
   await Promise.all(r.filter((s) => TIPOS[s.tipo]).map(async (s) => {

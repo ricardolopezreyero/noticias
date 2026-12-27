@@ -431,7 +431,7 @@ async function limpiar(env) {
     // RLR · el almacén crece para siempre: toda noticia redactada se queda (con su fecha). Solo se va lo que nunca se redactó, al mes.
     env.DB.prepare("DELETE FROM articulos WHERE titulo IS NULL AND creado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(Date.now() - 30 * DIA),
     env.DB.prepare("DELETE FROM fuentes_vistas WHERE t < ?").bind(Date.now() - DIA),
-    limpiarLotes(env), limpiarSemanales(env),
+    limpiarLotes(env), limpiarSemanales(env), import("./lectores.js").then((L) => L.limpiarLectores(env)),
     env.DB.prepare("DELETE FROM cuotas WHERE dia < ?").bind(new Date(viejo).toISOString().slice(0, 10)),
     env.DB.prepare("DELETE FROM avisadas WHERE creado < ?").bind(viejo),
     ...(await import("./hotel.js")).barrer(env),
@@ -1093,6 +1093,8 @@ async function atender(req, env, ctx) {
       if (url.pathname === "/api/angulos" && req.method === "GET") return await angulos(env, url);
       // RLR · el monitor público: la página avisa que se vio (solo cuentas por día) y /monitor enseña todos los números
       if (url.pathname === "/api/correccion" && req.method === "POST") { if (!(await aguanta(env, req, 20))) return demasiado(); const ok = await (await import("./casa.js")).guardarCorreccion(env, await req.json().catch(() => ({}))); return new Response(null, { status: ok ? 204 : 400, headers: { "cache-control": "no-store" } }); }
+      // RLR · apuntarse con solo el correo: se confirma desde su buzón (src/lectores.js)
+      if (url.pathname === "/api/apuntarse" && req.method === "POST") { if (!(await aguanta(env, req, 20))) return demasiado(); const r = await (await import("./lectores.js")).apuntar(env, await req.json().catch(() => ({}))); return json(r, r.error ? 400 : 200); }
       if (url.pathname === "/api/pulso" && req.method === "POST") { await contarPulso(env, req, await req.json().catch(() => ({}))).catch((e) => console.warn("pulso", e?.message || e)); return new Response(null, { status: 204, headers: { "cache-control": "no-store" } }); }
       // RLR · abierto para personas y para sus IA: la única regla es mencionarnos con la liga de regreso (src/abierto.js)
       if (url.pathname === "/robots.txt") return robots();
@@ -1188,6 +1190,7 @@ async function atender(req, env, ctx) {
       if (/^\/sitemap[a-z0-9-]*\.xml$/.test(url.pathname)) return (await mapaDelSitio(env, url)) || new Response("No existe", { status: 404 });
       if (url.pathname.startsWith("/noticia/")) return (await sitioNoticia(req, env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/temas", 302);
       if (url.pathname === "/buscar") return await sitioBuscar(req, env, ctx, url, esClaro(req));
+      if (url.pathname.startsWith("/lectores/")) return await (await import("./lectores.js")).paginaLector(req, env, url);   // quien se apuntó con solo su correo
       if (url.pathname.startsWith("/correos/")) return await sitioCorreos(req, env, url);
       if (url.pathname === "/notificaciones") return sitioNotificaciones(esClaro(req));
       if (url.pathname === "/ads" || url.pathname === "/ads/") return sitioAds(esClaro(req));
@@ -1218,7 +1221,7 @@ async function atender(req, env, ctx) {
       if (/^\/og\/[npul]\//.test(url.pathname)) return (await (await import("./compartida.js")).imagenCompartida(req, env, ctx, url, (u) => casa.fetch(new Request(url.origin + u, { headers: { accept: "text/html,image/jpeg,image/*;q=0.8" } }), env, ctx))) || new Response(null, { status: 404, headers: { "cache-control": "public, max-age=600" } });
       // RLR · la lámina de un estudio con el nombre de quien lo firma, y el sello para los medios que citamos
       if (/^\/og\/estudio\//.test(url.pathname)) return (await (await import("./laminas.js")).laminaEstudio(req, env, ctx, url)) || new Response(null, { status: 404 });
-      if (/^\/sello\/[a-z0-9.-]+\.svg$/.test(url.pathname)) return (await (await import("./laminas.js")).sello(env, url)) || new Response(null, { status: 404 });
+      if (/^\/sello\/((reportero|autor)\/)?[^/]+\.svg$/.test(url.pathname)) return (await (await import("./laminas.js")).sello(env, url)) || new Response(null, { status: 404 });
       if (url.pathname.startsWith("/cartas/")) { const L = await import("./laminas.js"); return await (await import("./cartas.js")).paginaCarta(req, env, url, (c) => L.laminaCarta(req, env, ctx, c, (u) => tarjetaOg(req, env, ctx, u))); }
       if (url.pathname.startsWith("/og/")) return (await tarjetaOg(req, env, ctx, url)) || new Response(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
       // RLR · la liga de invitación: /r/CÓDIGO abre la app con el código (la app lo guarda y lo manda una sola vez)
@@ -1260,8 +1263,9 @@ async function reloj(evento, env, ctx) {
       ctx.waitUntil(import("./empresas.js").then((E) => E.empresasAlDia(env, { contar: m % 15 === 7 })).then((r) => r && console.log("empresas", JSON.stringify(r))).catch((e) => console.error("empresas", e?.message || e)));   // las páginas de empresas: cuántas noticias tiene cada una y su ficha
       ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
-      ctx.waitUntil(import("./cartas.js").then((m) => m.cartasAlDia(env, evento.scheduledTime)).catch((e) => console.error("cartas", e?.message || e)));   // el 3 y el 9 de enero, 3:33 pm
+      ctx.waitUntil(import("./cartas.js").then((m) => m.cartasAlDia(env, evento.scheduledTime)).catch((e) => console.error("cartas", e?.message || e)));   // en pausa: el freno de la base las detiene
       ctx.waitUntil(correosPendientes(env, armarFeed, evento.scheduledTime).catch((e) => console.error("correos", e?.message || e)));   // a las 3:33 en punto de cada quien
+      ctx.waitUntil(import("./lectores.js").then((L) => L.lectoresAlDia(env, evento.scheduledTime)).then((n) => n && console.log("lectores", n)).catch((e) => console.error("lectores", e?.message || e)));   // el correo del día, solo a quien se apuntó
       ctx.waitUntil(semanales(env, armarFeed, evento.scheduledTime).catch((e) => console.error("semanal", e?.message || e)));   // los sábados a las 9:33: sus 7 mejores de la semana
       if (m % 5 !== 0) ctx.waitUntil(asegurarFotos(env).catch((e) => console.error("garantía de foto", e?.message || e)));
       if (m % 5 !== 0) { await arrancarOrdenes(env).catch((e) => console.warn("fábrica", e?.message || e)); return; }

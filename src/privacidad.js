@@ -12,6 +12,7 @@ export function paginaPrivacidad(claro) {
     ["Para qué lo usamos", `<p>Para ordenar las noticias a tu medida: lo que terminas de leer sube y lo que cierras luego luego baja, aunque no pongas ni un corazón. Y para arreglar lo que no funciona.</p><p>De lo que lees sacamos etiquetas: tus temas, las empresas y los medios que sigues, desde qué ángulo lees (dinero, tecnología, vida pública, lo práctico), si prefieres las buenas noticias y a qué ritmo lees. Las ves en la app, en «Lo que voy aprendiendo de ti», y ahí las borras. No deducimos ni guardamos tu postura política, tu religión ni tu salud.</p><p>Siempre dejamos entrar noticias de otros temas, para que no te quedes encerrado en lo mismo.</p>`],
     ["Lo que no hacemos", `<p>No vendemos tus datos, no ponemos anuncios y no grabamos tu pantalla. Solo se guarda lo que tú nos mandas: tus búsquedas, tus gustos o un aviso de error.</p>`],
     ["Quién más interviene", `<p>Usamos servicios de otras empresas para alojar el sitio, para el login con Google, para el tipo de letra y para la inteligencia artificial. A la inteligencia artificial le pasamos tus gustos y los títulos de lo que te interesó, sin tu nombre ni tu correo.</p>`],
+    ["Si te apuntas con tu correo", `<p>Guardamos tu correo, lo que pediste recibir y si abriste alguna liga del correo, para mandarte lo que sirve. No te llega nada hasta que lo confirmas desde tu buzón. Cada correo trae cómo cambiar lo que recibes o quitarte con un toque. Si nunca confirmas, tu correo se borra a los 30 días.</p>`],
     ["Cuánto tiempo", `<p>El detalle de lo que lees y tocas se borra a los 400 días. Se conservan el registro de cada visita, tus búsquedas y lo que guardas o quitas. Puedes borrar lo aprendido cuando quieras.</p>`],
     ["Tú decides", `<p>Apaga el aprendizaje o borra lo que ya sabemos de lo que lees. Vale para este equipo y, si entraste con tu cuenta, para todos los tuyos.</p>
       <div class="v-mando"><label class="palanca"><input type="checkbox" id="v-aprende" checked disabled><i></i><span class="oculto">Aprender de lo que leo</span></label><b>Aprender de lo que leo</b><button type="button" class="boton" id="v-borra" disabled>Borrar lo aprendido</button></div><p class="s-cuenta" id="v-dice" role="status">Revisando…</p>
@@ -19,8 +20,8 @@ export function paginaPrivacidad(claro) {
       <script>${CONTROL_JS}</script>`],
   ];
   const cuerpo = `<section class="s-hero s-hero-fino"><h1>Privacidad</h1><p>Qué guardamos de lo que lees, para qué sirve y cómo borrarlo.</p></section>
-  <article class="s-ficha c-casa">${partes.map(([t, x]) => `<h2 class="s-h2">${t}</h2>${x}`).join("")}<p class="s-cuenta">Al día: 25 de diciembre de 2026.</p></article>`;
-  const ld = { "@context": "https://schema.org", "@type": "WebPage", "@id": canonica, url: canonica, name: "Privacidad", inLanguage: "es-MX", about: { "@id": BASE + "/#casa" }, dateModified: "2026-12-25" };
+  <article class="s-ficha c-casa">${partes.map(([t, x]) => `<h2 class="s-h2">${t}</h2>${x}`).join("")}<p class="s-cuenta">Al día: 27 de diciembre de 2026.</p></article>`;
+  const ld = { "@context": "https://schema.org", "@type": "WebPage", "@id": canonica, url: canonica, name: "Privacidad", inLanguage: "es-MX", about: { "@id": BASE + "/#casa" }, dateModified: "2026-12-27" };
   return new Response(pagina({ titulo: "Privacidad: qué guardamos y cómo borrarlo · Noticias CapitalTorreon", descripcion: "Qué guardamos de lo que lees en Noticias, para qué se usa, por cuánto tiempo y cómo apagarlo o borrarlo.", canonica, robots: INDEXAR, migas: [["Privacidad", canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
 }
 

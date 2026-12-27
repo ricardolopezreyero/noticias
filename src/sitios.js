@@ -132,9 +132,9 @@ ${cabeza || ""}
 <link rel="stylesheet" href="/app.css?v=54">
 <link rel="stylesheet" href="/medios.css?v=68">
 <link rel="stylesheet" href="/buscar.css?v=8">
-<link rel="stylesheet" href="/avisame.css?v=3">
+<link rel="stylesheet" href="/avisame.css?v=4">
 <script src="/buscar.js?v=3" defer></script>
-${cuerpo.includes("data-filtro=") ? `<link rel="stylesheet" href="/filtros.css?v=3">\n<script src="/filtros.js?v=3" defer></script>\n` : ""}<script src="/avisame.js?v=5" defer></script>
+${cuerpo.includes("data-filtro=") ? `<link rel="stylesheet" href="/filtros.css?v=3">\n<script src="/filtros.js?v=3" defer></script>\n` : ""}<script src="/avisame.js?v=6" defer></script>
 <script src="/lectura.js?v=1" defer></script>
 ${jsonLd({ "@context": "https://schema.org", "@graph": grafo })}
 ${ld ? jsonLd(ld) : ""}
@@ -152,6 +152,7 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
 <main class="s-main">
 ${cuerpo}
 </main>
+<section class="cinco" aria-label="Las 5 noticias del día por correo"><form class="cinco-f" data-cinco novalidate><div><b>Las 5 noticias del día, en tu correo</b><small>Gratis, sin cuenta y se quita con un toque.</small></div><p><input type="email" name="correo" autocomplete="email" inputmode="email" placeholder="tu@correo.com" aria-label="Tu correo" required><input class="av-miel" name="sitio" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit" class="boton principal">Recibirlas</button></p></form></section>
 <footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/gracias">Quienes nos traen lectores</a> · <a href="/agentes">Para tu IA</a> · <a href="/api">API y webhooks</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>${modo ? `
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
@@ -208,6 +209,8 @@ const avatar = (id, nombre, foto, grande) => {
 
 // RLR · el «Avísame» de cada página (lo pinta /avisame.js): una cosa, o varias opciones para escoger (en noticias y papers)
 export const avisame = (tipo, clave, nombre) => `<div class="avisame" data-suscribir="${esc(tipo)}" data-clave="${esc(clave)}" data-nombre="${esc(nombre)}"></div>`;
+// RLR · para quien citamos: que se entere cada vez que volvemos a citarlo, y su insignia para ponerla en su sitio (src/laminas.js)
+const citado = (tipo, clave, nombre, pregunta, texto) => `<aside class="citado" data-citado="${esc(tipo)}" data-clave="${esc(clave)}" data-nombre="${esc(nombre)}"><img src="/sello/${tipo === "medio" ? "" : tipo + "/"}${esc(encodeURIComponent(clave))}.svg" width="248" height="60" alt="La insignia de ${esc(nombre)}" loading="lazy"><div><b>${esc(pregunta)}</b><p>${esc(texto)}</p><div class="citado-b"><button type="button" class="boton principal" data-c-avisa>Avísame por correo</button><button type="button" class="boton" data-c-insignia>Copiar la insignia</button></div></div></aside>`;
 const avisameVarios = (ops) => ops.length ? `<div class="avisame" data-opciones="${esc(JSON.stringify(ops.slice(0, 8)))}"></div>` : "";
 
 // Una noticia: su foto (si tiene), su fecha completa, el título, lo importante en dos líneas y la liga a su medio
@@ -391,6 +394,7 @@ export async function sitioMedio(req, env, ctx, url, claro) {
       ${accionesPagina(BASE + "/medios/" + d, nombre + " · sus noticias", "https://" + d)}
     </div>
   </section>
+  ${q || tema || m.total < 3 ? "" : citado("medio", d, nombre, `¿Trabajas en ${nombre}?`, "Entérate cuando volvamos a citar una nota de tu medio, y pon la insignia en tu sitio.")}
   <form class="s-busca" action="/medios/${esc(d)}" method="get" role="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
     <input type="search" name="q" value="${esc(q)}" placeholder="Buscar en ${esc(nombre)}" aria-label="Buscar en ${esc(nombre)}" autocomplete="off">
@@ -487,7 +491,7 @@ export async function sitioReportero(req, env, ctx, url, claro) {
       <h1>${esc(rep.nombre)}</h1>${avisame("reportero", id, rep.nombre)}
       <p class="s-autor-donde">Periodista${dondeEscribe.length ? " · " + esc(lista3(dondeEscribe.slice(0, 4))) + (dondeEscribe.length > 4 ? ` y ${dondeEscribe.length - 4} más` : "") : ""}</p>
       ${rep.bio ? `<p class="s-bio">${esc(rep.bio)}</p>` : ""}
-      ${persona ? `<p class="s-orgullo">Gracias, ${esc(nombrePila)}. Aquí están juntas tus ${cifra(total)} ${total === 1 ? "noticia" : "noticias"}, con tu nombre, para que cualquiera las encuentre.</p>` : ""}
+      ${persona ? `<p class="s-orgullo">Gracias, ${esc(nombrePila)}. ${total === 1 ? "Aquí está tu noticia, con tu nombre, para que cualquiera la encuentre." : `Aquí están juntas tus ${cifra(total)} noticias, con tu nombre, para que cualquiera las encuentre.`}</p>` : ""}
       <dl class="s-cifras s-cifras-cajas">${cifras.map(([n, t]) => `<div><dt>${esc(t)}</dt><dd>${n}</dd></div>`).join("")}</dl>
       <p class="s-autor-rango">De ${esc(fecha(primera, false))} a ${esc(fecha(ultima, false))} · la más reciente ${esc(hace(ultima))}</p>
       <div class="s-acciones s-redes">
@@ -497,6 +501,7 @@ export async function sitioReportero(req, env, ctx, url, claro) {
       </div>
     </div>
   </section>
+  ${citado("reportero", id, rep.nombre, `¿Eres ${rep.nombre}?`, "Entérate cuando volvamos a citar una nota tuya, y pon tu insignia en tu sitio.")}
   <div class="s-filtros" role="group" aria-label="Filtrar las noticias de ${esc(rep.nombre)}">
     ${boton("reportero", id, total, { chips: "tema medio" })}
     <div class="s-chips s-chips-temas"><button type="button" class="s-chip s-todos${fTema || fMedio ? "" : " on"}" aria-pressed="${!fTema && !fMedio}">Todas <small>${cifra(total)}</small></button>${temas.map(chipTema).join("")}</div>
@@ -1485,6 +1490,7 @@ export async function autoresPapers(req, env, url, claro) {
     <p class="p-inst-tx">Sus papers que han pasado nuestro filtro, explicados en español, con la cita y la liga al original.</p>
     ${accionesPagina(base, titulo + " · en español")}
   </section>
+  ${citado("autor", s, nombre, `¿Eres ${nombre}?`, "Entérate cuando expliquemos otro estudio tuyo, y pon tu insignia en tu página.")}
   <section class="s-bloque">${tituloSeccion("papers", n === 1 ? "Su paper" : "Sus papers", base, titulo)}${caja("autor", s, suyos.length, `<div class="p-lista u-rejilla p-feed-lugar" id="p-feed">${suyos.map((p) => cartaPaper(p, true)).join("")}</div>`)}</section>
   ${coautores.length ? `<section class="s-bloque">${tituloSeccion("coautores", "Con quién firma", base, titulo + " · con quién firma")}<ul class="p-autores-lista">${coautores.map((a) => `<li>${chipAutor({ ...a, n: nCo.get(a.slug) || 1, extra: a.n > 1 ? cifra(a.n) + " papers juntos" : "" })}</li>`).join("")}</ul></section>` : ""}
   ${susLugares.length ? `<section class="s-bloque">${tituloSeccion("instituciones", "Instituciones en sus papers", base, titulo + " · instituciones en sus papers")}<p class="s-cuenta">Las universidades y centros que firman sus papers; no siempre son donde trabaja.</p>${""}<ul class="p-lugares-lista">${susLugares.filter((l) => LUGAR.has(lugarSlug(l))).map((l) => { const k = lugarSlug(l); return `<li class="p-lugar"><a href="/papers/lugares/${k}">${logoLugar(k, l, true)}<span><strong>${esc(l)}</strong><small>${cifra(lugares[l])} ${lugares[l] === 1 ? "paper" : "papers"} con su firma</small></span></a></li>`; }).join("")}</ul></section>` : ""}

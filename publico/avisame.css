@@ -112,3 +112,20 @@
 .ls-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ls-lista li{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;border:1px solid var(--borde);border-radius:12px;padding:10px 12px}
 .ls-lista b{display:block;font:600 13.5px Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ls-lista small{color:var(--te);font-size:12px}
 @media (max-width:600px){.av-sitio span{display:none}.av-sitio{padding:0 12px}}
+
+/* RLR · apuntarse con solo el correo, la invitación a quien citamos y las 5 del día */
+.av-miel{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0}
+.av-o{margin:14px 0 8px;text-align:center;color:var(--te);font-size:13px}
+.av-correo,.cinco-f p{position:relative;display:flex;gap:8px;margin:0}
+.av-correo input[type=email],.cinco-f input[type=email]{flex:1 1 0;width:0;min-width:0;height:44px;box-sizing:border-box;padding:0 14px;border-radius:12px;border:1px solid var(--borde2);background:var(--carta2);color:var(--tx);font:500 16px Inter,system-ui,sans-serif}
+.av-correo input[aria-invalid],.cinco-f input[aria-invalid]{border-color:#e5534b}
+.av-correo .boton,.cinco-f .boton{height:44px;white-space:nowrap}
+.av-listo{display:grid;gap:2px;padding:12px 14px;border-radius:12px;border:1px solid var(--ac);width:100%;box-sizing:border-box}.av-listo span{color:var(--su);font-size:14px;overflow-wrap:anywhere}
+.citado{display:flex;align-items:center;gap:20px;box-sizing:border-box;width:100%;max-width:880px;margin:18px auto;padding:18px;border:1px solid var(--borde);border-radius:18px;background:var(--carta)}
+.citado img{flex:none;width:248px;height:60px}.citado>div{flex:1;min-width:0}.citado b{font:700 17px/1.3 "Space Grotesk",Inter,sans-serif}.citado p{margin:3px 0 12px;color:var(--su);font-size:14.5px;line-height:1.45}
+.citado-b{display:flex;gap:8px;flex-wrap:wrap}.citado .av-correo{max-width:440px}
+.cinco{max-width:1180px;margin:40px auto 26px;padding:0 18px;box-sizing:border-box}
+.cinco-f{display:flex;align-items:center;justify-content:space-between;gap:18px 28px;flex-wrap:wrap;padding:20px;border:1px solid var(--borde);border-radius:18px;background:var(--carta)}
+.cinco-f>div:not(.av-listo){display:grid;gap:3px}.cinco-f b{font:700 18px/1.25 "Space Grotesk",Inter,sans-serif}.cinco-f small{color:var(--su);font-size:14px}
+.cinco-f p{flex:1 1 320px;max-width:460px}
+@media (max-width:640px){.citado{flex-direction:column;align-items:flex-start;gap:14px}.cinco-f p{flex-basis:100%;max-width:none}}

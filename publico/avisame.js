@@ -113,6 +113,33 @@
     pon("av_cuenta", null); campana(true);
     return true;
   }
+  // ── Con solo el correo: se confirma desde su buzón
+  const zona = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
+  async function apuntar(form, datos) {
+    const i = form.querySelector("[type=email]"), b = form.querySelector("[type=submit]"), t = b.textContent, correo = i.value.trim(); let n = form.querySelector(".av-listo"); if (n) n.remove();
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(correo)) { i.focus(); i.setAttribute("aria-invalid", "true"); aviso("Escribe un correo válido."); return; }
+    i.removeAttribute("aria-invalid"); b.disabled = true; b.textContent = "Un momento…";
+    const r = await fetch("/api/apuntarse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...datos, correo, zona: zona(), sitio: form.querySelector(".av-miel").value }) }).then((x) => x.json()).catch(() => ({ error: 1 }));
+    b.disabled = false; b.textContent = t;
+    if (r.error) { aviso(r.error === "correo" ? "Escribe un correo válido." : "No se pudo. Intenta más tarde."); return; }
+    n = crea("div", "av-listo"); n.setAttribute("role", "status"); n.append(crea("b", "", "Revisa tu correo"), crea("span", "", "Te mandamos uno a " + correo + ". Confírmalo con un toque y listo.")); form.replaceChildren(n);
+  }
+  function porCorreo(op, ritmo, origen) {
+    const f = crea("form", "av-correo"); f.noValidate = true;
+    const i = crea("input"); i.type = "email"; i.placeholder = "tu@correo.com"; i.autocomplete = "email"; i.setAttribute("aria-label", "Tu correo");
+    const m = crea("input", "av-miel"); m.tabIndex = -1; m.autocomplete = "off"; m.setAttribute("aria-hidden", "true");
+    const b = crea("button", "boton principal", "Avísame"); b.type = "submit"; f.append(i, m, b);
+    f.onsubmit = (ev) => { ev.preventDefault(); apuntar(f, { tipo: op.tipo, clave: op.clave, nombre: op.nombre, frecuencia: ritmo(), origen }); };
+    return f;
+  }
+  document.addEventListener("submit", (ev) => { const f = ev.target.closest("[data-cinco]"); if (f) { ev.preventDefault(); apuntar(f, { cinco: 1, origen: "pie" }); } });
+  // La persona citada: su aviso por correo y su insignia
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-c-avisa],[data-c-insignia]"); if (!b) return;
+    const d = b.closest("[data-citado]"), op = { tipo: d.dataset.citado, clave: d.dataset.clave, nombre: d.dataset.nombre };
+    if (b.hasAttribute("data-c-insignia")) { const img = d.querySelector("img"), pag = location.origin + location.pathname; copiar(`<a href="${pag}"><img src="${img.src}" alt="${op.nombre.replace(/["<>&]/g, "")} en Noticias CapitalTorreon" width="248" height="60"></a>`, b); return; }
+    const f = porCorreo(op, () => "dia", "citado"); d.querySelector(".citado-b").replaceWith(f); f.querySelector("input").focus();
+  });
   function escoger(op, actual, listo, origen) {
     if (!hoja) { hoja = crea("dialog", "av-hoja"); document.body.append(hoja); hoja.addEventListener("click", (ev) => { if (ev.target === hoja) hoja.close(); }); }
     const sinCuenta = !conCuenta();
@@ -141,7 +168,7 @@
       g.onclick = async () => { g.disabled = true; g.classList.add("cargando"); if (!(await entrarPara({ op, f: elegido }))) { g.disabled = false; g.classList.remove("cargando"); aviso("No se pudo abrir el login. Intenta otra vez."); } };
       const solo = crea("button", "av-solo", "Ahora no: solo en este equipo, sin cuenta"); solo.type = "button";
       solo.onclick = async () => { solo.disabled = true; if (await guardar(op, elegido)) { hoja.close(); listo({ frecuencia: elegido, activa: 1 }); fiesta(op, elegido, false); } solo.disabled = false; };
-      caja.append(g, crea("p", "av-g-nota", "Un toque y listo: tus avisos te siguen en el teléfono y en la compu, y si un equipo no puede recibirlos te llegan por correo."), solo);
+      caja.append(g, crea("p", "av-o", "o con solo tu correo"), porCorreo(op, () => elegido), crea("p", "av-g-nota", "Con Google, tus avisos te siguen en todos tus equipos. Con tu correo, te llega a lo más uno al día."), solo);
     }
     const pie = crea("div", "av-pie");
     if (actual) { const q = crea("button", "av-quitar", "Dejar de avisarme"); q.type = "button"; q.onclick = async () => { await api("suscripciones", { tipo: op.tipo, clave: op.clave, accion: "quitar" }).catch(() => {}); hoja.close(); listo(null); pon("av_cuenta", null); campana(true); aviso("Ya no te aviso de " + op.nombre + "."); }; pie.append(q); }
