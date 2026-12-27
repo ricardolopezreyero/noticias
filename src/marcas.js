@@ -6,7 +6,7 @@
 // Queda en articulos.importante.ligas = [{ n: "Blind Creator", u: "https://blindcreator.com" }]; si la noticia solo tiene título y resumen, en marcas_cortas.
 // Las cortas y las del archivo pasan antes por una criba de treinta en treinta: solo siguen las que tratan de una empresa.
 // ─────────────────────────────────────────────────────────────────────────────
-import { pedirJSON } from "./ia.js";
+import { pedirJSON, editorSinSaldo } from "./ia.js";
 import { bajar } from "./fuentes.js";
 import { leerFeed } from "./rss.js";
 import { NO_LEER } from "./unicornios.js";
@@ -224,7 +224,9 @@ export async function cribarAlDia(env, tandas = 40) {
   const db = env.DB, ahora = Date.now();
   // Las cortas que llegaron hace más de una hora y nadie completó. Cada diez minutos basta
   if (new Date(ahora).getUTCMinutes() % 10 === 4) await db.prepare("INSERT OR IGNORE INTO marcas_notas (art, estado, t) SELECT id, CASE WHEN importante IS NULL THEN 5 ELSE 0 END, MIN(publicado, ?1) FROM articulos WHERE creado > ?1 - 21600000 AND creado < ?1 - 3600000 AND titulo IS NOT NULL").bind(ahora).run();
-  const van = (await db.prepare("SELECT COUNT(*) AS n FROM marcas_notas WHERE estado >= 5 AND estado = 6").first())?.n || 0, n = Math.min(tandas * 30, 2400 - van);
+  if (await editorSinSaldo(env)) return null;   // el editor no tiene saldo: esperan en su lugar y siguen solas cuando vuelva
+  // Solo cuentan las apartadas hace poco: las que se quedaron a medias (más de 25 minutos) se vuelven a repartir, no tapan la fila
+  const van = (await db.prepare("SELECT COUNT(*) AS n FROM marcas_notas WHERE estado >= 5 AND estado = 6 AND t > ?").bind(ahora - 1500000).first())?.n || 0, n = Math.min(tandas * 30, 2400 - van);
   if (n < 30) return null;
   const ids = (await db.prepare("UPDATE marcas_notas SET estado = 6, t = ?1 WHERE art IN (SELECT art FROM marcas_notas WHERE estado >= 5 AND (estado = 5 OR t < ?1 - 1500000) ORDER BY t DESC LIMIT ?2) RETURNING art").bind(ahora, n).all()).results.map((x) => x.art), ms = [];
   while (ids.length) ms.push({ body: { k: "criba", ids: ids.splice(0, 30) } });
@@ -238,6 +240,7 @@ export async function trabajoMarcas(env, ids) {
   for (const id of ids) {
     const x = await db.prepare("SELECT datos FROM marcas_notas WHERE art = ? AND estado < 2").bind(id).first(); if (!x) continue;
     const va = Number(leer(x.datos)?.va || 0) + 1, r = await ligarNota(env, id).catch((e) => ({ falla: String(e?.message || e).slice(0, 160) }));
+    if (r?.falla === "no contestó" && await editorSinSaldo(env, 30)) { await db.prepare("UPDATE marcas_notas SET estado = 0 WHERE art = ?").bind(id).run(); return true; }   // no es la nota: es el saldo. Vuelve a la fila sin contar el intento, y esta tanda se deja
     if (r?.falla) await db.prepare("UPDATE marcas_notas SET estado = ?, datos = ? WHERE art = ?").bind(va >= 3 ? 3 : 1, JSON.stringify({ va, falla: r.falla }), id).run();
     else await db.prepare("UPDATE marcas_notas SET estado = 2, t = ?, datos = ? WHERE art = ?").bind(Date.now(), JSON.stringify(r?.datos || []), id).run();
   }
@@ -255,7 +258,8 @@ export async function marcasAlDia(env, cuantas = 300) {
   const db = env.DB, ahora = Date.now();
   await db.prepare("INSERT INTO marcas_notas (art, estado, t) SELECT id, 0, ? FROM articulos WHERE ABS(lista) > ? AND importante IS NOT NULL ON CONFLICT (art) DO UPDATE SET estado = 0, t = excluded.t, datos = NULL WHERE marcas_notas.datos = '0' OR marcas_notas.estado >= 5").bind(ahora, ahora - 2 * HORA).run();
   // Si la fila trae mucho, se espera: así ninguna nota se reparte dos veces
-  const van = (await db.prepare("SELECT COUNT(*) AS n FROM marcas_notas WHERE estado < 2 AND estado = 1").first())?.n || 0; cuantas = Math.min(cuantas, 600 - van);
+  if (await editorSinSaldo(env)) return null;   // sin saldo no se reparte: así ninguna nota gasta sus intentos por algo que no es culpa suya
+  const van = (await db.prepare("SELECT COUNT(*) AS n FROM marcas_notas WHERE estado < 2 AND estado = 1 AND t > ?").bind(ahora - 1500000).first())?.n || 0; cuantas = Math.min(cuantas, 600 - van);
   if (cuantas < 1) cuantas = 9;
   // Se apartan antes de repartir: la vuelta del siguiente minuto no las repite. Una apartada hace más de 25 minutos se quedó a medias
   const ids = (await db.prepare("UPDATE marcas_notas SET estado = 1, t = ?1 WHERE art IN (SELECT art FROM marcas_notas WHERE estado < 2 AND (estado = 0 OR t < ?1 - 1500000) ORDER BY t DESC LIMIT ?2) RETURNING art").bind(ahora, cuantas).all()).results.map((x) => x.art), ms = [];

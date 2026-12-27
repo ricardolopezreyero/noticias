@@ -30,6 +30,12 @@ function aObjeto(texto) {
 
 // RLR · una pregunta, una respuesta en JSON; si el primer editor no contesta, entran los suplentes en orden
 let descansaHasta = 0;
+// RLR · cuando el editor dice que no hay saldo, queda anotado para todos (tabla marcas, clave editor_sin_saldo): las filas largas
+// se detienen solas en vez de gastar sus intentos, y siguen cuando vuelve a contestar. Se anota a lo más una vez cada cinco minutos
+let sinSaldoVisto = 0;
+const anotarSinSaldo = (env) => { if (!env.DB || Date.now() - sinSaldoVisto < 5 * 60000) return; sinSaldoVisto = Date.now(); env.DB.prepare("INSERT INTO marcas (k, v) VALUES ('editor_sin_saldo', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(String(sinSaldoVisto)).run().catch(() => {}); };
+const yaHaySaldo = (env) => { if (!sinSaldoVisto || !env.DB) return; sinSaldoVisto = 0; env.DB.prepare("DELETE FROM marcas WHERE k = 'editor_sin_saldo'").run().catch(() => {}); };
+export const editorSinSaldo = (env, minutos = 20) => env.DB.prepare("SELECT v FROM marcas WHERE k = 'editor_sin_saldo'").first().then((x) => !!x && Date.now() - Number(x.v) < minutos * 60000).catch(() => false);
 const SUPLENTES = [
   ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", { reasoning_effort: "none" }],
   ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", {}],
@@ -65,10 +71,11 @@ export async function pedirJSON(env, sistema, usuario, { tokens = 2000, ms = 600
         // Sin «pensar»: el editor contesta directo (pensando tarda más, cuesta más y se le corta el JSON)
         body: JSON.stringify({ model: MODELO, messages: mensajes, thinking: { type: "disabled" }, response_format: { type: "json_object" }, temperature: temp, max_tokens: tokens }),
       });
-      if (r.ok) { const j = await r.json(); anotar(env, j); const o = aObjeto(j?.choices?.[0]?.message?.content); if (o) return o; console.warn("editor: respuesta sin forma", j?.choices?.[0]?.finish_reason || ""); }
+      if (r.ok) { const j = await r.json(); anotar(env, j); yaHaySaldo(env); const o = aObjeto(j?.choices?.[0]?.message?.content); if (o) return o; console.warn("editor: respuesta sin forma", j?.choices?.[0]?.finish_reason || ""); }
       else {
         console.warn("editor: estado", r.status, (await r.text().catch(() => "")).slice(0, 160));
         if (r.status === 401 || r.status === 402 || r.status === 403) descansaHasta = Date.now() + 15 * 60000;
+        if (r.status === 402) anotarSinSaldo(env);
         else if (r.status === 429) descansaHasta = Date.now() + 60000;
       }
     } catch (e) { console.warn("editor:", e?.name || e); } finally { clearTimeout(reloj); }
