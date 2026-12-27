@@ -6,7 +6,7 @@
 // · El resumen del día ya formado para reenviarlo (texto, Markdown o JSON) y el estado del sistema (qué tan fresco está)
 // La única regla, en todas: mencionarnos con la liga de regreso.
 import { TEMAS } from "./fuentes.js";
-import { BASE, ATRIBUCION, SALA, CORS, aguanta, demasiado, noticias, portada, papers, leer, usoAgente, llmsTexto, HERRAMIENTAS, VERSIONES } from "./abierto.js";
+import { BASE, ATRIBUCION, SALA, CORS, aguanta, demasiado, noticias, portada, papers, leer, usoAgente, llmsTexto, A_LA_VISTA, VERSIONES } from "./abierto.js";
 
 const NOMBRE = "Noticias CapitalTorreon";
 const ELEGIBLES = Object.entries(TEMAS).filter(([k]) => k !== "otros");
@@ -228,7 +228,7 @@ export function catalogoIA() {
     specVersion: "1.0", host: { displayName: NOMBRE, identifier: "noticias.capitaltorreon.com", documentationUrl: BASE + "/agentes", logoUrl: ICONO },
     entries: [
       { identifier: id("mcp"), displayName: NOMBRE + " · MCP", type: "application/mcp-server-card+json", url: BASE + "/mcp/server-card", version: "2.2.1", description: EN_INGLES + " Remote MCP server (Streamable HTTP), free, no account.",
-        capabilities: HERRAMIENTAS.map((h) => h.name), tags, representativeQueries: ["latest world news in Spanish with sources", "noticias de hoy en México", "what happened this week with OpenAI", "science papers explained in plain Spanish", "news about a company with links to the original outlets"] },
+        capabilities: A_LA_VISTA.map((h) => h.name), tags, representativeQueries: ["latest world news in Spanish with sources", "noticias de hoy en México", "what happened this week with OpenAI", "science papers explained in plain Spanish", "news about a company with links to the original outlets"] },
       { identifier: id("a2a"), displayName: NOMBRE + " · agente A2A", type: "application/a2a-agent-card+json", url: BASE + "/.well-known/agent-card.json", version: "1.0.0", description: "News agent in Spanish: ask in free text and get today's stories, a topic, a company or a daily brief, always with links back.",
         tags, representativeQueries: ["ask a news agent what happened today", "resumen de las noticias del día en español", "noticias de inteligencia artificial de esta semana", "daily news brief for my user in Spanish"] },
       { identifier: id("api"), displayName: NOMBRE + " · API abierta", type: "application/openapi+json", url: BASE + "/openapi.json", version: "1.0.0", description: "Open JSON API for news, full stories, topics, outlets, science papers and startups in Spanish. No key; cite with the link back.",
@@ -240,11 +240,12 @@ export function tarjetaMCP() {
   return {
     $schema: "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json", version: "1.0", name: "io.github.ricardolopezreyero/noticias", websiteUrl: BASE + "/agentes",
     remotes: [{ type: "streamable-http", url: BASE + "/mcp", supportedProtocolVersions: VERSIONES }],
-    protocolVersion: "2025-06-18", serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "1.0.0" },
-    description: DESCRIPCION, iconUrl: ICONO, documentationUrl: BASE + "/agentes",
+    protocolVersion: VERSIONES[0], serverInfo: { name: "noticias-capitaltorreon", title: NOMBRE, version: "2.2.1" },
+    title: NOMBRE, description: DESCRIPCION, iconUrl: ICONO, icons: [{ src: ICONO, mimeType: "image/png", sizes: ["512x512"] }], documentationUrl: BASE + "/agentes",
     transport: { type: "streamable-http", endpoint: BASE + "/mcp" }, authentication: { required: false },
     capabilities: { tools: { listChanged: false }, resources: {}, prompts: {} },
-    tools: HERRAMIENTAS.map((h) => ({ name: h.name, description: h.description })),
+    // Las mismas que entrega tools/list: una tarjeta que anuncia herramientas que el servidor ya no enseña confunde a quien la lee
+    tools: A_LA_VISTA.map((h) => ({ name: h.name, title: h.title, description: h.description })),
   };
 }
 export function aiPlugin() {
@@ -256,7 +257,8 @@ export function aiPlugin() {
   };
 }
 function apiCatalog() {
-  return { linkset: [{ anchor: BASE + "/api/v1", "service-desc": [{ href: BASE + "/openapi.json", type: "application/openapi+json" }], "service-doc": [{ href: BASE + "/agentes", type: "text/html" }, { href: BASE + "/llms.txt", type: "text/markdown" }], status: [{ href: BASE + "/api/v1/estado", type: "application/json" }] },
+  return { linkset: [{ anchor: BASE + "/.well-known/api-catalog", item: [{ href: BASE + "/api/v1", title: "API de noticias y papers", type: "application/json" }, { href: BASE + "/mcp", title: "Servidor MCP" }, { href: BASE + "/a2a", title: "Agente A2A" }] },
+    { anchor: BASE + "/api/v1", "service-desc": [{ href: BASE + "/openapi.json", type: "application/openapi+json" }], "service-doc": [{ href: BASE + "/agentes", type: "text/html" }, { href: BASE + "/llms.txt", type: "text/markdown" }], status: [{ href: BASE + "/api/v1/estado", type: "application/json" }] },
     { anchor: BASE + "/mcp", "service-desc": [{ href: BASE + "/mcp/server-card", type: "application/mcp-server-card+json" }, { href: BASE + "/.well-known/mcp/server-card.json", type: "application/json" }] },
     { anchor: BASE + "/", describedby: [{ href: BASE + "/.well-known/ai-catalog.json", type: "application/ai-catalog+json" }] },
     { anchor: BASE + "/a2a", "service-desc": [{ href: BASE + "/.well-known/agent-card.json", type: "application/json" }] }] };
@@ -337,7 +339,7 @@ export async function puertas(req, env, ctx, url) {
   if (p === "/a2a" || p === "/a2a/") return a2a(req, env, ctx);
   if (p === "/ask" || p === "/ask/") return ask(req, env, ctx, url);
   // Markdown: /index.md (la portada), /noticia/<…>.md, /papers/<id>.md, o cualquiera de esas pidiendo text/markdown
-  if (req.method === "GET" && (p === "/index.md" || (p === "/" && quiereMarkdown(req)))) { usoAgente(env, ctx, req, "md:portada"); return texto((await resumenDelDia(env, { n: 20 })).markdown, "text/markdown"); }
+  if (req.method === "GET" && (p === "/index.md" || (p === "/" && quiereMarkdown(req)))) { usoAgente(env, ctx, req, "md:portada"); const r = texto((await resumenDelDia(env, { n: 20 })).markdown, "text/markdown"); r.headers.set("vary", "accept"); return r; }
   if (req.method === "GET" && p === "/papers.md") { usoAgente(env, ctx, req, "md:papers"); return texto("# Los papers de hoy\n\n" + (await papers(env, { n: 30 })).map((x) => `- **[${x.titulo}](${x.url})**${x.revista ? ` · ${x.revista}` : ""}\n  ${x.en_una_frase || ""}`).join("\n") + `\n\n---\n${ATRIBUCION.regla}\n`, "text/markdown"); }
   if (req.method === "GET" && /^\/historia\/[a-z0-9-]+(\.md)?\/?$/.test(p) && (p.endsWith(".md") || quiereMarkdown(req))) { const t = await (await import("./historias_api.js")).historiaMd(env, p.replace(/\.md$|\/$/g, "").split("/")[2]); usoAgente(env, ctx, req, "md:historia"); return t ? texto(t, "text/markdown", 900) : new Response("No existe", { status: 404, headers: CORS }); }
   const md = p.endsWith(".md") && /^\/(noticia|papers)\//.test(p);

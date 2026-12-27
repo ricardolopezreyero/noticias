@@ -70,7 +70,7 @@ export async function medioAlDia(env) {
 // compartir, migas de pan y los datos de la casa (WebSite + Organization) en cada página
 export const INDEXAR = "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1";
 export const NO_INDEXAR = "noindex,follow";
-const CASA = { "@type": "NewsMediaOrganization", "@id": BASE + "/#casa", name: "Noticias CapitalTorreon", url: BASE + "/", publishingPrinciples: BASE + "/como-lo-hacemos", correctionsPolicy: BASE + "/como-lo-hacemos", logo: { "@type": "ImageObject", url: BASE + "/icono-512.png", width: 512, height: 512 } };
+const CASA = { "@type": "NewsMediaOrganization", "@id": BASE + "/#casa", name: "Noticias CapitalTorreon", url: BASE + "/", description: "Noticias del mundo de miles de medios y papers científicos, explicados en español, con la liga a cada fuente. Abierto para personas y para sus inteligencias artificiales.", sameAs: ["https://github.com/ricardolopezreyero/noticias"], publishingPrinciples: BASE + "/como-lo-hacemos", correctionsPolicy: BASE + "/como-lo-hacemos", logo: { "@type": "ImageObject", url: BASE + "/icono-512.png", width: 512, height: 512 } };
 const SITIO = { "@type": "WebSite", "@id": BASE + "/#sitio", name: "Noticias CapitalTorreon", alternateName: "Noticias", url: BASE + "/", inLanguage: "es-MX", publisher: { "@id": BASE + "/#casa" },
   potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: BASE + "/buscar?q={q}" }, "query-input": "required name=q" } };
 export const corto = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…"; };
