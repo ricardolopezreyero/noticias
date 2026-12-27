@@ -16,7 +16,7 @@
     "pruebas": "node herramientas/pruebas.mjs"
   },
   "devDependencies": {
-    "wrangler": "^4"
+    "wrangler": "^4.171.0"
   },
   "dependencies": {
     "@jsquash/jpeg": "^1.6.0",

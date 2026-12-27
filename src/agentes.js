@@ -215,7 +215,7 @@ export function tarjetaA2A() {
 const EN_INGLES = "World news from 3,000+ outlets, full stories with timelines, and science papers in Spanish. No key.";
 export function tarjetaServidor() {
   return {
-    $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json", name: "io.github.ricardolopezreyero/noticias", title: NOMBRE, version: "2.2.0", description: EN_INGLES,
+    $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json", name: "io.github.ricardolopezreyero/noticias", title: NOMBRE, version: "2.2.1", description: EN_INGLES,
     websiteUrl: BASE + "/agentes", icons: [{ src: ICONO, mimeType: "image/png", sizes: ["512x512"] }], repository: { url: "https://github.com/ricardolopezreyero/noticias", source: "github" },
     remotes: [{ type: "streamable-http", url: BASE + "/mcp", supportedProtocolVersions: VERSIONES }],
   };
@@ -227,7 +227,7 @@ export function catalogoIA() {
   return {
     specVersion: "1.0", host: { displayName: NOMBRE, identifier: "noticias.capitaltorreon.com", documentationUrl: BASE + "/agentes", logoUrl: ICONO },
     entries: [
-      { identifier: id("mcp"), displayName: NOMBRE + " · MCP", type: "application/mcp-server-card+json", url: BASE + "/mcp/server-card", version: "2.2.0", description: EN_INGLES + " Remote MCP server (Streamable HTTP), free, no account.",
+      { identifier: id("mcp"), displayName: NOMBRE + " · MCP", type: "application/mcp-server-card+json", url: BASE + "/mcp/server-card", version: "2.2.1", description: EN_INGLES + " Remote MCP server (Streamable HTTP), free, no account.",
         capabilities: HERRAMIENTAS.map((h) => h.name), tags, representativeQueries: ["latest world news in Spanish with sources", "noticias de hoy en México", "what happened this week with OpenAI", "science papers explained in plain Spanish", "news about a company with links to the original outlets"] },
       { identifier: id("a2a"), displayName: NOMBRE + " · agente A2A", type: "application/a2a-agent-card+json", url: BASE + "/.well-known/agent-card.json", version: "1.0.0", description: "News agent in Spanish: ask in free text and get today's stories, a topic, a company or a daily brief, always with links back.",
         tags, representativeQueries: ["ask a news agent what happened today", "resumen de las noticias del día en español", "noticias de inteligencia artificial de esta semana", "daily news brief for my user in Spanish"] },
