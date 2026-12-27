@@ -1015,7 +1015,7 @@ export async function mapaDelSitio(env, url) {
     return xmlResp(conjunto(r.map((x) => urlXml(BASE + "/reporteros/" + x.id, x.ultima, `<image:image><image:loc>${BASE}/og/reportero/${esc(x.id)}.png</image:loc></image:image>`)).join("\n")));
   }
   if (p === "/sitemap-papers.xml") {
-    const r = await db.prepare("SELECT id, listo, creado FROM papers WHERE estado <> 'elegido' AND dia <= ? ORDER BY dia DESC, orden LIMIT 20000").bind(visibleHasta()).all().then((x) => x.results).catch(() => []);
+    const r = await db.prepare("SELECT id, listo, creado FROM papers WHERE estado NOT IN ('elegido', 'retirado') AND dia <= ? ORDER BY dia DESC, orden LIMIT 20000").bind(visibleHasta()).all().then((x) => x.results).catch(() => []);
     const autores = await db.prepare(`SELECT a.slug FROM papers_autores a JOIN papers p ON p.id = a.paper WHERE p.${LISTOS} AND p.dia <= ? GROUP BY a.slug HAVING COUNT(*) >= 3`).bind(visibleHasta()).all().then((x) => x.results).catch(() => []);
     const fijas = ["/papers", "/papers/mexico", "/papers/lugares", "/papers/autores", "/papers/temas", "/papers/archivo", ...autores.map((a) => "/papers/autores/" + encodeURIComponent(a.slug)), ...LUGARES.map((l) => "/papers/lugares/" + lugarSlug(l[1])), ...Object.keys(TEMAS_PAPERS).map((t) => "/papers/temas/" + t)];
     return xmlResp(conjunto([...fijas.map((u) => urlXml(BASE + u, null)), ...r.map((x) => urlXml(BASE + "/papers/" + x.id, new Date(x.listo || x.creado).toISOString()))].join("\n")));
