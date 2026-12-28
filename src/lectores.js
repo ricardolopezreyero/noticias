@@ -6,7 +6,7 @@
 import { relojDe } from "./avisos.js";
 import { ligaNoticia } from "./sitios.js";
 import { PORTADA } from "./puntaje.js";
-import { variadas, notaCorreo, final, SISTEMA_DIA } from "./semanal.js";
+import { chocan, notaCorreo, final, SISTEMA_DIA } from "./semanal.js";
 import { TIPOS, cambiarSuscripcion } from "./suscripciones.js";
 import { SITIO, esc, molde, tabla, p, porqueDe, zonaBuena, enviarCorreo, paginaCorreos } from "./correos.js";
 
@@ -96,15 +96,28 @@ function correoAlta(id, faltan) {
 
 // ── Lo que lleva el correo ───────────────────────────────────────────────────
 const ESPANOL = (t) => !/[\u0400-\u04ff\u0590-\u06ff\u0900-\u097f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(t);
-// Las 5 del día: compiten las mejor calificadas de las últimas 26 horas (a lo más seis por tema) y escoge el editor; si no contesta, van por puntaje
+// Las 5 del día: compiten las mejor calificadas de las últimas 26 horas (a lo más cinco por tema) y escoge el editor; si no contesta, van por puntaje
 const FOTO = "CASE WHEN a.foto_v >= 2 OR COALESCE(a.imagen, '') <> '' THEN 1 ELSE 0 END AS foto";
+// De todo un poco: una por tema, a lo más dos de tecnología y una de ciencia, y con México y el mundo adentro siempre que haya
+const GRUPO = { ia: "tec", tecnologia: "tec", juegos: "tec", autos: "tec", bitcoin: "tec", ciencia: "cie", espacio: "cie" };
+const largas = (t) => new Set((String(t).toLowerCase().match(/\p{L}{6,}/gu) || []));
+const mismoAsunto = (a, b) => { const x = largas(a.t), y = largas(b.t); return [...x].filter((w) => y.has(w)).length >= 2; };
+export function surtidas(orden, n = CINCO) {
+  const van = [], grupo = (x) => GRUPO[x.por] || x.por, cabe = (x) => !van.includes(x) && !van.some((y) => y.por === x.por || mismoAsunto(x, y) || chocan(x, y)) && van.filter((y) => grupo(y) === grupo(x)).length < (grupo(x) === "tec" ? 2 : 1);
+  for (const tema of ["mexico", "mundo"]) { const x = orden.find((y) => y.por === tema && cabe(y)); if (x) van.push(x); }
+  for (const x of orden) { if (van.length >= n) break; if (cabe(x)) van.push(x); }
+  // Un día flojo: antes que mandar menos, se completa con lo que no se repita
+  for (const x of orden) { if (van.length >= n) break; if (!van.includes(x) && !van.some((y) => mismoAsunto(x, y) || chocan(x, y))) van.push(x); }
+  return van.sort((a, b) => orden.indexOf(a) - orden.indexOf(b));
+}
 export async function lasCinco(env, dia, turno, ahora) {
   const db = env.DB, k = `${dia}-${turno}`, ya = await db.prepare("SELECT notas FROM lectores_dia WHERE dia = ?").bind(k).first(); if (ya) return JSON.parse(ya.notas);
-  const r = (await db.prepare(`SELECT a.id, a.titulo AS t, COALESCE(a.fuente, a.dominio) AS f, a.url AS u, a.publicado AS p, a.tema AS por, COALESCE(u.fino, u.puntaje) AS pts, a.importante, ${FOTO} FROM afinidad u JOIN articulos a ON a.id = u.art WHERE u.quien = ? AND a.publicado BETWEEN ? AND ? AND a.importante IS NOT NULL AND a.titulo IS NOT NULL AND a.calidad >= 6 AND COALESCE(a.tono, '') <> 'mala' ORDER BY COALESCE(u.fino, u.puntaje) + 2 * a.calidad DESC LIMIT 240`).bind(PORTADA, ahora - 26 * HORA, ahora).all()).results;
-  const van = {}, fichas = r.filter((x) => porqueDe(x.importante) && ESPANOL(x.t) && (van[x.por] = (van[x.por] || 0) + 1) <= 6).slice(0, 36); if (fichas.length < CINCO) return [];
+  const r = (await db.prepare(`SELECT a.id, a.titulo AS t, COALESCE(a.fuente, a.dominio) AS f, a.url AS u, a.publicado AS p, a.tema AS por, COALESCE(u.fino, u.puntaje, 60) AS pts, a.importante, ${FOTO} FROM articulos a LEFT JOIN afinidad u ON u.art = a.id AND u.quien = ? WHERE a.publicado BETWEEN ? AND ? AND a.tema IS NOT NULL AND a.importante IS NOT NULL AND a.titulo IS NOT NULL AND a.calidad >= 6 AND COALESCE(a.tono, '') <> 'mala' ORDER BY COALESCE(u.fino, u.puntaje, 60) + 2 * a.calidad DESC LIMIT 500`).bind(PORTADA, ahora - 26 * HORA, ahora).all()).results;
+  const van = {}, fichas = r.filter((x) => porqueDe(x.importante) && ESPANOL(x.t) && (van[x.por] = (van[x.por] || 0) + 1) <= 5).slice(0, 60); if (fichas.length < CINCO) return [];
   const orden = await final(env, fichas.map((x) => ({ ...x, r: porqueDe(x.importante) })), "", [], ahora, SISTEMA_DIA).catch(() => fichas);
-  const doce = variadas(orden, 12), dichas = new Map((await db.prepare(`SELECT id, titulo, importante FROM articulos WHERE id IN (${doce.map(() => "?").join(",")})`).bind(...doce.map((x) => x.id)).all()).results.map((x) => [x.id, x]));
-  const notas = doce.map((x) => ({ ...x, t: dichas.get(x.id)?.titulo || x.t, porque: porqueDe(dichas.get(x.id)?.importante) })).filter((x) => x.porque).slice(0, CINCO).map((x) => ({ id: x.id, t: x.t, f: x.f, o: /^https?:\/\//.test(x.u) ? x.u : "", p: x.p, foto: x.foto ? 1 : 0, porque: x.porque, por: "", u: ligaNoticia({ id: x.id, titulo: x.t }) }));
+  // La versión más nueva de una historia puede no tener todavía su «por qué importa»: esas no entran
+  const primeras = orden.slice(0, 60), dichas = new Map((await db.prepare(`SELECT id, titulo, importante FROM articulos WHERE id IN (${primeras.map(() => "?").join(",")})`).bind(...primeras.map((x) => x.id)).all()).results.map((x) => [x.id, x]));
+  const notas = surtidas(primeras.map((x) => ({ ...x, t: dichas.get(x.id)?.titulo || x.t, porque: porqueDe(dichas.get(x.id)?.importante) })).filter((x) => x.porque)).map((x) => ({ id: x.id, t: x.t, f: x.f, o: /^https?:\/\//.test(x.u) ? x.u : "", p: x.p, foto: x.foto ? 1 : 0, porque: x.porque, por: "", u: ligaNoticia({ id: x.id, titulo: x.t }) }));
   if (notas.length < CINCO) return [];
   await db.prepare("INSERT OR IGNORE INTO lectores_dia (dia, notas, creado) VALUES (?, ?, ?)").bind(k, JSON.stringify(notas), ahora).run(); return notas;
 }
