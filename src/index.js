@@ -1049,7 +1049,7 @@ async function manifiesto(req, env, url) {
 // RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
 // recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
 // Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
-const DE_COPIA = /^\/(filtro|historias?|dia|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|empresas)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+const DE_COPIA = /^\/(filtro|historias?|dia|semana|2026|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|empresas)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
 // La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
 function vigilada(env) {
   const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
@@ -1135,7 +1135,7 @@ async function atender(req, env, ctx) {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(historias?|medios|noticia|temas|reporteros|capital|papers|unicornios|paises)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
-      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
+      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|2026|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
       if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/m/")) return await (await import("./fichas.js")).fotoFicha(env, ctx, url);
@@ -1164,6 +1164,9 @@ async function atender(req, env, ctx) {
       if (/^\/linea-del-tiempo\/./.test(url.pathname)) return (await (await import("./linea.js")).sitioLinea(env, ctx, url, esClaro(req))) || Response.redirect(url.origin + "/linea-del-tiempo", 302);
       if (/^\/agenda\/?$/.test(url.pathname)) return await (await import("./agenda_sitio.js")).paginaAgenda(env, url, esClaro(req));
       if (/^\/semana(\/|$)/.test(url.pathname)) return (await (await import("./semana.js")).sitioSemana(env, url, esClaro(req))) || Response.redirect(url.origin + "/", 302);
+      // RLR · Top 2026: las 10 noticias del año (src/anuario.js)
+      if (url.pathname === "/2026") return await (await import("./anuario.js")).paginaAnuario(env, esClaro(req));
+      if (/^\/(2026\/|top-?2026\/?|top-10-2026\/?)$/i.test(url.pathname)) return Response.redirect(url.origin + "/2026", 301);
       if (/^\/datos\/?$/.test(url.pathname)) return await (await import("./datos.js")).paginaDatos(env, url, esClaro(req));
       if (url.pathname.startsWith("/datos/")) { const k = new Request(url.origin + url.pathname + "?v=" + (env.VERSION?.id || "")), ya = await caches.default.match(k); if (ya) return ya; const r = await (await import("./datos.js")).bajar(env, url); if (!r) return Response.redirect(url.origin + "/datos", 302); ctx.waitUntil(caches.default.put(k, r.clone())); return r; }
       if (/^\/insertar\/?$/.test(url.pathname)) return (await import("./datos.js")).paginaInsertar(url, esClaro(req));
