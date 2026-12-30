@@ -10,7 +10,7 @@ const DIA = 864e5, POR_VUELTA = 40, A_LA_VEZ = 8, PERFILES_POR_VUELTA = 10;
 const NO_SE_LEEN = /(^|\.)(news\.google\.com|bing\.com|msn\.com)$/i;
 
 // Firmas que no son de una persona
-const NO_SON_PERSONAS = new Set(["redaccion", "la redaccion", "staff", "agencia", "agencias", "afp", "efe", "ap", "reuters", "europa press", "notimex", "editorial", "newsroom", "admin", "administrador", "editor", "editores", "equipo", "the associated press", "associated press", "bloomberg", "xinhua", "dpa", "ansa", "sputnik", "news desk", "web", "digital", "contenido", "colaborador", "colaboradores", "invitado", "corresponsal", "corresponsales", "agencia efe", "agencia afp", "ap news", "cnn", "bbc", "bbc news", "bbc news mundo", "el universal", "milenio", "infobae", "redaccion digital", "mesa de redaccion", "sin autor", "anonimo", "guest", "guest author", "press release", "comunicado", "sponsored", "patrocinado", "wire", "wires", "news service"]);
+const NO_SON_PERSONAS = new Set(["redaccion", "la redaccion", "staff", "agencia", "agencias", "afp", "efe", "ap", "reuters", "europa press", "notimex", "editorial", "newsroom", "admin", "administrador", "editor", "editores", "equipo", "the associated press", "associated press", "bloomberg", "xinhua", "dpa", "ansa", "sputnik", "news desk", "web", "digital", "contenido", "colaborador", "colaboradores", "invitado", "corresponsal", "corresponsales", "agencia efe", "agencia afp", "ap news", "cnn", "bbc", "bbc news", "bbc news mundo", "el universal", "milenio", "infobae", "redaccion digital", "mesa de redaccion", "medio tiempo", "la jornada", "plaza mayor", "goal mexico", "sin autor", "anonimo", "guest", "guest author", "press release", "comunicado", "sponsored", "patrocinado", "wire", "wires", "news service"]);
 const norma = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim();
 export const idReportero = (nombre) => norma(nombre).replace(/ñ/g, "n").replace(/\s+/g, "-").slice(0, 80);
 export const idValido = (id) => /^[a-z0-9]+(-[a-z0-9]+){1,7}$/.test(id || "");
@@ -133,6 +133,20 @@ export async function guardarFirma(env, art, firma) {
         ultima = (SELECT MAX(COALESCE(a.escrito, a.publicado)) FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = ?1) WHERE id = ?1`).bind(a.id));
   });
   await db.batch(o);
+}
+
+// RLR · Las firmas que da el propio archivo de un medio de México (src/gente.js): muchas a la vez y sin abrir cada página.
+// En sus cuentas casi nadie se pone el acento; aquí se le devuelve
+const ACENTO = { angel: "Ángel", cesar: "César", maria: "María", oscar: "Óscar", victor: "Víctor", julian: "Julián", lopez: "López", rios: "Ríos", jose: "José", martin: "Martín", raul: "Raúl", hector: "Héctor", ines: "Inés", sofia: "Sofía", garcia: "García", martinez: "Martínez", hernandez: "Hernández", rodriguez: "Rodríguez", gonzalez: "González", perez: "Pérez", sanchez: "Sánchez", ramirez: "Ramírez", gomez: "Gómez", jimenez: "Jiménez", nunez: "Núñez", "nuñez": "Núñez" };
+export function firmaDeArchivo(crudo, medio, dominio) { const n = limpiarNombre(String(crudo || "").replace(/\s+['‘"“][^'’"”]+['’"”]$/, ""), medio, dominio); return n && esPersona(n) ? n.split(" ").map((w) => ACENTO[norma(w)] || w).join(" ") : ""; }
+export async function guardarFirmas(db, notas, ahora = Date.now()) {
+  const l = notas.map((x) => ({ art: x.id, dominio: x.dominio, nombre: firmaDeArchivo(x.autor, x.fuente, x.dominio) })).filter((x) => x.nombre).map((x) => ({ ...x, r: idReportero(x.nombre) })).filter((x) => idValido(x.r)); if (!l.length) return 0;
+  const j = JSON.stringify(l), v = (k) => `json_extract(value, '$.${k}')`, suyas = "FROM notas_reportero n JOIN articulos a ON a.id = n.art WHERE n.reportero = reporteros.id";
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO reporteros (id, nombre, creado, cambiado) SELECT ${v("r")}, ${v("nombre")}, ?2, ?2 FROM json_each(?1) WHERE 1`).bind(j, ahora),
+    db.prepare(`INSERT OR IGNORE INTO notas_reportero (art, reportero, dominio, orden) SELECT ${v("art")}, ${v("r")}, ${v("dominio")}, 0 FROM json_each(?1) WHERE EXISTS (SELECT 1 FROM articulos a WHERE a.id = ${v("art")}) AND NOT EXISTS (SELECT 1 FROM notas_reportero y WHERE y.art = ${v("art")})`).bind(j),
+    db.prepare(`UPDATE reporteros SET total = (SELECT COUNT(*) FROM notas_reportero WHERE reportero = reporteros.id), medios = (SELECT COUNT(DISTINCT dominio) FROM notas_reportero WHERE reportero = reporteros.id), primera = (SELECT MIN(COALESCE(a.escrito, a.publicado)) ${suyas}), ultima = (SELECT MAX(COALESCE(a.escrito, a.publicado)) ${suyas}), cambiado = ?2 WHERE id IN (SELECT ${v("r")} FROM json_each(?1))`).bind(j, ahora)]);
+  return l.length;
 }
 
 // Una <img> que es su foto: la que lleva su nombre en el alt, o la de la firma o el avatar del autor

@@ -10,6 +10,7 @@ import { TEMAS } from "./fuentes.js";
 import { limpio, urlLimpia, claveTitulo, idDe } from "./rss.js";
 import { pedirJSON, horaCara, editorSinSaldo } from "./ia.js";
 import { ETIQUETAS } from "./etiquetas.js";
+import { guardarFirmas } from "./reporteros.js";
 
 const _RLR = "Ricardo López Reyero", _k = "EYE";
 const DIA = 864e5, HORA = 36e5, ANIOS = 3, RUTA = "/personas";
@@ -63,6 +64,7 @@ async function guardar(env, clave, notas, ahora) {
     db.prepare(`INSERT OR IGNORE INTO articulos (id, url, titulo_orig, desc_orig, imagen, fuente, dominio, idioma, tema_medio, publicado, creado, clave, origen, autor_rev) SELECT ${["id", "url", "titulo", "desc", "imagen", "fuente", "dominio"].map(v).join(", ")}, 'es', '', ${v("publicado")}, MIN(${v("publicado")}, ?2), ${v("historia")}, 'persona', 2 FROM json_each(?1) WHERE 1`).bind(j, ahora),
     db.prepare(`INSERT OR IGNORE INTO menciones (clave, art, vale, historia, creado, t, peso) SELECT ?2, ${v("id")}, 1, ${v("historia")}, ?3, ${v("publicado")}, ${v("peso")} FROM json_each(?1) WHERE 1`).bind(j, clave, ahora),
     encolar(db, clave, l.map((x) => x.id))]);
+  await guardarFirmas(db, l.filter((x) => x.autor), ahora).catch((e) => console.warn("gente: firmas", e?.message));
   return r[1]?.meta?.changes ?? 0;
 }
 
@@ -72,14 +74,14 @@ export const conAcentos = (forma, nombre) => { const de = new Map(String(nombre 
 async function pagWp(g, tr) {
   const [h, medio] = ARCHIVOS[tr.fuente], q = conAcentos(g.formas[0], g.nombre), ligero = tr.total > LIGERO || tr.intentos > 0;   // si se tardó de más, se le vuelve a pedir sin el texto completo
  
-  const u = `https://${h}/wp-json/wp/v2/posts?` + new URLSearchParams({ search: q, after: new Date(tr.desde).toISOString().slice(0, 19), per_page: POR_PAGINA, page: tr.pagina, orderby: "date", order: "desc", _fields: "date_gmt,link,title,excerpt,jetpack_featured_media_url,yoast_head_json.og_image" + (ligero ? "" : ",content") });
+  const u = `https://${h}/wp-json/wp/v2/posts?` + new URLSearchParams({ search: q, after: new Date(tr.desde).toISOString().slice(0, 19), per_page: POR_PAGINA, page: tr.pagina, orderby: "date", order: "desc", _embed: "author", _fields: "_links.author,_embedded.author,yoast_head_json.author,date_gmt,link,title,excerpt,jetpack_featured_media_url,yoast_head_json.og_image" + (ligero ? "" : ",content") });
   const r = await fetch(u, { headers: { "user-agent": AGENTE, accept: "application/json" }, signal: AbortSignal.timeout(30000) });
   if (r.status === 400 && tr.pagina > 1) return { notas: [], fin: true, total: tr.total };
   if (!r.ok) throw Object.assign(new Error(`${h} ${r.status}`), r.status === 429 || r.status === 503 ? { pausa: Math.min(6 * HORA, Math.max(20 * 60e3, (Number(r.headers.get("retry-after")) || 0) * 1000)) } : {});
   const l = await r.json(); if (!Array.isArray(l)) throw new Error(h + " sin forma");
   const total = Number(r.headers.get("x-wp-total")) || l.length, notas = [];
   for (const x of l) {
-    const n = { url: x.link, titulo: limpio(x.title?.rendered || "", 220), desc: limpio(x.excerpt?.rendered || "", 420).replace(/\s*(\[…\]|\[\.\.\.\]|\[&hellip;\]|Leer más.*)$/i, ""), imagen: x.jetpack_featured_media_url || x.yoast_head_json?.og_image?.[0]?.url || "", fuente: medio, publicado: Date.parse((x.date_gmt || "") + "Z") };
+    const n = { url: x.link, titulo: limpio(x.title?.rendered || "", 220), desc: limpio(x.excerpt?.rendered || "", 420).replace(/\s*(\[…\]|\[\.\.\.\]|\[&hellip;\]|Leer más.*)$/i, ""), imagen: x.jetpack_featured_media_url || x.yoast_head_json?.og_image?.[0]?.url || "", fuente: medio, autor: x._embedded?.author?.[0]?.name || x.yoast_head_json?.author || "", publicado: Date.parse((x.date_gmt || "") + "Z") };
     n.peso = pesoEn(g, { ...n, texto: ligero ? "" : limpio(x.content?.rendered || "").slice(0, 30000) }, ligero); if (n.peso) notas.push(n);
   }
   return { notas, total, fin: tr.pagina * POR_PAGINA >= total || l.length < POR_PAGINA };
