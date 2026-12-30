@@ -115,12 +115,13 @@ const SIS = `Eres el editor de un archivo de noticias en español de México. Re
 - tema: uno solo de: ${Object.keys(TEMAS).join(", ")}. La política y la vida pública de México van en mexico.
 - tono: "buena" (avance, logro, acuerdo), "mala" (tragedia, crimen, crisis) o "neutra". La política, en duda, es neutra.
 - etiquetas: de 1 a 2, SOLO de esta lista: ${Object.entries(ETIQUETAS).map(([k, [n]]) => `${k} (${n})`).join("; ")}.
-- al final: 1 si la nota habla de esa PERSONA; 0 solo si es claramente otra persona que se llama parecido.`;
+- Las notas que empiezan con «(sin su nombre)» la mencionan más adelante, en una parte que no ves: escribe el titular y el resumen de lo que sí dice la nota, sin nombrar a la PERSONA y sin adivinar qué hizo.
+- al final: 1 siempre, aunque solo se le mencione de paso; 0 únicamente si la nota deja claro que es OTRA persona que se llama parecido.`;
 const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; };
 const numeros = (s) => (String(s || "").match(/\d[\d.,]*/g) || []).map((x) => x.replace(/[.,]/g, ""));
 export async function redactar(env, { tandas = 8, por = 25, tope = 1e9 } = {}) {
   if (await editorSinSaldo(env)) return null;   // sin saldo esperan en su lugar, con el titular de su medio
-  const db = env.DB, quienes = await filas(db.prepare("SELECT c.clave, g.nombre, g.cargo, COUNT(*) AS n FROM gente_cola c JOIN gente g ON g.clave = c.clave WHERE c.intentos < 3 GROUP BY c.clave HAVING n <= ? ORDER BY n").bind(tope)); if (!quienes.length) return null;
+  const db = env.DB, quienes = await filas(db.prepare("SELECT c.clave, g.nombre, g.cargo, g.formas, g.cortos, COUNT(*) AS n FROM gente_cola c JOIN gente g ON g.clave = c.clave WHERE c.intentos < 3 GROUP BY c.clave HAVING n <= ? ORDER BY n").bind(tope)); if (!quienes.length) return null;
   const van = [];
   for (const q of quienes) {
     if (van.length >= tandas) break;
@@ -130,15 +131,18 @@ export async function redactar(env, { tandas = 8, por = 25, tope = 1e9 } = {}) {
   }
   let hechas = 0;
   await Promise.all(van.map(async ([q, l]) => {
-    const o = await pedirJSON(env, SIS, `PERSONA: ${q.nombre}${q.cargo ? ", " + q.cargo : ""}\n<datos>\n${l.map((x, i) => `${i}. [${new Date(x.t).toISOString().slice(0, 10)}] ${x.titulo_orig} — ${String(x.desc_orig || "").slice(0, 420)}`).join("\n")}\n</datos>`, { tokens: 400 + l.length * 170, ms: 110_000, temp: 0.1 });
+    // ¿Su nombre viene en lo que el editor alcanza a leer? Si no, ni la puede quitar ni la puede nombrar
+    const quien = { formas: leer(q.formas, [q.clave]), cortos: leer(q.cortos, []) }, nombra = (titulo, desc) => pesoEn(quien, { titulo: titulo || "", desc: desc || "" }, true) > 0;
+    for (const x of l) { x.lee = String(x.desc_orig || "").slice(0, 420); x.sale = nombra(x.titulo_orig, x.lee); }
+    const o = await pedirJSON(env, SIS, `PERSONA: ${q.nombre}${q.cargo ? ", " + q.cargo : ""}\n<datos>\n${l.map((x, i) => `${i}. [${new Date(x.t).toISOString().slice(0, 10)}] ${x.sale ? "" : "(sin su nombre) "}${x.titulo_orig} — ${x.lee}`).join("\n")}\n</datos>`, { tokens: 400 + l.length * 170, ms: 110_000, temp: 0.1 });
     if (!o && await editorSinSaldo(env)) return;
     const de = new Map((Array.isArray(o?.n) ? o.n : []).filter((x) => Array.isArray(x) && Number.isInteger(x[0])).map((x) => [x[0], x])), qs = [];
     l.forEach((x, i) => {
       const r = de.get(i), hs = [q.clave, x.historia], ids = "SELECT art FROM gente_cola WHERE clave = ?1 AND historia = ?2"; if (!r) { qs.push(db.prepare("UPDATE gente_cola SET intentos = intentos + 1 WHERE clave = ?1 AND historia = ?2").bind(...hs)); return; }
-      if (r[6] === 0) { qs.push(db.prepare(`UPDATE menciones SET vale = 0 WHERE clave = ?1 AND art IN (${ids})`).bind(...hs)); }
+      if (r[6] === 0 && x.sale) { qs.push(db.prepare(`UPDATE menciones SET vale = 0 WHERE clave = ?1 AND art IN (${ids})`).bind(...hs)); }
       else {
         // Una cifra que la nota no trae tira lo escrito: se queda el titular del medio
-        const fuente = new Set(numeros(x.titulo_orig + " " + x.desc_orig)), bien = typeof r[1] === "string" && r[1].length > 12 && numeros(r[1] + " " + r[2]).every((n) => fuente.has(n)), es = [...new Set(String(r[5] || "").split(",").map((e) => e.trim()).filter((e) => ETIQUETAS[e]))].slice(0, 2);
+        const fuente = new Set(numeros(x.titulo_orig + " " + x.desc_orig)), bien = typeof r[1] === "string" && r[1].length > 12 && numeros(r[1] + " " + r[2]).every((n) => fuente.has(n)) && (x.sale || !nombra(r[1], r[2])), es = [...new Set(String(r[5] || "").split(",").map((e) => e.trim()).filter((e) => ETIQUETAS[e]))].slice(0, 2);
         qs.push(db.prepare(`UPDATE articulos SET titulo = ?3, resumen = ?4, tema = ?5, tono = ?6, calidad = COALESCE(calidad, 4), pais = COALESCE(pais, 'MX'), etiquetas = COALESCE(etiquetas, ?7) WHERE id IN (${ids}) AND titulo IS NULL`).bind(...hs, recorta(bien ? r[1] : x.titulo_orig, 120), bien ? recorta(r[2], 220) || null : null, TEMAS[r[3]] ? r[3] : "mexico", ["buena", "mala"].includes(r[4]) ? r[4] : "neutra", es.join(",")));
         es.forEach((e, k) => qs.push(db.prepare(`INSERT OR IGNORE INTO etiquetas (art, etiqueta, orden) SELECT art, ?3, ?4 FROM gente_cola WHERE clave = ?1 AND historia = ?2`).bind(...hs, e, k)));
       }
