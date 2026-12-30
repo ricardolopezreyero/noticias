@@ -1049,7 +1049,7 @@ async function manifiesto(req, env, url) {
 // RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
 // recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
 // Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
-const DE_COPIA = /^\/(filtro|historias?|dia|semana|2026|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|empresas)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+const DE_COPIA = /^\/(filtro|historias?|dia|semana|2026|empresas-nuevas-torreon|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|empresas)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|empresas-nuevas-torreon\/\d+\.csv|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
 // La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
 function vigilada(env) {
   const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
@@ -1135,7 +1135,7 @@ async function atender(req, env, ctx) {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(historias?|medios|noticia|temas|reporteros|capital|papers|unicornios|paises)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
-      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|2026|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
+      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|2026|empresas-nuevas-torreon|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
       if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/m/")) return await (await import("./fichas.js")).fotoFicha(env, ctx, url);
@@ -1167,6 +1167,9 @@ async function atender(req, env, ctx) {
       // RLR · Top 2026: las 10 noticias del año (src/anuario.js)
       if (url.pathname === "/2026") return await (await import("./anuario.js")).paginaAnuario(env, esClaro(req));
       if (/^\/(2026\/|top-?2026\/?|top-10-2026\/?)$/i.test(url.pathname)) return Response.redirect(url.origin + "/2026", 301);
+      // RLR · las empresas nuevas de Torreón y La Laguna, un año por página, y su lista en CSV (src/aperturas.js)
+      if (url.pathname.startsWith("/empresas-nuevas-torreon")) return (await (await import("./aperturas.js")).sitioAperturas(env, url, esClaro(req))) || Response.redirect(url.origin + (/^\/empresas-nuevas-torreon\/?$/.test(url.pathname) ? "/" : "/empresas-nuevas-torreon"), 302);
+      if (/^\/(empresas-nuevas(-en-torre(o|%C3%B3)n)?|nuevas-empresas(-(en-)?torre(o|%C3%B3)n)?|aperturas)(\/(20\d\d))?\/?$/i.test(url.pathname)) return Response.redirect(`${url.origin}/empresas-nuevas-torreon${(url.pathname.match(/\/20\d\d/) || [""])[0]}`, 301);
       if (/^\/datos\/?$/.test(url.pathname)) return await (await import("./datos.js")).paginaDatos(env, url, esClaro(req));
       if (url.pathname.startsWith("/datos/")) { const k = new Request(url.origin + url.pathname + "?v=" + (env.VERSION?.id || "")), ya = await caches.default.match(k); if (ya) return ya; const r = await (await import("./datos.js")).bajar(env, url); if (!r) return Response.redirect(url.origin + "/datos", 302); ctx.waitUntil(caches.default.put(k, r.clone())); return r; }
       if (/^\/insertar\/?$/.test(url.pathname)) return (await import("./datos.js")).paginaInsertar(url, esClaro(req));
@@ -1264,6 +1267,7 @@ async function reloj(evento, env, ctx) {
       ctx.waitUntil(import("./marcas.js").then(async (M) => { await M.reportesPendientes(env); const c = await M.cribarAlDia(env); return [await M.marcasAlDia(env), c]; }).then((r) => (r[0] || r[1]) && console.log("marcas", JSON.stringify(r))).catch((e) => console.error("marcas", e?.message || e)));   // «Ir a <marca>»: el sitio oficial de la empresa de la que habla cada noticia
       ctx.waitUntil(etiquetasAlDia(env, m === 17 && d.getUTCHours() % 6 === 4 ? { tope: 30, dias: 400 } : {}).catch((e) => console.error("etiquetas de persona", e?.message || e)));   // RLR · las etiquetas de quien leyó algo desde la última vez (src/persona.js)
       ctx.waitUntil(import("./empresas.js").then((E) => E.empresasAlDia(env, { contar: m % 15 === 7 })).then((r) => r && console.log("empresas", JSON.stringify(r))).catch((e) => console.error("empresas", e?.message || e)));   // las páginas de empresas: cuántas noticias tiene cada una y su ficha
+      ctx.waitUntil(import("./aperturas.js").then((A) => A.aperturasAlDia(env, d)).then((r) => r && console.log("aperturas", JSON.stringify(r))).catch((e) => console.error("aperturas", e?.message || e)));   // dos veces al día: las empresas que abren en Torreón
       ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(import("./cartas.js").then((m) => m.cartasAlDia(env, evento.scheduledTime)).catch((e) => console.error("cartas", e?.message || e)));   // en pausa: el freno de la base las detiene

@@ -27,6 +27,9 @@ const TABLAS = {
   medios: { t: "Medios que leemos", que: "Los periódicos, revistas y sitios con tres noticias o más aquí: país, idioma y cuántas hemos juntado de cada uno.",
     cols: { medio: "Nombre", dominio: "Su página", pais: "País (código)", idioma: "Idioma", noticias: "Cuántas noticias", liga: "Sus noticias aquí" },
     sql: `SELECT nombre AS medio, dominio, pais, idioma, total AS noticias, '${BASE}/medios/' || dominio AS liga FROM medios WHERE total >= 3 ORDER BY total DESC`, n: "SELECT COUNT(*) AS n FROM medios WHERE total >= 3", palabras: ["medios de comunicación", "prensa"], ve: "/medios" },
+  aperturas: { t: "Empresas nuevas en Torreón y La Laguna", que: "Las empresas que abrieron, anunciaron que llegan o crecieron, desde 2026: qué hacen, dónde, cuánto invierten y cuántos empleos dan.",
+    cols: { empresa: "Empresa", fecha: "Día en que pasó, o de la nota", que_paso: "Qué pasó ese día", estado: "Abierta, anunciada o ampliación", municipio: "Municipio", giro: "Giro", titular: "Titular", resumen: "Resumen", que_y_donde: "Qué es y dónde", empleos: "Empleos, si se dijo", inversion: "Inversión, si se dijo", abre: "Cuándo abre", fuente: "Medio", liga: "Liga a la nota" },
+    sql: "SELECT empresa, fecha, tipo_fecha AS que_paso, estado, municipio, giro, titular, resumen, donde AS que_y_donde, NULLIF(empleos, '') AS empleos, NULLIF(inversion, '') AS inversion, NULLIF(abre, '') AS abre, fuente, liga FROM aperturas WHERE visible = 1 ORDER BY fecha DESC, empresa", n: "SELECT COUNT(*) AS n FROM aperturas WHERE visible = 1", palabras: ["Torreón", "La Laguna", "empresas nuevas", "inversión"], ve: "/empresas-nuevas-torreon" },
 };
 export const CLAVES_DATOS = Object.keys(TABLAS);
 const csv = (v) => { const s = v === null || v === undefined ? "" : String(v).replace(/\r?\n/g, " "); return /[",]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+@]/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"` : s; };
