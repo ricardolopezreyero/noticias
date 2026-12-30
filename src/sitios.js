@@ -130,7 +130,7 @@ ${cabeza || ""}
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="ai-catalog" href="/.well-known/ai-catalog.json">
 <link rel="stylesheet" href="/app.css?v=55">
-<link rel="stylesheet" href="/medios.css?v=72">
+<link rel="stylesheet" href="/medios.css?v=73">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=4">
 <script src="/buscar.js?v=3" defer></script>
