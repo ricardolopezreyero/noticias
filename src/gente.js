@@ -75,7 +75,7 @@ async function pagWp(g, tr) {
   const u = `https://${h}/wp-json/wp/v2/posts?` + new URLSearchParams({ search: q, after: new Date(tr.desde).toISOString().slice(0, 19), per_page: POR_PAGINA, page: tr.pagina, orderby: "date", order: "desc", _fields: "date_gmt,link,title,excerpt,jetpack_featured_media_url,yoast_head_json.og_image" + (ligero ? "" : ",content") });
   const r = await fetch(u, { headers: { "user-agent": AGENTE, accept: "application/json" }, signal: AbortSignal.timeout(30000) });
   if (r.status === 400 && tr.pagina > 1) return { notas: [], fin: true, total: tr.total };
-  if (!r.ok) throw new Error(`${h} ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`${h} ${r.status}`), r.status === 429 || r.status === 503 ? { pausa: Math.min(6 * HORA, Math.max(20 * 60e3, (Number(r.headers.get("retry-after")) || 0) * 1000)) } : {});
   const l = await r.json(); if (!Array.isArray(l)) throw new Error(h + " sin forma");
   const total = Number(r.headers.get("x-wp-total")) || l.length, notas = [];
   for (const x of l) {
@@ -100,10 +100,11 @@ export async function repesar(db, g) {
 
 // Una vuelta: a cada medio se le pide lo de una sola persona, de a pocas páginas y con pausa
 export async function jalar(env, ahora = Date.now()) {
-  const db = env.DB, tr = await filas(db.prepare(`SELECT * FROM (SELECT x.*, g.nombre, g.formas, g.cortos, ROW_NUMBER() OVER (PARTITION BY x.fuente ORDER BY g.publica DESC, x.t, x.clave) AS r FROM gente_archivo x JOIN gente g ON g.clave = x.clave WHERE x.estado = 0 AND (g.publica = 1 OR (g.publica = 0 AND EXISTS (SELECT 1 FROM seguidas s WHERE s.clave = g.clave)))) WHERE r = 1 OR fuente = 'casa'`)); if (!tr.length) return null;
+  const db = env.DB, tr = await filas(db.prepare(`SELECT * FROM (SELECT x.*, g.nombre, g.formas, g.cortos, ROW_NUMBER() OVER (PARTITION BY x.fuente ORDER BY g.publica DESC, x.t, x.clave) AS r FROM gente_archivo x JOIN gente g ON g.clave = x.clave WHERE x.estado = 0 AND NOT EXISTS (SELECT 1 FROM marcas p WHERE p.k = 'gente_pausa_' || x.fuente AND CAST(p.v AS INTEGER) > ?1) AND (g.publica = 1 OR (g.publica = 0 AND EXISTS (SELECT 1 FROM seguidas s WHERE s.clave = g.clave)))) WHERE r = 1 OR fuente = 'casa'`).bind(ahora)); if (!tr.length) return null;
   for (const x of tr) { x.formas = leer(x.formas, []); Object.assign(x, cortosDe(x.cortos)); }
   const pon = (x, c) => db.prepare("UPDATE gente_archivo SET pagina = ?, total = ?, notas = notas + ?, estado = ?, intentos = ?, t = ? WHERE clave = ? AND fuente = ?").bind(c.pagina, c.total ?? null, c.notas || 0, c.estado, c.intentos || 0, Date.now(), x.clave, x.fuente).run();
-  const falla = async (x, e) => { await db.prepare("INSERT INTO marcas (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").bind("gente_falla_" + x.fuente, String(e?.message || e).slice(0, 160)).run().catch(() => {}); console.warn("archivo de personas:", x.fuente, String(e?.message || e).slice(0, 120)); return pon(x, { pagina: x.pagina, total: x.total, estado: x.intentos >= 7 ? 2 : 0, intentos: x.intentos + 1 }); };
+  // Si un medio pide bajar el ritmo, se le deja descansar lo que diga y se sigue donde iba; eso y una base ocupada no cuentan como intento
+  const falla = async (x, e) => { const ajeno = e?.pausa || /overloaded|D1_ERROR/.test(String(e?.message)); if (e?.pausa) await db.prepare("INSERT INTO marcas (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").bind("gente_pausa_" + x.fuente, String(Date.now() + e.pausa)).run().catch(() => {}); await db.prepare("INSERT INTO marcas (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").bind("gente_falla_" + x.fuente, String(e?.message || e).slice(0, 160)).run().catch(() => {}); console.warn("archivo de personas:", x.fuente, String(e?.message || e).slice(0, 120)); return pon(x, { pagina: x.pagina, total: x.total, estado: !ajeno && x.intentos >= 7 ? 2 : 0, intentos: x.intentos + (ajeno ? 0 : 1) }); };
   const out = {}, suma = (f, n) => (out[f] = (out[f] || 0) + n);
   await Promise.all([
     ...tr.filter((x) => x.fuente === "casa").map(async (x) => { try { const r = await deCasa(db, x, ahora); await repesar(db, x); const n = r[0]?.meta?.changes || 0; suma("casa", n); await pon(x, { pagina: 1, notas: n, estado: 1 }); } catch (e) { await falla(x, e); } }),
