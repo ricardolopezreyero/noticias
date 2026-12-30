@@ -1,11 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // RLR · Ricardo López Reyero · Top 2026 (/2026): las 10 noticias del año que hay que saber y, cerradas abajo, las otras 90 de las cien.
+// Y Coahuila 2026 (/coahuila-2026): las 10 del estado, con la misma forma.
 // Escogidas a mano entre más de mil: a cuánta gente le cambiaron la vida y cuánto pesan para 2027. Los datos son los de la fecha
 // AL_DIA, no los del primer día. Cada una lleva su foto y sus fuentes: las notas de aquí y, cuando hace falta, una de afuera.
 // ─────────────────────────────────────────────────────────────────────────────
 import { pagina, esc, cabeceras, BASE, INDEXAR, COLUMNAS, ligaNoticia, nombreMedio, fechaDia, mandar, ACCIONES_JS } from "./sitios.js";
 
-const _RLR = "Ricardo López Reyero", AL_DIA = "2026-12-28", RUTA = "/2026";
+const _RLR = "Ricardo López Reyero";
 const filas = (q) => q.all().then((r) => r.results);
 const MES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ");
 
@@ -136,29 +137,78 @@ const OTRAS = [
   ["12-22", "0b221a0c7045fba59c", "SpaceX atrapa por primera vez una nave Starship en su regreso del espacio"],
   ["12-24", "820c6c021674915bc6", "EU y China amplían su tregua comercial seis meses, hasta el 10 de julio de 2027"],];
 
+// ── Coahuila 2026 ── A quienes atacaron no se les nombra, ni a la víctima: el hecho se entiende sin eso
+const COAHUILA = [
+  { d: "2026-10-01", t: "Un ataque en una secundaria de Torreón deja una subdirectora muerta y cuatro heridos", f: "8f8c60ae28f9b7a1cd", n: ["8f8c60ae28f9b7a1cd", "4c4012161108571640", "ee381d8bc6571ba0e8"], x: [["La Razón", "https://www.razon.com.mx/estados/2026/10/04/vinculan-a-proceso-a-hermanos-por-ataque-en-secundaria-de-torreon/"]],
+    q: "Dos hermanos de 18 años, exalumnos, entraron con armas blancas a la Secundaria General 13, en el ejido La Unión. El 4 de octubre un juez los vinculó a proceso por homicidio y tentativa de homicidio, y quedaron en prisión preventiva.",
+    p: "La Fiscalía investiga si estaban ligados a comunidades violentas de internet, y el Tribunal Superior de Justicia del estado estudia nuevas sanciones para menores que participen en hechos así." },
+  { d: "2026-10-14", t: "Se cae la venta de Altos Hornos de México", f: "8974de07a2cfab12dd", n: ["8974de07a2cfab12dd", "e60f597b0fa2033cde", "5a1d087ddf78501ee9"], x: [["El Imparcial", "https://www.elimparcial.com/dinero/2026/10/15/jose-arturo-dominguez-arteaga-ofrecio-mil-400-millones-de-dolares-por-ahmsa-pero-solo-deposito-5-mil-pesos-de-los-563-millones-de-dolares-exigidos-como-garantia-jueza-lo-denuncia-ante-la-fgr-y-abre-90-dias-para-negociar-la-venta-con-acreedores/"]],
+    q: "Un postor ofreció 1,400 millones de dólares por la acerera de Monclova. Tenía que dejar 56.3 millones en garantía y depositó 5 mil pesos. La jueza desechó la oferta, avisó a la Fiscalía General de la República y dio 90 días a Cargill y Afirme para armar su propuesta.",
+    p: "La planta lleva cuatro años parada y afectó a más de 13 mil trabajadores. Afirme ya mandó valuar la maquinaria, pero al cerrar el año todavía no hay una compra firmada." },
+  { d: "2026-06-07", t: "El PRI y la UDC ganan los 16 distritos del Congreso de Coahuila", f: "70ab436b514973344d", n: ["69119a997affc7b68e", "dff239c6927f6423de"], x: [["Infobae", "https://www.infobae.com/mexico/2026/06/08/resultados-elecciones-coahuila-2026-pri-se-lleva-carro-completo-morena-acusa-qrgate-y-pan-se-desploma/"], ["UnoTV", "https://www.unotv.com/estados/coahuila/asi-quedo-conformado-congreso-coahuila-periodo-2027-2029/"]],
+    q: "Sacaron cerca del 55% de los votos, según el conteo preliminar, y votó la mitad de la gente. El Congreso de 2027 a 2029 queda con 16 diputados del PRI, 5 de Morena, 2 de la UDC, uno del PT y uno de Nuevas Ideas.",
+    p: "El PRI conserva la mayoría en uno de los estados que todavía gobierna, y el PAN se quedó sin diputados. Morena denunció compra de votos con códigos QR." },
+  { d: "2026-01-16", t: "General Motors despide a 1,900 personas en Ramos Arizpe y en mayo anuncia dos autos nuevos", f: "b2125367a64395df02", n: ["b2125367a64395df02", "b73013a9939ff9ff08", "3b32d2b787d114cea7"], x: [["Proceso", "https://www.proceso.com.mx/nacional/estados/2026/1/16/general-motors-realiza-despido-masivo-en-plantas-de-coahuila-366657.html"], ["Cluster Industrial", "https://clusterindustrial.com.mx/general-motors-ensamblara-chevrolet-groove-y-aveo-en-ramos-arizpe-para-atender-el-mercado-mexicano/"]],
+    q: "La planta quitó un turno en enero porque bajó la venta de autos eléctricos en Estados Unidos. En mayo la empresa anunció que ahí armará el Chevrolet Groove y el Aveo para México: unos 80 mil al año hacia 2030.",
+    p: "Es una de las fábricas más grandes de la Región Sureste. En el año salieron unos 2,100 trabajadores, según reportes de octubre; falta ver cuántos regresan con los autos nuevos." },
+  { d: "2026-09-10", t: "Coahuila es el estado donde menos gente se siente insegura", f: "c9ebdd126f95e8087d", n: ["c9ebdd126f95e8087d"], x: [["UnoTV", "https://www.unotv.com/nacional/estados-mayor-menor-percepcion-inseguridad-mexico-envipe-2026/"], ["El Tiempo", "https://eltiempomx.com/noticia/2026/coahuila-registra-la-menor-percepcion-de-inseguridad-en-mexico-inegi.html"], ["Milenio", "https://www.milenio.com/estados/coahuila-termina-el-2026-con-42-nuevas-desapariciones"]],
+    q: "En la encuesta nacional del INEGI, 27.8% de los adultos dijo sentirse inseguro en Coahuila. En todo el país fue 74%. Un año antes, en Coahuila era 37.7%.",
+    p: "Es la primera vez que el estado queda en primer lugar. La encuesta mide cómo se siente la gente, no cuántos delitos hay: Milenio contó 42 desapariciones nuevas en el año." },
+  { d: "2026-12-21", t: "Agua Saludable para La Laguna cuesta 67% más y entrega una cuarta parte del agua", f: "a1ea1cd3496d8e8529", n: ["a1ea1cd3496d8e8529", "0debfe70b3a721a817", "b35199c40dbb3bca62"], x: [["El Imparcial", "https://www.elimparcial.com/mexico/2026/12/04/luego-de-que-la-asf-detecto-pagos-en-exceso-por-857-millones-de-pesos-en-agua-saludable-para-la-laguna-y-saliera-a-la-luz-un-porsche-de-22-millones-felipe-zatarain-se-separo-de-su-cargo-en-la-conagua-ante-la-investigacion-de-anticorrupcion/"]],
+    q: "La obra va en 18,625 millones de pesos, contra 11,141 estimados en 2020. Hoy entrega 24.5% de lo prometido y su final se movió a diciembre de 2027. La Auditoría Superior señaló pagos en exceso por 85.7 millones y el encargado en Conagua dejó el cargo.",
+    p: "Es la obra que debe dar agua limpia a nueve municipios de Coahuila y Durango, donde los pozos traen arsénico." },
+  { d: "2026-02-20", t: "Pasta de Conchos cumple 20 años y 36 mineros ya tienen nombre", f: "82d5f14f020260b018", n: ["cb27a997f419aa556a", "5f4abfe472920aa907"], x: [["El Chamuco", "https://elchamuco.com.mx/2026/11/10/identifican-a-cuatro-mineros-mas-de-pasta-de-conchos-suman-36-reconocidos-y-cinco-siguen-sin-ser-entregados/"], ["Informador", "https://www.informador.mx/mexico/pasta-de-conchos-confirman-el-rescate-de-36-de-los-63-mineros-31-ya-fueron-identificados-20260728-0193.html"]],
+    q: "La explosión del 19 de febrero de 2006 mató a 65 mineros en San Juan de Sabinas. En noviembre iban 36 identificados y 31 entregados a sus familias.",
+    p: "Durante años les dijeron a las familias que no se podía. Con esa cuenta, faltan 29 por identificar." },
+  { d: "2026-04-30", t: "El gusano barrenador llega al ganado de Coahuila", f: "5ccacd096e6f70d270", n: ["5ccacd096e6f70d270", "fc79d16280fcd03f24", "1e6257e33e433880d5"], x: [["La Razón", "https://www.razon.com.mx/estados/2026/04/30/confirman-en-coahuila-primer-caso-de-gusano-barrenador-en-ganado/"]],
+    q: "El primer caso en Coahuila se confirmó en Castaños. Al 17 de diciembre había 39 casos activos, 13 de ellos en Múzquiz. El estado arregló la estación de Acuña por donde cruza el ganado.",
+    p: "Por esta plaga está detenida la venta de ganado a Estados Unidos. Por Acuña se prevé reanudarla el 25 de enero de 2027, si se cumplen los requisitos de los dos países." },
+  { d: "2026-12-16", t: "Pemex perfora en Hidalgo, Coahuila, y vuelve la discusión del fracking", f: "91e45d3ac9cda697e1", n: ["91e45d3ac9cda697e1", "996a0d7d22685c14d3"], x: [["La Prensa de Coahuila", "https://laprensadecoahuila.com.mx/2026/11/10/inicia-pemex-evaluacion-del-fracking-en-coahuila/"]],
+    q: "Grupos ambientalistas denunciaron que se prepara un pozo de gas sin consultar a la gente. La presidenta Sheinbaum lo negó: dijo que son estudios del agua a unos 3 mil metros de profundidad y que antes de extraer se preguntará a las comunidades.",
+    p: "En el norte del estado hay gas atrapado en la roca. Sacarlo traería inversión, pero usa mucha agua en una región seca. Falta saber si alcanza y qué dirá la gente de ahí." },
+  { d: "2026-12-17", t: "El tren Saltillo–Monterrey–Nuevo Laredo llega a 16% de avance", f: "ad430f0e776d1e0b36", n: ["ad430f0e776d1e0b36", "2ea1cda50276b6727f"], x: [["Milenio", "https://www.milenio.com/comunidad/tren-saltillo-monterrey-nuevo-laredo-avance-16-por-ciento-reportan"], ["El Heraldo de Saltillo", "https://elheraldodesaltillo.mx/2026/12/17/tren-de-pasajeros-saltillo-monterrey-nuevo-laredo-registra-16-de-avance-fisico"]],
+    q: "En septiembre iba en 10%. Serán 396 kilómetros y 13 estaciones, varias en la zona de Saltillo y Ramos Arizpe, para unos 30 mil pasajeros al día.",
+    p: "Devolvería el tren de pasajeros a Coahuila. Todavía no hay una fecha segura para subirse." },
+];
+
+// ── Las ediciones ──
+const EDICIONES = {
+  mundo: { ruta: "/2026", dia: "2026-12-28", nombre: "Top 2026", titulo: "Top 2026: las 10 noticias del año que hay que saber", diez: DIEZ, otras: OTRAS,
+    entrada: "Las 10 noticias del año que hay que saber, escogidas entre más de mil por a cuánta gente le cambiaron la vida y cuánto van a pesar en 2027.",
+    descripcion: "La guerra con Irán, la captura de Maduro, el ataque a Cuba, la IA en las matemáticas, el Mundial y más: lo que pasó en 2026 y por qué importa.", sigue: [["Coahuila 2026: las 10 del estado", "/coahuila-2026"]] },
+  coahuila: { ruta: "/coahuila-2026", dia: "2026-12-30", nombre: "Coahuila 2026", titulo: "Coahuila 2026: las 10 noticias más importantes del año", diez: COAHUILA, otras: [], personas: true,
+    entrada: "Las 10 noticias más importantes del estado en el año: qué pasó, por qué importa y dónde leer cada una.",
+    descripcion: "El ataque en una secundaria de Torreón, la venta fallida de AHMSA, la elección, General Motors, el agua de La Laguna y más: Coahuila en 2026.", sigue: [["Top 2026: las 10 del mundo", "/2026"], ["Empresas nuevas en Torreón", "/empresas-nuevas-torreon/2026"], ["Reporteros", "/reporteros"], ["Medios", "/medios"]] },
+};
+
 const liga = (x) => (x.imp ? ligaNoticia(x) : x.url), fuera = (x) => (x.imp ? "" : ' target="_blank" rel="noopener"');
 const Mayus = (t) => t[0].toUpperCase() + t.slice(1);
 
-export async function paginaAnuario(env, claro) {
-  const ids = [...new Set([...DIEZ.flatMap((x) => [x.f, ...x.n]), ...OTRAS.map((x) => x[1])])];
+export async function paginaAnuario(env, claro, edicion = "mundo") {
+  const E = EDICIONES[edicion], { diez, otras: OTRAS_, dia: AL_DIA } = E;
+  const ids = [...new Set([...diez.flatMap((x) => [x.f, ...x.n]), ...OTRAS_.map((x) => x[1])])];
   const por = new Map((await filas(env.DB.prepare(`SELECT ${COLUMNAS} FROM articulos a WHERE a.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)))).map((x) => [x.id, x]));
-  const canonica = BASE + RUTA, titulo = "Top 2026: las 10 noticias del año que hay que saber";
+  const canonica = BASE + E.ruta, { titulo, descripcion } = E;
+  // Quiénes salieron en las noticias del estado: las figuras públicas que ya tienen su página con todo lo que se ha publicado de ellas
+  const gente = E.personas ? await filas(env.DB.prepare("SELECT slug, nombre FROM gente WHERE publica = 1 AND fija = 1 AND slug IS NOT NULL AND notas >= 100 ORDER BY notas DESC LIMIT 20")).catch(() => []) : [];
   const centro = (x) => (/^\d{1,3},\d{1,3}$/.test(x?.foto_c || "") ? ` style="object-position:${x.foto_c.replace(",", "% ")}%"` : "");
   const fuentes = (x) => { const v = new Set(); return [...x.n.map((i) => por.get(i)).filter((a) => a && !v.has(a.dominio) && v.add(a.dominio)).map((a) => `<a href="${esc(liga(a))}"${fuera(a)}>${esc(nombreMedio(a.fuente, a.dominio))}</a>`), ...(x.x || []).map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`)].join(", "); };
   const una = (x, i) => { const f = por.get(x.f); return `<li class="y-una" id="n${i + 1}">
     ${f ? `<figure class="y-foto"><img src="/foto/${esc(f.id)}" alt="${esc(f.titulo)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async"${centro(f)} onerror="this.parentNode.remove()"><figcaption>Foto: ${esc(nombreMedio(f.fuente, f.dominio))}</figcaption></figure>` : ""}
     <div class="y-tx"><p class="y-cual"><b>${i + 1}</b><time datetime="${x.d}">${esc(fechaDia(x.d))}</time></p>
     <h2>${esc(x.t)}</h2><p>${esc(x.q)}</p><p><strong>Por qué importa.</strong> ${esc(x.p)}</p><p class="h-de">Fuentes: ${fuentes(x)}</p></div></li>`; };
-  const meses = MES.map((m, i) => [m, OTRAS.filter((x) => +x[0].slice(0, 2) === i + 1 && por.has(x[1]))]).filter(([, l]) => l.length), otras = meses.reduce((a, [, l]) => a + l.length, 0);
-  const cuerpo = `<section class="s-hero"><h1>Top 2026</h1><p>Las 10 noticias del año que hay que saber, escogidas entre más de mil por a cuánta gente le cambiaron la vida y cuánto van a pesar en 2027.</p><p class="s-cuenta">Con lo que se sabía el <time datetime="${AL_DIA}">${esc(fechaDia(AL_DIA))}</time>.</p>
+  const meses = MES.map((m, i) => [m, OTRAS_.filter((x) => +x[0].slice(0, 2) === i + 1 && por.has(x[1]))]).filter(([, l]) => l.length), otras = meses.reduce((a, [, l]) => a + l.length, 0);
+  const cuerpo = `<section class="s-hero"><h1>${esc(E.nombre)}</h1><p>${esc(E.entrada)}</p><p class="s-cuenta">Con lo que se sabía el <time datetime="${AL_DIA}">${esc(fechaDia(AL_DIA))}</time>.</p>
     <div class="s-arriba y-no"><button type="button" class="boton s-comp h-comp" data-u="${canonica}" data-t="${esc(titulo)}">Compartir</button></div></section>
-  <ol class="y-diez">${DIEZ.map(una).join("")}</ol>
-  <details class="y-otras y-no"><summary>Las otras ${otras} que completan las ${otras + DIEZ.length} del año</summary><p class="s-cuenta">En el orden en que pasaron. Las cifras son las de ese día; algunas cambiaron después.</p>
-  ${meses.map(([m, l]) => `<h3>${Mayus(m)}</h3><ul>${l.map(([d, id, t]) => { const a = por.get(id); return `<li><time datetime="2026-${d}">${+d.slice(3)}</time><a href="${esc(liga(a))}"${fuera(a)}>${esc(t)}</a> <span class="h-de">${esc(nombreMedio(a.fuente, a.dominio))}</span></li>`; }).join("")}</ul>`).join("")}</details>
+  <ol class="y-diez">${diez.map(una).join("")}</ol>
+  ${otras ? `<details class="y-otras y-no"><summary>Las otras ${otras} que completan las ${otras + diez.length} del año</summary><p class="s-cuenta">En el orden en que pasaron. Las cifras son las de ese día; algunas cambiaron después.</p>
+  ${meses.map(([m, l]) => `<h3>${Mayus(m)}</h3><ul>${l.map(([d, id, t]) => { const a = por.get(id); return `<li><time datetime="2026-${d}">${+d.slice(3)}</time><a href="${esc(liga(a))}"${fuera(a)}>${esc(t)}</a> <span class="h-de">${esc(nombreMedio(a.fuente, a.dominio))}</span></li>`; }).join("")}</ul>`).join("")}</details>` : ""}
+  ${gente.length ? `<section class="s-bloque y-no" aria-labelledby="y-gente"><h2 class="s-h2" id="y-gente">Quién hace noticia en Coahuila</h2><nav class="s-chips" aria-label="Personas">${gente.map((g) => `<a class="s-chip" href="/personas/${esc(g.slug)}">${esc(g.nombre)}</a>`).join("")}</nav></section>` : ""}
+  <nav class="s-chips y-no" aria-label="Sigue con">${E.sigue.map(([t, u]) => `<a class="s-chip" href="${u}">${esc(t)}</a>`).join("")}</nav>
   <div class="y-no">${mandar(canonica, titulo)}</div>
   <div class="s-aviso" role="status" hidden></div><script>${ACCIONES_JS}</script>`;
-  const fecha = AL_DIA + "T18:00:00.000Z", descripcion = "La guerra con Irán, la captura de Maduro, el ataque a Cuba, la IA en las matemáticas, el Mundial y más: lo que pasó en 2026 y por qué importa.";
-  const ld = { "@context": "https://schema.org", "@type": "Article", "@id": canonica, url: canonica, mainEntityOfPage: canonica, headline: titulo, description: descripcion, inLanguage: "es-MX", datePublished: fecha, dateModified: fecha, temporalCoverage: "2026", image: [`${BASE}/og/l${RUTA}.jpg`], author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" }, isAccessibleForFree: true,
-    mainEntity: { "@type": "ItemList", numberOfItems: DIEZ.length, itemListElement: DIEZ.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.t, url: `${canonica}#n${i + 1}` })) } };
-  return new Response(pagina({ titulo, descripcion, canonica, robots: INDEXAR, tipo: "article", migas: [["Top 2026", canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
+  const fecha = AL_DIA + "T18:00:00.000Z";
+  const ld = { "@context": "https://schema.org", "@type": "Article", "@id": canonica, url: canonica, mainEntityOfPage: canonica, headline: titulo, description: descripcion, inLanguage: "es-MX", datePublished: fecha, dateModified: fecha, temporalCoverage: "2026", image: [`${BASE}/og/l${E.ruta}.jpg`], author: { "@id": BASE + "/#casa" }, publisher: { "@id": BASE + "/#casa" }, isAccessibleForFree: true,
+    mainEntity: { "@type": "ItemList", numberOfItems: diez.length, itemListElement: diez.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.t, url: `${canonica}#n${i + 1}` })) } };
+  return new Response(pagina({ titulo, descripcion, canonica, robots: INDEXAR, tipo: "article", migas: [[E.nombre, canonica]], claro, cuerpo, ld }), { headers: cabeceras() });
 }

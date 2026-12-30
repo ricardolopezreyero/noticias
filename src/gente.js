@@ -5,7 +5,8 @@
 // 3. Si es una figura pública, su lista tiene página (/personas/<nombre>), un mes por dirección, y los buscadores la encuentran.
 //    Si es un particular, la lista solo la ve quien la sigue, en su tablero. La página nunca dice quién sigue a quién.
 // ─────────────────────────────────────────────────────────────────────────────
-import { pagina, esc, cifra, cabeceras, mandar, nombreMedio, consultaFts, urlXml, conjunto, corto, lista3, ACCIONES_JS, BASE, INDEXAR, NO_INDEXAR } from "./sitios.js";
+import { pagina, esc, cifra, cabeceras, mandar, nombreMedio, consultaFts, urlXml, conjunto, corto, lista3, ACCIONES_JS, BASE, INDEXAR, NO_INDEXAR, ligaNoticia, contarMedios } from "./sitios.js";
+import { COAHUILA_DESDE } from "./indexa.js";
 import { TEMAS } from "./fuentes.js";
 import { limpio, urlLimpia, claveTitulo, idDe } from "./rss.js";
 import { pedirJSON, horaCara, editorSinSaldo } from "./ia.js";
@@ -206,6 +207,21 @@ export async function contar(env, ahora = Date.now()) {
   return gs.length;
 }
 
+// ── Con página propia ── Las de las figuras públicas, desde el 30 de octubre de 2026 y de ahí en adelante, se leen completas y quedan con su página
+// (src/completa.js), como cualquier otra del sitio. La misma nota en varios medios se hace una vez; a cada medio se le piden pocas por vuelta, para no cargarle la mano
+const POR_MEDIO = 4, POR_VUELTA = 24;
+export async function darPagina(env, ahora = Date.now()) {
+  const db = env.DB; if (await editorSinSaldo(env) || await db.prepare("SELECT 1 FROM marcas WHERE k = 'gente_paginas' AND CAST(v AS INTEGER) > ?").bind(ahora).first()) return 0;
+  const l = await filas(db.prepare(`WITH suyas AS (SELECT a.id, a.dominio, m.t, m.peso, COALESCE(NULLIF(m.historia, ''), a.id) AS h, a.importante IS NOT NULL AS hecha, a.lista, a.titulo IS NOT NULL AS escrita, COALESCE(a.imagen, '') <> '' AS foto
+      FROM gente g CROSS JOIN menciones m ON m.clave = g.clave JOIN articulos a ON a.id = m.art WHERE g.publica = 1 AND m.t >= ?1 AND m.vale = 1 AND m.peso > 0),
+    faltan AS (SELECT id, dominio, t, ROW_NUMBER() OVER (PARTITION BY h ORDER BY foto DESC, peso DESC, id) AS r FROM suyas WHERE escrita AND NOT hecha AND lista IS NULL AND dominio <> 'news.google.com' AND h NOT IN (SELECT h FROM suyas WHERE hecha))
+    SELECT id FROM (SELECT id, t, ROW_NUMBER() OVER (PARTITION BY dominio ORDER BY t DESC) AS k FROM faltan WHERE r = 1) WHERE k <= ?2 ORDER BY t DESC LIMIT ?3`).bind(COAHUILA_DESDE, POR_MEDIO, POR_VUELTA));
+  // Cuando ya no falta ninguna, se vuelve a ver en media hora
+  if (!l.length) { await db.prepare("INSERT INTO marcas (k, v) VALUES ('gente_paginas', ?1) ON CONFLICT (k) DO UPDATE SET v = ?1").bind(String(ahora + HORA / 2)).run(); return 0; }
+  await db.batch(l.map((x, i) => db.prepare("INSERT OR IGNORE INTO por_completar (art, t) VALUES (?, ?)").bind(x.id, 2000 + i)));   // con hora vieja: lo que alguien está viendo va primero
+  return l.length;
+}
+
 // ── Cada minuto ──
 export async function genteAlDia(env, d) {
   const db = env.DB, ahora = Date.now(), m = d.getUTCMinutes(), h = d.getUTCHours();
@@ -219,8 +235,11 @@ export async function genteAlDia(env, d) {
     // En las horas en que el editor cuesta el doble solo se redactan las listas cortas; las muy largas esperan
     const [archivo, escritas] = await Promise.all([jalar(env, ahora).catch((e) => { console.error("archivo de personas", e?.message || e); return null; }), redactar(env, horaCara() ? { tandas: 4, tope: 1500 } : {}).catch((e) => { console.error("titulares de personas", e?.message || e); return null; })]);
     const quien = await conocer(env, ahora).catch((e) => { console.error("quién es", e?.message || e); return null; });
+    const paginas = await darPagina(env, ahora).catch((e) => { console.error("páginas de personas", e?.message || e); return 0; });
     if (m % 10 === 6 || archivo || escritas || quien) await contar(env, ahora);
-    return archivo || escritas || quien ? { archivo, escritas, quien } : null;
+    // Sus medios, en el directorio y con su cuenta al día: lo que llega del archivo trae su fecha de antes y el conteo de cada cinco minutos no lo ve
+    if ((await db.prepare("INSERT INTO marcas (k, v) VALUES ('gente_medios', ?1) ON CONFLICT (k) DO UPDATE SET v = ?1 WHERE CAST(v AS INTEGER) < ?2").bind(String(ahora), ahora - HORA).run()).meta.changes) await contarMedios(db, Object.values(ARCHIVOS).map(([h]) => h.replace(/^www\./, "")), ahora).catch((e) => console.warn("medios de personas", e?.message));
+    return archivo || escritas || quien || paginas ? { archivo, escritas, quien, paginas } : null;
   } finally { await db.prepare("DELETE FROM marcas WHERE k = 'gente' AND v = ?").bind(String(ahora)).run(); }
 }
 
@@ -229,12 +248,12 @@ export async function genteAlDia(env, d) {
 const DESDE = `(SELECT creado - ${(ANIOS * 366 + 1) * DIA} FROM gente WHERE clave = ?1)`;
 const MES_INDEXA = 5, EN_PORTADA = 60, POR_HOJA = 100;
 const meses = (db, clave) => filas(db.prepare(`SELECT strftime('%Y-%m', t / 1000, 'unixepoch', '-6 hours') AS k, COUNT(DISTINCT historia) AS n, COUNT(DISTINCT CASE WHEN peso = 3 THEN historia END) AS h FROM menciones WHERE clave = ?1 AND vale = 1 AND peso > 0 AND t >= ${DESDE} GROUP BY 1 ORDER BY 1 DESC`).bind(clave));
-const COLS = "m.t, m.peso, COALESCE(NULLIF(m.historia, ''), m.art) AS historia, a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS titulo, COALESCE(a.resumen, a.desc_orig, '') AS resumen, (a.titulo IS NOT NULL) AS lista, a.imagen, a.fuente, a.dominio";
-// La misma nota publicada por varios medios sale una vez, con todos
-const juntar = (l) => { const por = new Map(); for (const x of l) { const y = por.get(x.historia); if (!y) por.set(x.historia, { ...x, otros: [] }); else { if (x.dominio !== y.dominio && !y.otros.some((o) => o.dominio === x.dominio)) y.otros.push(x); y.peso = Math.max(y.peso, x.peso); if (!y.imagen && x.imagen) { y.imagen = x.imagen; y.foto = x.id; } } } return [...por.values()]; };
+const COLS = "m.t, m.peso, COALESCE(NULLIF(m.historia, ''), m.art) AS historia, a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS titulo, COALESCE(a.resumen, a.desc_orig, '') AS resumen, (a.titulo IS NOT NULL) AS lista, (a.importante IS NOT NULL AND a.titulo IS NOT NULL) AS imp, a.imagen, a.fuente, a.dominio";
+// La misma nota publicada por varios medios sale una vez, con todos; si una de ellas ya tiene su página aquí, esa va al frente
+const juntar = (l) => { const por = new Map(); for (const x of l) { const y = por.get(x.historia); if (!y) por.set(x.historia, { ...x, otros: [] }); else { if (x.imp && !y.imp) { const { otros, peso, ...antes } = y; Object.assign(y, x, { peso, imagen: antes.imagen, foto: antes.foto || antes.id, otros: [antes, ...otros].filter((o) => o.dominio !== x.dominio) }); } if (x.dominio !== y.dominio && !y.otros.some((o) => o.dominio === x.dominio)) y.otros.push(x); y.peso = Math.max(y.peso, x.peso); if (!y.imagen && x.imagen) { y.imagen = x.imagen; y.foto = x.id; } } } return [...por.values()]; };
 const una = (x) => `<li class="ap-una g-una" data-p="${x.peso}"><span class="ap-punto" aria-hidden="true"></span>${x.imagen ? `<img class="g-foto" src="/foto/${esc(x.foto || x.id)}" alt="" width="168" height="112" loading="lazy" decoding="async" onerror="this.remove()">` : ""}
-  <div class="g-tx"><p class="ap-de"><time datetime="${new Date(x.t).toISOString()}">${esc(diaDe(x.t))}</time><span>${esc(nombreMedio(x.fuente, x.dominio))}</span></p>
-  <h3><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titulo)}</a></h3>${x.resumen ? `<p class="ap-res">${esc(corto(x.resumen, x.lista ? 240 : 200))}</p>` : ""}${x.otros.length ? `<p class="g-otros">También en ${lista3(x.otros.slice(0, 5).map((o) => `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(nombreMedio(o.fuente, o.dominio))}</a>`))}</p>` : ""}</div></li>`;
+  <div class="g-tx"><p class="ap-de"><time datetime="${new Date(x.t).toISOString()}">${esc(diaDe(x.t))}</time>${x.imp ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(nombreMedio(x.fuente, x.dominio))}</a>` : `<span>${esc(nombreMedio(x.fuente, x.dominio))}</span>`}</p>
+  <h3><a href="${esc(x.imp ? ligaNoticia(x) : x.url)}"${x.imp ? "" : ' target="_blank" rel="noopener"'}>${esc(x.titulo)}</a></h3>${x.resumen ? `<p class="ap-res">${esc(corto(x.resumen, x.lista ? 240 : 200))}</p>` : ""}${x.otros.length ? `<p class="g-otros">También en ${lista3(x.otros.slice(0, 5).map((o) => `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(nombreMedio(o.fuente, o.dominio))}</a>`))}</p>` : ""}</div></li>`;
 const porMes = (l, cuenta) => { const g = []; for (const x of l) { const k = mesDe(x.t); if (g.at(-1)?.k !== k) g.push({ k, l: [] }); g.at(-1).l.push(x); } return `<div class="ap-linea g-linea">${g.map(({ k, l }) => `<section class="ap-mes" aria-labelledby="m${k}"><h2 id="m${k}">${Mayus(MES[+k.slice(5) - 1])} ${k.slice(0, 4)}${cuenta ? ` <small>${cifra(cuenta.get(k) || l.length)}</small>` : ""}</h2><ol>${l.map(una).join("")}</ol></section>`).join("")}</div>`; };
 const enMedios = (n) => n > 1 ? `de ${cifra(n)} medios, ` : "";
 const iniciales = (n) => { const p = n.split(" "); return p[0][0] + (p.length > 2 ? p.at(-2) : p.at(-1))[0]; };

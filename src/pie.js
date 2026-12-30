@@ -28,6 +28,7 @@ const V = {
   semana: ["📊", "La semana en datos", "Lo más importante, en números", "/semana"],
   agenda: ["🗓️", "Agenda", "Lo que viene en los próximos meses", "/agenda"],
   top: ["🏆", "Top 2026", "Las 10 noticias del año", "/2026"],
+  coahuila: ["🌵", "Coahuila 2026", "Las 10 noticias del estado", "/coahuila-2026"],
   datos: ["💾", "Datos abiertos", "Descárgalos gratis en CSV", "/datos"],
   insertar: ["🧩", "Ponlo en tu página", "Cuadros que se actualizan solos", "/insertar"],
   ia: ["🤖", "Para tu IA", "Conecta tu asistente a las noticias", "/agentes"],
@@ -46,14 +47,14 @@ const deStartups = { titulo: "Startups por sector", todas: "/unicornios", l: [["
 
 // ── Qué sigue según dónde está ── (sobra una por si ya está parado en alguna)
 const TIPOS = [
-  ["persona", /^\/personas/, "Sigue conociendo a quien hace noticia", "personas empresas reporteros historias linea medios"],
+  ["persona", /^\/personas/, "Sigue conociendo a quien hace noticia", "personas coahuila empresas reporteros historias medios"],
   ["paper", /^\/papers/, "Sigue con la ciencia", "papers papersMx papersTemas papersLugares papersArchivo unicornios"],
   ["startup", /^\/unicornios/, "Sigue con las startups", "unicornios capital uniMonitor reportes empresas paises"],
   ["capital", /^\/capital/, "Sigue el dinero", "capital unicornios reportes uniMonitor empresas paises"],
   ["empresa", /^\/empresas/, "Sigue con las empresas", "empresas torreon unicornios capital personas historias"],
   ["medio", /^\/(medios|reporteros)/, "Sigue a quien lo cuenta", "medios reporteros historias temas personas dia"],
   ["tema", /^\/(temas|paises|cruces)/, "Sigue explorando", "historias temas paises papers unicornios linea"],
-  ["fecha", /^\/(dia|semana|agenda|2026)/, "Sigue moviéndote en el tiempo", "top semana agenda dia linea historias"],
+  ["fecha", /^\/(dia|semana|agenda|2026|coahuila-2026)/, "Sigue moviéndote en el tiempo", "top coahuila semana agenda dia linea"],
   ["herramienta", /^\/(datos|insertar|api|agentes|gracias|ads)/, "Llévate las noticias contigo", "api insertar datos ia como numeros"],
   ["noticia", /^\/(noticia|historias?)(\/|$)/, "Sigue leyendo", "historias linea agenda papers temas dia"],
   ["casa", /./, "Por dónde empezar", "historias papers unicornios personas lienzo temas"],

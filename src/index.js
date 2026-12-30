@@ -1177,6 +1177,9 @@ async function atender(req, env, ctx) {
       if (/^\/semana(\/|$)/.test(url.pathname)) return (await (await import("./semana.js")).sitioSemana(env, url, esClaro(req))) || Response.redirect(url.origin + "/", 302);
       // RLR · Top 2026: las 10 noticias del año (src/anuario.js)
       if (url.pathname === "/2026") return await (await import("./anuario.js")).paginaAnuario(env, esClaro(req));
+      if (url.pathname === "/coahuila-2026") return await (await import("./anuario.js")).paginaAnuario(env, esClaro(req), "coahuila");   // y las 10 de Coahuila
+      if (/^\/(coahuila-2026\/|2026\/coahuila\/?|coahuila2026\/?|top-coahuila-2026\/?)$/i.test(url.pathname)) return Response.redirect(url.origin + "/coahuila-2026", 301);
+      if (/^\/coahuila\/?$/i.test(url.pathname)) return Response.redirect(url.origin + "/coahuila-2026", 302);
       if (/^\/(2026\/|top-?2026\/?|top-10-2026\/?)$/i.test(url.pathname)) return Response.redirect(url.origin + "/2026", 301);
       // RLR · las empresas nuevas de Torreón y La Laguna, un año por página, y su lista en CSV (src/aperturas.js)
       if (url.pathname.startsWith("/empresas-nuevas-torreon")) return (await (await import("./aperturas.js")).sitioAperturas(env, url, esClaro(req))) || Response.redirect(url.origin + (/^\/empresas-nuevas-torreon\/?$/.test(url.pathname) ? "/" : "/empresas-nuevas-torreon"), 302);
