@@ -9,7 +9,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-ruta a{padding:8px 0;color:var(--su);text-decoration:none;font-weight:600;font-size:14.5px}
 .s-ruta a:hover{color:var(--tx)}
 /* La cabecera empieza donde empieza la de Noticias, también en monitor grande */
-@media (min-width:1360px){.s-cabeza,.s-pie{padding-left:max(18px,calc((100% - var(--ancho))/2 + 18px));padding-right:max(18px,calc((100% - var(--ancho))/2 + 18px))}}
+@media (min-width:1360px){.s-cabeza{padding-left:max(18px,calc((100% - var(--ancho))/2 + 18px));padding-right:max(18px,calc((100% - var(--ancho))/2 + 18px))}}
 .s-main{width:100%;max-width:880px;margin:0 auto;padding:22px 16px 40px;flex:1}
 .s-hero{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
 .s-hero h1{margin:0;font:700 34px/1.1 var(--titulos);letter-spacing:-.02em}
@@ -61,7 +61,6 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-mtx b,.s-mtx small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s-mtx small,.s-mnum small{color:var(--te);font-size:12.5px}
 .s-mnum{display:flex;flex-direction:column;align-items:flex-end;flex:none;font-variant-numeric:tabular-nums}
-.s-pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--borde);color:var(--te);font-size:13px}
 @media (max-width:620px){
   .s-hero h1{font-size:28px}
   .s-ruta{display:none}
@@ -111,9 +110,6 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 .s-irs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;max-width:560px}
 .s-ficha .avisame{margin-bottom:14px}
 .s-irs svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
-.s-pie a{color:inherit}
-.s-pie nav{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center}
-.s-pie nav a{color:inherit;opacity:.8;text-decoration:none;font-size:13px}.s-pie nav a:hover{opacity:1;text-decoration:underline}
 
 /* RLR · la página de autor (/reporteros/<nombre>): su «book». Foto grande, cifras, temas para filtrar y todo por día */
 .s-autor{display:flex;gap:26px;align-items:flex-start;margin:4px 0 22px;padding:24px;border:1px solid var(--borde);border-radius:24px;background:radial-gradient(600px 260px at 100% 0%,color-mix(in srgb,#f7931a 14%,transparent),transparent 70%),var(--carta)}
@@ -539,7 +535,7 @@ body.sitio{min-height:100vh;display:flex;flex-direction:column}
 @media (max-width:699px){.s-main:has(#p-feed.u-rejilla,.p-feed-lugar,.p-dinero-lista,.c-fondo .s-autor-tx,.g-cifras){padding-left:12px;padding-right:12px}.u-rejilla,.p-lista.u-rejilla{grid-template-columns:1fr;gap:28px}.u-rejilla .p-foto{aspect-ratio:4/3}.u-rejilla .p-carta .quitar{width:38px;height:38px}.u-datos{grid-template-columns:1fr 1fr}}
 /* RLR · con el dedo: las ligas chicas (migas, pie, «Ver notas», copiar sección) se tocan en 36 px o más sin verse más grandes */
 @media (max-width:699px),(pointer:coarse){
-  .s-pie a{display:inline-flex;align-items:center;min-height:36px}.s-pie nav{gap:0 12px}
+
   .s-migas a{position:relative}.s-migas a::after{content:"";position:absolute;inset:-9px -3px}
   .p-filtros .s-chip,.p-dias .s-chip,.p-lugares .s-chip,.p-etiquetas .s-chip,.s-chips-medios .s-chip{height:auto}
   .c-notas summary,.p-bib-mas summary{padding:9px 0}

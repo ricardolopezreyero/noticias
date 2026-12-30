@@ -1,0 +1,38 @@
+/* RLR · Ricardo López Reyero · El pie de todas las páginas (src/pie.js) */
+.s-pie{margin-top:56px;border-top:1px solid var(--borde);background:var(--carta);color:var(--tx);font-size:15.5px;overflow:hidden}
+.pie-ancho{max-width:var(--ancho);margin:0 auto;padding:44px max(18px,env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));container-type:inline-size}
+.s-pie h2{margin:0;font:700 22px/1.2 var(--titulos);letter-spacing:-.01em;text-wrap:balance}.s-pie h3{margin:0 0 6px;font:600 15.5px/1.3 var(--titulos)}
+.s-pie ul{list-style:none;margin:0;padding:0}.s-pie a{color:inherit;text-decoration:none}.s-pie i{font-style:normal}
+.s-pie :is(a,summary,button):focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+/* Arriba: qué sigue y lo suyo */
+.pie-arriba{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:36px 44px}
+.pie-sigue{display:flex;flex-direction:column}.pie-sigue ul{flex:1;grid-auto-rows:1fr}.pie-tu{align-content:start}
+.pie-sigue ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.pie-sigue a{display:flex;align-items:center;gap:15px;height:100%;min-height:92px;box-sizing:border-box;padding:14px 16px;border-radius:16px;background:var(--carta2);transition:background .15s}
+.pie-sigue a:hover{background:color-mix(in srgb,var(--ac) 15%,var(--carta2))}.pie-sigue i{font-size:30px;line-height:1;flex:none}
+.pie-sigue span{display:grid;gap:3px;min-width:0}.pie-sigue b{font:600 17px/1.25 var(--titulos)}.pie-sigue small{color:var(--su);font-size:14.5px;line-height:1.35}
+.pie-tu{display:grid;gap:22px}.pie-entra p{margin:8px 0 16px;color:var(--su);max-width:44ch}.pie-entra .boton{height:46px;padding:0 20px;font-size:16px}
+.pie-tuyo{display:none}.pie-tuyo ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px;margin-top:12px}
+.con-cuenta .pie-entra{display:none}.con-cuenta .pie-tuyo{display:block}
+.s-pie .cinco{margin:0;padding:22px 0 0;max-width:none;border-top:1px solid var(--borde)}.s-pie .cinco-f{padding:0;border:0;background:none;border-radius:0;gap:12px 24px}.s-pie .cinco-f>div:not(.av-listo){flex:1 1 100%}.s-pie .cinco-f p{flex:1 1 100%;max-width:none}
+/* Si la página ya trae su propia invitación, la del pie baja la voz */
+body:has(.s-invita) .pie-entra .boton{background:none;border:1px solid var(--borde2);color:var(--tx);box-shadow:none}
+/* Las categorías, en cuadrícula */
+.pie-tit{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:44px 0 16px}.pie-tit a{display:inline-flex;align-items:center;min-height:44px;margin:-11px 0;color:var(--ac-suave);font-weight:600}.pie-tit a:hover{text-decoration:underline;text-underline-offset:4px}
+.pie-temas ul{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:1px;background:var(--borde);border:1px solid var(--borde);border-radius:16px;overflow:hidden}
+.pie-temas li{background:var(--carta);display:grid}.pie-temas li a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:104px;padding:12px 8px;box-sizing:border-box;text-align:center;font-weight:600;font-size:14.5px;line-height:1.25;transition:background .15s}
+.pie-temas i{font-size:27px;line-height:1}.pie-temas li a:hover,.pie-temas li a[aria-current]{background:var(--carta2)}.pie-temas li a[aria-current]{box-shadow:inset 0 -3px 0 var(--ac)}.pie-temas .s-av{width:38px;height:38px;font-size:14px}
+/* Todo el sitio: abierto para quien ya entró, guardado para quien va llegando */
+.pie-mapa{margin-top:28px}.pie-mapa summary{display:inline-flex;align-items:center;gap:9px;min-height:44px;cursor:pointer;font-weight:600;list-style:none;border-radius:8px}.pie-mapa summary::-webkit-details-marker{display:none}
+.pie-mapa summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .18s}.pie-mapa[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.pie-mapa>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:26px 22px;padding-top:14px}.con-cuenta .pie-mapa{margin-top:40px}.con-cuenta .pie-mapa summary{display:none}
+.pie-mapa li a,.pie-tuyo li a{display:flex;align-items:center;gap:10px;min-height:38px;color:var(--su);transition:color .15s}.pie-mapa li a:hover,.pie-tuyo li a:hover,.pie-mapa a[aria-current],.pie-tuyo a[aria-current]{color:var(--tx)}.pie-mapa li i,.pie-tuyo li i{width:22px;text-align:center;font-size:17px;flex:none}
+/* El cierre: la frase y el nombre, de lado a lado */
+.pie-cierre{margin-top:52px}.pie-cierre p{margin:0 0 12px;font:600 clamp(20px,2.6cqw,32px)/1.25 var(--titulos);letter-spacing:-.015em;text-wrap:balance}.pie-cierre p span{color:var(--su)}
+.pie-nombre{display:block;white-space:nowrap;font:700 9.72cqw/1 var(--titulos);letter-spacing:-.045em;margin-left:-.05em}.pie-nombre b{font-weight:inherit}.pie-nombre span{color:var(--te)}
+.con-cuenta .pie-nombre{font-size:28cqw;line-height:.86;padding-bottom:.04em}.con-cuenta .pie-nombre span{display:none}
+@media (max-width:1000px){.pie-arriba{grid-template-columns:minmax(0,1fr)}.pie-temas ul{grid-template-columns:repeat(4,minmax(0,1fr))}.pie-mapa>div{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:620px){.s-pie{margin-top:40px}.pie-ancho{padding-top:32px}.pie-sigue ul{grid-template-columns:minmax(0,1fr);gap:8px}.pie-sigue a{min-height:72px;padding:11px 14px}.pie-sigue i{font-size:26px}.pie-entra .boton{width:100%}
+  .pie-tit{margin-top:36px}.pie-temas ul{grid-template-columns:repeat(2,minmax(0,1fr))}.pie-temas li a{flex-direction:row;justify-content:flex-start;text-align:left;min-height:54px;padding:8px 13px;gap:11px;font-size:15px}.pie-temas i{font-size:21px}.pie-temas .s-av{width:32px;height:32px;font-size:12.5px;flex:none}
+  .pie-mapa>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 14px}.pie-mapa li a,.pie-tuyo li a{min-height:42px;line-height:1.25}.pie-cierre{margin-top:38px}.pie-nombre{font-size:28cqw;line-height:.9}.pie-nombre span{display:block;margin-left:.06em;font-size:.53em;line-height:1.15;letter-spacing:-.04em}}
+@media (prefers-reduced-motion:reduce){.s-pie *{transition:none!important}}

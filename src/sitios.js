@@ -6,6 +6,7 @@ import { conMarca, MARCA } from "./marca.js";
 // Tocar una noticia lleva a la nota en su medio: aquí se junta todo, y cada quien se va a su medio.
 
 import { TEMAS } from "./fuentes.js";
+import { pie } from "./pie.js";
 import { FIRMA_SQL, idValido, esPersona } from "./reporteros.js";
 import { COLOR_TEMA } from "./tarjeta.js";
 import { ETIQUETAS } from "./etiquetas.js";
@@ -80,7 +81,7 @@ const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).re
 // RLR · la foto de quien entró, arriba a la derecha en todas las páginas. La página se guarda igual para todos: la foto la pone aquí el
 // login de la casa, y solo si en este equipo hay una sesión (quien no ha entrado no carga nada de más)
 export const yo = (gustos) => `<div class="cuenta" data-login-ct></div><script>try{if(localStorage.getItem("ct_sesion")){document.currentScript.parentNode.classList.add("con-yo");var s=document.createElement("script");s.src="https://login.capitaltorreon.com/login.js";${gustos ? `s.dataset.prefs="${gustos}";` : ""}document.head.append(s)}}catch(e){}</script>`;
-export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tipo, migas, cabeza, modo, menu, gustos }) {
+export function pagina({ titulo, descripcion, canonica, claro, cuerpo, ld, robots, imagen, imagenAlt, tipo, migas, cabeza, modo, menu, gustos, grupoPie }) {
   descripcion = corto(descripcion, 158);
   const grafo = [CASA, SITIO, ...(migas?.length ? [{ "@type": "BreadcrumbList", itemListElement: [["Noticias", BASE + "/"], ...migas].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) }] : [])];
   // RLR · la imagen de la liga: la propia de esa noticia, paper o empresa; en lo demás, la que se arma con lo que trae la página (src/compartida.js)
@@ -130,7 +131,8 @@ ${cabeza || ""}
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="ai-catalog" href="/.well-known/ai-catalog.json">
 <link rel="stylesheet" href="/app.css?v=55">
-<link rel="stylesheet" href="/medios.css?v=77">
+<link rel="stylesheet" href="/medios.css?v=78">
+<link rel="stylesheet" href="/pie.css?v=3">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=4">
 <script src="/buscar.js?v=3" defer></script>
@@ -152,8 +154,7 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
 <main class="s-main">
 ${cuerpo}
 </main>
-<section class="cinco" aria-label="Las 5 noticias del día por correo"><form class="cinco-f" data-cinco novalidate><div><b>Las 5 noticias del día, en tu correo</b><small>Gratis, sin cuenta y se quita con un toque.</small></div><p><input type="email" name="correo" autocomplete="email" inputmode="email" placeholder="tu@correo.com" aria-label="Tu correo" required><input class="av-miel" name="sitio" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit" class="boton principal">Recibirlas</button></p></form></section>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/2026">Top 2026</a> · <a href="/empresas-nuevas-torreon">Empresas nuevas en Torreón</a> · <a href="/personas">Personas</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/gracias">Quienes nos traen lectores</a> · <a href="/agentes">Para tu IA</a> · <a href="/api">API y webhooks</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
+${pie(c.pathname.replace(/\/$/, "") || "/", grupoPie)}
 <script>${PULSO_JS}</script>${modo ? `
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
 <script>${MENU_JS}</script>` : ""}
