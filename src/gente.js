@@ -40,9 +40,11 @@ export async function altaGente(env, clave, nombre, ahora = Date.now()) {
 }
 export const formasDe = async (db, clave) => { const g = await db.prepare("SELECT formas FROM gente WHERE clave = ?").bind(clave).first().catch(() => null), f = leer(g?.formas, []); return f.length ? f : [clave]; };
 
+// En las formas cortas, «~javier diaz» sirve para pesar la nota pero no para adivinar a quién quiere seguir alguien (hay muchos), y «-juan carlos villarreal» es otra persona
+const cortosDe = (s) => { const l = leer(s, []); return { cortos: l.filter((x) => x[0] !== "-").map((x) => x.replace("~", "")), ajenas: l.filter((x) => x[0] === "-").map((x) => x.slice(1)) }; };
 // Cuánto habla la nota de la persona: 3 en el titular · 2 en la entrada · 1 en el texto · 0 no es
 export function pesoEn(g, { titulo, desc = "", texto = "" }, buscada = false) {
-  const t = plano(titulo), d = plano(desc), x = plano(texto), tiene = (s, l) => l.some((f) => (" " + s + " ").includes(" " + f + " "));
+  const sin = (s) => (g.ajenas || []).reduce((y, a) => (" " + y + " ").split(" " + a + " ").join(" · ").trim(), plano(s)), t = sin(titulo), d = sin(desc), x = sin(texto), tiene = (s, l) => l.some((f) => (" " + s + " ").includes(" " + f + " "));
   // La forma corta («Riquelme») solo vale si la nota la nombra completa en algún lado; en los archivos muy grandes eso ya lo dijo la búsqueda
   if (!tiene(t, g.formas) && !tiene(d, g.formas) && !tiene(x, g.formas) && !(buscada && !texto && (tiene(t, g.cortos) || tiene(d, g.cortos)))) return 0;
   const todas = [...g.formas, ...g.cortos]; return tiene(t, todas) ? 3 : tiene(d, todas) ? 2 : 1;
@@ -88,15 +90,23 @@ const deCasa = (db, g, ahora) => db.batch([
   db.prepare(`INSERT OR IGNORE INTO menciones (clave, art, vale, historia, creado, t, peso) SELECT ?1, a.id, 1, COALESCE(NULLIF(a.clave, ''), a.id), ?3, a.publicado, CASE WHEN a.dominio = 'news.google.com' THEN 0 ELSE 2 END FROM articulos_fts f JOIN articulos a ON a.rowid = f.rowid WHERE articulos_fts MATCH ?2`).bind(g.clave, g.formas.map((f) => `"${f}"`).join(" OR "), ahora),
   db.prepare(`INSERT OR IGNORE INTO gente_cola (clave, art, historia, t) SELECT m.clave, a.id, COALESCE(NULLIF(m.historia, ''), a.id), a.publicado FROM menciones m JOIN articulos a ON a.id = m.art WHERE m.clave = ?1 AND m.vale = 1 AND m.peso > 0 AND a.titulo IS NULL`).bind(g.clave)]);
 
+// Las de casa entran sin saber dónde sale el nombre: aquí se lee su titular y se pesan bien (y se apartan las de quien se llama parecido)
+export async function repesar(db, g) {
+  const l = await filas(db.prepare("SELECT m.art, a.titulo_orig, a.desc_orig FROM menciones m JOIN articulos a ON a.id = m.art WHERE m.clave = ? AND m.vale = 1 AND m.peso = 2").bind(g.clave)), suben = [], fuera = [];
+  for (const x of l) { const p = pesoEn(g, { titulo: x.titulo_orig, desc: x.desc_orig || "" }, true); if (p === 3) suben.push(x.art); else if (!p && g.ajenas?.some((a) => plano(x.titulo_orig + " " + x.desc_orig).includes(a))) fuera.push(x.art); }
+  for (const [n, ids] of [[3, suben], [0, fuera]]) for (let i = 0; i < ids.length; i += 1000) await db.prepare("UPDATE menciones SET peso = ?1 WHERE clave = ?2 AND art IN (SELECT value FROM json_each(?3))").bind(n, g.clave, JSON.stringify(ids.slice(i, i + 1000))).run();
+  return suben.length;
+}
+
 // Una vuelta: a cada medio se le pide lo de una sola persona, de a pocas páginas y con pausa
 export async function jalar(env, ahora = Date.now()) {
   const db = env.DB, tr = await filas(db.prepare(`SELECT * FROM (SELECT x.*, g.nombre, g.formas, g.cortos, ROW_NUMBER() OVER (PARTITION BY x.fuente ORDER BY g.publica DESC, x.t, x.clave) AS r FROM gente_archivo x JOIN gente g ON g.clave = x.clave WHERE x.estado = 0 AND (g.publica = 1 OR (g.publica = 0 AND EXISTS (SELECT 1 FROM seguidas s WHERE s.clave = g.clave)))) WHERE r = 1 OR fuente = 'casa'`)); if (!tr.length) return null;
-  for (const x of tr) { x.formas = leer(x.formas, []); x.cortos = leer(x.cortos, []); }
+  for (const x of tr) { x.formas = leer(x.formas, []); Object.assign(x, cortosDe(x.cortos)); }
   const pon = (x, c) => db.prepare("UPDATE gente_archivo SET pagina = ?, total = ?, notas = notas + ?, estado = ?, intentos = ?, t = ? WHERE clave = ? AND fuente = ?").bind(c.pagina, c.total ?? null, c.notas || 0, c.estado, c.intentos || 0, Date.now(), x.clave, x.fuente).run();
   const falla = async (x, e) => { await db.prepare("INSERT INTO marcas (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").bind("gente_falla_" + x.fuente, String(e?.message || e).slice(0, 160)).run().catch(() => {}); console.warn("archivo de personas:", x.fuente, String(e?.message || e).slice(0, 120)); return pon(x, { pagina: x.pagina, total: x.total, estado: x.intentos >= 7 ? 2 : 0, intentos: x.intentos + 1 }); };
   const out = {}, suma = (f, n) => (out[f] = (out[f] || 0) + n);
   await Promise.all([
-    ...tr.filter((x) => x.fuente === "casa").map(async (x) => { try { const r = await deCasa(db, x, ahora); const n = r[0]?.meta?.changes || 0; suma("casa", n); await pon(x, { pagina: 1, notas: n, estado: 1 }); } catch (e) { await falla(x, e); } }),
+    ...tr.filter((x) => x.fuente === "casa").map(async (x) => { try { const r = await deCasa(db, x, ahora); await repesar(db, x); const n = r[0]?.meta?.changes || 0; suma("casa", n); await pon(x, { pagina: 1, notas: n, estado: 1 }); } catch (e) { await falla(x, e); } }),
     ...tr.filter((x) => ARCHIVOS[x.fuente]).map(async (x) => {
       let p = x.pagina, total = x.total, fin = false, n = 0;
       try { for (let i = 0; i < PAGINAS && !fin; i++) { if (i) await espera(700); const r = await pagWp(x, { ...x, pagina: p, total }); total = r.total; fin = r.fin; n += await guardar(env, x.clave, r.notas, ahora); p++; } await pon(x, { pagina: p, total, notas: n, estado: fin ? 1 : 0 }); suma(x.fuente, n); }
@@ -121,7 +131,10 @@ const recorta = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); ret
 const numeros = (s) => (String(s || "").match(/\d[\d.,]*/g) || []).map((x) => x.replace(/[.,]/g, ""));
 export async function redactar(env, { tandas = 8, por = 25, tope = 1e9 } = {}) {
   if (await editorSinSaldo(env)) return null;   // sin saldo esperan en su lugar, con el titular de su medio
-  const db = env.DB, quienes = await filas(db.prepare("SELECT c.clave, g.nombre, g.cargo, g.formas, g.cortos, COUNT(*) AS n FROM gente_cola c JOIN gente g ON g.clave = c.clave WHERE c.intentos < 3 GROUP BY c.clave HAVING n <= ? ORDER BY n").bind(tope)); if (!quienes.length) return null;
+  const db = env.DB;
+  // Una nota donde salen dos personas se redacta una vez: lo que ya tiene titular sale de la fila
+  await db.prepare("DELETE FROM gente_cola WHERE clave IN (SELECT clave FROM gente WHERE fija = 1) AND EXISTS (SELECT 1 FROM articulos a WHERE a.id = gente_cola.art AND a.titulo IS NOT NULL)").run();
+  const quienes = await filas(db.prepare("SELECT c.clave, g.nombre, g.cargo, g.formas, g.cortos, COUNT(*) AS n FROM gente_cola c JOIN gente g ON g.clave = c.clave WHERE c.intentos < 3 GROUP BY c.clave HAVING n <= ? ORDER BY n").bind(tope)); if (!quienes.length) return null;
   const van = [];
   for (const q of quienes) {
     if (van.length >= tandas) break;
@@ -132,7 +145,7 @@ export async function redactar(env, { tandas = 8, por = 25, tope = 1e9 } = {}) {
   let hechas = 0;
   await Promise.all(van.map(async ([q, l]) => {
     // ¿Su nombre viene en lo que el editor alcanza a leer? Si no, ni la puede quitar ni la puede nombrar
-    const quien = { formas: leer(q.formas, [q.clave]), cortos: leer(q.cortos, []) }, nombra = (titulo, desc) => pesoEn(quien, { titulo: titulo || "", desc: desc || "" }, true) > 0;
+    const quien = { formas: leer(q.formas, [q.clave]), ...cortosDe(q.cortos) }, nombra = (titulo, desc) => pesoEn(quien, { titulo: titulo || "", desc: desc || "" }, true) > 0;
     for (const x of l) { x.lee = String(x.desc_orig || "").slice(0, 420); x.sale = nombra(x.titulo_orig, x.lee); }
     const o = await pedirJSON(env, SIS, `PERSONA: ${q.nombre}${q.cargo ? ", " + q.cargo : ""}\n<datos>\n${l.map((x, i) => `${i}. [${new Date(x.t).toISOString().slice(0, 10)}] ${x.sale ? "" : "(sin su nombre) "}${x.titulo_orig} — ${x.lee}`).join("\n")}\n</datos>`, { tokens: 400 + l.length * 170, ms: 110_000, temp: 0.1 });
     if (!o && await editorSinSaldo(env)) return;
@@ -212,7 +225,7 @@ export async function genteAlDia(env, d) {
 // La lista empieza tres años antes de que se creó, y de ahí en adelante no pierde nada
 const DESDE = `(SELECT creado - ${(ANIOS * 366 + 1) * DIA} FROM gente WHERE clave = ?1)`;
 const MES_INDEXA = 5, EN_PORTADA = 60, POR_HOJA = 100;
-const meses = (db, clave) => filas(db.prepare(`SELECT strftime('%Y-%m', t / 1000, 'unixepoch', '-6 hours') AS k, COUNT(DISTINCT historia) AS n FROM menciones WHERE clave = ?1 AND vale = 1 AND peso > 0 AND t >= ${DESDE} GROUP BY 1 ORDER BY 1 DESC`).bind(clave));
+const meses = (db, clave) => filas(db.prepare(`SELECT strftime('%Y-%m', t / 1000, 'unixepoch', '-6 hours') AS k, COUNT(DISTINCT historia) AS n, COUNT(DISTINCT CASE WHEN peso = 3 THEN historia END) AS h FROM menciones WHERE clave = ?1 AND vale = 1 AND peso > 0 AND t >= ${DESDE} GROUP BY 1 ORDER BY 1 DESC`).bind(clave));
 const COLS = "m.t, m.peso, COALESCE(NULLIF(m.historia, ''), m.art) AS historia, a.id, a.url, COALESCE(a.titulo, a.titulo_orig) AS titulo, COALESCE(a.resumen, a.desc_orig, '') AS resumen, (a.titulo IS NOT NULL) AS lista, a.imagen, a.fuente, a.dominio";
 // La misma nota publicada por varios medios sale una vez, con todos
 const juntar = (l) => { const por = new Map(); for (const x of l) { const y = por.get(x.historia); if (!y) por.set(x.historia, { ...x, otros: [] }); else { if (x.dominio !== y.dominio && !y.otros.some((o) => o.dominio === x.dominio)) y.otros.push(x); y.peso = Math.max(y.peso, x.peso); if (!y.imagen && x.imagen) { y.imagen = x.imagen; y.foto = x.id; } } } return [...por.values()]; };
@@ -225,11 +238,34 @@ const iniciales = (n) => { const p = n.split(" "); return p[0][0] + (p.length > 
 const tono = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const cara = (g, grande) => `<span class="s-av${grande ? " grande" : ""}" data-l="${esc(iniciales(g.nombre))}" style="--tono:${tono(g.slug)}" aria-hidden="true"></span>`;
 
-function barras(g, ms, cual) {
-  const max = Math.max(...ms.map((x) => x.n), 1), por = new Map(ms.map((x) => [x.k, x.n])), fin = ms[0].k, piso = mesDe(Date.now() - ANIOS * 365.25 * DIA), ini = ms.map((x) => x.k).filter((k) => k >= piso).at(-1) || fin, out = [];
-  for (let [a, m] = ini.split("-").map(Number); ;) { const k = `${a}-${String(m).padStart(2, "0")}`; if (k > fin || out.length > 48) break; const n = por.get(k) || 0; out.push(`${m === 1 || (!out.length && m < 10) ? `<span class="g-anio">${a}</span>` : ""}${n ? `<a href="${RUTA}/${g.slug}/${k}" style="--h:${Math.max(4, Math.round((n / max) * 100))}%" title="${Mayus(mesTexto(k))}: ${cifra(n)}"${k === cual ? ' aria-current="page"' : ""}><i></i><span class="solo-voz">${mesTexto(k)}: ${cifra(n)} noticias</span></a>` : "<b></b>"}`); if (++m > 12) { m = 1; a++; } }
-  return `<nav class="g-barras" aria-label="Noticias de cada mes">${out.join("")}</nav>`;
+// La gráfica: un mes por barra, de tres años. Lo fuerte es donde sale en el titular; lo tenue, donde lo mencionan
+const paso = (max) => { for (let e = 1; ; e *= 10) for (const k of [1, 2, 5]) if (max / (k * e) <= 4) return k * e; };
+const noticias = (n) => `${cifra(n)} ${n === 1 ? "noticia" : "noticias"}`;
+function barras(g, ms, cual, solo) {
+  const por = new Map(ms.map((x) => [x.k, x])), fin = ms[0].k, piso = mesDe(Date.now() - ANIOS * 365.25 * DIA), ini = ms.map((x) => x.k).filter((k) => k >= piso).at(-1) || fin;
+  const max = Math.max(...ms.map((x) => x.n), 1), cada = paso(max), tope = Math.ceil(max / cada) * cada, marcas = Array.from({ length: tope / cada + 1 }, (_, i) => i * cada), alto = (n) => (n / tope * 100).toFixed(1), out = [];
+  for (let [a, m] = ini.split("-").map(Number); ;) {
+    const k = `${a}-${String(m).padStart(2, "0")}`; if (k > fin || out.length > 48) break;
+    const x = por.get(k), pie = `<small>${MES[m - 1].slice(0, 3)}</small>${m === 1 || (!out.length && m < 10) ? `<b class="gb-anio">${a}</b>` : ""}`, dice = x && `${Mayus(mesTexto(k))}: ${noticias(x.n)}${x.h ? `, ${cifra(x.h)} con su nombre en el titular` : ""}`;
+    out.push(x ? `<a class="gb-mes${m === 1 ? " enero" : ""}" href="${RUTA}/${g.slug}/${k}${solo ? "?en=titular" : ""}#notas" data-d="${dice}" style="--n:${alto(x.n)}%;--t:${(x.h / x.n * 100).toFixed(1)}%"${k === cual ? ' aria-current="page"' : ""}><span class="gb-col" aria-hidden="true"><em>${cifra(x.n)}</em><i></i></span><span class="solo-voz">${dice}</span><span class="gb-pie" aria-hidden="true">${pie}</span></a>` : `<span class="gb-mes${m === 1 ? " enero" : ""}" aria-hidden="true"><span class="gb-col"></span><span class="gb-pie">${pie}</span></span>`);
+    if (++m > 12) { m = 1; a++; }
+  }
+  const x = cual && por.get(cual);
+  return `<figure class="gb" id="grafica"><figcaption><span class="gb-dice" data-b="Toca un mes para ver sus noticias">${x ? `${Mayus(mesTexto(cual))}: ${noticias(x.n)}${x.h ? `, ${cifra(x.h)} con su nombre en el titular` : ""}` : "Toca un mes para ver sus noticias"}</span><span class="gb-ley"><span><i></i>En el titular</span><span><i class="de"></i>Mencionado</span></span></figcaption>
+  <div class="gb-marco"><div class="gb-ejey" aria-hidden="true">${marcas.map((v) => `<span style="--y:${alto(v)}%">${cifra(v)}</span>`).join("")}</div><div class="gb-rueda"><nav class="gb-barras" style="--total:${out.length}" aria-label="Noticias de cada mes">${marcas.map((v) => `<span class="gb-raya" style="--y:${alto(v)}%" aria-hidden="true"></span>`).join("")}${out.join("")}</nav></div></div></figure>`;
 }
+// Al tocar un mes, sus noticias aparecen abajo sin recargar y la página baja hasta ellas. Sin JavaScript, la liga lleva al mismo lugar
+const GRAFICA_JS = `(function(){var d=document,g=d.getElementById('grafica'),lista=d.getElementById('notas');if(!g||!lista||!window.fetch||!window.DOMParser)return;
+var rueda=g.querySelector('.gb-rueda'),dice=g.querySelector('.gb-dice'),va=0,quieto=matchMedia('(prefers-reduced-motion: reduce)').matches,ir=quieto?'auto':'smooth';
+function actual(){return g.querySelector('.gb-mes[aria-current]')}
+function di(a){a=a||actual();dice.textContent=a?a.dataset.d:dice.dataset.b}
+function centra(c){var a=actual();if(a){var x=a.offsetLeft-rueda.clientWidth/2+a.offsetWidth/2;rueda.scrollTo({left:x,behavior:c||'auto'})}else if(!c)rueda.scrollLeft=rueda.scrollWidth}
+function marca(k){var a=actual();if(a)a.removeAttribute('aria-current');if(k)k.setAttribute('aria-current','page');di()}
+function ve(u,nueva,baja){var n=++va;lista.setAttribute('aria-busy','true');fetch(u).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){if(n!==va)return;var x=new DOMParser().parseFromString(t,'text/html');if(!x.getElementById('notas'))throw 0;
+['#notas','.g-hero','.s-migas','.gb-barras'].forEach(function(q){var a=d.querySelector(q),b=x.querySelector(q);if(a&&b)a.innerHTML=b.innerHTML});d.title=x.title;if(nueva)history.pushState({},'',u);lista.removeAttribute('aria-busy');di();centra(ir);if(baja)requestAnimationFrame(function(){scrollTo({top:lista.getBoundingClientRect().top+scrollY-76,behavior:ir})})}).catch(function(){if(n===va)location.href=u})}
+d.addEventListener('click',function(e){var a=e.target.closest('a.gb-mes,#notas .g-sigue a,#notas .g-paso a,#notas .g-filtros a');if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button)return;e.preventDefault();if(a.classList.contains('gb-mes'))marca(a);ve(a.pathname+a.search,true,!a.closest('.g-filtros'))});
+g.addEventListener('mouseover',function(e){var a=e.target.closest('a.gb-mes');if(a)di(a)});g.addEventListener('focusin',function(e){var a=e.target.closest('a.gb-mes');if(a)di(a)});g.addEventListener('mouseleave',function(){di()});
+addEventListener('popstate',function(){if(!location.hash)ve(location.pathname+location.search,false,false)});centra()})();`;
 
 export async function sitioGente(env, url, claro) {
   const m = url.pathname.match(/^\/personas(?:\/([a-z0-9-]{3,90}))?(?:\/(20\d\d-(?:0[1-9]|1[0-2])))?\/?$/); if (!m) return null;
@@ -250,14 +286,14 @@ export async function sitioGente(env, url, claro) {
   <section class="g-hero">${cara(g, true)}<div><h1>${k ? `${esc(nombre)}, ${mesTexto(k)}` : esc(nombre)}</h1>${g.cargo ? `<p class="g-cargo">${esc(g.cargo)}</p>` : ""}${g.bio && !k ? `<p class="g-bio">${esc(g.bio)}</p>` : ""}
     <p class="s-cuenta">${k ? `${cifra(r.length)} ${r.length === 1 ? "noticia" : "noticias"} de ese mes${solo ? " con su nombre en el titular" : ""}.` : `${cifra(total)} noticias ${enMedios(g.medios)}desde ${mesTexto(desde)}.`}</p>
     <div class="s-arriba"><button type="button" class="boton s-comp h-comp" data-u="${canonica}" data-t="${esc(titulo)}">Compartir</button><form class="g-busca" action="${base}" role="search"><input type="search" name="q" value="${esc(q)}" placeholder="Buscar en sus noticias" aria-label="Buscar en las noticias de ${esc(nombre)}" maxlength="80"></form></div></div></section>
-  ${barras(g, ms, k)}
+  ${barras(g, ms, k, solo)}
   ${q ? `<p class="g-que">${v.length ? `${cifra(v.length)}${v.length >= 200 ? " o más" : ""} con «${esc(q)}».` : `Nada con «${esc(q)}».`} <a href="${base}">Ver todas</a></p>` : ""}
-  <nav class="ap-filtros g-filtros" aria-label="Qué tanto sale"><div><a href="${here}"${solo ? "" : ' aria-current="true"'} rel="nofollow">Todas</a><a href="${here}${here.includes("?") ? "&" : "?"}en=titular"${solo ? ' aria-current="true"' : ""} rel="nofollow">En el titular</a></div></nav>
+  <div id="notas"><div class="g-mando"><nav class="g-filtros" aria-label="Qué tanto sale"><div><a href="${here}"${solo ? "" : ' aria-current="true"'} rel="nofollow">Todas</a><a href="${here}${here.includes("?") ? "&" : "?"}en=titular"${solo ? ' aria-current="true"' : ""} rel="nofollow">En el titular</a></div></nav>${k ? `<nav class="g-paso" aria-label="Otros meses">${antes ? `<a href="${con(`${base}/${antes}`)}">← ${Mayus(MES[+antes.slice(5) - 1])}</a>` : ""}${despues ? `<a href="${con(`${base}/${despues}`)}">${Mayus(MES[+despues.slice(5) - 1])} →</a>` : ""}<a href="${con(base)}">Todo el periodo</a></nav>` : ""}</div>
   ${v.length ? porMes(v, k || q || solo ? null : cuenta) : q ? "" : `<p class="g-que">Sin notas con su nombre en el titular${k ? " en ese mes" : ""}.</p>`}
-  <nav class="g-sigue" aria-label="Más noticias">${k ? `${p > 1 ? `<a class="boton" href="${con(`${base}/${k}`, p > 2 ? "p=" + (p - 1) : "")}">Anteriores</a>` : ""}${p < hojas ? `<a class="boton principal" href="${con(`${base}/${k}`, "p=" + (p + 1))}">Más de ${MES[+k.slice(5) - 1]}</a>` : ""}${antes ? `<a class="boton${p < hojas ? "" : " principal"}" href="${con(`${base}/${antes}`)}">${Mayus(mesTexto(antes))}</a>` : ""}${despues ? `<a class="boton" href="${con(`${base}/${despues}`)}">${Mayus(mesTexto(despues))}</a>` : ""}` : !q && ultimo ? `<a class="boton principal" href="${con(`${base}/${ultimo}`)}">Seguir con ${mesTexto(ultimo)}</a>` : ""}</nav>
+  <nav class="g-sigue" aria-label="Más noticias">${k ? `${p > 1 ? `<a class="boton" href="${con(`${base}/${k}`, p > 2 ? "p=" + (p - 1) : "")}">Anteriores</a>` : ""}${p < hojas ? `<a class="boton principal" href="${con(`${base}/${k}`, "p=" + (p + 1))}">Más de ${MES[+k.slice(5) - 1]}</a>` : ""}${antes ? `<a class="boton${p < hojas ? "" : " principal"}" href="${con(`${base}/${antes}`)}">${Mayus(mesTexto(antes))}</a>` : ""}${despues ? `<a class="boton" href="${con(`${base}/${despues}`)}">${Mayus(mesTexto(despues))}</a>` : ""}` : !q && ultimo ? `<a class="boton principal" href="${con(`${base}/${ultimo}`)}">Seguir con ${mesTexto(ultimo)}</a>` : ""}</nav></div>
   <p class="s-cuenta">Cada noticia lleva a su medio. Los titulares y resúmenes los escribe un editor automático con lo que dice cada nota. ¿Hay un error o eres tú? <a href="mailto:ricardo@capitaltorreon.com?subject=${encodeURIComponent("Noticias de " + nombre)}">Escríbenos</a>.</p>
   ${mandar(canonica, titulo)}
-  <div class="s-aviso" role="status" hidden></div><script>${ACCIONES_JS}</script>`;
+  <div class="s-aviso" role="status" hidden></div><script>${ACCIONES_JS}${GRAFICA_JS}</script>`;
   const descripcion = k ? `Lo que publicaron los medios sobre ${nombre}${g.cargo ? ", " + g.cargo[0].toLowerCase() + g.cargo.slice(1) : ""}, en ${mesTexto(k)}: ${cifra(r.length)} noticias con su resumen y su fuente.` : `Las noticias de ${nombre}${g.cargo ? ", " + g.cargo[0].toLowerCase() + g.cargo.slice(1) : ""}, en una línea del tiempo: ${cifra(total)} notas ${enMedios(g.medios)}desde ${mesTexto(desde)}, con resumen y fuente.`;
   const ld = { "@context": "https://schema.org", "@type": k ? "CollectionPage" : "ProfilePage", "@id": canonica, url: canonica, name: titulo, description: descripcion, inLanguage: "es-MX", dateModified: new Date(g.ultima || v[0]?.t || Date.now()).toISOString(), isPartOf: { "@id": BASE + "/#sitio" }, publisher: { "@id": BASE + "/#casa" }, isAccessibleForFree: true,
     [k ? "about" : "mainEntity"]: { "@type": "Person", "@id": BASE + base + "#persona", name: nombre, url: BASE + base, alternateName: leer(g.formas, []).map((f) => f.split(" ").map(Mayus).join(" ")).filter((f) => plano(f) !== plano(nombre)), ...(g.cargo ? { jobTitle: g.cargo } : {}), ...(g.bio ? { description: g.bio } : {}) },
