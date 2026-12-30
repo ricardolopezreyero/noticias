@@ -195,11 +195,11 @@ export async function genteAlDia(env, d) {
   if (h === 12 && m === 22) await db.prepare("UPDATE gente_archivo SET estado = 0, intentos = 1 WHERE estado = 2").run();
   const c = await db.prepare("INSERT INTO marcas (k, v) VALUES ('gente', ?1) ON CONFLICT (k) DO UPDATE SET v = ?1 WHERE CAST(v AS INTEGER) < ?2").bind(String(ahora), ahora - 170_000).run(); if (!c.meta.changes) return null;   // si la vuelta anterior todavía trabaja, esta no empieza
   try {
-    if (m % 5 === 1) for (const x of await filas(db.prepare("SELECT v.clave, v.nombre FROM vigiladas v WHERE EXISTS (SELECT 1 FROM seguidas s WHERE s.clave = v.clave) AND NOT EXISTS (SELECT 1 FROM gente_archivo x WHERE x.clave = v.clave) LIMIT 10"))) await altaGente(env, x.clave, x.nombre, ahora);
+    for (const x of await filas(db.prepare("SELECT v.clave, v.nombre FROM vigiladas v WHERE EXISTS (SELECT 1 FROM seguidas s WHERE s.clave = v.clave) AND NOT EXISTS (SELECT 1 FROM gente_archivo x WHERE x.clave = v.clave) LIMIT 10"))) await altaGente(env, x.clave, x.nombre, ahora);
     // En las horas en que el editor cuesta el doble solo se redactan las listas cortas; las muy largas esperan
     const [archivo, escritas] = await Promise.all([jalar(env, ahora).catch((e) => { console.error("archivo de personas", e?.message || e); return null; }), redactar(env, horaCara() ? { tandas: 4, tope: 1500 } : {}).catch((e) => { console.error("titulares de personas", e?.message || e); return null; })]);
     const quien = await conocer(env, ahora).catch((e) => { console.error("quién es", e?.message || e); return null; });
-    if (m % 10 === 6 || quien?.publica) await contar(env, ahora);
+    if (m % 10 === 6 || archivo || escritas || quien) await contar(env, ahora);
     return archivo || escritas || quien ? { archivo, escritas, quien } : null;
   } finally { await db.prepare("DELETE FROM marcas WHERE k = 'gente' AND v = ?").bind(String(ahora)).run(); }
 }
