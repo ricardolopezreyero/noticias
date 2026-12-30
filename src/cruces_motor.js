@@ -75,7 +75,7 @@ async function buscarPaper(env, id) {
 const TURNOS = {
   fondo: { lote: 20, porVuelta: 200, nuevos: "SELECT id FROM fondos WHERE (unicornios > 0 OR rondas > 0 OR propios > 0)", busca: buscarNotasDeFondo, sigue: () => Date.now() + 30 * DIA + Math.random() * 5 * DIA },
   lugar: { lote: 1, porVuelta: 10, nuevos: `SELECT value AS id FROM json_each('${JSON.stringify(REGLAS.map((r) => r.id))}') WHERE 1`, busca: buscarLugar, sigue: () => Date.now() + 30 * DIA + Math.random() * 5 * DIA },
-  paper: { lote: 1, porVuelta: 60, nuevos: () => `SELECT id FROM papers p WHERE p.${LISTOS} AND p.dia <= '${visibleHasta()}' AND p.fecha >= '2026-10-01'`, busca: buscarPaper, sigue: (creado) => { const d = (Date.now() - creado) / DIA; return d < 1.5 ? creado + 2 * DIA : d < 8 ? creado + 9 * DIA : d < 29 ? creado + 30 * DIA : NUNCA; } },
+  paper: { lote: 1, porVuelta: 18, nuevos: () => `SELECT id FROM papers p WHERE p.${LISTOS} AND p.dia <= '${visibleHasta()}' AND p.fecha >= '2026-10-01'`, busca: buscarPaper, sigue: (creado) => { const d = (Date.now() - creado) / DIA; return d < 1.5 ? creado + 2 * DIA : d < 8 ? creado + 9 * DIA : d < 29 ? creado + 30 * DIA : NUNCA; } },
 };
 const id0 = (sql) => sql.startsWith("SELECT value") ? "value" : "id";
 async function repartir(env, k) {
@@ -84,7 +84,8 @@ async function repartir(env, k) {
   const r = await filas(db.prepare(`SELECT * FROM (${sql} AND ${id0(sql)} NOT IN (SELECT id FROM cruces_turno WHERE e = ?1) LIMIT ?2) UNION ALL SELECT * FROM (SELECT id FROM cruces_turno WHERE e = ?1 AND sigue <= ?3 ORDER BY sigue LIMIT ?2) LIMIT ?2`).bind(k, T.porVuelta, ahora)); if (!r.length) return 0;
   const ids = r.map((x) => x.id);   // se aparta media hora: si el trabajo se cae, le vuelve a tocar
   await db.prepare("INSERT INTO cruces_turno (e, id, hecho, sigue) SELECT ?1, value, NULL, ?3 FROM json_each(?2) WHERE 1 ON CONFLICT (e, id) DO UPDATE SET sigue = excluded.sigue").bind(k, JSON.stringify(ids), ahora + 30 * 60_000).run();
-  const ms = trozos(ids, T.lote).map((g) => ({ body: { k: "cruce", e: k, ids: g } })); for (const g of trozos(ms, 100)) await env.FABRICA.sendBatch(g);
+  // Repartidos en el minuto: buscar muchos a la vez satura la base y la siente todo el sitio
+  const gs = trozos(ids, T.lote), ms = gs.map((g, i) => ({ body: { k: "cruce", e: k, ids: g }, delaySeconds: Math.floor(i * 54 / gs.length) })); for (const g of trozos(ms, 100)) await env.FABRICA.sendBatch(g);
   return ids.length;
 }
 // Un trabajo de la fábrica
