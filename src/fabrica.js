@@ -7,7 +7,7 @@
 // queda con su resumen, su foto, su galería y su firma.
 // Lo que manda la velocidad es cuántos trabajadores y cuántas piezas por trabajador: FILA en wrangler.jsonc.
 // ─────────────────────────────────────────────────────────────────────────────
-import { pedirJSON } from "./ia.js";
+import { pedirJSON, editorSinSaldo } from "./ia.js";
 import { reinterpretar, ilustrar, partes, llaveTexto, SIS_REESCRIBE, SIS2, guardarPaper, deCrossref, SEL_CR, completarResumenes, esMx, pedir, NO_ES, AREAS } from "./papers.js";
 import { completar } from "./completa.js";
 import { interpretar } from "./interpretaciones.js";
@@ -122,6 +122,7 @@ async function hacerPaper(env, clave) {
     if (!p) return "no existe";
     if (p.estado === "listo") return "listo";
     if ((p.intentos || 0) >= 6) return "se rindió";
+    if (await editorSinSaldo(env)) return "a medias";   // no es el paper, es el saldo: no gasta intentos
     // Candado: el reloj no toma este paper mientras la fábrica lo trabaja
     await db.prepare("UPDATE papers SET tomado = ? WHERE id = ?").bind(Date.now(), p.id).run();
     let ok = false;
@@ -144,6 +145,7 @@ async function reescribirTodo(env, p) {
   // Las que fallaron, una segunda vez; si vuelven a fallar, queda el aviso de que esa parte está en el original
   const fallas = hechas.map((b, k) => (b && b.length ? -1 : k)).filter((k) => k >= 0);
   const otra = await aLaVez(fallas, PARTES_A_LA_VEZ, (k) => una(resto[k]));
+  if (fallas.length && await editorSinSaldo(env)) return false;   // se acabó el saldo a la mitad: no se da por terminado con huecos
   fallas.forEach((k, i) => { hechas[k] = otra[i] && otra[i].length ? otra[i] : [{ t: "p", x: "[Esta parte no se pudo reescribir; está en el original.]" }]; });
   const antes = JSON.parse(p.traduccion || "[]");
   await env.DB.prepare("UPDATE papers SET traduccion = ?, hecho = ?, trozos = ?, intentos = 0, estado = 'listo', listo = ? WHERE id = ?")

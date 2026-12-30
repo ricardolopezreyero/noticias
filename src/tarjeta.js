@@ -114,7 +114,7 @@ const COLOR_TEMA = { ia: "#a78bfa", tecnologia: "#60a5fa", ciencia: "#34d399", e
 export { COLOR_TEMA };
 
 // RLR · la imagen del reportero: foto (o iniciales), nombre, dónde escribe, sus cifras y sus temas
-export function svgReportero({ id, nombre, medios, notas, dias, temas, foto }) {
+export function svgReportero({ id, nombre, medios, notas, dias, temas, foto, linea, desde, base = "reporteros" }) {
   const iniciales = String(nombre || "").split(" ").filter((w) => /^\p{Lu}/u.test(w)).slice(0, 2).map((w) => w[0]).join("") || "·";
   const h = tono(id), X = 360;
   const cara = foto
@@ -125,8 +125,8 @@ export function svgReportero({ id, nombre, medios, notas, dias, temas, foto }) {
   let y = 214;
   const nombreSvg = lineas.map((l, i) => `<text x="${X}" y="${y + i * (tamN + 4)}" font-family="Space Grotesk" font-weight="700" font-size="${tamN}" fill="#f2f3f5" letter-spacing="-1.2">${esc(l)}</text>`).join("");
   y += (lineas.length - 1) * (tamN + 4) + 50;
-  const donde = renglones("Periodista · " + (medios.length > 2 ? medios.slice(0, 2).join(", ") + ` y ${medios.length - 2} más` : medios.join(" y ")), 26, W - X - 76, 1)[0];
-  const cifras = [[cifra(notas), notas === 1 ? "noticia" : "noticias"], [cifra(medios.length), medios.length === 1 ? "medio" : "medios"], [cifra(dias), dias === 1 ? "día con notas" : "días con notas"]];
+  const donde = linea !== undefined ? renglones(linea || " ", 26, W - X - 76, 1)[0] : renglones("Periodista · " + (medios.length > 2 ? medios.slice(0, 2).join(", ") + ` y ${medios.length - 2} más` : medios.join(" y ")), 26, W - X - 76, 1)[0];
+  const cifras = desde ? [[cifra(notas), "noticias"], [cifra(medios), medios === 1 ? "medio" : "medios"], [desde, "desde"]] : [[cifra(notas), notas === 1 ? "noticia" : "noticias"], [cifra(medios.length), medios.length === 1 ? "medio" : "medios"], [cifra(dias), dias === 1 ? "día con notas" : "días con notas"]];
   let cx = X; const cifrasSvg = cifras.map(([n, t]) => { const s = `<text x="${cx}" y="${y + 74}" font-family="Inter" font-weight="700" font-size="46" fill="#f7931a" letter-spacing="-1">${esc(n)}</text><text x="${cx}" y="${y + 104}" font-family="Inter" font-weight="500" font-size="20" fill="#858b98">${esc(t)}</text>`; cx += Math.max(ancho(n) * 46, ancho(t) * 20) + 44; return s; }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${FONDO}${MARCA(76, 52)}
 <circle cx="190" cy="282" r="132" fill="none" stroke="#f7931a" stroke-width="5"/>${cara}
@@ -134,7 +134,7 @@ ${nombreSvg}
 <text x="${X}" y="${y}" font-family="Inter" font-weight="500" font-size="26" fill="#b3b8c4">${esc(donde)}</text>
 ${cifrasSvg}
 ${pastillas(temas.slice(0, 4).map(([k, t]) => [t, COLOR_TEMA[k]]), 76, 452)}
-${PIE("noticias.capitaltorreon.com/reporteros/" + id)}
+${PIE(`noticias.capitaltorreon.com/${base}/${id}`)}
 </svg>`;
 }
 

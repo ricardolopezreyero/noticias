@@ -129,8 +129,8 @@ ${cabeza || ""}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="ai-catalog" href="/.well-known/ai-catalog.json">
-<link rel="stylesheet" href="/app.css?v=54">
-<link rel="stylesheet" href="/medios.css?v=71">
+<link rel="stylesheet" href="/app.css?v=55">
+<link rel="stylesheet" href="/medios.css?v=72">
 <link rel="stylesheet" href="/buscar.css?v=8">
 <link rel="stylesheet" href="/avisame.css?v=4">
 <script src="/buscar.js?v=3" defer></script>
@@ -153,7 +153,7 @@ ${modo ? cabezaPapers(claro, menu, modo) : `<header class="s-cabeza">
 ${cuerpo}
 </main>
 <section class="cinco" aria-label="Las 5 noticias del día por correo"><form class="cinco-f" data-cinco novalidate><div><b>Las 5 noticias del día, en tu correo</b><small>Gratis, sin cuenta y se quita con un toque.</small></div><p><input type="email" name="correo" autocomplete="email" inputmode="email" placeholder="tu@correo.com" aria-label="Tu correo" required><input class="av-miel" name="sitio" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit" class="boton principal">Recibirlas</button></p></form></section>
-<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/2026">Top 2026</a> · <a href="/empresas-nuevas-torreon">Empresas nuevas en Torreón</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/gracias">Quienes nos traen lectores</a> · <a href="/agentes">Para tu IA</a> · <a href="/api">API y webhooks</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
+<footer class="s-pie"><span>Noticias · CapitalTorreon</span><nav aria-label="Temas">${Object.entries(TEMAS).map(([k, v]) => `<a href="/temas/${k}">${esc(v)}</a>`).join("")}</nav><span>Todas las noticias, juntas. Cada una te lleva a su medio. <a href="/historias">Historias</a> · <a href="/dia">Por día</a> · <a href="/agenda">Agenda</a> · <a href="/semana">La semana en datos</a> · <a href="/2026">Top 2026</a> · <a href="/empresas-nuevas-torreon">Empresas nuevas en Torreón</a> · <a href="/personas">Personas</a> · <a href="/datos">Datos abiertos</a> · <a href="/insertar">Ponlo en tu página</a> · <a href="/como-lo-hacemos">Cómo lo hacemos</a> · <a href="/privacidad">Privacidad</a> · <a href="/cruces">Cómo se une todo</a> · <a href="/paises">Países</a> · <a href="/monitor">Los números, a la vista</a> · <a href="/gracias">Quienes nos traen lectores</a> · <a href="/agentes">Para tu IA</a> · <a href="/api">API y webhooks</a> · <a href="/manifiesto">Manifiesto</a> · <a href="/ads">Ads</a></span></footer>
 <script>${PULSO_JS}</script>${modo ? `
 <script src="https://login.capitaltorreon.com/login.js" data-prefs="noticias_ajustes,noticias_vistas" defer></script>
 <script>${MENU_JS}</script>` : ""}
@@ -996,7 +996,7 @@ export async function mapaDelSitio(env, url) {
       db.prepare("SELECT MAX(creado) AS t FROM articulos").first().catch(() => null),
     ]);
     const tramos = Math.max(1, Math.ceil((mx?.r || 0) / TRAMO)), t = ult?.t ? new Date(ult.t).toISOString() : "";
-    const mapas = ["/sitemap-paginas.xml", "/sitemap-historias.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", "/sitemap-cruces.xml", "/sitemap-dias.xml", "/sitemap-empresas.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
+    const mapas = ["/sitemap-paginas.xml", "/sitemap-historias.xml", "/sitemap-temas.xml", "/sitemap-news.xml", "/sitemap-medios.xml", "/sitemap-reporteros.xml", "/sitemap-capital.xml", "/sitemap-papers.xml", "/sitemap-unicornios.xml", "/sitemap-cruces.xml", "/sitemap-dias.xml", "/sitemap-empresas.xml", "/sitemap-personas.xml", ...Array.from({ length: tramos }, (_, i) => `/sitemap-noticias-${i + 1}.xml`)];
     return xmlResp(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapas.map((m) => `<sitemap><loc>${BASE}${m}</loc>${t ? `<lastmod>${t}</lastmod>` : ""}</sitemap>`).join("\n")}\n</sitemapindex>`);
   }
   if (p === "/sitemap-paginas.xml") {

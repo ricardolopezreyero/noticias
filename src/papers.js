@@ -8,7 +8,7 @@
 // publica el paper completo reescrito en español y sus figuras en alta calidad.
 // Solo se lee lo que está abierto: no se brincan muros de pago ni controles anti-bots de las revistas.
 // ─────────────────────────────────────────────────────────────────────────────
-import { pedirJSON } from "./ia.js";
+import { pedirJSON, editorSinSaldo } from "./ia.js";
 
 // [id en OpenAlex, nombre, búsqueda en Crossref, cómo aparece en la afiliación de un autor, país]
 // Los 15 del Nature Index 2026 (la Universidad de la Academia China de Ciencias va dentro de la Academia) y los de México.
@@ -639,6 +639,7 @@ async function reescribir(env, p) {
   let bloques = [], n = 0;
   for (const b of hechas) { if (!b.length) break; bloques = bloques.concat(b); n++; }
   if (!n && tanda.length) {
+    if (await editorSinSaldo(env)) return true;   // no es el paper, es el saldo: espera sin gastar intentos ni quedar con huecos
     if ((p.intentos || 0) < 2) return false;
     bloques = [{ t: "p", x: "[Esta parte no se pudo reescribir; está en el original.]" }]; n = 1;
   }

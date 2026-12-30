@@ -62,7 +62,7 @@ export async function tresDe(env, fila, armarFeed, ahora) {
 async function dePersonas(env, quien, ahora) {
   return (await env.DB.prepare(`SELECT DISTINCT a.id, s.nombre, (a.imagen IS NOT NULL AND a.imagen <> '') AS foto FROM seguidas s JOIN menciones m ON m.clave = s.clave AND m.vale = 1 JOIN articulos a ON a.id = m.art
     LEFT JOIN afinidad u ON u.art = a.id AND u.quien = s.quien
-    WHERE s.quien = ? AND a.publicado > ? AND m.creado > ? AND COALESCE(u.visto, 0) = 0 AND COALESCE(u.clic, 0) = 0
+    WHERE s.quien = ? AND s.aviso = 1 AND a.publicado > ? AND m.creado > ? AND COALESCE(u.visto, 0) = 0 AND COALESCE(u.clic, 0) = 0
       AND NOT EXISTS (SELECT 1 FROM avisadas v WHERE v.quien = s.quien AND v.art = a.id)
     ORDER BY a.publicado DESC LIMIT 2`).bind(quien, ahora - 30 * HORA, ahora - 30 * HORA).all()).results;
 }

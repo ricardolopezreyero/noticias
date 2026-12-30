@@ -57,7 +57,7 @@ export { Asuntos } from "./asuntos.js";
 import { repasarFirmas, FIRMA_SQL, conFirma, idValido } from "./reporteros.js";
 import { rachaDe, marcarDia, adoptarRacha, presente, nuevasDeEquipo, recordarRachas } from "./racha.js";
 import { saldoDe, comprar, confirmarCompra, conciliar, adoptarSaldo, COBRO_ACTIVO } from "./recargas.js";
-import { vigilar, revisarNombre, seguir, dejarDeSeguir, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
+import { vigilar, revisarNombre, seguir, dejarDeSeguir, avisarDe, seguidasDe, sembrarSeguidas, feedPersonas, nuevasDePersonas, TOPE_SEGUIDAS } from "./personas.js";
 
 export { Buscador };
 
@@ -427,7 +427,7 @@ async function limpiar(env) {
   const viejo = Date.now() - 10 * DIA;
   await env.DB.batch([
     env.DB.prepare("DELETE FROM afinidad WHERE voto <> 1 AND art IN (SELECT id FROM articulos WHERE publicado < ?)").bind(viejo),
-    env.DB.prepare("DELETE FROM menciones WHERE (vale = 0 AND creado < ?) OR creado < ?").bind(Date.now() - 60 * DIA, Date.now() - 400 * DIA),
+    env.DB.prepare("DELETE FROM menciones WHERE ((vale = 0 AND creado < ?) OR creado < ?) AND clave NOT IN (SELECT clave FROM gente WHERE publica = 1)").bind(Date.now() - 60 * DIA, Date.now() - 400 * DIA),
     // RLR · el almacén crece para siempre: toda noticia redactada se queda (con su fecha). Solo se va lo que nunca se redactó, al mes.
     env.DB.prepare("DELETE FROM articulos WHERE titulo IS NULL AND creado < ? AND id NOT IN (SELECT art FROM afinidad WHERE voto = 1) AND id NOT IN (SELECT art FROM menciones WHERE vale = 1)").bind(Date.now() - 30 * DIA),
     env.DB.prepare("DELETE FROM fuentes_vistas WHERE t < ?").bind(Date.now() - DIA),
@@ -437,7 +437,11 @@ async function limpiar(env) {
     ...(await import("./hotel.js")).barrer(env),
     (await import("./espacio.js")).caducar(env),   // RLR · el espacio de los agentes que llevan 30 días sin entrar
     env.DB.prepare("DELETE FROM dispositivos WHERE fallos > 20").bind(),
-    env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas)").bind(),
+    env.DB.prepare("DELETE FROM vigiladas WHERE clave NOT IN (SELECT clave FROM seguidas) AND clave NOT IN (SELECT clave FROM gente WHERE publica = 1)").bind(),
+    // La lista de un particular que ya nadie sigue se borra
+    env.DB.prepare("DELETE FROM gente WHERE publica = 0 AND clave NOT IN (SELECT clave FROM seguidas)").bind(),
+    env.DB.prepare("DELETE FROM gente_archivo WHERE clave NOT IN (SELECT clave FROM gente)").bind(),
+    env.DB.prepare("DELETE FROM gente_cola WHERE clave NOT IN (SELECT clave FROM gente)").bind(),
     env.DB.prepare("DELETE FROM cortes WHERE creado < ?").bind(Date.now() - 4 * DIA),
     env.DB.prepare("DELETE FROM lecturas WHERE ultima < ?").bind(Date.now() - 400 * DIA),
     env.DB.prepare("DELETE FROM senales WHERE tipo IN (2, 3) AND creado < ?").bind(Date.now() - 400 * DIA),   // lo que abrió y leyó; corazones y tachitas se quedan
@@ -496,6 +500,12 @@ async function tarjetaOg(req, env, ctx, url) {
     const medios = Object.values(porMedio).sort((a, b) => b.n - a.n).map((x) => x.nombre);
     const temas = Object.entries(porTema).sort((a, b) => b[1] - a[1]).map(([k]) => [k, TEMAS[k]]);
     return servirTarjeta(env, ctx, req, `r/${id}-${notas}-${rep.foto ? 1 : 0}`, async () => svgReportero({ id, nombre: rep.nombre, medios, notas, dias, temas, foto: rep.foto ? await fotoCuadrada(env, rep.foto) : null }));
+  }
+  m = url.pathname.match(/^\/og\/persona\/([a-z0-9-]{3,90})\.png$/);
+  if (m) {
+    const g = await env.DB.prepare("SELECT slug, nombre, cargo, notas, medios, creado FROM gente WHERE slug = ? AND publica = 1").bind(m[1]).first();
+    if (!g) return null;
+    return servirTarjeta(env, ctx, req, `g/${g.slug}-${Math.floor(g.notas / 100)}`, async () => svgReportero({ id: g.slug, base: "personas", nombre: g.nombre, linea: g.cargo, medios: g.medios, notas: g.notas, desde: String(new Date(g.creado - 3 * 365.25 * 864e5).getUTCFullYear() + (new Date(g.creado).getUTCMonth() === 11 ? 1 : 0)), temas: [], foto: null }));
   }
   m = url.pathname.match(/^\/og\/noticia\/([0-9a-f]{18})\.png$/);
   if (m) {
@@ -602,7 +612,7 @@ async function api(req, env, ctx, url) {
     const desde = Math.max(0, Math.min(600, Number(q.get("desde")) || 0));
     // RLR · toda noticia que se enseña queda completa (lo importante, negritas, foto, galería y firma) y guardada para siempre
     const expone = (r) => { ctx.waitUntil(exponer(env, (r.fichas || []).map((f) => f.id)).catch((e) => console.warn("exponer", e?.message || e))); return r; };
-    if (q.get("personas") === "1") return json({ ...expone(quien.id ? await feedPersonas(env, quien.id, desde, 12) : { fichas: [], sigue: false }), t0 });
+    if (q.get("personas") === "1") return json({ ...expone(quien.id ? await feedPersonas(env, quien.id, desde, 12, (q.get("de") || "").slice(0, 80)) : { fichas: [], sigue: false }), t0 });
     const persona = await personaDe(env, quien.id), guardadas = q.get("guardadas") === "1";
     // RLR · el feed de una recarga en particular (sus noticias congeladas, o la que va corriendo)
     const n = Number(q.get("lote")) || 0;
@@ -864,6 +874,7 @@ async function api(req, env, ctx, url) {
   if (ruta === "personas") {
     let encontradas = null, error = "";
     if (cuerpo.quitar) await dejarDeSeguir(env, quien.id, cuerpo.quitar);
+    else if (cuerpo.avisos) await avisarDe(env, quien.id, cuerpo.avisos, cuerpo.si);
     else if (!(await gastar(env, quien.id + "#n", quien.cuenta ? 40 : 10))) error = "tope";
     else {
       const s = await seguir(env, quien, cuerpo.nombre, (quien.cuenta ? TOPE_SEGUIDAS.cuenta : TOPE_SEGUIDAS.equipo) + (await extrasDe(env, quien.id)).seguidas);
@@ -988,7 +999,7 @@ async function api(req, env, ctx, url) {
     // Sus avisos, sus equipos y las personas que sigue también se van con la cuenta
     ordenes.push(
       db.prepare("UPDATE dispositivos SET quien = ? WHERE quien = ?").bind(quien.id, de),
-      db.prepare("INSERT OR IGNORE INTO seguidas (quien, clave, nombre, creado) SELECT ?, clave, nombre, creado FROM seguidas WHERE quien = ?").bind(quien.id, de),
+      db.prepare("INSERT OR IGNORE INTO seguidas (quien, clave, nombre, creado, aviso) SELECT ?, clave, nombre, creado, aviso FROM seguidas WHERE quien = ?").bind(quien.id, de),
       // RLR · las notificaciones de «Avísame» también se van con la cuenta
       db.prepare("INSERT OR IGNORE INTO suscripciones (quien, tipo, clave, nombre, frecuencia, activa, creado, cambiado, visto, enviado) SELECT ?, tipo, clave, nombre, frecuencia, activa, creado, cambiado, visto, enviado FROM suscripciones WHERE quien = ?").bind(quien.id, de),
       db.prepare("DELETE FROM suscripciones WHERE quien = ?").bind(de),
@@ -1049,7 +1060,7 @@ async function manifiesto(req, env, url) {
 // RLR · la copia de cada página pública. Una misma página se arma una vez cada cinco minutos, no en cada visita: así un buscador puede
 // recorrer miles seguidas sin cansar a la base. Y si la base se satura, sale la última copia buena (hasta de un día) en vez de un error.
 // Ninguna de estas páginas lee la sesión; lo único que cambia entre visitas es el tema claro u oscuro, y va en la llave
-const DE_COPIA = /^\/(filtro|historias?|dia|semana|2026|empresas-nuevas-torreon|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|empresas)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|empresas-nuevas-torreon\/\d+\.csv|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
+const DE_COPIA = /^\/(filtro|historias?|dia|semana|2026|empresas-nuevas-torreon|personas|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|empresas)(\/|$)/, SIN_COPIA = /^\/(datos\/|insertar\/|empresas-nuevas-torreon\/\d+\.csv|(papers|unicornios)\/(img|fig|voz|logo|fichas)|capital\/(lista|[a-z0-9-]+\/fichas))/, FRESCA = 5 * 60e3;
 // La base, apuntando si alguna consulta falló: una página a la que le faltó un pedazo no se guarda, y si hay una copia completa sale esa
 function vigilada(env) {
   const falla = { n: 0 }, cruda = new WeakMap(), de = (st) => {
@@ -1135,7 +1146,7 @@ async function atender(req, env, ctx) {
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/(historias?|medios|noticia|temas|reporteros|capital|papers|unicornios|paises)(\/|$)/.test(url.pathname)) await mapaPaises(env).catch(() => null);   // las banderas de las páginas
       // Los robots de los buscadores (y los de las vistas previas de ligas) se cuentan al pedir una página
-      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|2026|empresas-nuevas-torreon|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
+      if (req.method === "GET" && (url.pathname === "/" || /^\/(historias?|semana|2026|empresas-nuevas-torreon|personas|agenda|datos|insertar|como-lo-hacemos|privacidad|medios|noticia|temas|reporteros|capital|papers|unicornios|paises|cruces|buscar|monitor)(\/|$)/.test(url.pathname)) && !/^\/(papers|unicornios)\/(img|fig|voz|logo|fichas)/.test(url.pathname)) contarRobot(env, ctx, req);
       if (url.pathname === "/monitor" || url.pathname === "/monitor/") return new Response(documentoMonitor(await fotoDe(env, ctx)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff" } });
       if (url.pathname.startsWith("/voz/")) { const m = url.pathname.match(/^\/voz\/([0-9a-f]{18})\.mp3$/); return m ? await audioVoz(env, req, m[1]) : new Response("No existe", { status: 404 }); }
       if (url.pathname.startsWith("/foto/m/")) return await (await import("./fichas.js")).fotoFicha(env, ctx, url);
@@ -1170,6 +1181,9 @@ async function atender(req, env, ctx) {
       // RLR · las empresas nuevas de Torreón y La Laguna, un año por página, y su lista en CSV (src/aperturas.js)
       if (url.pathname.startsWith("/empresas-nuevas-torreon")) return (await (await import("./aperturas.js")).sitioAperturas(env, url, esClaro(req))) || Response.redirect(url.origin + (/^\/empresas-nuevas-torreon\/?$/.test(url.pathname) ? "/" : "/empresas-nuevas-torreon"), 302);
       if (/^\/(empresas-nuevas(-en-torre(o|%C3%B3)n)?|nuevas-empresas(-(en-)?torre(o|%C3%B3)n)?|aperturas)(\/(20\d\d))?\/?$/i.test(url.pathname)) return Response.redirect(`${url.origin}/empresas-nuevas-torreon${(url.pathname.match(/\/20\d\d/) || [""])[0]}`, 301);
+      // RLR · la lista de cada persona que alguien sigue (src/gente.js)
+      if (/^\/personas(\/|$)/.test(url.pathname)) return (await (await import("./gente.js")).sitioGente(env, url, esClaro(req))) || Response.redirect(url.origin + (/^\/personas\/?$/.test(url.pathname) ? "/" : "/personas"), 302);
+      if (url.pathname === "/sitemap-personas.xml") return new Response(await (await import("./gente.js")).mapaGente(env), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=1800" } });
       if (/^\/datos\/?$/.test(url.pathname)) return await (await import("./datos.js")).paginaDatos(env, url, esClaro(req));
       if (url.pathname.startsWith("/datos/")) { const k = new Request(url.origin + url.pathname + "?v=" + (env.VERSION?.id || "")), ya = await caches.default.match(k); if (ya) return ya; const r = await (await import("./datos.js")).bajar(env, url); if (!r) return Response.redirect(url.origin + "/datos", 302); ctx.waitUntil(caches.default.put(k, r.clone())); return r; }
       if (/^\/insertar\/?$/.test(url.pathname)) return (await import("./datos.js")).paginaInsertar(url, esClaro(req));
@@ -1268,6 +1282,7 @@ async function reloj(evento, env, ctx) {
       ctx.waitUntil(etiquetasAlDia(env, m === 17 && d.getUTCHours() % 6 === 4 ? { tope: 30, dias: 400 } : {}).catch((e) => console.error("etiquetas de persona", e?.message || e)));   // RLR · las etiquetas de quien leyó algo desde la última vez (src/persona.js)
       ctx.waitUntil(import("./empresas.js").then((E) => E.empresasAlDia(env, { contar: m % 15 === 7 })).then((r) => r && console.log("empresas", JSON.stringify(r))).catch((e) => console.error("empresas", e?.message || e)));   // las páginas de empresas: cuántas noticias tiene cada una y su ficha
       ctx.waitUntil(import("./aperturas.js").then((A) => A.aperturasAlDia(env, d)).then((r) => r && console.log("aperturas", JSON.stringify(r))).catch((e) => console.error("aperturas", e?.message || e)));   // dos veces al día: las empresas que abren en Torreón
+      ctx.waitUntil(import("./gente.js").then((G) => G.genteAlDia(env, d)).then((r) => r && console.log("personas", JSON.stringify(r))).catch((e) => console.error("personas", e?.message || e)));   // las noticias de cada persona que alguien sigue, desde hace tres años
       ctx.waitUntil(import("./minis.js").then((M) => M.surtirMinis(env)).catch((e) => console.error("minis", e?.message || e)));   // las miniaturas del lienzo
       ctx.waitUntil(asuntosAlDia(env).catch((e) => console.error("asuntos", e?.message || e)));   // cada noticia, a su historia
       ctx.waitUntil(import("./cartas.js").then((m) => m.cartasAlDia(env, evento.scheduledTime)).catch((e) => console.error("cartas", e?.message || e)));   // en pausa: el freno de la base las detiene

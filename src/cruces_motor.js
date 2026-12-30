@@ -5,7 +5,7 @@
 // 4) Cada noche se revisan todos los puentes: las ligas rotas se quitan solas y lo que se atoró queda apuntado.
 // Los unicornios tienen su propio motor (unicornios_notas.js), porque cada nota la lee el editor.
 // ─────────────────────────────────────────────────────────────────────────────
-import { pedirJSON } from "./ia.js";
+import { pedirJSON, editorSinSaldo } from "./ia.js";
 import { LUGARES, LUGAR, lugarSlug, TEMAS_PAPERS } from "./papers.js";
 import { mapaPaises, paisDe } from "./paises.js";
 import { buscarNotasDeFondo, contar } from "./fondos.js";
@@ -79,6 +79,7 @@ const TURNOS = {
 };
 const id0 = (sql) => sql.startsWith("SELECT value") ? "value" : "id";
 async function repartir(env, k) {
+  if (k === "paper" && await editorSinSaldo(env)) return 0;   // sin saldo no contesta: repartir los mismos cada minuto solo satura la base
   const db = env.DB, T = TURNOS[k], sql = typeof T.nuevos === "function" ? T.nuevos() : T.nuevos, ahora = Date.now();
   const r = await filas(db.prepare(`SELECT * FROM (${sql} AND ${id0(sql)} NOT IN (SELECT id FROM cruces_turno WHERE e = ?1) LIMIT ?2) UNION ALL SELECT * FROM (SELECT id FROM cruces_turno WHERE e = ?1 AND sigue <= ?3 ORDER BY sigue LIMIT ?2) LIMIT ?2`).bind(k, T.porVuelta, ahora)); if (!r.length) return 0;
   const ids = r.map((x) => x.id);   // se aparta media hora: si el trabajo se cae, le vuelve a tocar
@@ -89,6 +90,7 @@ async function repartir(env, k) {
 // Un trabajo de la fábrica
 export async function trabajoCruce(env, e, ids) {
   const T = TURNOS[e]; if (!T) return true;
+  if (e === "paper" && await editorSinSaldo(env)) return true;   // le vuelve a tocar solo, en su turno
   for (const id of ids || []) {
     const creado = e === "paper" ? (await env.DB.prepare("SELECT COALESCE(listo, creado) AS t FROM papers WHERE id = ?").bind(id).first())?.t || Date.now() : 0;
     await T.busca(env, id); await env.DB.prepare("UPDATE cruces_turno SET hecho = ?, sigue = ? WHERE e = ? AND id = ?").bind(Date.now(), Math.round(T.sigue(creado)), e, id).run();

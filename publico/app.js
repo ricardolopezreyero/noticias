@@ -475,7 +475,7 @@
   function consulta(desde, t0) {
     const q = new URLSearchParams({ desde, t0 });
     if (ajustes.ver === "guardadas") q.set("guardadas", "1");
-    else if (ajustes.ver === "personas") q.set("personas", "1");
+    else if (ajustes.ver === "personas") { q.set("personas", "1"); if (dePersona()) q.set("de", dePersona().clave); }
     if (filtro().tono) q.set("tono", filtro().tono);
     if (filtro().temas.length) q.set("temas", filtro().temas.join(","));
     if (!ajustes.ver) { if (!desde && E.hoy.length) q.set("hoy", E.hoy.join(".")); if (E.lote) q.set("lote", E.lote); }
@@ -1334,13 +1334,23 @@
   // ajustes.tono guarda las prendidas ("buena,neutra"); vacío son las tres
   const TONOS = ["buena", "neutra", "mala"], NOMBRE_TONO = { buena: "buenas", neutra: "neutrales", mala: "malas" };
   const tonosDe = () => (filtro().tono ? filtro().tono.split(",") : TONOS);
+  const dePersona = () => ((E.yo && E.yo.seguidas) || []).find((s) => s.clave === E.persona);
   function pintarFiltros() {
     document.querySelectorAll("#secciones [data-ver]").forEach((b) => { const on = b.dataset.ver === ajustes.ver; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
-    // En Personas solo van los días: casi ninguna de esas noticias trae tema, y un filtro que no deja nada no sirve
-    document.querySelector("#filtros .tonos").hidden = $("#temas").hidden = ajustes.ver === "personas";
+    // En Personas no van tonos ni temas: van los días y la gente que sigue
+    document.querySelector("#filtros .tonos").hidden = ajustes.ver === "personas";
+    $("#temas").hidden = ajustes.ver === "personas" && !((E.yo && E.yo.seguidas) || []).length;
     document.querySelectorAll(".tonos button").forEach((b) => { const on = tonosDe().includes(b.dataset.tono); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
     const nav = $("#temas"); nav.replaceChildren();
     const chip = (texto, activo, fn) => { const b = crea("button", activo ? "on" : "", texto); b.type = "button"; b.setAttribute("aria-pressed", activo ? "true" : "false"); b.onclick = fn; nav.append(b); };
+    // En Personas los botones son la gente que sigue, y la liga a la lista completa de quien tenga página
+    if (ajustes.ver === "personas") {
+      const cual = dePersona(), elige = (k) => { E.persona = k; aplicar(); };
+      chip("Todas", !cual, () => elige(""));
+      for (const s of (E.yo && E.yo.seguidas) || []) chip(s.nombre.split(" ").slice(0, 3).join(" "), !!cual && cual.clave === s.clave, () => elige(s.clave));
+      if (cual && cual.slug) { const a = crea("a", "p-toda", "Ver sus " + Number(cual.notas).toLocaleString("es-MX") + " noticias"); a.href = "/personas/" + cual.slug; nav.prepend(a); }
+      pintarCuentaPersonas(); pintarLotes(); return;
+    }
     const fl = filtro();
     chip("Todo", !fl.temas.length, () => { fl.temas = []; aplicar(); });
     const temas = (E.yo && E.yo.temas) || {};
@@ -1842,12 +1852,17 @@
 
   // RLR · personas que sigue
   const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const CAMPANA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20a2 2 0 0 0 4 0"/><path class="raya" d="M4 4l16 16"/></svg>';
   function iniciales(n) { const p = n.split(" ").filter(Boolean); return ((p[0] || "")[0] + ((p[1] || "")[0] || "")).toUpperCase(); }
   function pintarPersonas() {
     const gente = (E.yo && E.yo.seguidas) || [];
     document.querySelectorAll("[data-lista-personas]").forEach((lista) => {
       lista.replaceChildren(...gente.map((s) => {
-        const li = crea("li"); li.append(crea("span", "ini", iniciales(s.nombre)), crea("b", "", s.nombre));
+        const li = crea("li"), tx = crea(s.slug ? "a" : "span", "p-de"); if (s.slug) tx.href = "/personas/" + s.slug;
+        tx.append(crea("b", "", s.nombre), crea("small", "", s.slug ? (s.notas ? Number(s.notas).toLocaleString("es-MX") + " noticias · ver su lista" : "Juntando sus noticias") : "Solo tú ves su lista"));
+        const c = crea("button", "p-avisa" + (s.aviso ? " on" : "")); c.type = "button"; c.innerHTML = CAMPANA; c.setAttribute("aria-pressed", s.aviso ? "true" : "false"); c.title = s.aviso ? "Te avisa" : "Sin avisos"; c.setAttribute("aria-label", "Avisarme de " + s.nombre);
+        c.onclick = async () => { c.disabled = true; try { const r = await api("personas", { avisos: s.clave, si: s.aviso ? 0 : 1 }); E.yo.seguidas = r.seguidas; E.yo.nuevasPersonas = r.nuevasPersonas; pintarPersonas(); pintarCuentaPersonas(); aviso(s.aviso ? "Ya no te aviso de " + s.nombre.split(" ")[0] + ". Su lista sigue al día." : "Te aviso cuando salga algo de " + s.nombre.split(" ")[0] + "."); } catch { c.disabled = false; aviso("No se pudo. Intenta otra vez."); } };
+        li.append(crea("span", "ini", iniciales(s.nombre)), tx, c);
         const q = crea("button"); q.type = "button"; q.innerHTML = X; q.title = "Dejar de seguir"; q.setAttribute("aria-label", "Dejar de seguir a " + s.nombre);
         q.onclick = async () => { li.style.opacity = ".4"; try { const r = await api("personas", { quitar: s.clave }); E.yo.seguidas = r.seguidas; E.yo.nuevasPersonas = r.nuevasPersonas; pintarPersonas(); pintarCuentaPersonas(); if (ajustes.ver === "personas") cargar(true); } catch { li.style.opacity = ""; aviso("No se pudo. Intenta otra vez."); } };
         li.append(q); return li;
@@ -1870,7 +1885,7 @@
       else {
         campo.value = ""; E.yo.seguidas = r.seguidas; E.yo.nuevasPersonas = r.nuevasPersonas; pintarPersonas(); pintarCuentaPersonas();
         const corto = nombre.split(/\s+/)[0];
-        aviso(r.encontradas ? "Listo. Encontré " + r.encontradas + (r.encontradas === 1 ? " noticia" : " noticias") + " de " + corto + "." : "Listo. En cuanto salga algo de " + corto + ", te llega.");
+        aviso(r.encontradas ? "Listo. Encontré " + r.encontradas + (r.encontradas === 1 ? " noticia" : " noticias") + " de " + corto + ". Estoy juntando las de los últimos tres años." : "Listo. Estoy juntando lo de " + corto + " de los últimos tres años.");
         if (ajustes.ver === "personas") cargar(true);
       }
     } catch { aviso("No se pudo. Intenta otra vez."); }
