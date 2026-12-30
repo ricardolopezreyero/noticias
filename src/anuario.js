@@ -145,6 +145,9 @@ const COAHUILA = [
   { d: "2026-10-14", t: "Se cae la venta de Altos Hornos de México", f: "8974de07a2cfab12dd", n: ["8974de07a2cfab12dd", "e60f597b0fa2033cde", "5a1d087ddf78501ee9"], x: [["El Imparcial", "https://www.elimparcial.com/dinero/2026/10/15/jose-arturo-dominguez-arteaga-ofrecio-mil-400-millones-de-dolares-por-ahmsa-pero-solo-deposito-5-mil-pesos-de-los-563-millones-de-dolares-exigidos-como-garantia-jueza-lo-denuncia-ante-la-fgr-y-abre-90-dias-para-negociar-la-venta-con-acreedores/"]],
     q: "Un postor ofreció 1,400 millones de dólares por la acerera de Monclova. Tenía que dejar 56.3 millones en garantía y depositó 5 mil pesos. La jueza desechó la oferta, avisó a la Fiscalía General de la República y dio 90 días a Cargill y Afirme para armar su propuesta.",
     p: "La planta lleva cuatro años parada y afectó a más de 13 mil trabajadores. Afirme ya mandó valuar la maquinaria, pero al cerrar el año todavía no hay una compra firmada." },
+  { d: "2026-06-05", t: "Muere Román Alberto Cepeda, alcalde de Torreón", f: "1db2bfa415378116fe", n: ["1db2bfa415378116fe", "0edfcea8a299ce4694", "55b43fca14606e8e48", "644c1d9fe19e8abf92"], x: [["La Jornada", "https://www.jornada.com.mx/noticia/2026/06/05/estados/murio-el-alcalde-de-torreon-roman-alberto-cepeda-tenia-cancer"], ["Milenio", "https://www.milenio.com/estados/roman-alberto-cepeda-alcalde-de-torreon-fallece-60-anos-de-edad"]],
+    q: "Tenía 60 años, estaba en tratamiento por cáncer y seguía en el cargo. El 30 de junio el Congreso del estado nombró en su lugar, por unanimidad, a Miguel Ángel Riquelme, que ya había sido alcalde y gobernador.",
+    p: "Cambió quién gobierna la ciudad más grande de La Laguna a mitad del periodo. Riquelme dejó el Senado y su lugar lo tomó Gabriel Elizondo." },
   { d: "2026-06-07", t: "El PRI y la UDC ganan los 16 distritos del Congreso de Coahuila", f: "70ab436b514973344d", n: ["69119a997affc7b68e", "dff239c6927f6423de"], x: [["Infobae", "https://www.infobae.com/mexico/2026/06/08/resultados-elecciones-coahuila-2026-pri-se-lleva-carro-completo-morena-acusa-qrgate-y-pan-se-desploma/"], ["UnoTV", "https://www.unotv.com/estados/coahuila/asi-quedo-conformado-congreso-coahuila-periodo-2027-2029/"]],
     q: "Sacaron cerca del 55% de los votos, según el conteo preliminar, y votó la mitad de la gente. El Congreso de 2027 a 2029 queda con 16 diputados del PRI, 5 de Morena, 2 de la UDC, uno del PT y uno de Nuevas Ideas.",
     p: "El PRI conserva la mayoría en uno de los estados que todavía gobierna, y el PAN se quedó sin diputados. Morena denunció compra de votos con códigos QR." },
@@ -166,9 +169,6 @@ const COAHUILA = [
   { d: "2026-12-16", t: "Pemex perfora en Hidalgo, Coahuila, y vuelve la discusión del fracking", f: "91e45d3ac9cda697e1", n: ["91e45d3ac9cda697e1", "996a0d7d22685c14d3"], x: [["La Prensa de Coahuila", "https://laprensadecoahuila.com.mx/2026/11/10/inicia-pemex-evaluacion-del-fracking-en-coahuila/"]],
     q: "Grupos ambientalistas denunciaron que se prepara un pozo de gas sin consultar a la gente. La presidenta Sheinbaum lo negó: dijo que son estudios del agua a unos 3 mil metros de profundidad y que antes de extraer se preguntará a las comunidades.",
     p: "En el norte del estado hay gas atrapado en la roca. Sacarlo traería inversión, pero usa mucha agua en una región seca. Falta saber si alcanza y qué dirá la gente de ahí." },
-  { d: "2026-12-17", t: "El tren Saltillo–Monterrey–Nuevo Laredo llega a 16% de avance", f: "ad430f0e776d1e0b36", n: ["ad430f0e776d1e0b36", "2ea1cda50276b6727f"], x: [["Milenio", "https://www.milenio.com/comunidad/tren-saltillo-monterrey-nuevo-laredo-avance-16-por-ciento-reportan"], ["El Heraldo de Saltillo", "https://elheraldodesaltillo.mx/2026/12/17/tren-de-pasajeros-saltillo-monterrey-nuevo-laredo-registra-16-de-avance-fisico"]],
-    q: "En septiembre iba en 10%. Serán 396 kilómetros y 13 estaciones, varias en la zona de Saltillo y Ramos Arizpe, para unos 30 mil pasajeros al día.",
-    p: "Devolvería el tren de pasajeros a Coahuila. Todavía no hay una fecha segura para subirse." },
 ];
 
 // ── Las ediciones ──
@@ -178,7 +178,7 @@ const EDICIONES = {
     descripcion: "La guerra con Irán, la captura de Maduro, el ataque a Cuba, la IA en las matemáticas, el Mundial y más: lo que pasó en 2026 y por qué importa.", sigue: [["Coahuila 2026: las 10 del estado", "/coahuila-2026"]] },
   coahuila: { ruta: "/coahuila-2026", dia: "2026-12-30", nombre: "Coahuila 2026", titulo: "Coahuila 2026: las 10 noticias más importantes del año", diez: COAHUILA, otras: [], personas: true,
     entrada: "Las 10 noticias más importantes del estado en el año: qué pasó, por qué importa y dónde leer cada una.",
-    descripcion: "El ataque en una secundaria de Torreón, la venta fallida de AHMSA, la elección, General Motors, el agua de La Laguna y más: Coahuila en 2026.", sigue: [["Top 2026: las 10 del mundo", "/2026"], ["Empresas nuevas en Torreón", "/empresas-nuevas-torreon/2026"], ["Reporteros", "/reporteros"], ["Medios", "/medios"]] },
+    descripcion: "El ataque en una secundaria de Torreón, la venta fallida de AHMSA, la muerte del alcalde Román Cepeda, General Motors, el agua de La Laguna y más: Coahuila en 2026.", sigue: [["Top 2026: las 10 del mundo", "/2026"], ["Empresas nuevas en Torreón", "/empresas-nuevas-torreon/2026"], ["Reporteros", "/reporteros"], ["Medios", "/medios"]] },
 };
 
 const liga = (x) => (x.imp ? ligaNoticia(x) : x.url), fuera = (x) => (x.imp ? "" : ' target="_blank" rel="noopener"');
