@@ -1,0 +1,11 @@
+// RLR · Quien escribe noticia en vez de noticias llega igual. Va aparte del sitio para que cubra todas las ligas, también los archivos.
+// Desplegar: npx wrangler deploy -c redireccion/wrangler.jsonc
+{
+  "name": "noticia-redireccion",
+  "account_id": "93695b987a7460c681c06ca4df901ef4",
+  "main": "index.js",
+  "compatibility_date": "2026-09-01",
+  "routes": [{ "pattern": "noticia.capitaltorreon.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
